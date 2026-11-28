@@ -299,6 +299,38 @@ def draw_enemies(
         )
 
 
+def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: int) -> None:
+    """Blit the ``Helmet`` ``EINS`` projectile and its trail images (§2.14.e).
+
+    Poses advance at rate 128, mirrored by the projectile's facing; the trail images
+    (4/8/12 ticks old) are drawn opaque, the original's fade is not drawn [H].  Nothing
+    is drawn when the clip did not resolve [H: projectile not drawn].
+    """
+    clip = level.helmet_clip
+    if projectile is None or clip is None:
+        return
+    i = (projectile.pose_phase >> 8) % len(clip.poses)
+    pose = clip.poses[i]
+    left = projectile.facing < 0
+    pixels = clip.mirrored[i] if left else pose.pixels
+    dx = 1 - pixels.width - pose.dx if left else pose.dx
+    from .helmet import PHASE_CAUGHT, TRAIL_DRAW
+
+    for age in reversed(TRAIL_DRAW):
+        if projectile.phase == PHASE_CAUGHT and age <= projectile.caught_ticks:
+            continue
+        tx, ty = projectile.trail[age]
+        fb.blit_sprite(
+            pixels.indices, pixels.width, pixels.height, palette,
+            int(tx) + dx - cam_x, int(ty) + pose.dy - cam_y,
+        )
+    if projectile.phase != PHASE_CAUGHT:
+        fb.blit_sprite(
+            pixels.indices, pixels.width, pixels.height, palette,
+            int(projectile.x) + dx - cam_x, int(projectile.y) + pose.dy - cam_y,
+        )
+
+
 def pose_origin(player: Player) -> tuple[int, int]:
     """Origin column/row the original places poses on (AN3's chosen mapping).
 
@@ -761,6 +793,7 @@ def render_tiles(
         skip_henc=bool(level.enemy_clips),
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
+    draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
 
     # Clip choice is data: the pure selector names a (tag, pose index) pair, the
     # level's clip table resolves it to a whole-body pose.  No branch per clip

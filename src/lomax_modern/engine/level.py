@@ -92,6 +92,12 @@ PLAYER_DEATH_ANIM = "OHNO"
 #: The hero's spin attack clip (FL15b, §2.14.c): 8 poses, rate forced to 128.
 PLAYER_SPIN_ANIM = "SPIN"
 
+#: The helmet-throw clips (FL15c, §2.14.d): ``THR1`` standing/airborne, ``THR2``
+#: ducking, ``THR3`` climbing (unreachable in L1).
+PLAYER_THROW_ANIM = "THR1"
+PLAYER_THROW_DUCK_ANIM = "THR2"
+PLAYER_THROW_CLIMB_ANIM = "THR3"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -111,6 +117,9 @@ PLAYER_CLIP_TAGS = (
     PLAYER_HURT_ANIM,
     PLAYER_DEATH_ANIM,
     PLAYER_SPIN_ANIM,
+    PLAYER_THROW_ANIM,
+    PLAYER_THROW_DUCK_ANIM,
+    PLAYER_THROW_CLIMB_ANIM,
 )
 
 
@@ -542,6 +551,28 @@ class EnemyClip:
     mirrored: tuple[AnimPixels, ...]
 
 
+#: The helmet projectile's record in ``MAIN.WLD`` and its outbound clip (§2.14.e).
+HELMET_NMY_NAME = "Helmet"
+HELMET_CLIP_TAG = "EINS"
+
+
+def load_helmet_clip(main_world_path: str | Path) -> EnemyClip | None:
+    """``Helmet`` ``EINS`` from ``MAIN.WLD`` (poses + mirrored pixels), or ``None``."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+        poses = anim_clip.resolve_body_poses(
+            world, record_name=HELMET_NMY_NAME, clip_tag=HELMET_CLIP_TAG
+        )
+    except (OSError, wld.WLDError):
+        return None
+    if not poses:
+        return None
+    return EnemyClip(128, poses, tuple(anim_clip.mirrored(p.pixels) for p in poses))
+
+
 #: The Henchlemming clips loaded for rendering (§2.13.b).
 ENEMY_CLIP_TAGS = ("STAY", "JUMP")
 
@@ -594,6 +625,8 @@ class Level:
     #: ``STAY``/``JUMP`` clips of the playfield's ``Henc*`` record (§2.13.b);
     #: empty when the record or its clips do not resolve.
     enemy_clips: dict[str, EnemyClip] = field(default_factory=dict)
+    #: ``Helmet`` ``EINS`` from ``MAIN.WLD`` (FL15c); ``None`` when it does not resolve.
+    helmet_clip: EnemyClip | None = None
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -901,4 +934,5 @@ def load_level(
         placement_report=placement_report,
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),
+        helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),
     )

@@ -441,6 +441,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
                 if out_dir is not None
                 else None
             ),
+            start_helmet=bool(getattr(args, "helmet", False)),
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -1420,6 +1421,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="directory for the --frames sequence (frame_0000.png ...; "
         "created if absent, refused inside the game folder)",
+    )
+    p_slice.add_argument(
+        "--helmet",
+        action="store_true",
+        help="give the hero the helmet at the start (QA hook until FL15d's Pots)",
     )
     p_slice.set_defaults(func=_cmd_slice)
 

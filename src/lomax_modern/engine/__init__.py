@@ -32,6 +32,7 @@ from .render import (
     render_tiles,
 )
 from .attack import attack_hits
+from .helmet import helmet_hits
 from .state import GameState, Snapshot, new_game_state, select_clip, step_player
 from .run import SliceReport, run_slice
 
@@ -52,6 +53,7 @@ __all__ = [
     "camera",
     "frame_to_rgba",
     "gnmy_marker",
+    "helmet_hits",
     "load_clip_table",
     "load_level",
     "load_player_sprite",

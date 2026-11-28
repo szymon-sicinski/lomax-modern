@@ -67,6 +67,15 @@ from .entities import (
     Player,
     Revive,
 )
+from .helmet import (
+    THROW_HOP_VY,
+    THROW_POSES,
+    THROW_RATES,
+    THROW_RELEASE_POSE,
+    Projectile,
+    spawn_projectile,
+    step_projectile,
+)
 from .level import (
     CELL_PX,
     PLAYER_DUCK_ANIM,
@@ -79,6 +88,8 @@ from .level import (
     PLAYER_RUN_ANIM,
     PLAYER_SPIN_ANIM,
     PLAYER_STAND_ANIM,
+    PLAYER_THROW_ANIM,
+    PLAYER_THROW_DUCK_ANIM,
     PLAYER_WALK_ANIM,
     Level,
 )
@@ -234,6 +245,7 @@ def select_clip(player: Player) -> tuple[str, int]:
 
     Rules (``docs/file-formats.md`` §2.6.2 a; Q38 is answered [V]):
 
+    * throw active (:attr:`Player.throw_active`) → ``THR1``/``THR2``/``THR3`` (FL15c);
     * spin active (:attr:`Player.spin_active`) → ``SPIN`` at ``spin_phase >> 8``;
     * airborne (``not on_ground``) → :func:`select_air_clip`: ``JMP1``/``JMP2``
       by jump kind, ``FLO1``/``FLO2`` in a fast fall; never a ground clip;
@@ -253,6 +265,9 @@ def select_clip(player: Player) -> tuple[str, int]:
     """
     if player.hurt_clip:  # OUCH / OHNO (FL15, §2.13.g): the hurt clip outranks the rest
         return player.hurt_clip, player.hurt_phase >> 8
+    if player.throw_active:  # THR1/THR2/THR3 (FL15c, §2.14.d): row 4 outranks SPIN (row 7)
+        last = THROW_POSES[player.throw_clip] - 1
+        return player.throw_clip, min(player.throw_phase >> 8, last)  # one-shot: holds
     if player.spin_active:  # SPIN (FL15b, §2.14.c): outranks air and ground clips
         return PLAYER_SPIN_ANIM, player.spin_phase >> 8
     if not player.on_ground:
@@ -466,6 +481,21 @@ def _update_spin(player: Player, *, was_active: bool, launched: bool) -> None:
         player.spin_phase = 0
 
 
+def _update_throw(player: Player) -> None:
+    """Advance the one-shot THR clip; fire the event keyframe once; clear at the wrap.
+
+    [H] convention (as for SPIN): the press tick draws pose 0, each later tick adds the
+    clip rate, the wrap tick ends the throw and is not drawn as THR; the event fires on
+    the tick the pose position reaches the release pose (tick-time, not draw-time).
+    """
+    clip = player.throw_clip
+    player.throw_phase += THROW_RATES[clip]
+    if player.throw_phase >= THROW_POSES[clip] * POSE_PHASE:
+        player.cancel_throw()
+    elif not player.throw_released and player.throw_phase >> 8 >= THROW_RELEASE_POSE[clip]:
+        player.throw_released = player.throw_release_now = True
+
+
 def _update_duck(player: Player, inp: Input) -> None:
     """The one-shot DUCK clip's one tick of bookkeeping.
 
@@ -541,7 +571,12 @@ def _update_idle(player: Player, rand: RandomBits) -> None:
 
 
 def step_player(
-    level: Level, player: Player, inp: Input, *, rand: RandomBits | None = None
+    level: Level,
+    player: Player,
+    inp: Input,
+    *,
+    rand: RandomBits | None = None,
+    can_throw: bool = False,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
 
@@ -551,8 +586,13 @@ def step_player(
 
     Movement is axis-separated (X then Y) so a landing and a wall-hit in the
     same tick resolve independently.  ``on_ground`` is recomputed each tick.
+
+    ``can_throw`` is "the helmet is worn" (``GameState.helmet``): a throw edge starts the
+    THR clip and, grounded and not ducking, the throw hop (§2.14.d).
     """
     spin_was_active = player.spin_active
+    throw_was_active = player.throw_active
+    player.throw_started = player.throw_release_now = False
     player.spin_started = False
     # SPIN trigger [V] 0x410726-0x41074D: a newly pressed jump while airborne at the
     # start of the tick, hold counter below 0x9000, not hurt.  The launch press is on
@@ -566,6 +606,19 @@ def step_player(
     ):
         player.spin_started = not spin_was_active
         player.spin_air = True
+    # Throw start [V] 0x4107ED-0x410817: throw newly pressed, helmet worn, not already
+    # throwing.  A throw during SPIN is allowed [H] (SPIN is not in the 0x188100 gate).
+    if inp.throw and not player.prev_throw and can_throw and not player.throw_active:
+        ducking = player.on_ground and inp.down
+        player.throw_active, player.throw_started = True, True
+        player.throw_clip = PLAYER_THROW_DUCK_ANIM if ducking else PLAYER_THROW_ANIM
+        player.throw_phase, player.throw_released = 0, False
+        if player.on_ground and not ducking:  # the hop [V] 0x41081D-0x410849
+            player.on_ground = False
+            player.vy = THROW_HOP_VY
+            player.jump_hold = 0
+            player.jump_lockout = 0
+            player.jump_straight = False
     if inp.down and player.on_ground:
         # [H] Holding Down on the ground suppresses horizontal input, so the
         # crouch always starts from rest; airborne input is unaffected.
@@ -642,6 +695,9 @@ def step_player(
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
     _update_spin(player, was_active=spin_was_active, launched=launched)
     player.prev_jump = inp.jump
+    player.prev_throw = inp.throw
+    if throw_was_active and player.throw_active:  # the press tick itself does not advance
+        _update_throw(player)
     _update_duck(player, inp)
     _update_idle(player, rand if rand is not None else default_random_bits())
 
@@ -743,10 +799,16 @@ class GameState:
     rand: RandomBits = field(default_factory=default_random_bits)
     #: The scrolling camera; ``None`` until first needed (snapped then).
     camera: CameraRig | None = None
-    #: FL15 contact state (``engine/contact.py``): ``helmet`` is ``0x52C570`` (never
-    #: set in this slice); the timers count ticks; ``hurt_by`` is the enemy index
+    #: FL15 contact state (``engine/contact.py``): ``helmet`` is ``0x52C570``; the timers count ticks; ``hurt_by`` is the enemy index
     #: that dealt the fatal hit (-1 = none); ``contacts`` is the report log.
     helmet: bool = False
+    #: FL15c (§2.14.f): helmet in flight ``0x59E944``, spare ``0x59F1E4``, weapon
+    #: selection ``0x52C58C`` (reset 1), six weapon counts (reset 0), the projectile.
+    helmet_flying: bool = False
+    spare_helmet: bool = False
+    weapon_select: int = 1
+    weapon_counts: list[int] = field(default_factory=lambda: [0] * 6)
+    projectile: Projectile | None = None
     hurt_timer: int = 0
     death_timer: int = 0
     hurt_by: int = -1
@@ -771,9 +833,16 @@ class GameState:
             elif self.hurt_timer > 0:
                 step_hurt(self)
             else:
-                step_player(self.level, self.player, inp, rand=self.rand)
+                step_player(
+                    self.level, self.player, inp, rand=self.rand, can_throw=self.helmet
+                )
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
+            step_projectile(self)  # after the hero update; a new helmet first moves next tick
+            if self.player.throw_release_now:
+                self.player.throw_release_now = False
+                if self.helmet:
+                    spawn_projectile(self, inp)
             step_contact(self)
             self._collect_and_exit()
             self._touch_revives()
@@ -783,6 +852,18 @@ class GameState:
             if not self.game_over:
                 self.camera.update(self.level, self.player)
         self.tick_count += 1
+
+    def pick_up_helmet(self) -> None:
+        """An ``Items`` ``HELM`` touched [V] 0x42C8E8-0x42C90B (FL15d's Pots call this)."""
+        if self.helmet or self.helmet_flying:
+            self.spare_helmet = True
+        else:
+            self.helmet = True
+
+    def _return_helmet(self) -> None:
+        """A helmet in flight is given back on (re)entry [V] 0x40F741-0x40F753."""
+        if self.helmet_flying:
+            self.helmet, self.helmet_flying, self.projectile = True, False, None
 
     def _collect_and_exit(self) -> None:
         for i, item in enumerate(self.entities.collectibles):
@@ -856,6 +937,7 @@ class GameState:
     def respawn(self) -> None:
         """Put a fresh hero at the respawn point and clear all hurt/death state."""
         self.player, _feet_origin = self._respawn_player()
+        self._return_helmet()
         self.camera = CameraRig.snap(self.level, self.player)
         self.hurt_timer = self.death_timer = 0
         self.hurt_by = -1
@@ -874,6 +956,7 @@ class GameState:
             self.events.append(f"game over at tick {self.tick_count}")
         else:
             self.player = player
+            self._return_helmet()
             self.camera = CameraRig.snap(self.level, player)
 
 
@@ -1012,6 +1095,18 @@ class Snapshot:
     attack_phase: int = 0
     attack_cooldown: int = 0
     prev_jump: bool = False
+    #: FL15c: helmet flags/counters, the throw state and the projectile (a dict, see
+    #: ``Projectile.to_dict``); defaults let old saves load.
+    helmet_flying: bool = False
+    spare_helmet: bool = False
+    weapon_select: int = 1
+    weapon_counts: tuple[int, ...] = (0, 0, 0, 0, 0, 0)
+    throw_active: bool = False
+    throw_clip: str = ""
+    throw_phase: int = 0
+    throw_released: bool = False
+    prev_throw: bool = False
+    projectile: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -1051,6 +1146,16 @@ class Snapshot:
             "attack_phase": self.attack_phase,
             "attack_cooldown": self.attack_cooldown,
             "prev_jump": self.prev_jump,
+            "helmet_flying": self.helmet_flying,
+            "spare_helmet": self.spare_helmet,
+            "weapon_select": self.weapon_select,
+            "weapon_counts": list(self.weapon_counts),
+            "throw_active": self.throw_active,
+            "throw_clip": self.throw_clip,
+            "throw_phase": self.throw_phase,
+            "throw_released": self.throw_released,
+            "prev_throw": self.prev_throw,
+            "projectile": self.projectile,
         }
 
     @classmethod
@@ -1093,6 +1198,16 @@ class Snapshot:
             attack_phase=data.get("attack_phase", 0),
             attack_cooldown=data.get("attack_cooldown", 0),
             prev_jump=data.get("prev_jump", False),
+            helmet_flying=data.get("helmet_flying", False),
+            spare_helmet=data.get("spare_helmet", False),
+            weapon_select=data.get("weapon_select", 1),
+            weapon_counts=tuple(data.get("weapon_counts", (0,) * 6)),
+            throw_active=data.get("throw_active", False),
+            throw_clip=data.get("throw_clip", ""),
+            throw_phase=data.get("throw_phase", 0),
+            throw_released=data.get("throw_released", False),
+            prev_throw=data.get("prev_throw", False),
+            projectile=data.get("projectile"),
         )
 
 
@@ -1135,6 +1250,16 @@ def capture(state: GameState) -> Snapshot:
         attack_phase=state.player.spin_phase,
         attack_cooldown=SPIN_COOLDOWN_TICKS,
         prev_jump=state.player.prev_jump,
+        helmet_flying=state.helmet_flying,
+        spare_helmet=state.spare_helmet,
+        weapon_select=state.weapon_select,
+        weapon_counts=tuple(state.weapon_counts),
+        throw_active=state.player.throw_active,
+        throw_clip=state.player.throw_clip,
+        throw_phase=state.player.throw_phase,
+        throw_released=state.player.throw_released,
+        prev_throw=state.player.prev_throw,
+        projectile=state.projectile.to_dict() if state.projectile else None,
     )
 
 
@@ -1178,6 +1303,20 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.hurt_phase = snapshot.hurt_phase
     state.player.knockback_vx = snapshot.knockback_vx
     state.player.prev_jump = snapshot.prev_jump
+    state.helmet_flying = snapshot.helmet_flying
+    state.spare_helmet = snapshot.spare_helmet
+    state.weapon_select = snapshot.weapon_select
+    state.weapon_counts = list(snapshot.weapon_counts)
+    state.projectile = (
+        Projectile.from_dict(snapshot.projectile) if snapshot.projectile else None
+    )
+    state.player.prev_throw = snapshot.prev_throw
+    state.player.cancel_throw()
+    if snapshot.throw_active:
+        state.player.throw_active = True
+        state.player.throw_clip = snapshot.throw_clip
+        state.player.throw_phase = snapshot.throw_phase
+        state.player.throw_released = snapshot.throw_released
     state.player.cancel_spin()
     if snapshot.attack == "spin":
         state.player.spin_air = snapshot.attack_air

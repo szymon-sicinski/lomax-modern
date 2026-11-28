@@ -8,6 +8,12 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Hero helmet throw (FL15c, hero side).** With the helmet worn (no weapon count), a new
+  throw edge makes the hero hop and play `THR1`/`THR2`/`THR3`; at the release pose the `Helmet`
+  projectile flies out 18 ticks, hovers, homes back and is caught (helmet restored, no terrain
+  collision, one at a time). New `Input.throw`, `engine/helmet.py`, `Snapshot` helmet/throw fields,
+  `helmet_hits` via `attack_hits`, a `helmet:` slice block and a `slice --helmet` QA hook (L1 has
+  no free `HELM`; its helmets are in the FL15d `Pots`). No target is hit yet.
 - **Hero SPIN attack (FL15b, hero side).** Pressing jump again in the air (a new edge, hold
   counter below `0x9000`) starts the `SPIN` clip (8 poses, rate 128, 16-tick loop); touchdown
   keeps it 15–17 ticks with no `LND1`; a hurt or a ground launch cancels it; the contact loop
