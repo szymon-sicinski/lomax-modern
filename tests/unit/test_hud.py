@@ -9,8 +9,10 @@ from lomax_modern.engine import load_level, new_game_state, render_tiles, run_sl
 from lomax_modern.engine.hud import (
     HUD_ELEMENTS,
     Hud,
+    HudClip,
     HudElement,
     HudPart,
+    HudSprite,
     digits,
     hud_report,
     load_hud,
@@ -166,7 +168,11 @@ def test_weapon_icon_is_dimmed_and_fixed_parts_stay(tmp_path: Path) -> None:
     state = new_game_state(level)
     fb = _draw(level.hud, state)
     assert _px(fb, 27, 30) == ((0x1000 + FUNF_B) >> 1) & 0x7BEF  # [H] dim
-    assert _px(fb, 160, 51) == 0x1000 + EINS_B  # box
+    # box: the fixture's single EINS keyframe is layer 0 = the BONUS text [H],
+    # drawn only with bonus_level (see test_box_*).
+    assert _px(fb, 160, 51) == 0
+    bonus = Hud(level.hud.clips, bonus_level=True)
+    assert _px(_draw(bonus, state), 160, 51) == 0x1000 + EINS_B
     assert _px(fb, 130, 51) == 0x1000 + DREI_B  # figure pose 0
     assert _px(fb, 295, 51) == 0x1000 + ZWEI_B  # face
     state.tick_count = 4  # coin pose (tick >> 2) & 7 = 1 -> second keyframe
@@ -230,3 +236,42 @@ def test_slice_without_main_reports_fallback(tmp_path: Path) -> None:
     (tmp_path / "WORLDS" / "L.WLD").write_bytes(backdrop_world([{"w": 40, "h": 30}]))
     report, _frame = run_slice(tmp_path, worlds=("L",), max_ticks=3)
     assert "hud: not drawn (no Display/Icons record)" in report.format().splitlines()
+
+
+def _box_hud(bonus_level: bool = False) -> Hud:
+    """A synthetic three-layer EINS: 0 = text strip, 1 = bottom half, 2 = top."""
+    text = HudSprite(-10, -22, 2, 1, (1, 2))
+    bottom = HudSprite(-16, -16, 3, 2, (3, 4, 5, 0, 6, 7))  # asymmetric
+    top = HudSprite(-16, -37, 3, 1, (8, 9, 10))
+    clip = HudClip("Display", "EINS", ((text,), (bottom,), (top,)))
+    part = HUD_ELEMENTS[1].parts[1]
+    assert part.clip == "Display.EINS"
+    el = HudElement("box", False, (part,), lambda _s: 0)
+    clips = {"Display.EINS": clip}
+    return Hud(clips, (el,), bonus_level=bonus_level)
+
+
+def _row(fb: Framebuffer, y: int, x0: int, n: int) -> list[int]:
+    return [_px(fb, x, y) for x in range(x0, x0 + n)]
+
+
+def test_box_bottom_half_is_mirrored_top_is_not(tmp_path: Path) -> None:
+    state = new_game_state(_level(tmp_path))
+    fb = _draw(_box_hud(), state)
+    ox, oy = 160, 51
+    # bottom: mirrored dx' = -(dx + w) = 13, columns reversed (0 = transparent)
+    assert _row(fb, oy - 16, ox + 13, 3) == [0x1000 + 5, 0x1000 + 4, 0x1000 + 3]
+    assert _row(fb, oy - 15, ox + 13, 3) == [0x1000 + 7, 0x1000 + 6, 0]
+    assert _row(fb, oy - 16, ox - 16, 3) == [0, 0, 0]  # not at the unmirrored x
+    # top: unchanged order at dx = -16
+    assert _row(fb, oy - 37, ox - 16, 3) == [0x1000 + 8, 0x1000 + 9, 0x1000 + 10]
+
+
+def test_box_bonus_text_only_when_bonus_level(tmp_path: Path) -> None:
+    state = new_game_state(_level(tmp_path))
+    ox, oy = 160, 51
+    assert _row(_draw(_box_hud(), state), oy - 22, ox - 10, 2) == [0, 0]
+    on = _draw(_box_hud(bonus_level=True), state)
+    assert _row(on, oy - 22, ox - 10, 2) == [0x1000 + 1, 0x1000 + 2]
+    assert _row(on, oy - 16, ox + 13, 3) == [0x1000 + 5, 0x1000 + 4, 0x1000 + 3]
+    assert Hud({}).bonus_level is False

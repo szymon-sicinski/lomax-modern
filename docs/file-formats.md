@@ -2074,7 +2074,16 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
   3. lives `0x52C56C` | `GROS` digits | units (285, 43), tens (278, 43) when
      ≠ 0 | `0x42A4AC`–`0x42A52D`
   4. the box | `EINS` | (160, 51); `+0x70` := 2, or 0 when the bonus flag is set
-     (`0x42A545`–`0x42A554`, meaning [H]) | `0x42A55A`–`0x42A579`
+     (`0x42A545`–`0x42A554`, meaning [H]) | `0x42A55A`–`0x42A579`.
+     Layer roles [H] (names; sizes/offsets [V from the FL13b run on the real
+     `MAIN.WLD`], stacked draw at (160, 51), the three keyframes in order):
+     pose 0 = 22 × 8, dx −10, dy −22, the BONUS text (shown only on bonus
+     levels); pose 1 = 34 × 16, dx −16, dy −16, the **bottom** half of the gold
+     frame, **mirrored horizontally**; pose 2 = 34 × 16, dx −16, dy −37, the
+     top half (unmirrored). The flip comes from the maintainer's retail
+     screenshot (console capture); the mirror axis (about the part origin:
+     dx' = −(dx + width), columns reversed, so the content keeps the top
+     half's x-range) is [H].
   5. the spare helmet, only if `0x59F1E4` | `HELM`, pose ((`+0x80` >> 2) & 7) ·
      2 | (160, 51) | `0x42A581`–`0x42A5BD`
   6. the lemming figure | `DREI`, pose 1 while `0x52C700` > 0 (decremented per
@@ -2131,6 +2140,12 @@ runtime from `MAIN.WLD` (nothing is stored). A pose is one keyframe (the box
   lives (`GameState.lives`, face `ZWEI`). **Initial only:** freed lemmings "0",
   weapon count "0" (selection and counts: FL15e); the spare helmet (draw 5) is
   not drawn (flag 0 in L1).
+- **Box layers (FL13b):** `HudPart.flip_layers` / `bonus_layers` are per-part,
+  data-driven. `EINS`: layer 1 (bottom half) mirrored; layer 0 (BONUS text)
+  drawn only when `Hud.bonus_level` (default False, L1). Layer-role naming, the
+  mirror axis and the bonus condition are [H] (§2.12.d draw 4 is the only code
+  hint); sizes/offsets and the flip are as §2.12.d. With no helmet (L1) the box
+  is the frame alone.
 - **[H]:** digit → pose = digit (`KLEI`/`GROS` carry 10 keyframes); the weapon
   icon is drawn dimmed (each RGB565 channel halved) for the `0xA0` argument;
   the face, box and "greyed" readings; the flash timer `0x52C700` (figure pose 1)
