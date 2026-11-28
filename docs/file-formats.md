@@ -2538,7 +2538,7 @@ every `spawned`, non-`static_fallback` enemy is tested against the hero (§2.13.
   ±2.0 by facing, `0x59E94C` and `0x59E764` := 0. **A stomp does not kill** and never changes the
   enemy; the kill is FL15d.
 - **Hurt** (`0x412E30`), one effect per tick, none while `hurt_timer != 0`, dying, game over or
-  complete: without the helmet (`GameState.helmet`, `0x52C570`; never set until FL15c) a death —
+  complete: without the helmet (`GameState.helmet`, `0x52C570`; set by `pick_up_helmet` (§2.14.m), which only FL15d's `Pots` call, or the `--helmet` QA hook) a death —
   `death_timer` 300, `hurt_timer` 1000, `vy` −4.0, clip `OHNO` (rate 76), input ignored, no
   terrain collision, gravity 0.125 capped at 6.0; the life is lost 50 ticks after the hit (the body
   freezes), game over at 0 lives after 150, else the respawn after 214 (as FL11's pit rule; the pit
@@ -3027,6 +3027,54 @@ maintainer (D7) and TUMB graded cheap. `[H]`: the steep-slope ground motion
 (§2.9), whether the throw event fires on the tick or the draw, how a control
 scheme row is chosen, `+0x70` bit `0x2`, `0x42FB30`'s effect, sound meanings,
 the role of `0x4245BB`, the `0x40D570` sound-call variant.
+
+#### §2.14.m FL15c implementation notes
+
+Module `engine/helmet.py` (hero side only; no target is touched, the hit is FL15d). Pure
+step functions over `GameState`, no random number drawn.
+
+- **Input and counters.** `Input.throw` is level-triggered; the edge comes from
+  `Player.prev_throw`. `GameState` carries `helmet` (`0x52C570`), `helmet_flying` (`0x59E944`),
+  `spare_helmet` (`0x59F1E4`), `weapon_select` (`0x52C58C`) and the six `weapon_counts`; the reset
+  values are `False`, `False`, `False`, 1 and `[0]*6` (§2.14.i). The throw needs the helmet worn
+  and reads no count (counts never change; the log line `helmet thrown, count 1 -> 0` is the
+  label of the event, not a count change).
+- **`pick_up_helmet`** [V `0x42C8E8`–`0x42C90B`]: if the helmet is worn or in flight the spare
+  flag is set, else the helmet is worn. Only FL15d's `Pots` call it. A helmet in flight is given
+  back on level (re)entry [V `0x40F741`–`0x40F753`].
+- **Throw.** On a new throw edge with the helmet worn and no throw in progress, the hero hops
+  (`vy` −4.0, unless airborne or ducking) and plays `THR1`/`THR2`/`THR3` one-shot at rates
+  96/91/64 (7/7/5 poses). The release pose is 4/4/2 with offsets (22, −41)/(25, −24)/(14, −26)
+  from the feet origin, x mirrored by facing [M]. `spawn_projectile` runs when the release pose
+  is reached, after the hero update; the helmet first moves on the next tick. A hurt cancels
+  a throw in progress (`Player.cancel_throw`).
+- **Projectile** (`Projectile`, §2.14.e): spawned at the keyframe offset + 16 (+5 when
+  ducking); out for 18 ticks at vx 5.0 + 3/4 of the hero's vx by facing, vy 3.0, rise 0.1875
+  (0.125 with Down held) to −2.5, hovering 24 px over the floor; then the homing return
+  (vx cap 5.5, vy step 0.1875); no terrain collision. Caught within the hero's catch window
+  → `helmet` back, `helmet_flying` off; the caught projectile is removed 12 ticks later
+  [derived]. Box (−10, −18, 10, −1), not mirrored [M]; trail of 16 positions.
+- **Hurt interplay.** A contact hurt with the helmet worn **or in flight** (`0x52C570` or
+  `0x59E944` [V]) takes the helmet-lost path: helmet and flight flag cleared, projectile
+  released, `hurt_timer` 180, no death; the hurt also cancels a throw in progress and a spin.
+  A pit death while the helmet is in flight gives it back (`_return_helmet`).
+- **`attack_hits(snapshot)`** returns the `SPIN` box (when spinning) followed by
+  `helmet_hits(snapshot)`: the helmet's world box, `[]` when none or caught. This is the one query
+  FL15d reads.
+- **`Snapshot` fields** (old saves load with defaults): `helmet_flying`, `spare_helmet`,
+  `weapon_select`, `weapon_counts`, `throw_active`, `throw_clip`, `throw_phase`,
+  `throw_released`, `prev_throw`, `projectile` (a dict, `Projectile.to_dict`).
+- **Slice report.** A `helmet:` block (`helmet_report`): the start state, spare, weapon and counts,
+  plus a `final:` line when the helmet state changed; the `attacks:` block prints the throw rules
+  line after the SPIN one.
+- **`--helmet` QA hook** (`slice --helmet`, `run_slice(start_helmet=True)`): L1 holds no free
+  `HELM` (its helmets are in two `Pots`, FL15d), so the hero starts without the helmet and the
+  throw is exercised synthetically or with `--helmet`.
+- **`[H]` list** (exactly as `RULES_LINE` in `helmet.py`): the return rising stage is bounded by
+  the 12-tick counter; the hover is omitted when there is no floor; the Up-held variant is not
+  implemented (no up input); spawn on the tick vs on the draw; the catch box uses the `STA1` top;
+  the trail is drawn opaque (fade not drawn); sounds `0x30`/`0x13`/`0x37` are not played; the
+  `HELM` drop on a hurt is not drawn; a throw is cancelled by a hurt; target hits are FL15d.
 
 ## 3. `SFX/*.WAV` **[V]**
 

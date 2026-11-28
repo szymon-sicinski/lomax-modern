@@ -218,6 +218,9 @@ class Input:
     right: bool = False
     jump: bool = False
     down: bool = False
+    #: Level-triggered like ``jump``; the throw edge is derived from
+    #: ``Player.prev_throw`` (FL15c, §2.14.d).
+    throw: bool = False
 
 
 @dataclass
@@ -277,6 +280,16 @@ class Player:
     spin_phase: int = 0
     prev_jump: bool = False
     spin_started: bool = False  # transient: this step_player call began a fresh spin
+    # FL15c helmet throw (engine/helmet.py): state bit 0x100, the THR clip being drawn,
+    # its 1/256-pose position, whether the event keyframe has fired, the previous tick's
+    # throw flag, and two transients set by ``step_player``.
+    throw_active: bool = False
+    throw_clip: str = ""
+    throw_phase: int = 0
+    throw_released: bool = False
+    prev_throw: bool = False
+    throw_started: bool = False  # transient: this step_player call began a throw
+    throw_release_now: bool = False  # transient: the event keyframe fired this call
 
     @property
     def spin_active(self) -> bool:
@@ -287,6 +300,13 @@ class Player:
         self.spin_air = False
         self.spin_ground = 0
         self.spin_phase = 0
+
+    def cancel_throw(self) -> None:
+        """Hurt, death and respawn end a throw in progress [H] (the original's gate is unread)."""
+        self.throw_active = False
+        self.throw_clip = ""
+        self.throw_phase = 0
+        self.throw_released = False
 
     @property
     def centre_x(self) -> float:

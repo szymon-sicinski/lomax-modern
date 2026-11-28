@@ -19,6 +19,7 @@ from .attack import attack_report
 from .contact import contact_report
 from .enemies import enemies_report
 from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
+from .helmet import helmet_report
 from .hud import hud_report
 from .level import (
     PLAYER_IDLE_ANIM,
@@ -112,6 +113,8 @@ class SliceReport:
     contacts: str = ""
     #: The ``attacks:`` block (:func:`lomax_modern.engine.attack.attack_report`).
     attacks: str = ""
+    #: The ``helmet:`` block (:func:`lomax_modern.engine.helmet.helmet_report`).
+    helmet: str = ""
 
     def format(self) -> str:
         if self.spawn_name is not None:
@@ -204,6 +207,8 @@ class SliceReport:
             lines.append(self.contacts)
         if self.attacks:
             lines.append(self.attacks)
+        if self.helmet:
+            lines.append(self.helmet)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -222,6 +227,7 @@ def run_slice(
     backdrop_planes: tuple[int, ...] = (),
     script: InputScript | None = None,
     on_frame: FrameSink | None = None,
+    start_helmet: bool = False,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -238,6 +244,9 @@ def run_slice(
     presenter passes the path the install check resolved, so a lower-case
     ``worlds/`` folder (or an install found one level down) runs without
     renaming the user's files.
+
+    ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
+    ``HELM``, the first comes from a ``Pots``, FL15d).
     """
     script = script or default_script
     root = Path(game_dir)
@@ -252,6 +261,7 @@ def run_slice(
 
     level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
     state = new_game_state(level)
+    state.helmet = start_helmet
     spawn_pos = (
         (float(level.spawn[0]), float(level.spawn[1]))
         if level.spawn is not None
@@ -345,5 +355,6 @@ def run_slice(
         enemies=enemies_report(state),
         contacts=contact_report(state),
         attacks=attack_report(state),
+        helmet=helmet_report(state, start_helmet=start_helmet),
     )
     return report, final_frame

@@ -67,7 +67,7 @@ EFFECT_HELMET = "helmet lost, 180-tick hurt window"
 RULES_LINE = (
     "contact rules: box overlap -> stomp (bounce, enemy unharmed) / death without helmet "
     "/ helmet lost [V §2.13.g]; hero box = STA1/WALK/JMP1/JMP2/DUCK clip boxes [M], "
-    "other clips STA1 [H]; knockback persistence, overlap edges, enemy reset on respawn "
+    "other clips (incl. THR1/THR2/THR3) STA1 [H]; knockback persistence, overlap edges, enemy reset on respawn "
     "[H]; stomp effect PLO2 not drawn [H]; kill by hero attack = FL15d"
 )
 
@@ -142,9 +142,12 @@ def step_contact(state: GameState) -> None:
         if is_stomp(player, feet[1], box[3], e):
             _apply_stomp(player)
             effect = EFFECT_STOMP
-        elif state.helmet:
+        elif state.helmet or state.helmet_flying:  # 0x52C570 or 0x59E944 [V]
             player.cancel_spin()
+            player.cancel_throw()
             state.helmet = False
+            state.helmet_flying = False  # the projectile is released, the helmet is lost
+            state.projectile = None
             state.hurt_timer = HELMET_HURT_TIMER
             player.vy = HELMET_VY
             player.on_ground = False
@@ -153,6 +156,7 @@ def step_contact(state: GameState) -> None:
             effect = EFFECT_HELMET
         else:
             player.cancel_spin()
+            player.cancel_throw()
             state.death_timer = DEATH_TIMER
             state.hurt_timer = DEATH_HURT_TIMER
             state.hurt_by = e.index
