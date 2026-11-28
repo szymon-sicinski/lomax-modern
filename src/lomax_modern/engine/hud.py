@@ -76,6 +76,11 @@ class HudPart:
     tens at ``tens_origin`` only when non-zero) or ``"sprite"`` (``pose`` gives
     the pose index from the tick).  ``stacked`` draws every keyframe of the clip
     as layers of one pose (the box, three layers [V by hud_boxes]).
+
+    Stacked parts take per-layer rules, keyed by the layer's pose index in the
+    clip: ``flip_layers`` are mirrored horizontally about the part origin
+    (dx' = -(dx + width), columns reversed; axis choice [H]) and
+    ``bonus_layers`` are drawn only when :attr:`Hud.bonus_level` is set [H].
     """
 
     order: int
@@ -87,6 +92,8 @@ class HudPart:
     pose: Callable[[int], int] = lambda _tick: 0
     dim: bool = False
     stacked: bool = False
+    flip_layers: frozenset[int] = frozenset()
+    bonus_layers: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -151,11 +158,20 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
         False,
         (
             HudPart(1, "Display.KLEI", "digits", (138, 41), (133, 41), _freed),
-            HudPart(4, "Display.EINS", "sprite", (160, 51), stacked=True),
+            HudPart(
+                4,
+                "Display.EINS",
+                "sprite",
+                (160, 51),
+                stacked=True,
+                flip_layers=frozenset({1}),
+                bonus_layers=frozenset({0}),
+            ),
             HudPart(6, "Display.DREI", "sprite", (130, 51)),
         ),
         _freed,
-        note="figure Display.DREI pose 0 + freed count + box Display.EINS; "
+        note="figure Display.DREI pose 0 + freed count + box Display.EINS "
+        "(frame bottom half mirrored, BONUS text only when bonus_level [H]); "
         "spare helmet (draw 5) not drawn: flag 0 in L1",
     ),
     HudElement(
@@ -213,8 +229,13 @@ class Hud:
         self,
         clips: dict[str, HudClip],
         elements: tuple[HudElement, ...] = HUD_ELEMENTS,
+        bonus_level: bool = False,
     ) -> None:
         self.clips = clips
+        #: [H] Whether the box shows its BONUS text layer.  Nothing in the code
+        #: or data says when this applies beyond §2.12.d draw 4 ("+0x70 := 0
+        #: when the bonus flag is set"); L1 = False.
+        self.bonus_level = bonus_level
         self.elements = elements
         # Parts in the original's draw order (stable within equal order).
         self.parts = tuple(
@@ -228,23 +249,41 @@ class Hud:
 
     # -- rendering ---------------------------------------------------------
 
-    def _compile(self, clip: HudClip, pose_index: int, dim: bool, stacked: bool):
+    def _compile(
+        self,
+        clip: HudClip,
+        pose_index: int,
+        dim: bool,
+        stacked: bool,
+        flip: frozenset[int] = frozenset(),
+        bonus: frozenset[int] = frozenset(),
+    ):
         palette = self._palette
         assert palette is not None
-        key = (clip.key, pose_index, dim, stacked)
+        key = (clip.key, pose_index, dim, stacked, flip, bonus, self.bonus_level)
         hit = self._spans.get(key)
         if hit is not None:
             return hit
-        layers: Pose
+        layers: list[tuple[HudSprite, bool]]
         if stacked:
-            layers = tuple(layer for pose in clip.poses for layer in pose)
+            layers = [
+                (layer, i in flip)
+                for i, pose in enumerate(clip.poses)
+                if self.bonus_level or i not in bonus
+                for layer in pose
+            ]
         else:
-            layers = clip.poses[pose_index % len(clip.poses)]
+            layers = [
+                (layer, False) for layer in clip.poses[pose_index % len(clip.poses)]
+            ]
         spans: list[_Span] = []
-        for layer in layers:
+        for layer, mirrored in layers:
             w = layer.width
+            dx = -(layer.dx + w) if mirrored else layer.dx
             for row in range(layer.height):
                 line = layer.indices[row * w : (row + 1) * w]
+                if mirrored:
+                    line = line[::-1]
                 x = 0
                 while x < w:
                     if not line[x]:
@@ -256,7 +295,7 @@ class Hud:
                     words = tuple(palette.word(i) for i in line[start:x])
                     if dim:
                         words = tuple((wd >> 1) & DIM_MASK for wd in words)
-                    spans.append(_Span(layer.dy + row, layer.dx + start, words))
+                    spans.append(_Span(layer.dy + row, dx + start, words))
         out = tuple(spans)
         self._spans[key] = out
         return out
@@ -286,11 +325,25 @@ class Hud:
                     part.origin,
                     part.dim,
                     part.stacked,
+                    part.flip_layers,
+                    part.bonus_layers,
                 )
 
-    def _blit(self, pix, vw, vh, clip, pose_index, origin, dim, stacked) -> None:
+    def _blit(
+        self,
+        pix,
+        vw,
+        vh,
+        clip,
+        pose_index,
+        origin,
+        dim,
+        stacked,
+        flip=frozenset(),
+        bonus=frozenset(),
+    ) -> None:
         ox, oy = origin
-        for span in self._compile(clip, pose_index, dim, stacked):
+        for span in self._compile(clip, pose_index, dim, stacked, flip, bonus):
             y = oy + span.rel_y
             if not 0 <= y < vh:
                 continue

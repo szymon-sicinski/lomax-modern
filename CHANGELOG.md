@@ -24,6 +24,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
   (live). Positions and draw order are [V]; digit→pose mapping, the dimming, and the face/box
   meanings are [H]. `slice` prints `hud: 4 elements, 2 live` (or `hud: not drawn (no
   Display/Icons record)`). Not live: weapon selection/counts (FL15e), flash timer, 50 Hz mode.
+- **HUD box fixes (FL13b).** The `EINS` box's bottom frame half is mirrored horizontally and its
+  BONUS text layer is drawn only when `Hud.bonus_level` is set (default off): per-part
+  `flip_layers`/`bonus_layers` in `engine/hud.py`. Layer roles, mirror axis and bonus condition
+  are [H] (`docs/file-formats.md` §2.12.d/f).
 - **Camera (FL12).** The viewport follows the original's rule (`docs/file-formats.md` §2.11.f [V]):
   x = feet − 160 clamped, no dead zone; y eased 1/16 of the error per tick toward feet − 160 with
   a 0.25 px/tick² cap (0.75 reversing), clamped to [16, H − 240]. New `CameraRig` in
