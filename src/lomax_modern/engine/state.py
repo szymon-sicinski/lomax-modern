@@ -48,6 +48,11 @@ from .entities import (
     MAX_LIVES,
     MONEYBAG_BURST_COINS,
     REVIVE_SLACK_BELOW_PX,
+    SPIN_COOLDOWN_TICKS,
+    SPIN_GROUND_TICKS,
+    SPIN_JUMP_HOLD_LIMIT,
+    SPIN_LOOP,
+    SPIN_RATE,
     STA1_POSES,
     STA1_RATE,
     STA2_POSES,
@@ -72,6 +77,7 @@ from .level import (
     PLAYER_JUMP_MOVING_ANIM,
     PLAYER_LAND_ANIM,
     PLAYER_RUN_ANIM,
+    PLAYER_SPIN_ANIM,
     PLAYER_STAND_ANIM,
     PLAYER_WALK_ANIM,
     Level,
@@ -228,6 +234,7 @@ def select_clip(player: Player) -> tuple[str, int]:
 
     Rules (``docs/file-formats.md`` §2.6.2 a; Q38 is answered [V]):
 
+    * spin active (:attr:`Player.spin_active`) → ``SPIN`` at ``spin_phase >> 8``;
     * airborne (``not on_ground``) → :func:`select_air_clip`: ``JMP1``/``JMP2``
       by jump kind, ``FLO1``/``FLO2`` in a fast fall; never a ground clip;
     * grounded with the duck flag set by :func:`step_player` →
@@ -246,6 +253,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     """
     if player.hurt_clip:  # OUCH / OHNO (FL15, §2.13.g): the hurt clip outranks the rest
         return player.hurt_clip, player.hurt_phase >> 8
+    if player.spin_active:  # SPIN (FL15b, §2.14.c): outranks air and ground clips
+        return PLAYER_SPIN_ANIM, player.spin_phase >> 8
     if not player.on_ground:
         return select_air_clip(player)
     if player.duck_shown:
@@ -420,6 +429,43 @@ def _update_air_and_landing(
         )
 
 
+def _update_spin(player: Player, *, was_active: bool, launched: bool) -> None:
+    """One tick of the SPIN bookkeeping, after the landing bookkeeping.
+
+    Air phase: the loop advances at ``SPIN_RATE``.  Touchdown while ``spin_air``
+    [V 0x410ED8-0x410EEB]: ``spin_air`` := 0, ``spin_ground`` := 15, no ``LND1``.
+    Ground phase [V 0x412004-0x41202D]: each tick the counter drops by one; once it
+    is 0 or less it is held at 1 until the 16-tick loop wraps, which ends the spin.
+    [H] convention: the touchdown tick is the first ground-phase tick drawn as SPIN
+    and the wrap tick ends the spin (it is not drawn), so SPIN is drawn for 16 / 15 /
+    17 ticks counted from the touchdown tick for a touchdown at loop tick 0 / 1 / 15
+    (the §2.14.c derived figures); the loop does not advance on the trigger tick, so
+    the first drawn pose is 0.  A new jump launch on the ground cancels it [V 0x410710].
+    """
+    if launched:
+        player.cancel_spin()
+        return
+    if not (was_active or player.spin_air):
+        return
+    wrapped = False
+    if was_active:
+        player.spin_phase += SPIN_RATE
+        if player.spin_phase >= SPIN_LOOP:
+            player.spin_phase -= SPIN_LOOP
+            wrapped = True
+    if player.spin_air and player.on_ground:
+        player.spin_air = False
+        player.spin_ground = SPIN_GROUND_TICKS
+        player.landing_counter = 0  # touchdown arms no LND1
+        player.lnd1_shown = False
+    elif player.spin_ground > 0 and was_active:
+        player.spin_ground -= 1
+        if player.spin_ground <= 0:
+            player.spin_ground = 0 if wrapped else 1
+    if not player.spin_active:
+        player.spin_phase = 0
+
+
 def _update_duck(player: Player, inp: Input) -> None:
     """The one-shot DUCK clip's one tick of bookkeeping.
 
@@ -506,6 +552,20 @@ def step_player(
     Movement is axis-separated (X then Y) so a landing and a wall-hit in the
     same tick resolve independently.  ``on_ground`` is recomputed each tick.
     """
+    spin_was_active = player.spin_active
+    player.spin_started = False
+    # SPIN trigger [V] 0x410726-0x41074D: a newly pressed jump while airborne at the
+    # start of the tick, hold counter below 0x9000, not hurt.  The launch press is on
+    # the ground and a held jump gives no edge, so neither can spin.
+    if (
+        inp.jump
+        and not player.prev_jump
+        and not player.on_ground
+        and player.jump_hold < SPIN_JUMP_HOLD_LIMIT
+        and not player.hurt_clip
+    ):
+        player.spin_started = not spin_was_active
+        player.spin_air = True
     if inp.down and player.on_ground:
         # [H] Holding Down on the ground suppresses horizontal input, so the
         # crouch always starts from rest; airborne input is unaffected.
@@ -522,7 +582,8 @@ def step_player(
     # is kept when the player stops, so a standing player still faces where they
     # were going; the pose resets when they stop.
     if player.vx != 0.0:
-        player.facing = 1 if player.vx > 0 else -1
+        if not player.spin_active:  # facing is frozen while spinning [V] §2.14.c
+            player.facing = 1 if player.vx > 0 else -1
         advance_pose(player, pose_rate_px256(player.vx))
     else:
         player.anim_phase = 0
@@ -579,6 +640,8 @@ def step_player(
             player.jump_hold = JUMP_HOLD_RELEASED
             player.knockback_vx = 0.0
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
+    _update_spin(player, was_active=spin_was_active, launched=launched)
+    player.prev_jump = inp.jump
     _update_duck(player, inp)
     _update_idle(player, rand if rand is not None else default_random_bits())
 
@@ -688,6 +751,10 @@ class GameState:
     death_timer: int = 0
     hurt_by: int = -1
     contacts: list[str] = field(default_factory=list)
+    #: FL15b: ``attack at tick N: spin`` log, and whether the hero's clip at the start
+    #: of this tick was SPIN (targets and the contact loop see the previous clip).
+    attacks: list[str] = field(default_factory=list)
+    spin_seen_by_targets: bool = False
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -696,6 +763,7 @@ class GameState:
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
         if not self.game_over:
+            self.spin_seen_by_targets = self.player.spin_active
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
             if self.death_timer > 0:
@@ -704,6 +772,8 @@ class GameState:
                 step_hurt(self)
             else:
                 step_player(self.level, self.player, inp, rand=self.rand)
+                if self.player.spin_started:
+                    self.attacks.append(f"attack at tick {self.tick_count}: spin")
             step_contact(self)
             self._collect_and_exit()
             self._touch_revives()
@@ -933,6 +1003,15 @@ class Snapshot:
     hurt_phase: int = 0
     knockback_vx: float = 0.0
     hurt_by: int = -1
+    #: FL15b SPIN: ``"spin"`` while active, else ``""``; air flag, ground counter,
+    #: loop position (1/256 pose); ``attack_cooldown`` is always 0 [V] (no timer);
+    #: ``prev_jump`` is the jump-edge memory.  Defaults let old saves load.
+    attack: str = ""
+    attack_air: bool = False
+    attack_ground: int = 0
+    attack_phase: int = 0
+    attack_cooldown: int = 0
+    prev_jump: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -966,6 +1045,12 @@ class Snapshot:
             "hurt_phase": self.hurt_phase,
             "knockback_vx": self.knockback_vx,
             "hurt_by": self.hurt_by,
+            "attack": self.attack,
+            "attack_air": self.attack_air,
+            "attack_ground": self.attack_ground,
+            "attack_phase": self.attack_phase,
+            "attack_cooldown": self.attack_cooldown,
+            "prev_jump": self.prev_jump,
         }
 
     @classmethod
@@ -1002,6 +1087,12 @@ class Snapshot:
             hurt_phase=data.get("hurt_phase", 0),
             knockback_vx=data.get("knockback_vx", 0.0),
             hurt_by=data.get("hurt_by", -1),
+            attack=data.get("attack", ""),
+            attack_air=data.get("attack_air", False),
+            attack_ground=data.get("attack_ground", 0),
+            attack_phase=data.get("attack_phase", 0),
+            attack_cooldown=data.get("attack_cooldown", 0),
+            prev_jump=data.get("prev_jump", False),
         )
 
 
@@ -1038,6 +1129,12 @@ def capture(state: GameState) -> Snapshot:
         hurt_phase=state.player.hurt_phase,
         knockback_vx=state.player.knockback_vx,
         hurt_by=state.hurt_by,
+        attack="spin" if state.player.spin_active else "",
+        attack_air=state.player.spin_air,
+        attack_ground=state.player.spin_ground,
+        attack_phase=state.player.spin_phase,
+        attack_cooldown=SPIN_COOLDOWN_TICKS,
+        prev_jump=state.player.prev_jump,
     )
 
 
@@ -1080,6 +1177,12 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.hurt_clip = snapshot.hurt_clip
     state.player.hurt_phase = snapshot.hurt_phase
     state.player.knockback_vx = snapshot.knockback_vx
+    state.player.prev_jump = snapshot.prev_jump
+    state.player.cancel_spin()
+    if snapshot.attack == "spin":
+        state.player.spin_air = snapshot.attack_air
+        state.player.spin_ground = snapshot.attack_ground
+        state.player.spin_phase = snapshot.attack_phase
     state.camera = CameraRig.snap(state.level, state.player)
     if snapshot.cam_y_fp is not None:
         state.camera.cam_y_fp = snapshot.cam_y_fp

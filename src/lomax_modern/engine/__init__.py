@@ -31,6 +31,7 @@ from .render import (
     render,
     render_tiles,
 )
+from .attack import attack_hits
 from .state import GameState, Snapshot, new_game_state, select_clip, step_player
 from .run import SliceReport, run_slice
 
@@ -47,6 +48,7 @@ __all__ = [
     "Player",
     "SliceReport",
     "Snapshot",
+    "attack_hits",
     "camera",
     "frame_to_rgba",
     "gnmy_marker",
