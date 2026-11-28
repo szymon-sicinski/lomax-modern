@@ -2486,8 +2486,8 @@ state order, the hop in 16.16, the turn order, the look-ahead without the entity
 landing probe and the wake windows of §2.13.b–f. The `STAY` rate is read from the clip data
 (`NmyAnim.rate`, `clip+0x0C`); `JUMP` runs at rate 0 with hand-chosen poses. One enemy per `Henc*`
 placement; no random number is drawn, so `Snapshot.enemies` is a plain int tuple per enemy
-(`enemies.ENEMY_TUPLE_FIELDS`). Contact, stomp, hurt and kill are FL15: enemies are harmless and
-unkillable until then.
+(`enemies.ENEMY_TUPLE_FIELDS`). Contact, stomp and hurt were added by FL15 (§2.13.n); the kill by
+a hero attack is FL15d, so enemies are unkillable until then.
 
 `[H]` items:
 
@@ -2500,6 +2500,35 @@ unkillable until then.
 - the original's slope flag `0x52C5A4` is mapped to the cell's mirror bit (`rising_right`:
   the surface rises toward +x);
 - whether each placement's y lies on a floor is measured by running, not asserted.
+
+#### §2.13.n FL15 implementation notes
+
+Implemented (`engine/contact.py`; `state.py` `GameState.tick`, `select_clip`, `step_player`'s
+`knockback_vx` hook, `_take_life`/`respawn`, `Snapshot`; `run.py` `contacts:`): after `step_player`
+every `spawned`, non-`static_fallback` enemy is tested against the hero (§2.13.g, §2.10.d):
+
+- **Boxes** relative to the feet origin `(int(centre_x), int(y + height))`: hero by clip tag
+  (`STA1`, `WALK`, `JMP1`, `JMP2`, `DUCK` [M, §2.10.c]; any other tag uses `STA1`'s [H]); enemy
+  `STAY` (−9, −24, 9, −3) / `JUMP` (−10, −31, 10, −7) at `(e.x, e.y)` [M]; both mirrored facing
+  left. Overlap uses open intervals.
+- **Stomp** (`0x40FFB6`–`0x410092`, `0x412D90`): hero airborne, `vy > 0`, and last tick's box
+  bottom at or above the enemy's box top → `vy = −4.0`, `y` = previous `y` − 8, `|vx| < 2.0` →
+  ±2.0 by facing, `0x59E94C` and `0x59E764` := 0. **A stomp does not kill** and never changes the
+  enemy; the kill is FL15d.
+- **Hurt** (`0x412E30`), one effect per tick, none while `hurt_timer != 0`, dying, game over or
+  complete: without the helmet (`GameState.helmet`, `0x52C570`; never set until FL15c) a death —
+  `death_timer` 300, `hurt_timer` 1000, `vy` −4.0, clip `OHNO` (rate 76), input ignored, no
+  terrain collision, gravity 0.125 capped at 6.0; the life is lost 50 ticks after the hit (the body
+  freezes), game over at 0 lives after 150, else the respawn after 214 (as FL11's pit rule; the pit
+  rule is suppressed while dying). With the helmet: helmet lost, `hurt_timer` 180, `vy` −5.0, clip
+  `OUCH` (rate 34), input cleared for the 180 ticks, no life lost.
+- Knockback is ±2.5 away from the enemy. No random number is drawn (R9).
+
+`[H]` items (Q59): the open-interval edge convention; the `STA1` fallback box for clips without a
+read row; knockback persistence (applied while airborne, cleared on landing and at the end of the
+hurt window); enemies are not reset on respawn; the stomp's `PLO2` effect (7 ticks) and sound 2 are
+not drawn/played; the `SPIN`/`TUMB` clips, in which the original makes no contact, do not exist yet
+(`contact.hero_box` is where they would opt out).
 
 ### 2.14 The hero's attacks (2026-11-25, FL4c)
 

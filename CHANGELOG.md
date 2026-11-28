@@ -8,6 +8,15 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Henchlemming contact (FL15).** After the hero steps, a living `Henchlemming` whose box
+  overlaps the hero's either bounces the hero (stomp: `vy` -4.0, a harmless bounce, the enemy is
+  never changed), costs the helmet (180-tick hurt window, `OUCH`) or, without a helmet, starts the
+  death sequence (`OHNO`, life lost 50 ticks later, respawn at 214 or game over at 150)
+  (`engine/contact.py`, `docs/file-formats.md` §2.13.n). New `GameState.helmet/hurt_timer/
+  death_timer`, `Player.hurt_clip/hurt_phase/knockback_vx`, saved in `Snapshot` (old saves load),
+  `OUCH`/`OHNO` in the player clip table, and a `contacts:` block in `slice`. `[H]`: overlap edges,
+  the fallback hero box, knockback persistence, no enemy reset on respawn, the stomp `PLO2`
+  effect is not drawn. No kill (FL15d), no helmet pickup (FL15c).
 - **Henchlemming movement (FL14).** The L1 `Henchlemming` hops: init, the 4-state update, the
   16.16 hop with `vy |= 1`, the three turn toggles, the 4-column look-ahead, the landing probe and
   the spawn (80x80) / release (160x110) camera windows follow `docs/file-formats.md` §2.13 [V]

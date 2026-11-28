@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from random import Random
 
+from .contact import end_hurt_tick, step_contact, step_dying, step_hurt
 from .enemies import apply_tuple, enemy_to_tuple, new_enemies, step_enemies
 from .entities import (
     AIR_POSE2_MAX_VY_MOVING,
@@ -243,6 +244,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     Facing is not part of the choice (the sign of ``vx`` only sets
     ``player.facing``).
     """
+    if player.hurt_clip:  # OUCH / OHNO (FL15, §2.13.g): the hurt clip outranks the rest
+        return player.hurt_clip, player.hurt_phase >> 8
     if not player.on_ground:
         return select_air_clip(player)
     if player.duck_shown:
@@ -525,6 +528,11 @@ def step_player(
         player.anim_phase = 0
         player.anim_frame = 0
 
+    if player.knockback_vx != 0.0 and not player.on_ground:
+        # FL15 hurt knockback: overrides the (cleared) input vx while airborne [H];
+        # applied after the facing update so the hero keeps facing the enemy.
+        player.vx = player.knockback_vx
+
     was_grounded = player.on_ground  # capture first, before the jump
     launched = bool(inp.jump and player.on_ground)
     # Physics gate (0x410B19, 0x410BED, 0x410D4A): while the original's lockout
@@ -569,6 +577,7 @@ def step_player(
         if player.on_ground:
             # [H] the original's landing reset of the counter is not traced.
             player.jump_hold = JUMP_HOLD_RELEASED
+            player.knockback_vx = 0.0
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
     _update_duck(player, inp)
     _update_idle(player, rand if rand is not None else default_random_bits())
@@ -671,6 +680,14 @@ class GameState:
     rand: RandomBits = field(default_factory=default_random_bits)
     #: The scrolling camera; ``None`` until first needed (snapped then).
     camera: CameraRig | None = None
+    #: FL15 contact state (``engine/contact.py``): ``helmet`` is ``0x52C570`` (never
+    #: set in this slice); the timers count ticks; ``hurt_by`` is the enemy index
+    #: that dealt the fatal hit (-1 = none); ``contacts`` is the report log.
+    helmet: bool = False
+    hurt_timer: int = 0
+    death_timer: int = 0
+    hurt_by: int = -1
+    contacts: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -680,10 +697,19 @@ class GameState:
         """Advance exactly one 60 Hz logic tick."""
         if not self.game_over:
             step_enemies(self)  # original order: spawn -> entity updates -> hero
-            step_player(self.level, self.player, inp, rand=self.rand)
+            was_hurt = self.hurt_timer > 0 and self.death_timer == 0
+            if self.death_timer > 0:
+                step_dying(self)
+            elif self.hurt_timer > 0:
+                step_hurt(self)
+            else:
+                step_player(self.level, self.player, inp, rand=self.rand)
+            step_contact(self)
             self._collect_and_exit()
             self._touch_revives()
             self._check_fail()
+            if was_hurt:
+                end_hurt_tick(self)
             if not self.game_over:
                 self.camera.update(self.level, self.player)
         self.tick_count += 1
@@ -746,17 +772,33 @@ class GameState:
         player.jump_straight = self.initial_jump_straight
         return player, (int(ix + Player.width / 2), int(iy + Player.height))
 
-    def _check_fail(self) -> None:
-        """Fail rule [H]: the box bottom reaches the plane's bottom edge."""
-        if self.complete or self.player.y + self.player.height < self.level.height_px:
-            return
+    def _take_life(self, note: str = "") -> Player:
+        """Lose one life, log it, and return the respawn body (not yet applied)."""
         before = self.lives
         self.lives -= 1
         player, (fx, fy) = self._respawn_player()
         self.events.append(
             f"life lost at tick {self.tick_count}: lives {before} -> {self.lives}, "
-            f"respawn ({fx}, {fy})"
+            f"respawn ({fx}, {fy}){note}"
         )
+        return player
+
+    def respawn(self) -> None:
+        """Put a fresh hero at the respawn point and clear all hurt/death state."""
+        self.player, _feet_origin = self._respawn_player()
+        self.camera = CameraRig.snap(self.level, self.player)
+        self.hurt_timer = self.death_timer = 0
+        self.hurt_by = -1
+
+    def _check_fail(self) -> None:
+        """Fail rule [H]: the box bottom reaches the plane's bottom edge."""
+        if (
+            self.complete
+            or self.death_timer > 0
+            or self.player.y + self.player.height < self.level.height_px
+        ):
+            return
+        player = self._take_life()
         if self.lives <= 0:
             self.game_over = True
             self.events.append(f"game over at tick {self.tick_count}")
@@ -883,6 +925,14 @@ class Snapshot:
     #: bools as 0/1); ``()`` = the initial, all-unspawned enemies (old saves).  The
     #: living enemy draws no random number (§2.13.h), so no random state is saved.
     enemies: tuple[tuple[int, ...], ...] = ()
+    #: FL15 contact state; defaults let old saves load.
+    helmet: bool = False
+    hurt_timer: int = 0
+    death_timer: int = 0
+    hurt_clip: str = ""
+    hurt_phase: int = 0
+    knockback_vx: float = 0.0
+    hurt_by: int = -1
 
     def to_dict(self) -> dict:
         return {
@@ -909,6 +959,13 @@ class Snapshot:
             "cam_y_fp": self.cam_y_fp,
             "cam_speed_fp": self.cam_speed_fp,
             "enemies": [list(e) for e in self.enemies],
+            "helmet": self.helmet,
+            "hurt_timer": self.hurt_timer,
+            "death_timer": self.death_timer,
+            "hurt_clip": self.hurt_clip,
+            "hurt_phase": self.hurt_phase,
+            "knockback_vx": self.knockback_vx,
+            "hurt_by": self.hurt_by,
         }
 
     @classmethod
@@ -938,6 +995,13 @@ class Snapshot:
             cam_y_fp=data.get("cam_y_fp"),
             cam_speed_fp=data.get("cam_speed_fp", 0),
             enemies=tuple(tuple(e) for e in data.get("enemies", ())),
+            helmet=data.get("helmet", False),
+            hurt_timer=data.get("hurt_timer", 0),
+            death_timer=data.get("death_timer", 0),
+            hurt_clip=data.get("hurt_clip", ""),
+            hurt_phase=data.get("hurt_phase", 0),
+            knockback_vx=data.get("knockback_vx", 0.0),
+            hurt_by=data.get("hurt_by", -1),
         )
 
 
@@ -967,6 +1031,13 @@ def capture(state: GameState) -> Snapshot:
         cam_y_fp=state.camera.cam_y_fp,
         cam_speed_fp=state.camera.speed_fp,
         enemies=tuple(enemy_to_tuple(e) for e in state.entities.enemies),
+        helmet=state.helmet,
+        hurt_timer=state.hurt_timer,
+        death_timer=state.death_timer,
+        hurt_clip=state.player.hurt_clip,
+        hurt_phase=state.player.hurt_phase,
+        knockback_vx=state.player.knockback_vx,
+        hurt_by=state.hurt_by,
     )
 
 
@@ -1002,6 +1073,13 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.coins = snapshot.coins
     state.game_over = snapshot.game_over
     state.entities.touched_revive = snapshot.touched_revive
+    state.helmet = snapshot.helmet
+    state.hurt_timer = snapshot.hurt_timer
+    state.death_timer = snapshot.death_timer
+    state.hurt_by = snapshot.hurt_by
+    state.player.hurt_clip = snapshot.hurt_clip
+    state.player.hurt_phase = snapshot.hurt_phase
+    state.player.knockback_vx = snapshot.knockback_vx
     state.camera = CameraRig.snap(state.level, state.player)
     if snapshot.cam_y_fp is not None:
         state.camera.cam_y_fp = snapshot.cam_y_fp
