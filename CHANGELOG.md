@@ -6,6 +6,15 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **HUD box bottom half is flipped vertically (FL13c).** FL13b mirrored the bottom bracket
+  horizontally, which was nearly invisible because the bracket is almost left-right symmetric.
+  Measured on the real `MAIN.WLD`: layers 1 and 2 of `Display.EINS` are pixel-identical and layer 1
+  carries keyframe flag 0x10 (vertical mirror). `HudPart.vflip_layers` now reverses the rows in
+  place (dx/dy and columns unchanged; in-place choice [H]) (`engine/hud.py`,
+  `docs/file-formats.md` §2.12.d).
+
 ### Added
 
 - **Hero SPIN attack (FL15b, hero side).** Pressing jump again in the air (a new edge, hold

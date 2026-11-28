@@ -78,8 +78,9 @@ class HudPart:
     as layers of one pose (the box, three layers [V by hud_boxes]).
 
     Stacked parts take per-layer rules, keyed by the layer's pose index in the
-    clip: ``flip_layers`` are mirrored horizontally about the part origin
-    (dx' = -(dx + width), columns reversed; axis choice [H]) and
+    clip: ``vflip_layers`` are mirrored vertically in place (row order
+    reversed, dx/dy and column order unchanged; bit 0x10 = vertical [V], the
+    in-place direction [H]) and
     ``bonus_layers`` are drawn only when :attr:`Hud.bonus_level` is set [H].
     """
 
@@ -92,7 +93,7 @@ class HudPart:
     pose: Callable[[int], int] = lambda _tick: 0
     dim: bool = False
     stacked: bool = False
-    flip_layers: frozenset[int] = frozenset()
+    vflip_layers: frozenset[int] = frozenset()
     bonus_layers: frozenset[int] = frozenset()
 
 
@@ -164,14 +165,15 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 "sprite",
                 (160, 51),
                 stacked=True,
-                flip_layers=frozenset({1}),
+                vflip_layers=frozenset({1}),
                 bonus_layers=frozenset({0}),
             ),
             HudPart(6, "Display.DREI", "sprite", (130, 51)),
         ),
         _freed,
         note="figure Display.DREI pose 0 + freed count + box Display.EINS "
-        "(frame bottom half mirrored, BONUS text only when bonus_level [H]); "
+        "(frame bottom half flipped vertically in place [H], "
+        "BONUS text only when bonus_level [H]); "
         "spare helmet (draw 5) not drawn: flag 0 in L1",
     ),
     HudElement(
@@ -279,11 +281,11 @@ class Hud:
         spans: list[_Span] = []
         for layer, mirrored in layers:
             w = layer.width
-            dx = -(layer.dx + w) if mirrored else layer.dx
-            for row in range(layer.height):
+            dx = layer.dx
+            h = layer.height
+            for row in range(h):
                 line = layer.indices[row * w : (row + 1) * w]
-                if mirrored:
-                    line = line[::-1]
+                y_rel = layer.dy + (h - 1 - row if mirrored else row)
                 x = 0
                 while x < w:
                     if not line[x]:
@@ -295,7 +297,7 @@ class Hud:
                     words = tuple(palette.word(i) for i in line[start:x])
                     if dim:
                         words = tuple((wd >> 1) & DIM_MASK for wd in words)
-                    spans.append(_Span(layer.dy + row, dx + start, words))
+                    spans.append(_Span(y_rel, dx + start, words))
         out = tuple(spans)
         self._spans[key] = out
         return out
@@ -325,7 +327,7 @@ class Hud:
                     part.origin,
                     part.dim,
                     part.stacked,
-                    part.flip_layers,
+                    part.vflip_layers,
                     part.bonus_layers,
                 )
 

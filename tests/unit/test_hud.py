@@ -255,15 +255,15 @@ def _row(fb: Framebuffer, y: int, x0: int, n: int) -> list[int]:
     return [_px(fb, x, y) for x in range(x0, x0 + n)]
 
 
-def test_box_bottom_half_is_mirrored_top_is_not(tmp_path: Path) -> None:
+def test_box_bottom_half_is_flipped_vertically_top_is_not(tmp_path: Path) -> None:
     state = new_game_state(_level(tmp_path))
     fb = _draw(_box_hud(), state)
     ox, oy = 160, 51
-    # bottom: mirrored dx' = -(dx + w) = 13, columns reversed (0 = transparent)
-    assert _row(fb, oy - 16, ox + 13, 3) == [0x1000 + 5, 0x1000 + 4, 0x1000 + 3]
-    assert _row(fb, oy - 15, ox + 13, 3) == [0x1000 + 7, 0x1000 + 6, 0]
-    assert _row(fb, oy - 16, ox - 16, 3) == [0, 0, 0]  # not at the unmirrored x
-    # top: unchanged order at dx = -16
+    # bottom: rows reversed in place, columns and dx unchanged (0 = transparent)
+    assert _row(fb, oy - 16, ox - 16, 3) == [0, 0x1000 + 6, 0x1000 + 7]
+    assert _row(fb, oy - 15, ox - 16, 3) == [0x1000 + 3, 0x1000 + 4, 0x1000 + 5]
+    assert _row(fb, oy - 16, ox + 13, 3) == [0, 0, 0]  # no horizontal shift
+    # top: unchanged at dx = -16
     assert _row(fb, oy - 37, ox - 16, 3) == [0x1000 + 8, 0x1000 + 9, 0x1000 + 10]
 
 
@@ -273,5 +273,5 @@ def test_box_bonus_text_only_when_bonus_level(tmp_path: Path) -> None:
     assert _row(_draw(_box_hud(), state), oy - 22, ox - 10, 2) == [0, 0]
     on = _draw(_box_hud(bonus_level=True), state)
     assert _row(on, oy - 22, ox - 10, 2) == [0x1000 + 1, 0x1000 + 2]
-    assert _row(on, oy - 16, ox + 13, 3) == [0x1000 + 5, 0x1000 + 4, 0x1000 + 3]
+    assert _row(on, oy - 16, ox - 16, 3) == [0, 0x1000 + 6, 0x1000 + 7]
     assert Hud({}).bonus_level is False
