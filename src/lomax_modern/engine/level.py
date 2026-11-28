@@ -84,6 +84,11 @@ PLAYER_FASTFALL_MOVING_ANIM = "FLO2"
 #: ducks while grounded and Down is held.
 PLAYER_DUCK_ANIM = "DUCK"
 
+#: The hurt clips (FL15, §2.13.g): ``OUCH`` when the helmet is lost (rate 34),
+#: ``OHNO`` on death (rate 76), in 1/256 pose per tick.
+PLAYER_HURT_ANIM = "OUCH"
+PLAYER_DEATH_ANIM = "OHNO"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -100,6 +105,8 @@ PLAYER_CLIP_TAGS = (
     PLAYER_JUMP_MOVING_ANIM,
     PLAYER_FASTFALL_ANIM,
     PLAYER_FASTFALL_MOVING_ANIM,
+    PLAYER_HURT_ANIM,
+    PLAYER_DEATH_ANIM,
 )
 
 

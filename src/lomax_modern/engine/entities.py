@@ -254,6 +254,11 @@ class Player:
     idle_clip_tag: str = ""  # "" = frozen STA1; else the clip being played once
     idle_frame: int = 0  # its pose index
     idle_phase: int = 0  # its 1/256-pose position
+    # FL15 hurt state (engine/contact.py): the OUCH/OHNO clip being drawn ("" = none),
+    # its 1/256-pose position, and the knockback vx applied while airborne [H].
+    hurt_clip: str = ""
+    hurt_phase: int = 0
+    knockback_vx: float = 0.0
 
     @property
     def centre_x(self) -> float:

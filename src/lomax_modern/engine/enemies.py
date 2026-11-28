@@ -4,8 +4,8 @@ Implements ``docs/file-formats.md`` §2.13.b-f (handler ``0x42DD70``-``0x42DFDF`
 landing probe ``0x414450``, look-ahead ``0x414510``, same-kind probe
 ``0x4146A0``, wake rule ``0x412450``/``0x40F040``).  Pure functions on a
 :class:`~lomax_modern.engine.entities.Henchlemming` and a level that offers
-``floor_probe(x, y, rows)`` and ``width_px``.  Contact, stomp, hurt and kill are
-FL15: here the enemy is harmless and unkillable.  The living behaviour draws no
+``floor_probe(x, y, rows)`` and ``width_px``.  Contact, stomp and hurt live in
+``contact.py`` (FL15); the kill is FL15d: the enemy is unkillable.  The living behaviour draws no
 random number (§2.13.h).
 """
 
@@ -332,6 +332,7 @@ def enemies_report(state: GameState) -> str:
     lines.append(
         "  rules: hop-only STAY/JUMP, turns at ledges/walls/same-kind [V §2.13]; "
         "wake = spawn 80x80 / release 160x110 windows around the camera [V]; "
-        "contact, stomp and kill are FL15 (enemies are harmless and unkillable here)"
+        "contact/stomp/hurt: see contacts (FL15); kill by hero attack is FL15d "
+        "(enemies are unkillable here)"
     )
     return "\n".join(lines)

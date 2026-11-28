@@ -1,0 +1,217 @@
+"""Henchlemming contact with the hero (FL15): overlap, stomp bounce, hurt, death.
+
+Implements ``docs/file-formats.md`` §2.13.g (contact and death), §2.10.d (hurt
+routine ``0x412E30``, death timer) and §2.10.c (hero clip boxes).  Tags: [V]
+verified, [M] measured, [H] hypothesis (unread in the original).
+
+There is **no kill** here: a stomp is only a harmless bounce and the enemy is
+never modified by contact (the kill is FL15d).  The ``SPIN``/``TUMB`` hero clips,
+in which the original makes no contact, do not exist yet; :func:`hero_box` is the
+hook where they would return ``None`` [H].  No random number is drawn.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from .entities import Henchlemming, Input, Player
+
+if TYPE_CHECKING:
+    from .state import GameState
+
+# --- hero clip boxes, relative to the feet origin: (left, top, right, bottom) --
+# [M, §2.10.c].  A clip with no row falls back to STA1's box [H].
+HERO_BOX_FALLBACK_TAG = "STA1"
+HERO_BOXES: dict[str, tuple[int, int, int, int]] = {
+    "STA1": (-9, -41, 9, -1),
+    "WALK": (-9, -42, 9, -1),
+    "JMP1": (-11, -31, 11, -4),
+    "JMP2": (-10, -33, 12, -2),
+    "DUCK": (-11, -19, 15, -1),
+}
+
+# --- enemy clip boxes, relative to ``(e.x, e.y)`` [M, §2.13.e] ------------------
+ENEMY_BOXES: dict[str, tuple[int, int, int, int]] = {
+    "STAY": (-9, -24, 9, -3),
+    "JUMP": (-10, -31, 10, -7),
+}
+
+# --- stomp (0x40FFB6-0x410092, effect 0x412D90) --------------------------------
+STOMP_VY = -4.0
+STOMP_LIFT_PX = 8  # y := previous y - 8
+STOMP_MIN_VX = 2.0  # |vx| < 2.0 -> +-2.0 by facing
+STOMP_JUMP_HOLD = 0  # 0x59E94C := 0
+STOMP_JUMP_LOCKOUT = 0  # 0x59E764 := 0
+
+# --- hurt (0x412E30) -----------------------------------------------------------
+DEATH_TIMER = 300
+DEATH_HURT_TIMER = 1000
+DEATH_VY = -4.0
+DEATH_GRAVITY = 0.125  # 0x410B27-0x410B50
+DEATH_MAX_VY = 6.0
+DEATH_LIFE_LOST_AT = 250  # 50 ticks after the hit
+DEATH_GAME_OVER_AT = 150
+DEATH_RESPAWN_AT = 86  # 214 ticks after the hit
+HELMET_HURT_TIMER = 180
+HELMET_VY = -5.0
+KNOCKBACK_VX = 2.5  # sign by side; persistence while airborne is [H]
+HURT_CLIP_HELMET = "OUCH"
+HURT_CLIP_DEATH = "OHNO"
+HURT_CLIP_RATES = {HURT_CLIP_HELMET: 34, HURT_CLIP_DEATH: 76}  # 1/256 pose per tick
+
+EFFECT_STOMP = "stomp bounce"
+EFFECT_DEATH = "death (no helmet)"
+EFFECT_HELMET = "helmet lost, 180-tick hurt window"
+
+RULES_LINE = (
+    "contact rules: box overlap -> stomp (bounce, enemy unharmed) / death without helmet "
+    "/ helmet lost [V §2.13.g]; hero box = STA1/WALK/JMP1/JMP2/DUCK clip boxes [M], "
+    "other clips STA1 [H]; knockback persistence, overlap edges, enemy reset on respawn "
+    "[H]; stomp effect PLO2 not drawn [H]; kill by hero attack = FL15d"
+)
+
+
+def hero_box(tag: str, facing: int) -> tuple[int, int, int, int]:
+    """The hero's box for clip ``tag``, mirrored about the origin column facing left."""
+    left, top, right, bottom = HERO_BOXES.get(tag, HERO_BOXES[HERO_BOX_FALLBACK_TAG])
+    if facing < 0:
+        left, right = -right, -left
+    return left, top, right, bottom
+
+
+def enemy_box(e: Henchlemming) -> tuple[int, int, int, int]:
+    left, top, right, bottom = ENEMY_BOXES[e.clip]
+    if e.facing_left:
+        left, right = -right, -left
+    return left, top, right, bottom
+
+
+def boxes_overlap(
+    a: tuple[int, int, int, int], a_origin: tuple[int, int],
+    b: tuple[int, int, int, int], b_origin: tuple[int, int],
+) -> bool:
+    """Open-interval overlap (strict ``<``; the original's edge convention is unread [H])."""
+    return (
+        a_origin[0] + a[0] < b_origin[0] + b[2]
+        and b_origin[0] + b[0] < a_origin[0] + a[2]
+        and a_origin[1] + a[1] < b_origin[1] + b[3]
+        and b_origin[1] + b[1] < a_origin[1] + a[3]
+    )
+
+
+def is_stomp(player: Player, feet_y: int, hero_bottom: int, e: Henchlemming) -> bool:
+    """Airborne, descending, and last tick's box bottom at or above the enemy's top."""
+    if player.on_ground or player.vy <= 0:
+        return False
+    previous_feet_y = feet_y - player.vy
+    return previous_feet_y + hero_bottom <= e.y + enemy_box(e)[1]
+
+
+def _apply_stomp(player: Player) -> None:
+    previous_y = player.y - player.vy
+    player.vy = STOMP_VY
+    player.y = previous_y - STOMP_LIFT_PX
+    if abs(player.vx) < STOMP_MIN_VX:
+        player.vx = STOMP_MIN_VX * player.facing
+    player.jump_hold = STOMP_JUMP_HOLD
+    player.jump_lockout = STOMP_JUMP_LOCKOUT
+    player.on_ground = False
+
+
+def _knockback(player: Player, feet_x: int, e: Henchlemming) -> float:
+    return -KNOCKBACK_VX if e.x > feet_x else KNOCKBACK_VX
+
+
+def step_contact(state: GameState) -> None:
+    """Test the hero against every living enemy; at most one effect per tick."""
+    from .state import _feet, select_clip
+
+    if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over or state.complete:
+        return
+    player = state.player
+    feet = _feet(player)
+    box = hero_box(select_clip(player)[0], player.facing)
+    for e in state.entities.enemies:
+        if not e.spawned or e.static_fallback:
+            continue
+        if not boxes_overlap(box, feet, enemy_box(e), (e.x, e.y)):
+            continue
+        if is_stomp(player, feet[1], box[3], e):
+            _apply_stomp(player)
+            effect = EFFECT_STOMP
+        elif state.helmet:
+            state.helmet = False
+            state.hurt_timer = HELMET_HURT_TIMER
+            player.vy = HELMET_VY
+            player.on_ground = False
+            player.hurt_clip, player.hurt_phase = HURT_CLIP_HELMET, 0
+            player.knockback_vx = _knockback(player, feet[0], e)
+            effect = EFFECT_HELMET
+        else:
+            state.death_timer = DEATH_TIMER
+            state.hurt_timer = DEATH_HURT_TIMER
+            state.hurt_by = e.index
+            player.vy = DEATH_VY
+            player.on_ground = False
+            player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
+            player.knockback_vx = _knockback(player, feet[0], e)
+            effect = EFFECT_DEATH
+        state.contacts.append(
+            f"contact at tick {state.tick_count}: henchlemming {e.index}, effect {effect}"
+        )
+        return
+
+
+def advance_hurt_pose(player: Player) -> None:
+    rate = HURT_CLIP_RATES.get(player.hurt_clip, 0)
+    player.hurt_phase += rate
+
+
+def step_hurt(state: GameState) -> None:
+    """One tick of the helmet-lost window: input cleared, normal physics."""
+    from .state import step_player
+
+    step_player(state.level, state.player, Input(), rand=state.rand)
+    advance_hurt_pose(state.player)
+
+
+def end_hurt_tick(state: GameState) -> None:
+    """Count the helmet-lost window down by one (end of a tick that began hurt)."""
+    state.hurt_timer -= 1
+    if state.hurt_timer == 0:
+        player = state.player
+        player.hurt_clip, player.hurt_phase, player.knockback_vx = "", 0, 0.0
+
+
+def step_dying(state: GameState) -> None:
+    """One tick of the death sequence; the pit rule is suppressed meanwhile."""
+    from .state import _resolve_x
+
+    player = state.player
+    state.death_timer -= 1
+    advance_hurt_pose(player)
+    if state.death_timer >= DEATH_LIFE_LOST_AT:
+        player.vy = min(player.vy + DEATH_GRAVITY, DEATH_MAX_VY)
+        player.y += player.vy  # no terrain collision
+        player.vx = player.knockback_vx
+        player.x += player.vx
+        _resolve_x(state.level, player)
+    if state.death_timer == DEATH_LIFE_LOST_AT:
+        player.vx = player.vy = player.knockback_vx = 0.0  # the body freezes
+        state._take_life(f" (henchlemming {state.hurt_by} contact)")
+    if state.death_timer == DEATH_GAME_OVER_AT and state.lives <= 0:
+        state.game_over = True
+        state.events.append(f"game over at tick {state.tick_count}")
+    elif state.death_timer == DEATH_RESPAWN_AT and state.lives > 0:
+        state.respawn()
+
+
+def contact_report(state: GameState) -> str:
+    """The ``contacts:`` block of the slice report."""
+    if state.contacts:
+        lines = [f"contacts: {len(state.contacts)}"]
+        lines += [f"  {c}" for c in state.contacts]
+    else:
+        lines = [f"contacts: none in {state.tick_count} ticks"]
+    lines.append(f"  {RULES_LINE}")
+    return "\n".join(lines)

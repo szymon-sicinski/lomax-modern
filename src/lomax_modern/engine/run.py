@@ -15,6 +15,7 @@ from typing import Callable
 
 from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
+from .contact import contact_report
 from .enemies import enemies_report
 from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .hud import hud_report
@@ -106,6 +107,8 @@ class SliceReport:
     hud: str = ""
     #: The ``enemies:`` block (:func:`lomax_modern.engine.enemies.enemies_report`).
     enemies: str = ""
+    #: The ``contacts:`` block (:func:`lomax_modern.engine.contact.contact_report`).
+    contacts: str = ""
 
     def format(self) -> str:
         if self.spawn_name is not None:
@@ -194,6 +197,8 @@ class SliceReport:
             lines.append(self.hud)
         if self.enemies:
             lines.append(self.enemies)
+        if self.contacts:
+            lines.append(self.contacts)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -333,5 +338,6 @@ def run_slice(
         coins=state.coins,
         hud=hud_report(level.hud, state),
         enemies=enemies_report(state),
+        contacts=contact_report(state),
     )
     return report, final_frame
