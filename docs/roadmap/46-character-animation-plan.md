@@ -10,7 +10,8 @@
 > chosen by `|vx|`, `JMP1`/`JMP2`, `FLO1`/`FLO2`, `LND1`, and `DUCK` while Down
 > is held.
 >
-> - **Still deferred** (§2.3, §6): the attack clips (`THR1`–`THR3`, `SPIN`);
+> - **Still deferred** (§2.3, §6): the throw clips (`THR1`–`THR3`; `SPIN` is
+>   implemented by FL15b, hero side only, no target effect);
 >   hurt/death (`OUCH`, `OHNO`, `TUMB`, `DIZZ`, `PLOP`, `PLO2`, `DROW`, `BOOM`);
 >   climb/helicopter/jet-pad/build/dig/doors (`CLIM`, `CLI2`–`CLI4`, `JPAD`,
 >   `HELI`, `HEL0`–`HEL8`, `BUI1`, `BUI2`, `DIG1`, `WAHL`, `IN`, `OUT`); slope

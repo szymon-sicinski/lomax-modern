@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .entities import Henchlemming, Input, Player
+from .entities import SPIN_BOX, Henchlemming, Input, Player
 
 if TYPE_CHECKING:
     from .state import GameState
@@ -28,6 +28,7 @@ HERO_BOXES: dict[str, tuple[int, int, int, int]] = {
     "JMP1": (-11, -31, 11, -4),
     "JMP2": (-10, -33, 12, -2),
     "DUCK": (-11, -19, 15, -1),
+    "SPIN": SPIN_BOX,  # [M] not mirrored by facing (symmetric)
 }
 
 # --- enemy clip boxes, relative to ``(e.x, e.y)`` [M, §2.13.e] ------------------
@@ -128,6 +129,8 @@ def step_contact(state: GameState) -> None:
 
     if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over or state.complete:
         return
+    if state.spin_seen_by_targets:  # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop
+        return
     player = state.player
     feet = _feet(player)
     box = hero_box(select_clip(player)[0], player.facing)
@@ -140,6 +143,7 @@ def step_contact(state: GameState) -> None:
             _apply_stomp(player)
             effect = EFFECT_STOMP
         elif state.helmet:
+            player.cancel_spin()
             state.helmet = False
             state.hurt_timer = HELMET_HURT_TIMER
             player.vy = HELMET_VY
@@ -148,6 +152,7 @@ def step_contact(state: GameState) -> None:
             player.knockback_vx = _knockback(player, feet[0], e)
             effect = EFFECT_HELMET
         else:
+            player.cancel_spin()
             state.death_timer = DEATH_TIMER
             state.hurt_timer = DEATH_HURT_TIMER
             state.hurt_by = e.index

@@ -156,6 +156,7 @@ def test_clip_loader_takes_any_tag_not_a_fixed_pair(tmp_path: Path) -> None:
         PLAYER_FASTFALL_MOVING_ANIM,
         "OUCH",
         "OHNO",
+        "SPIN",
     )
     # ``STA1`` and ``RUN`` are declared but this file has no such clips: absent, not invented.
     # ``DUCK`` is a declared tag since AN5, so it loads by default as well.
@@ -357,6 +358,7 @@ def test_slice_report_names_the_clips_it_drew_and_counts_every_tick(
         PLAYER_FASTFALL_MOVING_ANIM,
         "OUCH",
         "OHNO",
+        "SPIN",
     )
     clips = (
         _hero_clips()
@@ -397,6 +399,7 @@ def test_slice_report_names_the_clips_it_drew_and_counts_every_tick(
         PLAYER_FASTFALL_MOVING_ANIM: 0,
         "OUCH": 0,
         "OHNO": 0,
+        "SPIN": 0,
     }
 
     line = next(

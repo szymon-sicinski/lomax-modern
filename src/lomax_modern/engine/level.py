@@ -89,6 +89,9 @@ PLAYER_DUCK_ANIM = "DUCK"
 PLAYER_HURT_ANIM = "OUCH"
 PLAYER_DEATH_ANIM = "OHNO"
 
+#: The hero's spin attack clip (FL15b, §2.14.c): 8 poses, rate forced to 128.
+PLAYER_SPIN_ANIM = "SPIN"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -107,6 +110,7 @@ PLAYER_CLIP_TAGS = (
     PLAYER_FASTFALL_MOVING_ANIM,
     PLAYER_HURT_ANIM,
     PLAYER_DEATH_ANIM,
+    PLAYER_SPIN_ANIM,
 )
 
 

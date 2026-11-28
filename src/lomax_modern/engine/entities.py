@@ -194,6 +194,16 @@ HENCH_SPAWN_PHASE_TICK = 0  # [H] tick_count % 4 == 0 runs field 0
 HENCH_DESPAWN_PERIOD = 3  # [V] phase cycles 0-2
 HENCH_DESPAWN_PHASE_TICK = 1  # [H] tick_count % 3 == 1 runs class 1
 
+#: Hero SPIN attack (FL15b, docs/file-formats.md §2.14.c).  Rates are in 1/256 pose
+#: per tick; the loop is SPIN_POSES * 256 / SPIN_RATE = 16 ticks.
+SPIN_RATE = 128  # [V] 0x411FDF, rate forced to 128
+SPIN_POSES = 8  # [M] SPIN clip pose count
+SPIN_GROUND_TICKS = 15  # [V] 0x410ED8, touchdown sets 0x498F70 := 15
+SPIN_JUMP_HOLD_LIMIT = 0x9000  # [V] 0x41074D, trigger needs the hold counter below this
+SPIN_COOLDOWN_TICKS = 0  # [V] §2.14.c "Cooldown": none
+SPIN_BOX = (-7, -50, 7, -8)  # [M] left, top, right, bottom around the feet; not mirrored
+SPIN_LOOP = SPIN_POSES * 256  # the clip loop in 1/256 poses
+
 
 @dataclass(frozen=True)
 class Input:
@@ -259,6 +269,24 @@ class Player:
     hurt_clip: str = ""
     hurt_phase: int = 0
     knockback_vx: float = 0.0
+    # FL15b SPIN (engine/state.py ``_update_spin``): the air flag 0x59F164, the ground
+    # counter 0x498F70 (ticks, held at 1 until the loop wraps), the clip's 1/256-pose
+    # position, and the previous tick's jump flag (``Input.jump`` is level).
+    spin_air: bool = False
+    spin_ground: int = 0
+    spin_phase: int = 0
+    prev_jump: bool = False
+    spin_started: bool = False  # transient: this step_player call began a fresh spin
+
+    @property
+    def spin_active(self) -> bool:
+        return self.spin_air or self.spin_ground > 0
+
+    def cancel_spin(self) -> None:
+        """Hurt, death, respawn and a ground launch zero the spin [V] §2.14.c."""
+        self.spin_air = False
+        self.spin_ground = 0
+        self.spin_phase = 0
 
     @property
     def centre_x(self) -> float:

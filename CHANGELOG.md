@@ -8,6 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Hero SPIN attack (FL15b, hero side).** Pressing jump again in the air (a new edge, hold
+  counter below `0x9000`) starts the `SPIN` clip (8 poses, rate 128, 16-tick loop); touchdown
+  keeps it 15–17 ticks with no `LND1`; a hurt or a ground launch cancels it; the contact loop
+  skips a spinning hero. New `Snapshot.attack*` / `prev_jump` fields, `attack_hits(snapshot)` and
+  an `attacks:` block in the slice report. No target is touched yet (the kill is FL15d).
 - **Henchlemming contact (FL15).** After the hero steps, a living `Henchlemming` whose box
   overlaps the hero's either bounces the hero (stomp: `vy` -4.0, a harmless bounce, the enemy is
   never changed), costs the helmet (180-tick hurt window, `OUCH`) or, without a helmet, starts the
