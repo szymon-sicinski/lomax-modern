@@ -2079,11 +2079,16 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
      `MAIN.WLD`], stacked draw at (160, 51), the three keyframes in order):
      pose 0 = 22 × 8, dx −10, dy −22, the BONUS text (shown only on bonus
      levels); pose 1 = 34 × 16, dx −16, dy −16, the **bottom** half of the gold
-     frame, **mirrored horizontally**; pose 2 = 34 × 16, dx −16, dy −37, the
-     top half (unmirrored). The flip comes from the maintainer's retail
-     screenshot (console capture); the mirror axis (about the part origin:
-     dx' = −(dx + width), columns reversed, so the content keeps the top
-     half's x-range) is [H].
+     frame, **mirrored vertically in place**; pose 2 = 34 × 16, dx −16,
+     dy −37, the top half (unmirrored). Measured on the real `MAIN.WLD` (FL13c):
+     poses 1 and 2 are pixel-identical (ornaments on the top edge) and the
+     keyframe flags are 0x10 on pose 1, 0x80 (pose end) on pose 2, 0x01 on
+     pose 0. 0x10 is the vertical-mirror bit (§2.6.2 "Mirroring") [V]; the
+     retail screenshots show a closed box with the bottom bracket's ornaments
+     on the bottom edge. The layer stays at y = oy+dy .. oy+dy+h−1, only its
+     rows are reversed (row r drawn at dy + h−1−r, dx and columns unchanged);
+     the in-place choice is [H] (the "about the origin" rule would put it at
+     y 52..67, contradicting the screenshots).
   5. the spare helmet, only if `0x59F1E4` | `HELM`, pose ((`+0x80` >> 2) & 7) ·
      2 | (160, 51) | `0x42A581`–`0x42A5BD`
   6. the lemming figure | `DREI`, pose 1 while `0x52C700` > 0 (decremented per
@@ -2140,10 +2145,12 @@ runtime from `MAIN.WLD` (nothing is stored). A pose is one keyframe (the box
   lives (`GameState.lives`, face `ZWEI`). **Initial only:** freed lemmings "0",
   weapon count "0" (selection and counts: FL15e); the spare helmet (draw 5) is
   not drawn (flag 0 in L1).
-- **Box layers (FL13b):** `HudPart.flip_layers` / `bonus_layers` are per-part,
-  data-driven. `EINS`: layer 1 (bottom half) mirrored; layer 0 (BONUS text)
+- **Box layers (FL13b):** `HudPart.vflip_layers` / `bonus_layers` are per-part,
+  data-driven. `EINS`: layer 1 (bottom half) flipped vertically in place (FL13c; FL13b's
+  horizontal mirror was wrong: the bracket is nearly left-right symmetric, so it
+  only shifted 2 px); layer 0 (BONUS text)
   drawn only when `Hud.bonus_level` (default False, L1). Layer-role naming, the
-  mirror axis and the bonus condition are [H] (§2.12.d draw 4 is the only code
+  in-place direction and the bonus condition are [H]; the vertical bit is [V] (§2.12.d draw 4 is the only code
   hint); sizes/offsets and the flip are as §2.12.d. With no helmet (L1) the box
   is the frame alone.
 - **[H]:** digit → pose = digit (`KLEI`/`GROS` carry 10 keyframes); the weapon
