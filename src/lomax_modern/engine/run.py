@@ -23,6 +23,7 @@ from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .helmet import helmet_report
 from .hits import hits_report
 from .hud import hud_report
+from .jumppad import jumppads_report
 from .level import (
     PLAYER_IDLE_ANIM,
     PLAYER_RUN_ANIM,
@@ -161,6 +162,8 @@ class SliceReport:
     hits: str = ""
     #: The ``ropes:`` block (:func:`lomax_modern.engine.rope.ropes_report`, FL17).
     ropes: str = ""
+    #: The ``jumppads:`` block (:func:`lomax_modern.engine.jumppad.jumppads_report`, FL18).
+    jumppads: str = ""
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
     life_lost: tuple[int, int] | None = None
@@ -267,6 +270,8 @@ class SliceReport:
             lines.append(self.hits)
         if self.ropes:
             lines.append(self.ropes)
+        if self.jumppads:
+            lines.append(self.jumppads)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -427,6 +432,7 @@ def run_slice(
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),
         ropes=ropes_report(state),
+        jumppads=jumppads_report(state),
         life_lost=life_lost,
     )
     return report, final_frame

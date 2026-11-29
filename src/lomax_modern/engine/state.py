@@ -34,6 +34,7 @@ from .entities import (
     IDLE_REFREEZE_THRESHOLD,
     IDLE_START_THRESHOLD,
     IDLE_THRESHOLD_MASK,
+    JPAD_RATE,
     JUMP_HOLD_RELEASED,
     JUMP_HOLD_SCALE,
     JUMP_HOLD_START,
@@ -87,6 +88,14 @@ from .hits import (
     step_generators,
     step_pots,
 )
+from .jumppad import (
+    capture_jumppads,
+    finish_jumppads,
+    new_jumppads,
+    on_platform,
+    restore_jumppads,
+    step_jumppads,
+)
 from .level import (
     CELL_PX,
     PLAYER_DUCK_ANIM,
@@ -96,6 +105,7 @@ from .level import (
     PLAYER_JUMP_ANIM,
     PLAYER_JUMP_MOVING_ANIM,
     PLAYER_LAND_ANIM,
+    PLAYER_PAD_RISE_ANIM,
     PLAYER_RUN_ANIM,
     PLAYER_SPIN_ANIM,
     PLAYER_STAND_ANIM,
@@ -228,11 +238,18 @@ def air_clip_tags(player: Player) -> tuple[str, str]:
     return PLAYER_JUMP_MOVING_ANIM, PLAYER_FASTFALL_MOVING_ANIM
 
 
+def _pad_rising(player: Player) -> bool:
+    """Selector row 15 (``0x411983``): air, straight jump, pad flag, rising (§2.15.g)."""
+    return player.on_pad and player.jump_straight and player.vy < 0
+
+
 def select_air_clip(player: Player) -> tuple[str, int]:
     """The airborne clip: the jump clip, or the fast-fall clip in a fast fall [V]."""
     jump_tag, fall_tag = air_clip_tags(player)
     if player.jump_lockout > 0:
         return jump_tag, player.air_frame
+    if _pad_rising(player):  # row 15 (§2.15.g): JPAD while rising off a Jumppad
+        return PLAYER_PAD_RISE_ANIM, player.air_frame
     if player.vy >= FASTFALL_MIN_VY:
         return fall_tag, player.air_frame
     return jump_tag, air_pose_from_vy(player.vy, straight=player.jump_straight)
@@ -247,6 +264,8 @@ def air_clip_rate_px256(player: Player) -> int:
     """
     if player.jump_lockout > 0:
         return JUMP_LOCKOUT_RATE
+    if _pad_rising(player):
+        return JPAD_RATE
     if player.vy >= FASTFALL_MIN_VY:
         return FLO1_RATE if player.jump_straight else FLO2_RATE
     return 0
@@ -614,6 +633,8 @@ def step_player(
     rand: RandomBits | None = None,
     can_throw: bool = False,
     rope_hop: bool = False,
+    pad_surface: int | None = None,
+    pad_standing: bool = False,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
 
@@ -630,6 +651,10 @@ def step_player(
     ``rope_hop`` is "a jump released a rope this tick" (FL17, §2.15.d): the hero is not
     airborne (the rope cleared bit ``0x1``), vx is ±2.0 by facing whatever the keys say, and
     the launch is the −2.0 hop instead of −4.0 (``0x41067B``).
+
+    ``pad_surface`` is the Jumppad surface y the hero may stand on this tick (FL18, §2.15.f; the
+    pad's update has already run) and ``pad_standing`` says the hero stands on / lands on a pad
+    (the jump key does nothing there, §2.15.g).
     """
     if rope_hop:
         player.on_ground = True  # [V] the rope's release cleared state bit 0x1
@@ -694,7 +719,8 @@ def step_player(
         player.vx = player.knockback_vx
 
     was_grounded = player.on_ground  # capture first, before the jump
-    launched = bool(inp.jump and player.on_ground)
+    launched = bool(inp.jump and player.on_ground and not pad_standing)
+    start_bottom = player.y + player.height
     # Physics gate (0x410B19, 0x410BED, 0x410D4A): while the original's lockout
     # 0x59E764 != 0 there is no gravity, no vertical integration and no ground
     # probe.  It is set on the launch tick and decremented at the end of that same
@@ -709,7 +735,7 @@ def step_player(
         player.on_ground = False
     elif not was_grounded and not frozen:
         # Hold-to-rise (0x4105A0-0x4105ED), before this tick's gravity add.
-        if not inp.jump:
+        if not inp.jump and not player.on_pad:  # "held OR state 0x400" (§2.15.g)
             player.jump_hold = JUMP_HOLD_RELEASED
         elif player.jump_hold > 0:
             player.jump_hold -= JUMP_HOLD_STEP
@@ -734,10 +760,17 @@ def step_player(
                 level, player, start_feet, start_floor,
                 grounded=was_grounded and not launched,
             )
+        if pad_surface is not None and on_platform(
+            player, pad_surface, start_bottom, grounded=was_grounded and not launched
+        ):
+            player.y = pad_surface - player.height
+            player.vy = 0.0
+            player.on_ground = True
         if player.on_ground:
             # [H] the original's landing reset of the counter is not traced.
             player.jump_hold = JUMP_HOLD_RELEASED
             player.knockback_vx = 0.0
+            player.on_pad = False  # a touchdown clears 0x400 (§2.15.g)
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
     _update_spin(player, was_active=spin_was_active, launched=launched)
     player.prev_jump = inp.jump
@@ -889,6 +922,7 @@ class GameState:
             step_pots(self)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
+            pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
             if self.death_timer > 0:
                 step_dying(self)
@@ -904,9 +938,12 @@ class GameState:
                     rand=self.rand,
                     can_throw=self.helmet,
                     rope_hop=rope_hop,
+                    pad_surface=pad_surface,
+                    pad_standing=pad_surface is not None,
                 )
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
+            finish_jumppads(self, pad_index, pad_surface)
             step_projectile(self)  # after the hero update; a new helmet first moves next tick
             if self.player.throw_release_now:
                 self.player.throw_release_now = False
@@ -1096,6 +1133,7 @@ def new_game_state(
             pots=new_pots(level),
             generators=new_generators(level),
             ropes=new_ropes(level),
+            jumppads=new_jumppads(level),
         ),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
@@ -1200,6 +1238,12 @@ class Snapshot:
     rope_frame: int = 0
     rope_phase: int = 0
     rope_rate: int = 0
+    #: FL18 jumppad: the pad flag (state 0x400), the pad the hero rode last tick (-1 none) and
+    #: per pad ``(pos, animating, armed, touch tick, launch tick, apex y, tracking, touches,
+    #: launches)``.  Defaults let old saves load.
+    on_pad: bool = False
+    pad_platform: int = -1
+    jumppads: tuple[tuple[int, ...], ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1263,6 +1307,9 @@ class Snapshot:
             "rope_frame": self.rope_frame,
             "rope_phase": self.rope_phase,
             "rope_rate": self.rope_rate,
+            "on_pad": self.on_pad,
+            "pad_platform": self.pad_platform,
+            "jumppads": [list(p) for p in self.jumppads],
         }
 
     @classmethod
@@ -1329,6 +1376,9 @@ class Snapshot:
             rope_frame=data.get("rope_frame", 0),
             rope_phase=data.get("rope_phase", 0),
             rope_rate=data.get("rope_rate", 0),
+            on_pad=data.get("on_pad", False),
+            pad_platform=data.get("pad_platform", -1),
+            jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
         )
 
 
@@ -1385,6 +1435,7 @@ def capture(state: GameState) -> Snapshot:
         projectile=state.projectile.to_dict() if state.projectile else None,
         **capture_hits(state),
         **capture_ropes(state),
+        **capture_jumppads(state),
     )
 
 
@@ -1459,3 +1510,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.entities.enemies = fresh
     restore_hits(state, snapshot)
     restore_ropes(state, snapshot)
+    restore_jumppads(state, snapshot)

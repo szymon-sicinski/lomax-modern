@@ -8,6 +8,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Jumppad (FL18).** A `Jumppad` per placement: the animated platform surface (`PAD`, 9 poses,
+  rate 103), landing from above, the launch at touch + 10 (vy -6.0, hold counter `0xA000`,
+  hold-rise forced by the new pad flag), the hero's `JPAD` clip while rising, `PAD` drawn per
+  pose, snapshot fields and a `jumppads:` block in `slice` (file-formats §2.15.f/g/i; `[H]`
+  choices listed in it). `solve` does not use pads yet (FL20).
 - **Rope (FL17).** `Input.up` (held; `up` in `slice --input` JSON; Up/W in `play`, which no
   longer jump), a `Rope` per placement (span `p1 * 32`, 10-tick re-grab delay), the grab
   window, climb, jump/bottom/hurt releases, the `CLIM`/`CLI2`/`CLI3`/`CLI4` clips and a

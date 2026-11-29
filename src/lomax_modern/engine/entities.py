@@ -219,6 +219,24 @@ ROPE_HOP_VY = -2.0  # [V] 0x41067B: the launch right after a rope jump (not -4.0
 ROPE_CLIP_POSES = {"CLIM": 16, "CLI2": 3, "CLI3": 32, "CLI4": 3}
 ROPE_CLIP_RATES = {"CLIM": 128, "CLI2": 60, "CLI3": 64, "CLI4": 64}
 
+#: Jumppad (FL18, docs/file-formats.md §2.15.f/g).  Grades: [V] verified in the exe, [M] measured,
+#: [H] hypothesis.
+JUMPPAD_BOX_TOP = -16  # [M] ``PAD`` clip box (-16, -16, 15, -2): surface = pad y + top + h(pose)
+#: s16 table ``0x466870``, indexed by pose [M]: surface offset added to ``JUMPPAD_BOX_TOP``.
+JUMPPAD_POSE_HEIGHTS = (0, 2, -15, -17, -17, 0, 1, 2, 0)
+JUMPPAD_POSES = len(JUMPPAD_POSE_HEIGHTS)  # [M] ``PAD`` has 9 poses
+JUMPPAD_RATE = 103  # [M] ``PAD`` clip rate, 1/256 pose per tick (0x433F48)
+JUMPPAD_X_LEFT = 16  # [V] 0x413625-0x41364D: pad x - 16 < feet x ...
+JUMPPAD_X_RIGHT = 15  # [V] ... < pad x + 15 (both strict)
+JUMPPAD_LAUNCH_POSE = 4  # [V] 0x433FA0-0x433FB3: ``+0x88`` = 4, launch at the first pose-4 tick
+JUMPPAD_VY = -6.0  # [V] 0x433FB5-0x433FDE
+#: [V] 0x433FB5-0x433FDE: 0x59E94C := 0xA000 (16.16, same unit as ``JUMP_HOLD_START``).
+JUMPPAD_HOLD_START = 0xA000
+JUMPPAD_REST_RISE_LIMIT = 1.0  # [V] 0x4135F1-0x413623: the hero may not rise faster than 1.0
+#: ``JPAD`` (the hero's pad-rise clip, row 15, 0x411983-0x4119A8): own rate and pose count [M].
+JPAD_RATE = 186
+JPAD_POSES = 21
+
 
 @dataclass(frozen=True)
 class Input:
@@ -320,6 +338,10 @@ class Player:
     rope_rate: int = 0
     rope_up: bool = False
     rope_down: bool = False
+    #: FL18 jumppad (§2.15.g): state bit ``0x400`` (set by the launch, cleared by a touchdown or
+    #: a rope grab) and the index of the pad that was the hero's platform last tick (-1 none).
+    on_pad: bool = False
+    pad_platform: int = -1
     throw_started: bool = False  # transient: this step_player call began a throw
     throw_release_now: bool = False  # transient: the event keyframe fired this call
 
@@ -445,6 +467,8 @@ class Entities:
     generated: set[int] = field(default_factory=set)
     #: FL17: one per ``Rope`` placement, in placement order (§2.15).
     ropes: list[Rope] = field(default_factory=list)
+    #: FL18: one per ``Jumppad`` placement, in placement order (§2.15.f/g).
+    jumppads: list[Jumppad] = field(default_factory=list)
 
 
 @dataclass
@@ -496,3 +520,39 @@ class Rope:
     @property
     def length(self) -> int:
         return self.p1 * ROPE_SPAN_PER_P1
+
+
+@dataclass
+class Jumppad:
+    """A ``Jumppad`` placement (§2.12.b, §2.15.f/g).
+
+    ``pos`` is the ``PAD`` clip position (8.8, 256 per pose); ``animating`` is ``+0x80``;
+    ``armed`` is ``+0x84`` inverted (True = the touch sound may play; it re-arms when the
+    platform test fails).  ``touch_tick``/``launch_tick`` are -1 until they happen; the report
+    reads them.
+    """
+
+    index: int
+    gnmy_index: int
+    x: int
+    y: int
+    pos: int = 0
+    animating: bool = False
+    armed: bool = True
+    touch_tick: int = -1
+    launch_tick: int = -1
+    #: Report bookkeeping: touches/launches so far, the lowest feet y since the last launch
+    #: and whether that flight is still being tracked.
+    touches: int = 0
+    launches: int = 0
+    apex_y: int = 0
+    tracking: bool = False
+
+    @property
+    def pose(self) -> int:
+        return self.pos >> 8
+
+    def surface(self, pose: int | None = None) -> int:
+        """The platform surface y at ``pose`` (default: the current pose)."""
+        p = self.pose if pose is None else pose
+        return self.y + JUMPPAD_BOX_TOP + JUMPPAD_POSE_HEIGHTS[p]

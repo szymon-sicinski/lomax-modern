@@ -37,6 +37,7 @@ from .. import anim_clip
 from ..art import DEFAULT_PALETTE_SLOT, PALETTE_SLOT_COUNT, SPRITE_PALETTE_SLOT
 from ..renderer import Framebuffer, head_palette565
 from .entities import Player
+from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
 from .state import CameraRig, GameState, select_clip
 
@@ -786,7 +787,7 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        level.placed_sprites,
+        pad_draw_sprites(level, state),
         sprite_palette,
         cam_x,
         cam_y,
