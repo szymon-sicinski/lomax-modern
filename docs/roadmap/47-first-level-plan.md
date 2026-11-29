@@ -40,6 +40,23 @@ was done.
 > attack hit as planned. AC12's *opening each `Moneybag` with an attack* no longer
 > applies (note for lead, §5.1).
 
+> **Revision 4** (2026-11-29) is the extension after FL16's **R1 no-go** (PR #100,
+> card `t_4edd878c`): an exhaustive landing search on the real L1 with the
+> engine as of FL15e (enemies off, 2,568 grounded landing states, space
+> exhausted) reaches only x ≈ 1449, y ≈ 418 (the `Revive` ledge); the tier that
+> leads to the long slope and the `Exit` is reachable only through the `Rope`
+> placements (1326, 269), (1163, 407), (1161, 129) and the engine has no `Rope`
+> or `Jumppad` behaviour; the `Moneybag`s and the 5-coin `Pots` at (1238, 464)
+> lie beyond that tier too. The maintainer's goal is the *full* recreation of L1,
+> so this is in scope, not a widening (§1.6): two docs passes **FL4d, FL4e**,
+> four builder slices **FL17–FL19** and **FL20–FL21** (the solver's macro-moves and
+> the real-data re-run), all serial, all before the close card (§4.1b, R1, R13,
+> R14). The same revision pays three owed text fixes: **AC11b** (a throw changes
+> no HUD count, `file-formats.md` §2.14), the **`0x466410`** text of §1.2 (it was
+> written before FL1 traced the title → map flow) and the **`Henchlemming` flags**
+> text of §1.4 (`0x2000` marks a `Generator`-spawned placement, not a facing,
+> §2.12.b).
+
 ## Table of contents
 
 1. [Which level is "the first level of the first world"](#1-which-level-is-the-first-level-of-the-first-world)
@@ -125,14 +142,15 @@ Four facts follow, each with its grade:
    `0x52C56C` (`0x40EE06`) and `0x59F160` (`0x40EDFA`), the two values the
    password decoder fills from its `Lives` and `Credits` fields
    (`0x417A4E`, `0x417A54`) [V].
-4. **What is not established — Q41:** the reset also sets the title and map
-   flags (`0x52C6C4` at `0x40EE2F`, `0x59E958` at `0x40EE35`), and the selector
-   at `0x417C2C`–`0x417CDF` loads `TITLE` (23), `BONUS` (21) or `MAP` (22) when
-   they are set; the table at VA `0x466410` (8 entries) is the attract-mode demo
-   playlist, not a map-node table (`file-formats.md` §2.10.a, FL1), and has no
-   entry for section 0. So the original reaches section 0 through a title/map flow
-   this pass did not trace. Index 0 being first is [V]; *that a new game lands
-   in it without a map choice* is [H] (FL1).
+4. **How a new game reaches section 0 — Q41, answered by FL1 [V].** The reset
+   `0x40EDC0` sets the title flag (`0x52C6C4` at `0x40EE2F`) and the map flag
+   (`0x59E958` at `0x40EE35`); the selector `0x417BD0` (branch block
+   `0x417C2C`–`0x417CDF`) loads `TITLE` (section 23), then `MAP` (22) and, with
+   no flag set, **section 0, sub-level 0** (`0x417DE3`) — a new game reaches it
+   through `TITLE` and `MAP` with no node choice (`file-formats.md` §2.10.a).
+   The table at VA `0x466410` (8 entries) is the **attract-mode demo playlist**,
+   not a map-node table; all 8 entries name an existing `DEMOS/` file and none
+   names section 0 [M, FL1] — which is why it has no section-0 row.
 
 ### 1.3 Matching the maintainer's screenshot, and the video
 
@@ -201,7 +219,9 @@ the executable's 89-name table and `0x4647B8[84]` is its handler at VA
 read yet — that is FL4b]. Eight placements in plane 0, at `(701, 542)`,
 `(1018, 320)`, `(1068, 544)`, `(1454, 208)`, `(1597, 246)`, `(2115, 265)`,
 `(2441, 387)`, `(2997, 448)`, none with placement parameters; their flags word is
-`0x0` or `0x2000` (meaning [H] — an initial facing, say) [M]. The type also
+`0x0` or `0x2000` [M] — **`0x2000` marks a placement spawned only by a `Generator`**
+(the one at (1018, 320), by the `Generator` at (1231, 336)), not an initial facing
+(`file-formats.md` §2.12.b, FL4; the facing is `x & 0x10`, §2.13). The type also
 appears in planes 1–5 of the world (12, 10, 4, 7 and 8 placements), so what is
 learned here serves the next milestone. Its `NMY` record carries **two clips
 only, `STAY` (5 keyframes) and `JUMP` (6)** [M]: no walk-like clip, so how it
@@ -278,12 +298,12 @@ name the slice that adds them.
 | **AC5** | **Every placement resolved to a role.** `slice` prints `objects: 52 placements, 15 names, 0 unresolved` and a table `name → role → grade`; every name has a role label in a table citing its handler (`0x4647B8[index]`, index from `0x464650`) or an `[H]` reason; the `Henchlemming` row is `enemy — behaviour: AC16–AC18`. Today: 3 of 15 names resolved | `…slice … --section 0 --sublevel 0` → `objects:` block | all 15 names already match the 89-name table (0 unmatched, §6 B), so every handler address is known and only has to be read | roles [V] after FL4; today 3/15 | FL4 (docs), FL6 |
 | **AC6** | **Every placed object is drawn with its own sprite**, in its idle/stay clip, at its placement (the `Henchlemming`s then move, AC17) — enemies, `Lorock`, `Beestjes`, `Jumppad`, `Rope`, `Pots`, `Moneybag`, `Revive` — instead of a grey square. Objects with no sprite by design (`Start`, `Music`, `Generator`, `Parallax` — which of these hold is FL4's to say) are listed as `hidden by design` with the reason. `slice` prints `sprites: N/52 drawn, M hidden by design, 0 missing` | `…slice … --frames 120` → `sprites:` line and the maintainer's look at the frames | the clips exist in `MEDIEVAL`'s `NMY` table (`Henchlemming` `STAY`/`JUMP`, `Lorock` 9 clips, `Moneybag` `HANG`/`JUMP`, `Jumppad` `PAD`, `Rope` `ROPE`, …) and the `ANIM` decode already draws the hero | clips [M]; which clip is "idle" per name [H] until FL4 | FL10, FL14 |
 | **AC7** | **Start**: the hero appears where and how the original puts it (position origin, facing, jump kind at level start — Q40a, Q48), with the original's initial state; `slice` prints `start: …` with the grade of each part | `…slice … --frames 30` | `0x40ED7C`/`0x40F856` are located (`file-formats.md` §2.8) | [V] after FL1; [H] today (the engine places the 12 × 14 box top-left on `(89, 407)`) | FL1 (docs), FL8 |
-| **AC8** | **Goal**: reaching the `Exit` placement completes L1; `slice` prints `result: level complete at tick N` for the witness input (AC12) and stops there. *Loading the next sub-level is out of scope* | `…slice … --input <witness> --section 0 --sublevel 0` | the `Exit` is at (3079, 444) [M]; the witness (AC12) exists by construction | trigger [V] (`0x427670`); region size [H] after FL1 | FL11, FL16 |
+| **AC8** | **Goal**: reaching the `Exit` placement completes L1; `slice` prints `result: level complete at tick N` for the witness input (AC12) and stops there. *Loading the next sub-level is out of scope* | `…slice … --input <witness> --section 0 --sublevel 0` | the `Exit` is at (3079, 444) [M]; the witness (AC12) exists by construction | trigger [V] (`0x427670`); region size [H] after FL1 | FL11, FL16; **real-data proof FL21** (FL16: R1 no-go, `slice --input` proven on synthetic levels only; status: R1) |
 | **AC9** | **Fail and restart**: the original's rule for losing a life (leaving the plane's bottom is the guess [H], Q42) takes one of the **3** starting lives, respawns at the `Start` or the last-touched `Revive` (1 placement in L1), and at 0 lives reports `game over` (no screen); **if FL4b establishes that contact with a `Henchlemming` costs a life, that is a second way to lose one (AC18)**. The HUD life count follows. `slice` prints `life lost at tick N: lives 3 -> 2, respawn (x, y)` for a scripted fall | `…slice … --input <fall script>` (held right with a jump every 30 ticks; the hero first reaches the plane's bottom at tick 397 = 6.6 s today, G7) | the fall is reachable: all 22 scripted runs reach the bottom border, the last at 14.7 s (G7); lives start at 3 [V] | lives [V]; death rule, respawn rule [H] until FL1 | FL1 (docs), FL11, FL15 |
 | **AC10** | **Scrolling and camera**: the viewport follows the hero by the original's rule (dead zone / lead / vertical bias, clamps), not "centre on the player"; backdrops scroll against it (AC4). `slice` prints `camera: <rule>` with its grade | `…slice … --frames 120` | the video gives the hero's on-screen offsets as a sanity check; the routine is to be found (Q45) | [H] today (centre + clamp); [V] only if FL3 finds the routine, else the video-measured rule stays [H] and is said so | FL3 (docs), FL12 |
 | **AC11** | **HUD — the four elements of the reference** (§2.2) drawn from the original's own sprites at the reference's layout: item counter (top-left), the figure counter and the framed item box (top-centre), the coin counter (centre-right), the face with the life count (top-right). Lives (3) and coins are **live**; the others show their initial value, with the grade of that value. `slice` prints `hud: 4 elements, 2 live` | `…slice … --frames 120` and the maintainer's look at the frames against the screenshot | the candidate sprite records exist in `MAIN.WLD`'s table (`Display`, `Icons`, `Items`, `Inserts`, `Timer`) and the hero's face sprite is not yet located; sources are named [H] and read in FL4 | layout [H] (from the reference, not pixel-exact); values [V] only where FL4 reads them | FL4 (docs), FL13 |
-| **AC11b** | **The HUD shows the weapon** the hero can throw: the weapon icon and its count follow the original's selection and counts (`0x52C58C`, six counts, `file-formats.md` §2.12.c; the helmet flag `0x52C570` and spare `0x59F1E4`), and the count falls by what FL4c establishes when the helmet is thrown. `slice` prints `hud: weapon <icon>, count N` and the changed count after a throw | `…slice … --input <attack script> --out /tmp/f` and the maintainer's look at the frames | the counters and their reset values are [V] (§2.12.c); a script that picks up the helmet and throws it is ≤ 10 s once FL4c says where the helmet comes from | counts [V]; icon position [H] (D4) | FL4c (docs), FL15e |
-| **AC12** | **L1 is completable on the engine.** `lomax-modern solve` (FL16) searches the engine's own physics, collision, objects, the hero's attacks (FL15b–FL15e) and the live `Henchlemming`s (named fallbacks if that cannot finish: R9, R11 — a scripted witness for the attack parts is legitimate when it is named) for an input list from `Start` to `Exit` that also collects both `Moneybag`s — **which now means opening each with a hero attack** (D7, D8: a `Moneybag` opens only on a `SPIN`/`TUMB`/projectile hit, `0x413E40`) and catching the coins — prints its length (≥ 1,495 ticks) and writes it **outside the repo**; `slice --input` replays it to `result: level complete` | `python3 -m lomax_modern solve "<install>" --section 0 --sublevel 0 --out /tmp/witness.json && python3 -m lomax_modern slice "<install>" --section 0 --sublevel 0 --input /tmp/witness.json --out /tmp/f` | the level is a platform route 3,168 px long with a bottom pit; three `Jumppad`s and five `Rope`s may be required, and the `Moneybag`s need an attack, so FL16 depends on every behaviour slice including FL15b–FL15e. **No-go rule:** if no route exists after FL13, the cause is named and the milestone is not closed | [M] by construction | FL16 |
+| **AC11b** | **The HUD shows the weapon** the hero can throw: the weapon icon and its count follow the original's selection and counts (`0x52C58C`, six counts, `file-formats.md` §2.12.c; the helmet flag `0x52C570` and spare `0x59F1E4`), and a throw changes **no** count (`file-formats.md` §2.14: the helmet flag moves, the six counts stay 0 in L1 — FL4c's correction; the earlier "the count falls" wording was wrong). `slice` prints `hud: weapon <icon>, count N` and `hud: spare helmet <0\|1>`; after a throw the counts are unchanged and the helmet flag shows it | `…slice … --input <attack script> --out /tmp/f` and the maintainer's look at the frames | the counters and their reset values are [V] (§2.12.c); a script that picks up the helmet and throws it is ≤ 10 s once FL4c says where the helmet comes from | counts [V]; icon position [H] (D4) | FL4c (docs), FL15e |
+| **AC12** | **L1 is completable on the engine.** `lomax-modern solve` (FL16) searches the engine's own physics, collision, objects, the hero's attacks (FL15b–FL15e) and the live `Henchlemming`s (named fallbacks if that cannot finish: R9, R11 — a scripted witness for the attack parts is legitimate when it is named) for an input list from `Start` to `Exit` that also collects both `Moneybag`s — **rev 4: the `Moneybag` clause is not a requirement of the witness** (D8 reading, D10): the witness is `Start` → `Exit`; the coins the run collects (the 5-coin `Pots`, the bags' bursts once FL19 ports them) are *reported* by `slice`'s `coins:` line, and `--coins N` makes a number a requirement when the maintainer asks for one — prints its length (≥ 1,495 ticks) and writes it **outside the repo**; `slice --input` replays it to `result: level complete` | `python3 -m lomax_modern solve "<install>" --section 0 --sublevel 0 --out /tmp/witness.json && python3 -m lomax_modern slice "<install>" --section 0 --sublevel 0 --input /tmp/witness.json --out /tmp/f` | the level is a platform route 3,168 px long with a bottom pit; three `Jumppad`s and five `Rope`s may be required, and the `Moneybag`s need an attack, so FL16 depends on every behaviour slice including FL15b–FL15e. **No-go rule:** if no route exists after FL13, the cause is named and the milestone is not closed. **Status (rev 4): no-go reached — FL16 found no route (R1); the `Rope` (FL17), `Jumppad` (FL18) and `Moneybag` (FL19) behaviours, the solver's use of them (FL20) and the real-data re-run (FL21) are the extension that retires it.** If FL21 still finds none, the cause is named on its card and the last fallback is the maintainer playing L1 by hand | [M] by construction | FL16; **FL17–FL21** (rev 4) |
 | **AC13** | **It runs at the original's rate**: `play` on L1 for 20 s keeps a mean ≥ 55 fps at the 4× 1920 × 1080 profile and the logic tick stays 60 Hz | `SDL_VIDEODRIVER=dummy python3 -m lomax_modern play "<install>" --section 0 --sublevel 0 --seconds 20` | today `play` on the same plane ran 120 frames in 2.00 s, mean 59.9 fps (G10), with one layer and no sprites — the added layers are what could break it, so it is measured at FL9, FL10 and FL14 (8 moving enemies), not only at the end | [M] | FL9, FL10, FL13, FL14 |
 | **AC15** | **The test worlds improve as a by-product** (the other half of the maintainer's milestone): every builder slice is world-generic, so `VILLAGE` (section 2) and `ED` (section 18) draw their own backdrop planes and report their placements' roles, with no exception and no per-world code. Only L1 is graded for fidelity | `python3 -m lomax_modern slice "<install>" --section 2 --sublevel 0 --frames 30 --out /tmp/v` and the same with `--section 18` | the table covers all 24 sections (§1.2) and both worlds already load | [M] | FL5b, FL6, FL9 |
 | **AC14** | **Housekeeping**: plan 46's Status sentence is corrected (done in this PR, §4.3) | `grep -n "unit tests only" docs/roadmap/46-character-animation-plan.md` | a one-line doc edit | — | this PR |
@@ -315,7 +335,7 @@ executable yet, Q46):
 |---|---|
 | **Audio** — music, ambient loops, SFX, jingles (`LETSGO`, `LEVELEND`, …) | its own milestone (M6, [`10`](10-milestones.md)); the data carries no music track ([`15`](15-strategy-report.md) §8, Q30). The `Music` placement is classified, not played |
 | **Enemy and NPC behaviour other than the `Henchlemming`** — `Thief`, `Ufos`, `Beestjes`, `Lorock`'s speech, `Generator` spawning, every other placed name; the hurt/death animations (`OUCH`, `OHNO`) *except* what the `Henchlemming`'s contact effect needs (AC18) | each is a handler to read and port; they are *drawn* (AC6) but static. **Decision D2 moved the `Henchlemming` in** (§1.4, FL4b, FL14–FL15); the rest stays out unless FL4b finds it **inseparable** (a shared enemy base routine) — then the card names it and the maintainer is asked, it is not ported silently. **No AI port beyond the `Henchlemming`** |
-| Climbing, helicopter, swimming, doors, and **every hero attack L1 does not need** (the other weapon types of the six-count selection, `0x52C58C`, beyond `SPIN`, the helmet throw and `TUMB`) | the deferred set of [`46`](46-character-animation-plan.md); L1's `Rope`s and `Jumppad`s are the exception *if* FL16 shows they are on the route. **Revision 3 (D7) moved `SPIN`, the helmet throw (`THR1`–`THR3`) and, if cheap, `TUMB` in** (§1.4, FL4c, FL15b–FL15e): they kill the `Henchlemming`s and open the `Moneybag`s and `Pots`. Their effect on any other enemy (`Thief`, `Ufos`, `Beestjes`) is **not** ported: those stay static (§2.3 first row) and an attack that hits one does nothing in this milestone |
+| Climbing, helicopter, swimming, doors, and **every hero attack L1 does not need** (the other weapon types of the six-count selection, `0x52C58C`, beyond `SPIN`, the helmet throw and `TUMB`) | the deferred set of [`46`](46-character-animation-plan.md); L1's `Rope`s and `Jumppad`s are the exception, **and FL16 showed they are on the route** (R1): revision 4 brings the hero's rope climb (`CLIM`…`CLI4`, the `Up` key) and the pad launch (`JPAD`) in, as FL4d/FL17/FL18; climbing *elsewhere* (other ladders, other objects) stays out. **Revision 3 (D7) moved `SPIN`, the helmet throw (`THR1`–`THR3`) and, if cheap, `TUMB` in** (§1.4, FL4c, FL15b–FL15e): they kill the `Henchlemming`s and open the `Moneybag`s and `Pots`. Their effect on any other enemy (`Thief`, `Ufos`, `Beestjes`) is **not** ported: those stay static (§2.3 first row) and an attack that hits one does nothing in this milestone |
 | Sub-levels 1 and 2 (planes 1, 2), every other section, `BONUS`, `MAP`, `TITLE`, password, level-complete screen, `LET'S GO!` banner | other levels and flow screens; AC8 stops at `level complete` |
 | Pixel-exact comparison with the references | impossible: upscaled and compressed (§1.3); the criteria are anchored to data and code instead |
 
@@ -357,7 +377,7 @@ as Q41–Q50 in this PR (Q49 already answered by the maintainer, D4).
 
 | # | Question | Needs | Slice |
 |---|---|---|---|
-| **Q41** | How does a new game reach section 0 — title → map → which node? The reset `0x40EDC0` sets the title and map flags and the `0x466410` table is the attract-demo playlist, not a map-node table (`file-formats.md` §2.10.a), so it has no section-0 entry | **disassembly (specialist)** | FL1 |
+| **Q41** | *(answered by FL1, §1.2 item 4: `TITLE` → `MAP` → section 0, no node choice)* How does a new game reach section 0 — title → map → which node? The reset `0x40EDC0` sets the title and map flags and the `0x466410` table is the attract-demo playlist, not a map-node table (`file-formats.md` §2.10.a), so it has no section-0 entry | **disassembly (specialist)** | FL1 |
 | **Q42** | Level flow and the fail rule: what the `Exit` handler (`0x427670`) does to the section/sub-level counters; what the `Finish` and `Revive` handlers do; what takes a life (pit, enemy, drowning?) and where the hero respawns; what a spent `Credit` does | **specialist** | FL1 |
 | **Q43** | The eight collision values of L1 (`0xC0 … 0xF0`): solid / one-way / slope / terrain, and the use of the low bits (narrows Q31) | **specialist** | FL2 |
 | **Q44** | The backdrop: draw order and scroll ratios of the three planes (the second `ScrollMap` parameter is 50 on plane 11 and 25 on plane 12 — a ratio is the guess [H]); what draws the sky (planes 13 and 16 are empty); why the engine's palette makes the islands teal where the reference is pale (blend, a different palette slot, or a fog) | **specialist** | FL3 |
@@ -371,6 +391,12 @@ as Q41–Q50 in this PR (Q49 already answered by the maintainer, D4).
 | **Q54** | (answered, FL4/FL4b) The `Moneybag` and `Pots` open only on a `SPIN`/`TUMB`/projectile hit (`0x413E40`, `0x414130`) | **answered by the maintainer (2026-11-28): `Moneybag`s are not affected by attacks; `Pots` open on a hit (D8)** | FL15d |
 | **Q57** | Must the `Henchlemming`s be killable? | **answered by the maintainer (D7): yes, by the spin or the helmet attack** | FL15d |
 | **Q58** | The hero's attacks: `SPIN` (input, states, clip, duration, hit box, what it hits, cooldown); the helmet throw (input, projectile entity, speed/arc/range/return, hit box, interaction with `HELM`, `0x52C570`, `0x59F1E4`, the weapon icon and count); `TUMB` and whether it is cheap; what a hit does to a `Henchlemming` (`0x42CD00`), a `Moneybag` and `Pots`; whether the hero starts L1 with the helmet. (The number is the next free after Q57; FL4c takes the next free one if it is taken.) | **disassembly (specialist)** | FL4c |
+
+| **Q61** | (rev 4) The hero side of the `Rope`: grab precondition, state `0x1010`/`0x1000`, input masks (the engine has no `Up`), `CLIM`–`CLI4` clip selection, release paths, `THR3` on a rope (FL4 read the rope's own update only) | **disassembly (specialist)** | FL4d |
+| **Q62** | (rev 4) The hero side of the `Jumppad`: the standing contract `0x413510`/surface table `0x466870`, the launch tick, state `0x403`, the hold counter `0xA000`, `JPAD`, SPIN eligibility, the apex table | **disassembly (specialist)** | FL4d |
+| **Q63** | (rev 4) What starts a `Moneybag`'s fall — FL4/FL4c read *only an attack hit*, the maintainer's D8 answer says the bags land on their own — plus the coin entity and the despawn window | **disassembly (specialist)** | FL4e |
+
+(Q60 is FL15c's residual list in `05-open-questions.md`; the numbers above are the next free after it.)
 
 **Specialist (disassembly) versus builder (pure engine/data change).** Nine of
 ten questions are things only the machine code says — specialist, in **six
@@ -387,8 +413,9 @@ with `kind=needs_input` and a stated reason goes to the specialist **once**.
 
 ## 4. Slices
 
-Twenty-four cards: six docs-only disassembly passes, seventeen builder PRs, one
-closing synthesis (revision 3 added FL4c and FL15b–FL15e). Each is independently reviewable, branches from the
+Thirty-one cards: eight docs-only disassembly passes, twenty builder PRs, one
+closing synthesis (revision 3 added FL4c and FL15b–FL15e; revision 4 added FL4d,
+FL4e and FL17–FL21, §4.1b). Each is independently reviewable, branches from the
 then-current `main`, and carries the standard card contract (Context / Goal /
 Acceptance / Verify / Constraints) and the routing note: **code and the
 reviewer's verdict come from `.claude-agent/bin/claude-task`, the worker owns
@@ -428,6 +455,7 @@ do not reassign it.** Skills are named in each card body
 Order: `FL1 → FL2 → FL3 → FL4 → FL4b → FL4c` (the six docs passes share two files, so
 they are serial; FL4c starts when PR #80 is merged), `FL5 → FL5b` in parallel with them (code versus docs), then
 `FL6 → FL7 → (FL8 ∥ FL9) → FL10 → FL11 → FL12 → FL13 → FL14 → FL15 → FL15b → FL15c → FL15d → FL15e → FL16 →
+**FL4d → FL4e → FL17 → FL18 → FL19 → FL20 → FL21 (revision 4, §4.1b)** →
 close` (FL15b needs FL4c as well as FL15: it is the first builder card that reads it). FL8 and FL9 are the only parallel pair among builder slices: FL8 touches
 `state.py`/`entities.py`, FL9 `render.py`/`level.py`.
 
@@ -466,6 +494,38 @@ the maintainer asked for (the `Henchlemming` is removed for good, the
 *partial*, never as a pass. Q57 is answered *yes*, so "cannot be killed" is no
 longer an acceptable end state.
 
+### 4.1b Revision 4 — the R1 extension (cards exist, serial)
+
+Created 2026-11-29 on the board `retrolab`, assignees and skills
+(`retro-game-modernization`, `github`) attached, each with a start-up check on its
+predecessor's PR (the `chain-unblock-watch` cron releases a card blocked on
+"PR #N not merged"). The close card `t_1abd6e36` is linked behind FL21.
+
+| Slice | Work | Owner | Card | Depends on | Files | Acceptance |
+|---|---|---|---|---|---|---|
+| **FL4d** | *Disassembly — hero side of `Rope` and `Jumppad`* (Q61, Q62). FL4 read the objects' own updates; this reads what the **hero's** update does in states `0x1010`/`0x1000` and `0x403`, the input masks (`Up` `0x1000`, `Down` `0x4000`), the clip selection `0x411811`–`0x411927`, the release paths, the pad's standing contract and launch tick, the hold counter `0xA000`, an apex table, and whether the reachable tier (x ≈ 1449, y ≈ 418) touches any pad. Builder-sized list for FL17/FL18. **Docs only.** | **specialist** (reason 1) | `t_a561f1ad` | PR #100 merged (same file) | `docs/file-formats.md` (§2.15), `05-open-questions.md` | every claim VA + grade, every number re-run |
+| **FL4e** | *Disassembly — the `Moneybag`'s fall, the coin entity, the despawn window* (Q63). Every write to the bag's `+0x8C` and every path into `0x428287`: does anything **other than an attack hit** start the fall (the executable says no so far; the maintainer says the bags land on their own — D10)? The coin entity (`0x428323`, `0x42C240`), its pickup, the class-2 window as numbers. Builder-sized list for FL19. **Docs only.** | **specialist** (reason 1) | `t_10a60310` | FL4d | same two files (§2.16) | the one-sentence verdict with the VA of each write |
+| **FL17** | *`Rope`.* `Input.up` (play keys, `--input` JSON), the `Rope` entity (p1 × 32 px), grab, climb, release, `CLIM`–`CLI4`, `Snapshot`. | **builder** | `t_d95126ee` | FL4e | `entities.py`, `state.py`, `level.py`, `render.py`, `cli.py`, tests | synthetic tests per 2.15 rule; `ropes: 5 placements` |
+| **FL18** | *`Jumppad`.* the pad's surface per pose, the launch (`vy` −6.0, hold `0xA000`), `PAD`/`JPAD`, `Snapshot`. | **builder** | `t_8465456b` | FL17 | same files | apex equals 2.15's table; `jumppads: 3 placements` |
+| **FL19** | *`Moneybag` motion and coins.* bag states, the trigger 2.16 names (default: attack hit, behind `MONEYBAG_FALLS_ON_HIT`), fall/bounce/burst per landing, coin entities, **retire the touch-to-collect stand-in**. | **builder** | `t_64672e2a` (body is a placeholder; the authoritative contract is its comment — created by mistake, adopted) | FL18 | same files, `hits.py` | per-rule tests; `coins:` line replaces `collect:` |
+| **FL20** | *Solver.* `Rope`/`Jumppad` macro-moves and landing-graph edges, the `up` key, coin-based `--coins N` instead of per-bag waypoints. | **builder** | `t_de165174` | FL19 | `engine/solve.py`, `cli.py`, tests | a rope-only and a pad-only synthetic level are solved and replayed |
+| **FL21** | *Re-run on the real L1.* `solve` enemies off and on, R9/R11 fallbacks if needed, witness attached to the card, a short docs section; **AC8/AC12 on real data**. | **builder** | `t_39035956` | FL20 | `docs/file-formats.md`, `CHANGELOG.md` | verdict per mode with the command output; or the R1 cause named |
+
+Order: `… FL16 (PR #100) → FL4d → FL4e → FL17 → FL18 → FL19 → FL20 → FL21 → close`.
+FL4d and FL4e are docs (both edit `file-formats.md` and `05-open-questions.md`,
+hence serial and after PR #100, which also edits the former); FL17–FL19 are
+strictly serial on the four hot files. **Hotspots, counted again:** `state.py`
+gains FL17, FL18, FL19 (eleven touches in all), `entities.py` the same three,
+`render.py` the same three (fourteen), `cli.py` FL17–FL20 (the busiest after
+`render.py`); each slice is split by *what it owns* (rope, pad, bag) so no two share
+a function; `engine/solve.py` is touched only by FL20 (and, for a named one-line
+bug, FL21). The worker leaves a `hotspot:` comment if two slices collide.
+
+**Why the specialist is justified here (routing reason 1)** for FL4d/FL4e only: the
+hero's rope and pad code and the bag's trigger exist only in machine code, and
+one of them contradicts both a [V] reading and a maintainer answer. FL17–FL21 are
+builder cards: the object side is [V] and the builder has the spec once FL4d/FL4e land.
+
 ### 4.2 After approval
 
 On the maintainer's approval of this PR the lead creates these cards —
@@ -488,7 +548,7 @@ slice needed. AC1–AC7 were verified by execution on merged `main`
 
 | # | Risk | What it could do | Smallest experiment that retires it |
 |---|---|---|---|
-| **R1** | **L1 is not completable on a faithful engine**: the route needs `Jumppad`/`Rope`/`Pots` behaviour, or a jump the engine does not yet have (G8) | AC8/AC12 cannot close; FL16 is a no-go | A purely geometric reachability pass (jump arcs on the collision grid, no objects, no enemies) run at FL7 — it needs no new engine feature and says early whether objects are on the route. Fallback: the maintainer plays L1 by hand and the closing card says so; the AC is then *partial*, not passed |
+| **R1** | **L1 is not completable on a faithful engine**: the route needs `Jumppad`/`Rope`/`Pots` behaviour, or a jump the engine does not yet have (G8). **Materialised 2026-11-29 (FL16, PR #100):** space exhausted at x ≈ 1449, y ≈ 418; the next tier needs the `Rope`s; extension FL4d–FL21 (§4.1b) | AC8/AC12 cannot close; FL16 is a no-go | A purely geometric reachability pass (jump arcs on the collision grid, no objects, no enemies) run at FL7 — it needs no new engine feature and says early whether objects are on the route. Fallback: the maintainer plays L1 by hand and the closing card says so; the AC is then *partial*, not passed |
 | **R2** | **The sky has no tile source** (planes 13 and 16 are empty) and FL3 cannot find what draws it | the backdrop looks wrong in the one place the reference makes obvious | Read the `Parallax` record's `PARA` clip sprites and the plane-13 `Parallax` placement first (a short read in FL3); fallback: the `PARA` sprite or a `[H]` gradient, graded as such |
 | **R3** | **Collision classes stay `[H]`** (Q43) | wrong platforms (a one-way ledge solid, a slope a wall) — the first thing a player feels. A moving enemy that obeys the same classes (FL14) inherits the error | FL2 reads two probes; the synthetic-`MAP` tests pin whatever is found; unresolved values are printed and listed on the card |
 | **R4** | **The references are from a console version** (answered, D4; Q49) | HUD layout, view width and translucency differ from the PC build; a criterion anchored to the video would drift (AC4's blend, AC10's camera offsets, AC11's layout) | Criteria are anchored to the code and data of the user's PC install (§1.3). Where the code does not say, the layout or rule is `[H]` and the card says the reference may be wrong for PC; AC4, AC10 and AC11 then close as *partial* rather than copy a console layout. The screenshot stays a reference for scene content only |
@@ -499,7 +559,9 @@ slice needed. AC1–AC7 were verified by execution on merged `main`
 | **R9** | **A moving enemy that can kill makes the witness harder** (D2): FL16 searches a state space that now holds 8 enemies, and a route found with them is valid only if the enemy update is deterministic | the search does not finish, or the replay differs from the search | (1) Enemy state and any random-number state are in `Snapshot` (FL14), so one input list always gives one run; the solver searches the full state under a node limit. (2) **Named fallback — a solver that ignores enemies:** `solve --enemies off` finds the route on a copy of the level with the `Henchlemming`s removed, and `slice --input` replays it **with** them on and prints the outcome either way (`result: level complete`, or `life lost at tick N: henchlemming i`). A replay that is hit is reported as *route verified without enemies; with enemies the hero is hit at tick N* and AC12 closes as **partial** with that sentence, never as a pass. (3) The maintainer playing L1 by hand stays R1's last fallback |
 | **R10** | **The `Henchlemming` handler shares code with the other enemies** (inseparable base routine) | porting it is in effect porting the enemy framework, against "no AI port beyond the `Henchlemming`" | FL4b names the shared routines first; FL14/FL15 port only the paths the `Henchlemming` takes; if it is inseparable the card says so and the maintainer decides — it is not ported silently. Fallback: the static `[H]` `Henchlemming` of AC6, with AC17/AC18 *partial* |
 | **R11** | **The solver now has attacks, moving enemies that can be killed, and projectiles** (D7): the state space grows by the spin state and cooldown, a projectile, the helmet count, 8 enemies each alive or not, 2 `Moneybag`s and 3 `Pots` open or not; a kill changes the future | FL16 does not finish, or its route depends on an attack timing the search cannot model | (1) Attack, projectile, kill and opening state are all in `Snapshot` (FL15b–FL15d), so one input list gives one run. (2) FL16 searches the **route first** (geometry, `Jumppad`s, `Rope`s) with `--enemies off` and treats attacks as **macro-moves** the search may insert (spin in place; throw; their fixed length and cooldown from FL4c) rather than free per-tick choices. (3) **Named fallback — a scripted witness:** the route is the solver's; the attack parts (which `Henchlemming` to clear, the spin at each `Moneybag`, the throw) are a short hand-written input segment per target found by FL15d and spliced in, replayed by `slice --input`, and the card says *route found by search; attack segments scripted*. AC12 then closes as **partial** with that sentence, not as a pass. (4) The maintainer playing L1 by hand stays R1's last fallback |
-| **R12** | *(closed 2026-11-28)* Q54 answered by the maintainer: attacks do not open `Moneybag`s; `Pots` stay | AC12's *opening each `Moneybag` with an attack* is obsolete (the bags burst on their own landings, not yet ported) | note for lead: AC12/FL16 wording and the `Moneybag` landing slice need a decision |
+| **R12** | *(closed 2026-11-28; resolved in rev 4)* Q54 answered by the maintainer: attacks do not open `Moneybag`s; `Pots` stay | AC12's *opening each `Moneybag` with an attack* is obsolete as worded | Rev 4: AC12 no longer requires the bags (D10); the bag motion is FL19, whose trigger FL4e settles (R13) |
+| **R13** | **The `Moneybag`'s trigger: executable versus the maintainer's answer** (D8, D9). FL4/FL4c read that a bag hangs until an attack hit (`0x413E40` → `0x428287`); the maintainer says attacks do not affect them and they land on their own | the engine would implement a behaviour the maintainer says is not the game's, or leave two bags hanging for ever | FL4e re-reads every write to `+0x8C`; FL19 puts the rule behind one named constant `MONEYBAG_FALLS_ON_HIT` (default: the executable's) so flipping it is a one-line change; the PR states it reverses D8's wording; AC12 does not depend on it (D10) |
+| **R14** | **The route may need an object nobody has read yet**: after `Rope`/`Jumppad`, FL21 may still end `no route:` (a ledge whose access is a `Generator`-spawned platform, an object FL4 classed harmless, a physics detail of G8) | the milestone still cannot close AC12 | FL4d lists every other L1 handler a walk can touch (or says `none` with the scan); FL21 names the cause exactly and then stops: another slice is a maintainer decision (D11), the last fallback is playing L1 by hand (R1) |
 
 **Non-goals.** Audio; enemy and NPC behaviour **other than the `Henchlemming`'s**
 (**no AI port beyond the `Henchlemming`**; an attack that hits any other enemy
@@ -542,7 +604,16 @@ The maintainer answered D1–D4 on 2026-11-24; this revision applies them.
 | **D7** | (answered 2026-11-25, Q57) Must the `Henchlemming`s be killable, and by what? | **Yes** — "they should be killable. I see other options to kill them, spin attack or helmet attack for example." **Hero attacks are in scope**: `SPIN` and the helmet throw; `TUMB` if FL4c finds it cheap. Reverses the old §2.3 non-goal. Slices FL4c, FL15b–FL15e |
 | **D8** | Q54: do the `Moneybag`s and `Pots`, which open only on an attack hit, stay in AC12? | **Answered by the maintainer (2026-11-28):** `Moneybag`s are not affected by attacks (they burst on their own landings, 3 coins each, Q56); `Pots` open on a hit as FL4c records |
 
-Asked now, both follow from D2/D3:
+Asked in revision 4 (the lead proceeds on each default; the card `t_8cb44e87` carries the numbered list):
+
+| # | Decision | Default taken |
+|---|---|---|
+| **D9** | The `Moneybag`'s trigger (R13): the executable's reading (only an attack hit starts the fall) or the maintainer's D8 wording (bags land on their own) | The executable's rule behind `MONEYBAG_FALLS_ON_HIT`, unless FL4e finds another trigger, which is then implemented |
+| **D10** | AC12's *collect both `Moneybag`s* clause | Dropped as a requirement: the witness is `Start` → `Exit`; coins are reported, `--coins N` is optional |
+| **D11** | If FL21 still finds no route | Name the cause on the card; the maintainer chooses one more object slice or plays L1 by hand (AC12 partial). No slice is created without him |
+| **D12** | Is a scripted attack segment in the witness (R11) acceptable | Yes, named: "route found by search; attack segments scripted" — AC12 closes partial, never pass |
+
+Asked earlier, both follow from D2/D3:
 
 | # | Decision | Recommendation |
 |---|---|---|
