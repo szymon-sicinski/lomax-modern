@@ -95,8 +95,16 @@ def test_jump_pressed_only_is_jump() -> None:
 
 
 def test_every_jump_key_edge_triggers() -> None:
-    for key in (SDLK_SPACE, SDLK_UP, SDLK_w):
-        assert _default().update({key}, {key}) == Input(jump=True)
+    assert _default().update({SDLK_SPACE}, {SDLK_SPACE}) == Input(jump=True)
+
+
+def test_up_keys_are_level_triggered_and_do_not_jump() -> None:
+    # Up / W climb a rope (FL17, §2.15.i); a press must not be a jump edge, or a
+    # climb would release the rope.
+    for key in (SDLK_UP, SDLK_w):
+        assert _default().update({key}, {key}) == Input(up=True)
+        assert _default().update({key}, ()) == Input(up=True)
+        assert _default().update((), {key}) == Input()
 
 
 def test_non_jump_key_press_does_not_jump() -> None:
@@ -114,7 +122,7 @@ def test_left_and_jump_together() -> None:
 
 
 def test_right_held_with_jump_pressed() -> None:
-    assert _default().update({SDLK_RIGHT}, {SDLK_w}) == Input(right=True, jump=True)
+    assert _default().update({SDLK_RIGHT}, {SDLK_SPACE}) == Input(right=True, jump=True)
 
 
 # ---------------------------------------------------------------------------
@@ -142,7 +150,8 @@ def test_bindings_are_coerced_to_frozenset() -> None:
 def test_default_keymap_bindings() -> None:
     assert DEFAULT_KEYMAP.left == frozenset({SDLK_LEFT, SDLK_a})
     assert DEFAULT_KEYMAP.right == frozenset({SDLK_RIGHT, SDLK_d})
-    assert DEFAULT_KEYMAP.jump == frozenset({SDLK_SPACE, SDLK_UP, SDLK_w})
+    assert DEFAULT_KEYMAP.jump == frozenset({SDLK_SPACE})
+    assert DEFAULT_KEYMAP.up == frozenset({SDLK_UP, SDLK_w})
     assert DEFAULT_KEYMAP == _default()
 
 

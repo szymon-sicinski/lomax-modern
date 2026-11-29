@@ -1541,7 +1541,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "replay an input script (as written by `solve --out`): a JSON list, element "
-            "i = the list of key names held on tick i (left, right, jump, down, throw); "
+            "i = the list of key names held on tick i (left, right, jump, down, throw, up); "
             "after the list ends no input is held.  Runs until the script ends or the "
             "level completes, and stops with `result: life lost at tick N: henchlemming "
             "i` when a Henchlemming costs a life (default: the built-in walk-and-jump)"

@@ -205,6 +205,20 @@ SPIN_BOX = (-7, -50, 7, -8)  # [M] left, top, right, bottom around the feet; not
 SPIN_LOOP = SPIN_POSES * 256  # the clip loop in 1/256 poses
 TUMB_BOX = (-12, -41, 12, -9)  # [M] §2.14.g, around the feet; not mirrored
 
+#: Rope (FL17, docs/file-formats.md §2.15).  Grades: [V] verified in the exe, [H] hypothesis.
+ROPE_SPAN_PER_P1 = 32  # [V] 0x429F9A-0x429FA1: span L = p1 * 32 px
+ROPE_REGRAB_DELAY = 10  # [V] 0x42A02E/0x42A08C/0x42A161: +0x80 := 10 at a release
+ROPE_GRAB_DX = 2  # [V] 0x413DAC-0x413DC1: |feet x - rope x| <= 2, inclusive
+ROPE_TOP_OFFSET = 20  # [V] 0x413DC3: rope y + 20 <= feet y (also the climb's top stop)
+ROPE_BOTTOM_EXTRA = 20  # [V] 0x413DDE/0x42A14E: feet y <= rope y + L + 20
+ROPE_CLIMB_SPEED = 1  # [V] 0x42A0D3-0x42A161: 1 px/tick, Up and Down
+ROPE_RELEASE_VX = 2.0  # [V] 0x42A06E-0x42A0C9: +-2.0 by facing at a jump or hurt release
+ROPE_HOP_VY = -2.0  # [V] 0x41067B: the launch right after a rope jump (not -4.0)
+#: Clip pose counts [M] and own rates (1/256 pose per tick) [V] (§2.15.c).  ``CLIM`` is only
+#: ever set with a forced rate of +-128 (0x411811 / 0x4118B4).
+ROPE_CLIP_POSES = {"CLIM": 16, "CLI2": 3, "CLI3": 32, "CLI4": 3}
+ROPE_CLIP_RATES = {"CLIM": 128, "CLI2": 60, "CLI3": 64, "CLI4": 64}
+
 
 @dataclass(frozen=True)
 class Input:
@@ -222,6 +236,9 @@ class Input:
     #: Level-triggered like ``jump``; the throw edge is derived from
     #: ``Player.prev_throw`` (FL15c, §2.14.d).
     throw: bool = False
+    #: Level-triggered like ``down``: the original's held mask ``0x1000`` (FL17,
+    #: §2.15.i).  Climbs a rope; no other effect.
+    up: bool = False
 
 
 @dataclass
@@ -292,8 +309,24 @@ class Player:
     throw_phase: int = 0
     throw_released: bool = False
     prev_throw: bool = False
+    #: FL17 rope (§2.15): index into ``Entities.ropes`` of the held rope, -1 = none; the
+    #: rope clip (``CLIM``/``CLI2``/``CLI3``/``CLI4``/``THR3``), its pose index, 1/256-pose
+    #: position and signed rate; ``rope_up``/``rope_down`` are the rope update's per-tick
+    #: sub-state (the original's ``0x2000``/``0x4000``).
+    rope: int = -1
+    rope_clip: str = ""
+    rope_frame: int = 0
+    rope_phase: int = 0
+    rope_rate: int = 0
+    rope_up: bool = False
+    rope_down: bool = False
     throw_started: bool = False  # transient: this step_player call began a throw
     throw_release_now: bool = False  # transient: the event keyframe fired this call
+
+    @property
+    def on_rope(self) -> bool:
+        """State bit ``0x10``: held by a rope (§2.15.b)."""
+        return self.rope >= 0
 
     @property
     def spin_active(self) -> bool:
@@ -410,6 +443,8 @@ class Entities:
     pots: list[Pot] = field(default_factory=list)
     generators: list[Generator] = field(default_factory=list)
     generated: set[int] = field(default_factory=set)
+    #: FL17: one per ``Rope`` placement, in placement order (§2.15).
+    ropes: list[Rope] = field(default_factory=list)
 
 
 @dataclass
@@ -441,3 +476,23 @@ class Generator:
     repeat: bool
     target: int | None
     fired: bool = False
+
+
+@dataclass
+class Rope:
+    """A ``Rope`` placement (§2.12.b, §2.15): span ``length = p1 * 32`` px below ``y``.
+
+    ``delay`` is ``+0x80``, the re-grab delay: a release sets it to 10 and it counts down
+    one per tick; the grab test runs again once it is 0.
+    """
+
+    index: int
+    gnmy_index: int
+    x: int
+    y: int
+    p1: int
+    delay: int = 0
+
+    @property
+    def length(self) -> int:
+        return self.p1 * ROPE_SPAN_PER_P1

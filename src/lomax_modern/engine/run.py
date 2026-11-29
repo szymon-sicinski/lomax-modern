@@ -32,6 +32,7 @@ from .level import (
     load_level,
 )
 from .render import Frame, backdrop_report, render_tiles
+from .rope import ropes_report
 from .state import POSE_PHASE, GameState, new_game_state, pose_rate_px256, select_clip
 
 #: A script turns the current tick and state into one tick of input.
@@ -45,7 +46,7 @@ def parse_input_ticks(text: str) -> list[Input]:
     """Parse a ``slice --input`` witness: one :class:`Input` per tick.
 
     A JSON list; element ``i`` is the list of :class:`Input` field names held on tick
-    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``) -- exactly what
+    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``, ``up``) -- exactly what
     ``solve --out`` writes.  Raises :class:`ValueError` on anything else.
     """
     try:
@@ -158,6 +159,8 @@ class SliceReport:
     helmet: str = ""
     #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
     hits: str = ""
+    #: The ``ropes:`` block (:func:`lomax_modern.engine.rope.ropes_report`, FL17).
+    ropes: str = ""
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
     life_lost: tuple[int, int] | None = None
@@ -262,6 +265,8 @@ class SliceReport:
             lines.append(self.helmet)
         if self.hits:
             lines.append(self.hits)
+        if self.ropes:
+            lines.append(self.ropes)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -421,6 +426,7 @@ def run_slice(
         attacks=attack_report(state),
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),
+        ropes=ropes_report(state),
         life_lost=life_lost,
     )
     return report, final_frame
