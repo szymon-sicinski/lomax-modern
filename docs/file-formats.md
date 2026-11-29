@@ -2968,6 +2968,57 @@ It prints `fired: generator at (424, 560) at tick 162`, `opened: pots 0 at tick 
 33 px); getting there needs the `Rope`/`Jumppad` route (FL16), so the +5 coin opening is
 unit-tested on a synthetic level only. `Moneybag`s are not hit by attacks (Q54, answered).
 
+#### §2.14.i-ter The FL16 witness solver and the `--input` replay [M, engine run]
+
+Everything here describes **our engine**, not the retail game; every assumption is `[M]`.
+
+- **Format [M].** A witness is a JSON list, one element per tick, each a list of the `Input`
+  field names held on that tick (`left`, `right`, `jump`, `down`, `throw`), e.g.
+  `[["right"],["right","jump"],[]]`. `slice --input FILE` replays it from the Start state; after
+  the list ends no key is held. `--ticks` defaults to the script length when `--input` is given
+  (`--frames N` still wins). The run ends on `result: level complete at tick N`, on
+  `result: life lost at tick N: henchlemming i` (the tick of the engine's own `life lost` event
+  and `GameState.hurt_by`; exit 0), or on the existing `did not reach exit` / `game over` line.
+  Without `--input` a hit does not stop the run (FL15 behaviour).
+- **`solve` [M].** `solve GAME_DIR --section S --sublevel L --out FILE [--enemies on|off]
+  [--node-limit N] [--time-limit SECONDS] [--no-collect] [--prefix FILE]` is a weighted A*
+  (weight 3, heuristic = remaining x distance through the waypoints / 2.0 px per tick plus a
+  quarter of the y distance) over the engine's own `GameState.tick`. Nodes are pickled copies of
+  the state (the `Level` is shared); the dedupe key is the player state, the collected set and
+  the pot states, plus, with enemies on, the tick mod 12, the camera easing and the enemy
+  tuples; airborne `y`/`vy` are bucketed (4 px, 0.5 px/tick) in that key only. The route that
+  is returned is always replayed from a fresh state and must complete at the same tick, else
+  the result is `no route: internal ...`.
+- **Macro-moves [M].** `left`/`right`/none x `jump` held or released x 2, 6 or 16 ticks; `down`
+  for 6 ticks; with the helmet a one-tick `throw` press with each direction. A SPIN is a
+  `jump` press while airborne, i.e. a released tick followed by a held one. A path whose
+  `lives`, `hurt_timer` or `death_timer` show a hit (a lost helmet counts) or that falls into the
+  pit is pruned. With collect on (default) the Exit only counts once every Moneybag is
+  collected; the two Moneybag orders (by x, then reversed) are tried, 2/3 of the budget first.
+  The witness is written outside the repository and the game folder (`--out` inside either is
+  refused) and is never padded: a route under 1,495 ticks prints a note.
+- **Named causes [M].** `no route:` names the node limit or the time limit, an exhausted
+  space, a missing `Exit` placement or a prefix that already loses a life, and always the
+  furthest *grounded* x reached. When the level has `Jumppad`/`Rope` placements it adds that the
+  engine has no behaviour for them, so a route that needs one cannot be found.
+- **Landing-graph pre-check [M].** Before the A*, `solve` runs `reach`: a best-first (closest to the goal) exhaustive search over
+  *grounded landing states* with enemies off. An edge is a macro plan (walk 8 ticks either way;
+  jump held 1/3/6/10/14/20 ticks x direction kept 0/10/25/45 more ticks, both directions, plus an
+  in-place jump) followed by idling until the hero stands still (at most 80 idle ticks; a plan
+  that loses a life or falls into the pit is dropped). A state is new by `(x // 2, y, moving
+  right, moving left, Moneybags collected)`. The first `complete` state (every Moneybag when
+  collect is on) ends it and its witness is replay-verified; an **emptied queue** is the verdict
+  `no route: the reachable space is exhausted (N landing states); furthest grounded x X at y Y
+  (tick T); <Rope/Jumppad placements within 200 px beyond that point or above it>; the engine has
+  no Jumppad or Rope behaviour (R1)`. Exhausted means exhausted *for this plan set*, not a proof
+  about the retail game. With enemies on, the same exhaustion is reported as `without enemies
+  already: ...` and the enemy A* is skipped; if a route exists the A* runs and its failure keeps
+  `route exists without enemies (N ticks)` in the cause. A limit stop falls back to the A*.
+- **Fallbacks [M].** `--enemies off` searches without the Henchlemmings: a route for the
+  geometry only, which a replay with enemies may fail with `life lost ...: henchlemming i`.
+  `--prefix FILE` plays a scripted segment (same format, e.g. the §2.14.i-bis helmet/attack
+  segment) first; the search starts after it and the witness includes it (R11 scripted witness).
+
 #### §2.14.j Constants for FL15b–FL15e (D5)
 
 | Name | Value | VA | Grade |

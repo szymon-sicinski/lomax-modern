@@ -37,7 +37,7 @@ from .anim_nmy import probe_gnmy
 from .doctor import find_world_files, format_report, inventory
 from .engine.entities import Input
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
-from .engine.run import default_script, parse_input_script, run_slice
+from .engine.run import default_script, parse_input_script, parse_input_ticks, run_slice
 from .input import DEFAULT_KEYMAP
 from . import art as _art_mod
 from . import wld as _wld_mod
@@ -398,13 +398,22 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             )
             return 2
     script = None
+    script_len: int | None = None
     input_file = getattr(args, "input", None)
     if input_file:
         try:
-            script = parse_input_script(Path(input_file).read_text(encoding="utf-8"))
+            text = Path(input_file).read_text(encoding="utf-8")
+            script_len = len(parse_input_ticks(text))
+            script = parse_input_script(text)
         except (OSError, ValueError) as exc:
             print(f"error: --input {input_file}: {exc}", file=sys.stderr)
             return 2
+    # --input replays the whole script unless --ticks/--frames says otherwise.
+    max_ticks = args.frames
+    if max_ticks is None:
+        max_ticks = args.ticks
+    if max_ticks is None:
+        max_ticks = script_len if script_len is not None else 300
     resolved: ResolvedLevel | None = None
     world_name = args.world
     playfield = args.playfield
@@ -441,7 +450,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             game_dir,
             worlds=(world_name,),
             world_path=world_path,
-            max_ticks=args.frames if args.frames is not None else args.ticks,
+            max_ticks=max_ticks,
             playfield=playfield,
             backdrop_planes=backdrop,
             on_frame=(
@@ -451,6 +460,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             ),
             start_helmet=bool(getattr(args, "helmet", False)),
             script=script,
+            stop_on_life_lost=script is not None,
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -468,6 +478,126 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     except (OSError, png.PNGError) as exc:
         print(f"error: cannot write frame: {exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _repo_checkout() -> Path | None:
+    """The source checkout this package runs from (a parent with ``pyproject.toml`` and
+    ``.git``), or ``None`` for an installed copy."""
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").is_file() and (parent / ".git").exists():
+            return parent
+    return None
+
+
+def _cmd_solve(args: argparse.Namespace) -> int:
+    """Search for an input witness from Start to Exit (read-only on the game folder)."""
+    import json
+
+    from .engine.level import load_level
+    from .engine.solve import REFERENCE_TICKS, solve
+
+    usage = _check_selection_args(args)
+    if usage is not None:
+        return usage
+    game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
+    if not game_dir:
+        print(
+            "error: pass GAME_DIR or set LOMAX_GAME_DIR to a Lomax installation",
+            file=sys.stderr,
+        )
+        return 2
+    root = Path(game_dir)
+    if not root.is_dir():
+        print(f"error: not a directory: {game_dir}", file=sys.stderr)
+        return 2
+    out = Path(args.out).expanduser()
+    if is_inside_tree(out, root):
+        print("error: --out must not be written inside the game folder", file=sys.stderr)
+        return 2
+    checkout = _repo_checkout()
+    if checkout is not None and is_inside_tree(out, checkout):
+        print(
+            "error: --out must not be written inside the repository checkout "
+            f"({checkout}); witnesses are derived from the game and stay outside it",
+            file=sys.stderr,
+        )
+        return 2
+    prefix = None
+    if args.prefix:
+        try:
+            text = Path(args.prefix).read_text(encoding="utf-8")
+            parse_input_ticks(text)  # validates the format (ValueError)
+            prefix = json.loads(text)
+        except (OSError, ValueError) as exc:
+            print(f"error: --prefix {args.prefix}: {exc}", file=sys.stderr)
+            return 2
+    world_name, playfield, backdrop = args.world, args.playfield, ()
+    world_path: Path | None = None
+    resolved: ResolvedLevel | None = None
+    if args.section is not None:
+        resolved = _resolve_section_arg(root, args)
+        if resolved is None:
+            return 2
+        world_name, playfield, backdrop = resolved.world, resolved.playfield, resolved.backdrop
+        world_path = _section_world_path(root, resolved)
+        if not _planes_present(world_path, resolved):
+            return 2
+        print(_section_level_line(resolved))
+    else:
+        world_path = root / "WORLDS" / f"{world_name}.WLD"
+        print(_world_level_line(root, world_name, playfield))
+    try:
+        level = load_level(world_path, playfield=playfield, backdrop_planes=backdrop)
+    except WLDError as exc:
+        print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    enemies = args.enemies == "on"
+    collect = not args.no_collect
+    print(
+        f"mode: enemies {'on' if enemies else 'off'}, collect {'on' if collect else 'off'}, "
+        f"node limit {args.node_limit}, time limit {args.time_limit:g} s"
+    )
+    result = solve(
+        level,
+        enemies=enemies,
+        collect=collect,
+        node_limit=args.node_limit,
+        time_limit=args.time_limit,
+        prefix=prefix,
+    )
+    if not result.found:
+        print(f"no route: {result.cause} (nodes expanded {result.nodes}, {result.seconds:.1f} s)")
+        if result.landing_states:
+            print(
+                f"reachable landing states: {result.landing_states}, "
+                f"exhausted: {'yes' if result.exhausted else 'no'}"
+            )
+        return 1
+    print(
+        f"route found: {result.ticks} ticks (nodes expanded {result.nodes}, "
+        f"{result.seconds:.1f} s)"
+    )
+    total = len(level.collectables)
+    print(
+        f"collected: {len(result.collected)} of {total} Moneybag(s)"
+        + (f" (indices {', '.join(map(str, result.collected))})" if result.collected else "")
+    )
+    if result.ticks < REFERENCE_TICKS:
+        print(
+            f"note: the route is shorter than {REFERENCE_TICKS} ticks; it is the engine's "
+            "own and is not padded"
+        )
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result.inputs, separators=(",", ":")) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"error: cannot write witness: {exc}", file=sys.stderr)
+        return 1
+    print(f"witness written: {out}")
     return 0
 
 
@@ -1401,17 +1531,20 @@ def build_parser() -> argparse.ArgumentParser:
     p_slice.add_argument(
         "--ticks",
         type=int,
-        default=300,
-        help="maximum ticks to run (default: 300 = 5 s at 60 Hz; --frames wins)",
+        default=None,
+        help="maximum ticks to run (default: 300 = 5 s at 60 Hz, or the length of "
+        "--input; --frames wins)",
     )
     p_slice.add_argument(
         "--input",
         metavar="FILE",
         default=None,
         help=(
-            "MINIMAL input script (the full one is FL16): a JSON list, element i = the "
-            "list of key names held on tick i (left, right, jump, down, throw); after "
-            "the list ends no input is held (default: the built-in walk-and-jump)"
+            "replay an input script (as written by `solve --out`): a JSON list, element "
+            "i = the list of key names held on tick i (left, right, jump, down, throw); "
+            "after the list ends no input is held.  Runs until the script ends or the "
+            "level completes, and stops with `result: life lost at tick N: henchlemming "
+            "i` when a Henchlemming costs a life (default: the built-in walk-and-jump)"
         ),
     )
     p_slice.add_argument(
@@ -1447,6 +1580,69 @@ def build_parser() -> argparse.ArgumentParser:
         help="give the hero the helmet at the start (QA hook until FL15d's Pots)",
     )
     p_slice.set_defaults(func=_cmd_slice)
+
+    p_solve = sub.add_parser(
+        "solve",
+        help="search the engine for an input witness from Start to Exit (read-only)",
+    )
+    p_solve.add_argument(
+        "game_dir",
+        nargs="?",
+        default=None,
+        help="folder containing WORLDS/*.WLD (default: $LOMAX_GAME_DIR)",
+    )
+    p_solve.add_argument(
+        "--world", action=_Given, default="VILLAGE", help="world file stem (default: VILLAGE)"
+    )
+    _add_section_args(p_solve)
+    p_solve.add_argument(
+        "--playfield",
+        action=_Given,
+        type=int,
+        default=0,
+        help="plane index used as the playable grid (default: 0)",
+    )
+    p_solve.add_argument(
+        "--out",
+        metavar="FILE",
+        required=True,
+        help="where to write the witness (JSON list of key-name lists, one per tick, "
+        "read by `slice --input`); refused inside the game folder or the repository",
+    )
+    p_solve.add_argument(
+        "--enemies",
+        choices=("on", "off"),
+        default="on",
+        help="search with the Henchlemmings (on, default) or without them (off: a "
+        "fallback route that a replay with enemies may fail on)",
+    )
+    p_solve.add_argument(
+        "--node-limit",
+        type=_positive_int,
+        default=200_000,
+        metavar="N",
+        help="maximum search nodes expanded (default: 200000)",
+    )
+    p_solve.add_argument(
+        "--time-limit",
+        type=float,
+        default=300.0,
+        metavar="SECONDS",
+        help="wall-clock limit of the search (default: 300)",
+    )
+    p_solve.add_argument(
+        "--no-collect",
+        action="store_true",
+        help="do not route through the Moneybags before the Exit",
+    )
+    p_solve.add_argument(
+        "--prefix",
+        metavar="FILE",
+        default=None,
+        help="a scripted input segment (same format) played first; the search starts after "
+        "it and the witness includes it",
+    )
+    p_solve.set_defaults(func=_cmd_solve)
 
     p_gif = sub.add_parser(
         "gif",

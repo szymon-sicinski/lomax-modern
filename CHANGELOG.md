@@ -17,6 +17,17 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Witness solver and full `slice --input` replay (FL16).** `solve GAME_DIR --section S
+  --sublevel L --out FILE [--enemies on|off] [--node-limit N] [--time-limit SECONDS]
+  [--no-collect] [--prefix FILE]` searches the engine's own `GameState.tick` (weighted A* over
+  macro-moves, Moneybags as waypoints) for an input witness from Start to Exit and writes it
+  outside the repository and the game folder. A grounded-landing-graph pre-check (`reach`,
+  enemies off) runs first and gives a decisive verdict: a verified route, or `no route: the
+  reachable space is exhausted (N landing states); furthest grounded x ...` naming the nearby
+  Rope/Jumppad placements (no engine behaviour, R1); otherwise `no route:` names the node/time limit. `slice --input` now replays
+  the whole script (ticks default to its length) and stops with `result: life lost at tick N:
+  henchlemming i` when a Henchlemming costs a life (`run_slice(stop_on_life_lost=...)`)
+  (`engine/solve.py`, `engine/run.py`, `docs/file-formats.md` §2.14.i-ter).
 - **Attack hits (FL15d).** SPIN, TUMB (Down on a steep cell, no slide) and the helmet projectile
   now kill living `Henchlemming`s (never respawn; freed-lemming counter, coin on odd x) and open
   `Pots` (contents after 40 ticks; second hit shatters, coin on odd x; helmet via
