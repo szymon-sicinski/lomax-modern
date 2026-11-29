@@ -47,7 +47,6 @@ from .entities import (
     LANDING_TICKS,
     MAX_FALL,
     MAX_LIVES,
-    MONEYBAG_BURST_COINS,
     REVIVE_SLACK_BELOW_PX,
     ROPE_HOP_VY,
     ROPE_RELEASE_VX,
@@ -63,7 +62,6 @@ from .entities import (
     START_FEET_OFFSET_Y,
     STARTING_LIVES,
     WALK_SPEED,
-    Collectible,
     Entities,
     Exit,
     Input,
@@ -113,6 +111,12 @@ from .level import (
     PLAYER_THROW_DUCK_ANIM,
     PLAYER_WALK_ANIM,
     Level,
+)
+from .moneybag import (
+    capture_moneybags,
+    new_moneybags,
+    restore_moneybags,
+    step_moneybags,
 )
 from .rope import (
     capture_ropes,
@@ -906,6 +910,10 @@ class GameState:
     hit_log: list[str] = field(default_factory=list)
     #: FL17: ``rope: grabbed/released`` event log (§2.15).
     rope_log: list[str] = field(default_factory=list)
+    #: FL19: where the coin counter's coins came from (``bags``/``pots``/``enemies``).
+    coin_sources: dict[str, int] = field(
+        default_factory=lambda: {"bags": 0, "pots": 0, "enemies": 0}
+    )
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -921,6 +929,7 @@ class GameState:
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             step_pots(self)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
+            step_moneybags(self)  # bags and coins update before the hero (FL19)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
@@ -973,12 +982,6 @@ class GameState:
             self.helmet, self.helmet_flying, self.projectile = True, False, None
 
     def _collect_and_exit(self) -> None:
-        for i, item in enumerate(self.entities.collectibles):
-            if i not in self.entities.collected and _overlaps_cell(
-                self.player, item.cell_x, item.cell_y
-            ):
-                self.entities.collected.add(i)
-                self._add_coins(MONEYBAG_BURST_COINS)
         if self.complete:
             return
         # Exit [V] 0x427701-0x42772B: grounded, in the last EXIT_ZONE_PX of the
@@ -992,8 +995,10 @@ class GameState:
                 self.complete = True
                 return
 
-    def _add_coins(self, amount: int) -> None:
+    def _add_coins(self, amount: int, source: str | None = None) -> None:
         self.coins += amount
+        if source is not None:
+            self.coin_sources[source] = self.coin_sources.get(source, 0) + amount
         if self.coins >= COINS_PER_LIFE:
             self.coins -= COINS_PER_LIFE
             self.lives = min(self.lives + 1, MAX_LIVES)
@@ -1072,7 +1077,6 @@ def new_game_state(
     *,
     spawn_x: float | None = None,
     spawn_y: float | None = None,
-    collectibles: list[Collectible] | None = None,
     exits: list[Exit] | None = None,
     revives: list[Revive] | None = None,
     seed: int = IDLE_DEFAULT_SEED,
@@ -1081,8 +1085,8 @@ def new_game_state(
 
     The defaults come from the playfield plane's placements, each resolved on
     the ``NMY`` record's four-byte name prefix (``docs/file-formats.md`` §2.5):
-    the spawn is the ``Start`` placement's pixel position, the collectibles are
-    the ``Moneybag`` placements and the exits are the ``Exit`` placements, each
+    the spawn is the ``Start`` placement's pixel position, the ``Moneybag`` placements become
+    :class:`~lomax_modern.engine.moneybag.Moneybag` entities and the exits are the ``Exit`` placements, each
     converted to its ``CELL_PX`` map cell.  A level without a ``Start``
     placement falls back to the first passable cell, and one without
     ``Moneybag``/``Exit`` placements yields empty entity lists, so a synthetic
@@ -1110,11 +1114,6 @@ def new_game_state(
     player = Player(x=float(spawn_x), y=float(spawn_y))
     if fresh_entry:
         player.jump_straight = JUMP_STRAIGHT_AT_LEVEL_START  # 0x42AC3B, [V]
-    if collectibles is None:
-        collectibles = [
-            Collectible(px_x // CELL_PX, px_y // CELL_PX)
-            for px_x, px_y in level.collectables
-        ]
     if exits is None:
         exits = [
             Exit(px_x // CELL_PX, px_y // CELL_PX, px_y=px_y)
@@ -1126,7 +1125,6 @@ def new_game_state(
         level=level,
         player=player,
         entities=Entities(
-            collectibles=list(collectibles),
             exits=list(exits),
             revives=list(revives),
             enemies=new_enemies(level),
@@ -1134,6 +1132,7 @@ def new_game_state(
             generators=new_generators(level),
             ropes=new_ropes(level),
             jumppads=new_jumppads(level),
+            moneybags=new_moneybags(level),
         ),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
@@ -1171,7 +1170,6 @@ class Snapshot:
     vx: float
     vy: float
     on_ground: bool
-    collected: tuple[int, ...]
     idle_counter: int = 0
     idle_threshold: int = IDLE_START_THRESHOLD
     idle_clip_tag: str = ""
@@ -1244,6 +1242,12 @@ class Snapshot:
     on_pad: bool = False
     pad_platform: int = -1
     jumppads: tuple[tuple[int, ...], ...] = ()
+    #: FL19: per bag ``(state, x16, y16, vx16, vy16, angle, velocity, target, anim, bursts,
+    #: released, rng, hit tick, landing ticks)``, per live coin ``(x16, y16, vx16, vy16, delay)``
+    #: and the coin counter's sources.  Defaults let old saves load.
+    moneybags: tuple[tuple, ...] = ()
+    coins_live: tuple[tuple[int, ...], ...] = ()
+    coin_sources: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -1256,7 +1260,6 @@ class Snapshot:
             "vx": self.vx,
             "vy": self.vy,
             "on_ground": self.on_ground,
-            "collected": list(self.collected),
             "idle_counter": self.idle_counter,
             "idle_threshold": self.idle_threshold,
             "idle_clip_tag": self.idle_clip_tag,
@@ -1310,6 +1313,9 @@ class Snapshot:
             "on_pad": self.on_pad,
             "pad_platform": self.pad_platform,
             "jumppads": [list(p) for p in self.jumppads],
+            "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
+            "coins_live": [list(c) for c in self.coins_live],
+            "coin_sources": dict(self.coin_sources),
         }
 
     @classmethod
@@ -1324,7 +1330,6 @@ class Snapshot:
             vx=data["vx"],
             vy=data["vy"],
             on_ground=data["on_ground"],
-            collected=tuple(data["collected"]),
             # Defaults so a snapshot written before AN6 still loads.
             idle_counter=data.get("idle_counter", 0),
             idle_threshold=data.get("idle_threshold", IDLE_START_THRESHOLD),
@@ -1379,6 +1384,9 @@ class Snapshot:
             on_pad=data.get("on_pad", False),
             pad_platform=data.get("pad_platform", -1),
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
+            moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
+            coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
+            coin_sources=dict(data.get("coin_sources", {})),
         )
 
 
@@ -1394,7 +1402,6 @@ def capture(state: GameState) -> Snapshot:
         vx=state.player.vx,
         vy=state.player.vy,
         on_ground=state.player.on_ground,
-        collected=tuple(sorted(state.entities.collected)),
         idle_counter=state.player.idle_counter,
         idle_threshold=state.player.idle_threshold,
         idle_clip_tag=state.player.idle_clip_tag,
@@ -1436,6 +1443,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_hits(state),
         **capture_ropes(state),
         **capture_jumppads(state),
+        **capture_moneybags(state),
     )
 
 
@@ -1460,7 +1468,6 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.vx = snapshot.vx
     state.player.vy = snapshot.vy
     state.player.on_ground = snapshot.on_ground
-    state.entities.collected = set(snapshot.collected)
     state.player.idle_counter = snapshot.idle_counter
     state.player.idle_threshold = snapshot.idle_threshold
     state.player.idle_clip_tag = snapshot.idle_clip_tag
@@ -1511,3 +1518,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_hits(state, snapshot)
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
+    restore_moneybags(state, snapshot)

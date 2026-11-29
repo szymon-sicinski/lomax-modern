@@ -25,8 +25,8 @@ from random import Random
 
 from .enemies import enemy_to_tuple
 from .entities import EXIT_ZONE_PX, WALK_SPEED, Input
-from .level import Level
-from .state import IDLE_DEFAULT_SEED, GameState, new_game_state
+from .level import CELL_PX, Level
+from .state import IDLE_DEFAULT_SEED, GameState, _overlaps_cell, new_game_state
 
 DEFAULT_NODE_LIMIT = 200_000
 DEFAULT_TIME_LIMIT = 300.0
@@ -111,6 +111,28 @@ def fresh_state(level: Level, *, enemies: bool) -> GameState:
     return state
 
 
+def _bag_cells(level: Level) -> list[tuple[int, int]]:
+    """Map cells of the ``Moneybag`` placements: the ``collect`` option's waypoints.
+
+    FL19 made the bag a hit-started entity, so "collected" is no longer a game event.  The
+    solver keeps its own meaning: a position goal, "the hero's box overlapped the bag's cell"
+    (the placeholder's old rule).  FL20 replaces this.
+    """
+    return [(x // CELL_PX, y // CELL_PX) for x, y in level.collectables]
+
+
+def _reached(state: GameState) -> set[int]:
+    """Indices of the bag cells the hero has reached; carried on the (pickled) state."""
+    return state.__dict__.setdefault("_solver_reached", set())
+
+
+def _tick(state: GameState, inp: Input) -> None:
+    state.tick(inp)
+    for i, (cx, cy) in enumerate(_bag_cells(state.level)):
+        if i not in _reached(state) and _overlaps_cell(state.player, cx, cy):
+            _reached(state).add(i)
+
+
 def _dump(state: GameState) -> bytes:
     level, state.level = state.level, None  # type: ignore[assignment]
     try:
@@ -139,18 +161,18 @@ def _targets_ordered(
     state: GameState, collect: bool, order: tuple[int, ...] | None
 ) -> list[tuple[float, float]]:
     level = state.level
-    bags = state.entities.collectibles
+    bags = _bag_cells(level)
     out: list[tuple[float, float]] = []
     if collect:
         seq = (
             order
             if order is not None
-            else tuple(sorted(range(len(bags)), key=lambda i: bags[i].cell_x))
+            else tuple(sorted(range(len(bags)), key=lambda i: bags[i][0]))
         )
         out = [
-            (bags[i].cell_x * 16 + 8.0, bags[i].cell_y * 16 + 8.0)
+            (bags[i][0] * 16 + 8.0, bags[i][1] * 16 + 8.0)
             for i in seq
-            if i not in state.entities.collected
+            if i not in _reached(state)
         ]
     exit_y = state.entities.exits[0].y_px if state.entities.exits else 0
     out.append((level.width_px - EXIT_ZONE_PX + 4.0, float(exit_y)))
@@ -181,7 +203,7 @@ def _key(state: GameState, enemies: bool) -> tuple:
         state.lives,
         state.helmet,
         state.helmet_flying,
-        tuple(sorted(state.entities.collected)),
+        tuple(sorted(_reached(state))),
         tuple((q.state, q.exists) for q in state.entities.pots),
     )
     if enemies:
@@ -207,7 +229,7 @@ def _lost(state: GameState, lives: int) -> bool:
 def _advance(state: GameState, move: Input, n: int, lives: int) -> bool:
     """Run ``n`` ticks of ``move``; ``False`` when the path lost a life/helmet."""
     for _ in range(n):
-        state.tick(move)
+        _tick(state, move)
         if _lost(state, lives):
             return False
         if state.complete:
@@ -255,7 +277,7 @@ class ReachResult:
 
 def _landing_key(state: GameState) -> tuple:
     p = state.player
-    return (int(p.x) // 2, int(p.y), p.vx > 0, p.vx < 0, len(state.entities.collected))
+    return (int(p.x) // 2, int(p.y), p.vx > 0, p.vx < 0, len(_reached(state)))
 
 
 def _run_plan(
@@ -268,7 +290,7 @@ def _run_plan(
     idle = Input()
     for move, n in steps:
         for _ in range(n):
-            state.tick(move)
+            _tick(state, move)
             ticks += 1
             if _lost(state, lives):
                 return None
@@ -279,7 +301,7 @@ def _run_plan(
         p = state.player
         if p.on_ground and (p.vx == 0 or waited >= settle):
             break
-        state.tick(idle)
+        _tick(state, idle)
         ticks += 1
         waited += 1
         if _lost(state, lives):
@@ -354,9 +376,7 @@ def reach(
                 continue
             state, used = ran
             if state.complete:
-                if collect and len(state.entities.collected) < len(
-                    state.entities.collectibles
-                ):
+                if collect and len(_reached(state)) < len(_bag_cells(level)):
                     continue
                 edge = _edge_inputs(plan, used)
                 nodes.append((idx, edge))
@@ -364,7 +384,7 @@ def reach(
                     found=True,
                     inputs=path(len(nodes) - 1),
                     exhausted=False,
-                    collected=tuple(sorted(state.entities.collected)),
+                    collected=tuple(sorted(_reached(state))),
                 )
             key = _landing_key(state)
             if key in seen:
@@ -464,7 +484,7 @@ def solve(
         )
     lives0 = root.lives
     for names in prefix:
-        root.tick(names_to_input(names))
+        _tick(root, names_to_input(names))
         if _lost(root, lives0):
             return result(
                 found=False,
@@ -478,14 +498,14 @@ def solve(
             found=True,
             inputs=[list(n) for n in prefix],
             nodes=0,
-            collected=tuple(sorted(root.entities.collected)),
+            collected=tuple(sorted(_reached(root))),
         )
 
     # Landing-graph pre-check (enemies off): decisive when it finds a route or exhausts.
     pre_note = ""
     off = fresh_state(level, enemies=False)
     for names in prefix:
-        off.tick(names_to_input(names))
+        _tick(off, names_to_input(names))
     if not _lost(off, lives0):
         rr = reach(
             level,
@@ -527,9 +547,9 @@ def solve(
             pre_note = f"landing-graph pre-check stopped: {rr.cause}; "
 
     orders: list[tuple[int, ...] | None] = [None]
-    bags = root.entities.collectibles
+    bags = _bag_cells(level)
     if collect and len(bags) > 1:
-        by_x = tuple(sorted(range(len(bags)), key=lambda i: bags[i].cell_x))
+        by_x = tuple(sorted(range(len(bags)), key=lambda i: bags[i][0]))
         orders = [by_x, tuple(reversed(by_x))]
     moves = _moves(durations)
     budget_nodes = node_limit
@@ -665,9 +685,7 @@ def _search(
                 continue
             cg = child.tick_count - root.tick_count
             if child.complete:  # the macro may have been cut short by the Exit
-                if collect and len(child.entities.collected) < len(
-                    child.entities.collectibles
-                ):
+                if collect and len(_reached(child)) < len(_bag_cells(level)):
                     continue  # the Exit before every Moneybag is not the asked-for route
                 parents.append((idx, mi))
                 return path(len(parents) - 1)[:cg], expanded, "", best_x, best_tick
@@ -694,7 +712,7 @@ def _verify(
     """Replay ``inputs`` on a fresh state; ``(completed, tick, collected)``."""
     state = fresh_state(level, enemies=enemies)
     for names in inputs:
-        state.tick(names_to_input(names))
+        _tick(state, names_to_input(names))
         if state.complete:
             break
-    return state.complete, state.tick_count, tuple(sorted(state.entities.collected))
+    return state.complete, state.tick_count, tuple(sorted(_reached(state)))
