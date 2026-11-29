@@ -36,9 +36,8 @@ ICONS_RECORD = "Icons"
 #: a halving of each RGB565 channel.
 DIM_MASK = 0x7BEF
 
-#: Initial (non-live) values [V from L1's first frame, §2.12.d].
+#: Initial (non-live) value [V from L1's first frame, §2.12.d].
 INITIAL_FREED_LEMMINGS = 0
-INITIAL_WEAPON_COUNT = 0
 
 
 @dataclass(frozen=True)
@@ -95,6 +94,16 @@ class HudPart:
     stacked: bool = False
     vflip_layers: frozenset[int] = frozenset()
     bonus_layers: frozenset[int] = frozenset()
+    #: Per-state overrides: the clip key / dim flag chosen from the state (the
+    #: weapon icon follows the selection).  ``clip`` / ``dim`` are the defaults.
+    clip_of: Callable[[GameState], str] | None = None
+    dim_of: Callable[[GameState], bool] | None = None
+    #: Drawn only when this returns true (spare helmet flag).
+    when: Callable[[GameState], bool] | None = None
+    #: ``optional`` = ``clip`` may be missing from the world (part skipped at
+    #: draw); ``optional_clips`` = further clips ``clip_of`` may choose, same rule.
+    optional: bool = False
+    optional_clips: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -118,6 +127,32 @@ def _weapon_pose(tick: int) -> int:
     return tick >> 2  # [V] 0x42A6F7: (+0x80 >> 2) mod the clip's poses
 
 
+#: ``Icons`` clip per weapon selection 0..5 [V, 0x466818: VIER FUNF SECH EINS ZWEI DREI].
+WEAPON_CLIPS = ("VIER", "FUNF", "SECH", "EINS", "ZWEI", "DREI")
+
+
+def _weapon_selected(state: GameState) -> int | None:
+    sel = state.weapon_select
+    return sel if 0 <= sel < len(WEAPON_CLIPS) else None
+
+
+def _weapon_clip(state: GameState) -> str:
+    sel = _weapon_selected(state)
+    return f"{ICONS_RECORD}.{WEAPON_CLIPS[1 if sel is None else sel]}"
+
+
+def _weapon_dim(state: GameState) -> bool:
+    return _weapon(state) == 0
+
+
+def _spare_helmet(state: GameState) -> bool:
+    return bool(state.spare_helmet)
+
+
+def _helmet_pose(tick: int) -> int:
+    return _spin(tick) * 2  # §2.12.d draw 5: ((tick >> 2) & 7) * 2
+
+
 def _lives(state: GameState) -> int:
     return max(0, state.lives)
 
@@ -130,8 +165,9 @@ def _freed(_state: GameState) -> int:
     return INITIAL_FREED_LEMMINGS
 
 
-def _weapon(_state: GameState) -> int:
-    return INITIAL_WEAPON_COUNT
+def _weapon(state: GameState) -> int:
+    sel = _weapon_selected(state)
+    return max(0, state.weapon_counts[sel]) if sel is not None else 0
 
 
 #: The ordered element list.  Append an element (with its own ``HudPart.order``
@@ -139,7 +175,7 @@ def _weapon(_state: GameState) -> int:
 HUD_ELEMENTS: tuple[HudElement, ...] = (
     HudElement(
         "weapon",
-        False,
+        True,
         (
             HudPart(9, "Display.KLEI", "digits", (35, 41), (30, 41), _weapon),
             HudPart(
@@ -148,11 +184,16 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 "sprite",
                 (27, 30),
                 pose=_weapon_pose,
-                dim=True,
+                clip_of=_weapon_clip,
+                dim_of=_weapon_dim,
+                optional_clips=tuple(
+                    f"{ICONS_RECORD}.{c}" for c in WEAPON_CLIPS if c != "FUNF"
+                ),
             ),
         ),
         _weapon,
-        note="icon Icons.FUNF dimmed (0xA0 arg, meaning [H]); selection/counts not live (FL15e)",
+        note="icon Icons clip by weapon_select (dimmed when its count is 0: 0xA0 arg, "
+        "meaning [H]) + weapon_counts[select]; a helmet throw changes no count",
     ),
     HudElement(
         "lemmings",
@@ -168,13 +209,22 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 vflip_layers=frozenset({1}),
                 bonus_layers=frozenset({0}),
             ),
+            HudPart(
+                5,
+                "Display.HELM",
+                "sprite",
+                (160, 51),
+                pose=_helmet_pose,
+                when=_spare_helmet,
+                optional=True,
+            ),
             HudPart(6, "Display.DREI", "sprite", (130, 51)),
         ),
         _freed,
         note="figure Display.DREI pose 0 + freed count + box Display.EINS "
         "(frame bottom half flipped vertically in place [H], "
         "BONUS text only when bonus_level [H]); "
-        "spare helmet (draw 5) not drawn: flag 0 in L1",
+        "spare helmet Display.HELM (draw 5) drawn when spare_helmet is set",
     ),
     HudElement(
         "coins",
@@ -204,7 +254,20 @@ def required_clips(elements: Sequence[HudElement] = HUD_ELEMENTS) -> tuple[str, 
     seen: dict[str, None] = {}
     for el in elements:
         for part in el.parts:
-            seen.setdefault(part.clip, None)
+            if not part.optional:
+                seen.setdefault(part.clip, None)
+    return tuple(seen)
+
+
+def optional_clips(elements: Sequence[HudElement] = HUD_ELEMENTS) -> tuple[str, ...]:
+    """Clip keys that may be absent from a world (their parts are skipped)."""
+    seen: dict[str, None] = {}
+    for el in elements:
+        for part in el.parts:
+            if part.optional:
+                seen.setdefault(part.clip, None)
+            for key in part.optional_clips:
+                seen.setdefault(key, None)
     return tuple(seen)
 
 
@@ -310,7 +373,12 @@ class Hud:
         pix, vw, vh = fb.pixels, fb.width, fb.height
         tick = state.tick_count
         for part in self.parts:
-            clip = self.clips[part.clip]
+            if part.when is not None and not part.when(state):
+                continue
+            key = part.clip_of(state) if part.clip_of is not None else part.clip
+            clip = self.clips.get(key)
+            if clip is None:
+                continue
             if part.kind == "digits":
                 assert part.source is not None
                 tens, units = digits(part.source(state))
@@ -325,7 +393,7 @@ class Hud:
                     clip,
                     part.pose(tick),
                     part.origin,
-                    part.dim,
+                    part.dim_of(state) if part.dim_of is not None else part.dim,
                     part.stacked,
                     part.vflip_layers,
                     part.bonus_layers,
@@ -375,6 +443,12 @@ class Hud:
                 f"positions [V] meaning {el.grade}, "
                 f"{'live' if el.live else 'initial'}; {el.note}"
             )
+        sel = _weapon_selected(state)
+        lines.append(
+            f"hud: weapon {_weapon_clip(state).split('.')[1]}, count {_weapon(state)}"
+            f"{'' if sel is not None else ' (selection out of range)'}"
+        )
+        lines.append(f"hud: spare helmet {int(_spare_helmet(state))}")
         lines.append(
             "  digit -> pose mapping (pose = digit) [H]; face/box/greying meanings [H]; "
             "flash timer 0x52C700 and 50 Hz mode not modelled"
@@ -432,6 +506,10 @@ def hud_from_world(
         if clip is None:
             return None
         clips[key] = clip
+    for key in optional_clips(elements):
+        clip = _resolve_clip(records, sprites, key, _keyframe_layer)
+        if clip is not None:
+            clips[key] = clip
     return Hud(clips, elements)
 
 

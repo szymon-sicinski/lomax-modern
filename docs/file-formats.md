@@ -2142,9 +2142,14 @@ runtime from `MAIN.WLD` (nothing is stored). A pose is one keyframe (the box
 (dx, dy). Digits: units always, tens only when ≠ 0, value mod 100.
 
 - **Live:** coins (`GameState.coins`, spinning `VIER` pose (tick >> 2) & 7) and
-  lives (`GameState.lives`, face `ZWEI`). **Initial only:** freed lemmings "0",
-  weapon count "0" (selection and counts: FL15e); the spare helmet (draw 5) is
-  not drawn (flag 0 in L1).
+  lives (`GameState.lives`, face `ZWEI`), and the weapon (FL15e): the `Icons`
+  clip is chosen by `weapon_select` (`VIER FUNF SECH EINS ZWEI DREI`, pose
+  `tick >> 2`), the digits are `weapon_counts[weapon_select]`, and the icon is dimmed
+  (meaning [H]) when that count is 0; a helmet throw changes no count, so it changes
+  no HUD pixel of the weapon. The spare helmet (draw 5, `Display.HELM`, (160, 51),
+  keyframe `((tick >> 2) & 7) * 2`) is drawn only while `spare_helmet` is set. Icons
+  clips other than `FUNF` and `Display.HELM` are optional: a part whose clip is
+  absent is skipped. **Initial only:** freed lemmings "0".
 - **Box layers (FL13b):** `HudPart.vflip_layers` / `bonus_layers` are per-part,
   data-driven. `EINS`: layer 1 (bottom half) flipped vertically in place (FL13c; FL13b's
   horizontal mirror was wrong: the bracket is nearly left-right symmetric, so it
