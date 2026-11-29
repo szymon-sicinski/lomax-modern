@@ -6,6 +6,14 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **HUD weapon icon/count by selection and spare-helmet box (FL15e).** The weapon `Icons`
+  clip follows `weapon_select`, the digits read `weapon_counts[weapon_select]` (icon dimmed
+  at 0), a helmet throw changes no HUD count, and `Display.HELM` is drawn at (160, 51)
+  while `spare_helmet` is set. `slice` reports `hud: weapon <CLIP>, count N` and
+  `hud: spare helmet 0|1`.
+
 ### Fixed
 
 - **HUD box bottom half is flipped vertically (FL13c).** FL13b mirrored the bottom bracket
