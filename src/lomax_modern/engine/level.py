@@ -106,6 +106,9 @@ PLAYER_CLIMB_START_ANIM = "CLI2"
 PLAYER_CLIMB_HANG_ANIM = "CLI3"
 PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 
+#: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
+PLAYER_PAD_RISE_ANIM = "JPAD"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -132,6 +135,7 @@ PLAYER_CLIP_TAGS = (
     PLAYER_CLIMB_START_ANIM,
     PLAYER_CLIMB_HANG_ANIM,
     PLAYER_CLIMB_SETTLE_ANIM,
+    PLAYER_PAD_RISE_ANIM,
 )
 
 
@@ -549,6 +553,68 @@ def resolve_placed_sprites(
     return tuple(placed), report
 
 
+#: ``PAD`` has nine poses (FL18, §2.15.f, [M]).
+PAD_POSE_COUNT = 9
+
+
+def resolve_pad_poses(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, tuple[tuple[PlacedSprite, ...], ...]]:
+    """Per ``Jumppad`` placement index: the layers of each of the ``PAD`` clip's poses.
+
+    A pose is the keyframes sharing one ``step`` (steps in first-appearance order, as
+    :func:`_placement_layers` takes pose 0).  A placement is included only when all
+    :data:`PAD_POSE_COUNT` poses resolve completely; otherwise it is left out and the static
+    pose-0 sprite stays (never invented pixels).
+    """
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    records = {}
+    for record in decoded[0] if decoded else ():
+        records.setdefault(record.name, record)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = {}
+    for index, entry in enumerate(entries):
+        if (entry.name or "")[:4] != "Jump":
+            continue
+        record = records.get(entry.name)
+        tag = PLACEMENT_IDLE_CLIPS["Jump"][0]
+        anim = (
+            next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
+            if record
+            else None
+        )
+        if anim is None or not anim.frames:
+            continue
+        steps: dict[int, list] = {}
+        for kf in anim.frames:
+            steps.setdefault(kf[1], []).append(kf)
+        if len(steps) != PAD_POSE_COUNT:
+            continue
+        poses = []
+        for kfs in steps.values():
+            layers = [_keyframe_layer(sprites, kf) for kf in kfs]
+            if any(layer is None for layer in layers):
+                break
+            layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+            poses.append(
+                tuple(
+                    PlacedSprite(
+                        entry,
+                        entry.x + dx,
+                        entry.y + dy,
+                        pixels.width,
+                        pixels.height,
+                        tuple(pixels.indices),
+                    )
+                    for dx, dy, pixels in layers
+                )
+            )
+        else:
+            out[index] = tuple(poses)
+    return out
+
+
 @dataclass(frozen=True)
 class EnemyClip:
     """One Henchlemming clip, resolved once at load (§2.13.b).
@@ -631,6 +697,8 @@ class Level:
     placed_sprites: tuple[PlacedSprite, ...] = ()
     #: The drawn / hidden / missing split; ``None`` when not resolved.
     placement_report: PlacementSpriteReport | None = None
+    #: FL18: ``Jumppad`` placement index -> per-pose layers of ``PAD`` (empty when unresolved).
+    pad_poses: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = field(default_factory=dict)
     #: The HUD sprites decoded from ``MAIN.WLD`` (:mod:`lomax_modern.engine.hud`);
     #: ``None`` when ``Display``/``Icons`` do not resolve (nothing is drawn).
     hud: Hud | None = None
@@ -927,6 +995,7 @@ def load_level(
     # One decode of the global bank feeds both the clip table and the standing
     # sprite, which is the table's ``STA1`` pose — they cannot disagree.
     placed, placement_report = resolve_placed_sprites(world, gnmy)
+    pad_poses = resolve_pad_poses(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
     stand_poses = clips.get(PLAYER_STAND_ANIM, ())
 
@@ -944,6 +1013,7 @@ def load_level(
         backdrops=tuple(backdrops),
         placed_sprites=placed,
         placement_report=placement_report,
+        pad_poses=pad_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),
         helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),

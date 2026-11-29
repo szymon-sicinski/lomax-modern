@@ -3406,6 +3406,15 @@ FL18 — Jumppad:
    and not held identical.
 6. Fallback [H]: sounds `0x3F`/`0x35` are not played.
 
+**Implemented in FL18** (`engine/jumppad.py`; no new format claim). `[H]` choices: predicted
+feet y = `int(box bottom + vy)`; "last tick's surface" (`0x59C750`) is the pad's own previous
+surface; the riding flag is set only when the hero ends the tick grounded on the pad; a hurt,
+dying or roped hero does not touch a pad; sounds `0x3F`/`0x35` not played; the SPIN gate is the
+engine's existing one, which reads the hold counter **before** the tick's rise, so after a pad
+launch SPIN opens on tick **4**, not 3 as derived above (the same one-tick lag applies to every
+launch kind; ticks 1–2 are blocked as specified); `PAD` is drawn per pose only when its nine
+poses resolve, else pose 0 stays; the pad does not read `+0x58` spawn/despawn windows.
+
 #### §2.15.j What stays open
 
 Q61 and Q62 are answered (§2.15.a–g). `[H]`: the `CLIM`/`CLI*` sprite offsets relative to the

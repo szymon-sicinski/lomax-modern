@@ -53,8 +53,8 @@ RULES_LINE = (
     "(hurt timer > 0) blocks a grab until it ends (the landing negation is not modelled); the "
     "leftover 0x1000 after a hurt release is dropped (no hop quirk, no CLI4 in the air); no "
     "slope touchdown while held; ropes are always live (spawn/despawn class 1/2 windows not "
-    "applied) and idle ropes are not tested while held; rope sounds, the Exit freeze and the "
-    "Jumppad flag are not modelled; tick convention: a newly set clip draws pose 0, the next "
+    "applied) and idle ropes are not tested while held; rope sounds and the Exit freeze are "
+    "not modelled (the grab clears the Jumppad flag); tick convention: a newly set clip draws pose 0, the next "
     "tick advances it; ropes are drawn by the placed-sprite layer (keyframe 0 stacked p1 "
     "times at 32 px, then keyframe 1, 0x42A280)"
 )
@@ -122,6 +122,7 @@ def _try_grab(state: GameState, rope: Rope) -> bool:
     player.rope_clip = ""
     player.rope_frame = player.rope_phase = player.rope_rate = 0
     player.jump_hold = JUMP_HOLD_RELEASED  # 0x59E94C := -1
+    player.on_pad = False  # [V] the grab clears state 0x400 (FL18)
     player.cancel_spin()
     gx, gy = _feet(player)
     state.rope_log.append(f"rope: grabbed at tick {state.tick_count} ({gx}, {gy})")
