@@ -378,14 +378,6 @@ class Player:
 
 
 @dataclass(frozen=True)
-class Collectible:
-    """A collectible at a map cell (pixel position = cell * 16)."""
-
-    cell_x: int
-    cell_y: int
-
-
-@dataclass(frozen=True)
 class Exit:
     """A level exit: a rectangular cell region that completes the level."""
 
@@ -451,11 +443,9 @@ class Henchlemming:
 
 @dataclass
 class Entities:
-    """Mutable entity lists plus the collected set (indices into collectibles)."""
+    """Mutable entity lists."""
 
-    collectibles: list[Collectible] = field(default_factory=list)
     exits: list[Exit] = field(default_factory=list)
-    collected: set[int] = field(default_factory=set)
     revives: list[Revive] = field(default_factory=list)
     #: Index into ``revives`` of the last-touched Revive, or ``None``.
     touched_revive: int | None = None
@@ -469,6 +459,9 @@ class Entities:
     ropes: list[Rope] = field(default_factory=list)
     #: FL18: one per ``Jumppad`` placement, in placement order (§2.15.f/g).
     jumppads: list[Jumppad] = field(default_factory=list)
+    #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
+    moneybags: list = field(default_factory=list)
+    coins: list = field(default_factory=list)
 
 
 @dataclass

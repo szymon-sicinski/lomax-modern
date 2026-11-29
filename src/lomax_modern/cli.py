@@ -1027,8 +1027,8 @@ def _cmd_window(args: argparse.Namespace) -> int:
                     * state.level.plane.height_cells
                 )
                 fps = frame_count / (now - started)
-                collected = len(state.entities.collected)
-                total = len(state.entities.collectibles)
+                collected = sum(b.hit_tick >= 0 for b in state.entities.moneybags)
+                total = len(state.entities.moneybags)
                 line = _hud_line(
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )
@@ -1180,8 +1180,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     * state.level.plane.height_cells
                 )
                 fps = frame_count / (now - started)
-                collected = len(state.entities.collected)
-                total = len(state.entities.collectibles)
+                collected = sum(b.hit_tick >= 0 for b in state.entities.moneybags)
+                total = len(state.entities.moneybags)
                 line = _hud_line(
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )

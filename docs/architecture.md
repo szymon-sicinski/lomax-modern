@@ -70,7 +70,8 @@ src/lomax_modern/
   conformance.py  headless harness: depth 16 vs 24, transparency, integer scale
   engine/         engine core (M3): map/collision, 60 Hz tick, entities, frame
     level.py      Level + CollisionModel + load_level
-    entities.py   Player, Input, Collectible, Exit, physics constants
+    entities.py   Player, Input, Exit, physics constants
+    moneybag.py   Moneybag swing, hit-started fall, coin bursts and coin entities (FL19)
     state.py      GameState, tick, save-state Snapshot, capture/restore
     render.py     16-bit B5G6R5 Frame, camera, collision-layer frame
     run.py        headless vertical-slice runner + report

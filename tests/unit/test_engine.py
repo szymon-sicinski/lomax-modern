@@ -12,9 +12,7 @@ import struct
 import pytest
 
 from lomax_modern.engine import (
-    CELL_PX,
     CollisionModel,
-    Collectible,
     Exit,
     Frame,
     Input,
@@ -236,16 +234,6 @@ def test_physics_constants_document_their_source() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_collectible_picked_up(tmp_path) -> None:
-    level = _load(tmp_path, 8, 4, _floor(8, 4))
-    state = new_game_state(
-        level, spawn_x=0.0, spawn_y=16.0, collectibles=[Collectible(2, 2)]
-    )
-    for _ in range(120):
-        state.tick(Input())
-    for _ in range(30):
-        state.tick(Input(right=True))
-    assert 0 in state.entities.collected
 
 
 def test_exit_completes_level(tmp_path) -> None:
@@ -300,9 +288,7 @@ def test_fixed_timestep_counts_ticks(tmp_path) -> None:
 
 def test_save_state_capture_restore(tmp_path) -> None:
     level = _load(tmp_path, 8, 4, _floor(8, 4))
-    state = new_game_state(
-        level, spawn_x=0.0, spawn_y=16.0, collectibles=[Collectible(2, 1)]
-    )
+    state = new_game_state(level, spawn_x=0.0, spawn_y=16.0)
     for _ in range(120):
         state.tick(Input())
     for _ in range(10):
@@ -317,7 +303,6 @@ def test_save_state_capture_restore(tmp_path) -> None:
     assert state.tick_count == snap.tick
     assert state.player.x == pytest.approx(snap.x)
     assert state.player.y == pytest.approx(snap.y)
-    assert state.entities.collected == set(snap.collected)
 
 
 def test_snapshot_dict_roundtrip(tmp_path) -> None:
@@ -343,7 +328,6 @@ def test_restore_rejects_wrong_world(tmp_path) -> None:
         vx=snap.vx,
         vy=snap.vy,
         on_ground=snap.on_ground,
-        collected=snap.collected,
     )
     with pytest.raises(ValueError):
         restore(state, other)
@@ -465,11 +449,10 @@ def test_run_slice_reports_ticks_and_clean_exit(tmp_path) -> None:
     # names, so the engine falls back and says so instead of blaming Q32.
     assert report.spawn_name is None
     assert report.exits == ()
-    assert report.collected_total == 0
     assert "placeholder" not in text
     assert "does not consume" not in text
     assert "no Start placement" in text
-    assert "collect: 0 Moneybag(s)" in text
+    assert "coins: 0 (from bags 0, pots 0, enemies 0)" in text
     assert "exit: none (no Exit placement)" in text
     assert "Start/Exit/Moneybag [V]" in text
     assert "Q23" not in text

@@ -32,6 +32,7 @@ from .level import (
     Level,
     load_level,
 )
+from .moneybag import coins_line, moneybags_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
 from .state import POSE_PHASE, GameState, new_game_state, pose_rate_px256, select_clip
@@ -115,8 +116,6 @@ class SliceReport:
     frames: int
     complete: bool
     final_position: tuple[float, float]
-    collected: int
-    collected_total: int
     clean_exit: bool
     gnmy_entries: int
     #: Placement count per ``NMY`` role: ``start``/``exit``/``moneybag`` are
@@ -164,6 +163,10 @@ class SliceReport:
     ropes: str = ""
     #: The ``jumppads:`` block (:func:`lomax_modern.engine.jumppad.jumppads_report`, FL18).
     jumppads: str = ""
+    #: FL19: the ``coins: N (from bags A, pots B, enemies C)`` line and the ``moneybags:`` block
+    #: (:mod:`lomax_modern.engine.moneybag`).
+    coins_report: str = ""
+    moneybags_report: str = ""
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
     life_lost: tuple[int, int] | None = None
@@ -218,7 +221,7 @@ class SliceReport:
             ),
             spawn_line,
             start_line,
-            f"collect: {self.collected_total} Moneybag(s)",
+            self.coins_report or f"coins: {self.coins} (from bags 0, pots 0, enemies 0)",
             *self.events,
             (
                 "camera: x = feet-160 clamped [0,W-320]; y eased 1/16 toward "
@@ -229,7 +232,8 @@ class SliceReport:
             (
                 "rules: lives 3 start [V]; fail rule = box bottom reaches plane bottom [H]; "
                 "Exit = last 50 px of the plane at the Exit's height, grounded [V]; "
-                "Moneybag = 3 coins [V]; 100 coins = +1 life [V]"
+                "a Moneybag is hit-started and bursts 3 coins per landing (FL19) [V]; "
+                "100 coins = +1 life [V]"
             ),
             f"lives: {self.lives}, coins: {self.coins}",
             result_line,
@@ -272,6 +276,8 @@ class SliceReport:
             lines.append(self.ropes)
         if self.jumppads:
             lines.append(self.jumppads)
+        if self.moneybags_report:
+            lines.append(self.moneybags_report)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -409,8 +415,8 @@ def run_slice(
         frames=ticks,
         complete=state.complete,
         final_position=(state.player.x, state.player.y),
-        collected=len(state.entities.collected),
-        collected_total=len(state.entities.collectibles),
+        coins_report=coins_line(state),
+        moneybags_report=moneybags_report(state),
         clean_exit=True,
         gnmy_entries=len(level.gnmy),
         gnmy_roles=dict(gnmy_roles),

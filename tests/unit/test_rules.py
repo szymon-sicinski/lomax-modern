@@ -9,7 +9,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from lomax_modern.engine import (
-    Collectible,
     Exit,
     Input,
     load_level,
@@ -211,21 +210,13 @@ def test_airborne_hero_at_the_exit_does_not_complete(tmp_path: Path) -> None:
 
 def _coin_state(tmp_path: Path, bags: int):
     level, _ = _level(tmp_path, [], floor=True, width=8, height=4)
-    return new_game_state(
-        level, spawn_x=0.0, spawn_y=34.0, collectibles=[Collectible(0, 2)] * bags
-    )
-
-
-def test_a_moneybag_is_three_coins(tmp_path: Path) -> None:
-    state = _coin_state(tmp_path, 1)
-    state.tick(Input())
-    assert state.entities.collected == {0}
-    assert (state.coins, state.lives) == (3, 3)
+    return new_game_state(level, spawn_x=0.0, spawn_y=34.0)
 
 
 def test_hundred_coins_make_a_life(tmp_path: Path) -> None:
     assert COINS_PER_LIFE == 100
-    state = _coin_state(tmp_path, 34)  # 102 coins
+    state = _coin_state(tmp_path, 34)
+    state._add_coins(102)  # bag coins are entities now (test_moneybag.py); the rule is the counter's
     state.tick(Input())
     assert (state.coins, state.lives) == (2, 4)
 
@@ -233,6 +224,7 @@ def test_hundred_coins_make_a_life(tmp_path: Path) -> None:
 def test_lives_are_capped_at_thirty(tmp_path: Path) -> None:
     state = _coin_state(tmp_path, 34)
     state.lives = MAX_LIVES
+    state._add_coins(102)
     state.tick(Input())
     assert (state.coins, state.lives) == (2, 30)
 

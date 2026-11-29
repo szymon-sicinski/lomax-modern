@@ -11,7 +11,7 @@ field beyond what is measured in ``docs/file-formats.md``.  Unknowns are carried
 verbatim and flagged, never guessed.
 """
 
-from .entities import Collectible, Exit, Input, Player
+from .entities import Exit, Input, Player
 from .level import (
     CELL_PX,
     CollisionModel,
@@ -40,7 +40,6 @@ from .run import SliceReport, run_slice
 __all__ = [
     "CELL_PX",
     "CollisionModel",
-    "Collectible",
     "Exit",
     "Frame",
     "GameState",

@@ -3667,6 +3667,14 @@ tests neither (no `0x413510`/`0x414390`/`0x414130` call) [V].
    the right lands first at (2183, 560) at t 58 and bursts 5 times; bags 0/1 yield 15/12
    (right) and 12/15 (left) coins.
 
+**Status (FL19, 2026-11-29):** implemented in `engine/moneybag.py` (hooks in `state.py`,
+`hits.py`, `render.py`, `run.py`); clip-line, trail, sound, rotation and the class-1 re-init
+cadence are not modelled [H]; the bag's random source is its own LCG [H]; the fall starts with
+vy 0 on the tick after the hit [H]; the coin's steep-cell turn is not modelled [H]; the tick on
+which a coin's delay reaches 0 is still unarmed (first pickup on tick 41) [H]. The two L1 bags
+hang beyond the Rope tier (§2.16.c), so the real-data slice is expected to show 0 hits [derived,
+not run here: no game files in this change].
+
 #### §2.16.h What stays open
 
 The rotation unit and pivot of the hanging draw; the clip-line effect as seen; whether the

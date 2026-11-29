@@ -21,7 +21,7 @@ from lomax_modern.engine import (
     new_game_state,
     run_slice,
 )
-from lomax_modern.engine.entities import Collectible, Pot
+from lomax_modern.engine.entities import Pot
 from lomax_modern.engine.helmet import Projectile
 from lomax_modern.engine.run import parse_input_script
 from lomax_modern.engine.state import Snapshot, capture, restore
@@ -177,7 +177,6 @@ def test_a_thief_placement_is_untouched(tmp_path: Path) -> None:
     _spin(state)
     state.tick(IDLE)
     assert state.hit_log == [] and state.coins == 0 and state.freed_lemmings == 0
-    assert state.entities.collected == set()
 
 
 def test_no_attack_no_hit(tmp_path: Path) -> None:
@@ -282,36 +281,7 @@ def test_generator_spawned_objects_are_not_hit_before_firing(tmp_path: Path) -> 
     assert state.entities.pots[0].state == 0 and state.hit_log == []
 
 
-# --- Moneybag: not affected by attacks (Q54/D8) ------------------------------
-
-
-def test_attacks_do_not_touch_a_moneybag(tmp_path: Path) -> None:
-    # A helmet projectile far from the hero, overlapping the Moneybag placement.
-    state = _settled(tmp_path)
-    state.entities.collectibles.append(Collectible(12, 6))  # px (192, 96)
-    state.helmet_flying = True
-    state.projectile = Projectile(x=196.0, y=100.0, vx=0.0, vy=0.0, facing=1)
-    assert attack_hits(capture(state))
-    state.tick(IDLE)
-    assert (
-        state.entities.collected == set() and state.coins == 0 and state.hit_log == []
-    )
-
-    # SPIN over a Moneybag the hero is touching: identical to not spinning (touch-collect only).
-    outcomes = []
-    for spinning in (False, True):
-        s = (
-            _settled(tmp_path / str(spinning))
-            if (tmp_path / str(spinning)).mkdir() is None
-            else None
-        )
-        s.entities.collectibles.append(Collectible(4, 6))
-        _hero(s, 64, 130)
-        if spinning:
-            _spin(s)
-        s.tick(IDLE)
-        outcomes.append((s.entities.collected, s.coins, s.hit_log))
-    assert outcomes[0] == outcomes[1] and outcomes[1][2] == []
+# --- Moneybag: hanging bags are hit since FL19 (D9); see tests/unit/test_moneybag.py ---
 
 
 # --- Pots --------------------------------------------------------------------
@@ -443,7 +413,7 @@ def test_slice_report_lines(tmp_path: Path) -> None:
     text = report.format()
     assert "enemies: 1 Henchlemming, 1 killed" in text
     assert "kill at tick " in text and "henchlemming 0 by helmet, effect" in text
-    assert "moneybag" not in text.split("hits:")[1]
+    assert "moneybag" not in text.split("hits:")[1].split("ropes:")[0]
     assert "opened: pots 0 at tick " in text and ", +5" in text
     assert "hud: " in text
 

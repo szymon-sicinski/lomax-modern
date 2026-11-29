@@ -32,13 +32,14 @@ import struct
 import weakref
 from dataclasses import dataclass
 
-from ..anim_nmy import placement_role
 from .. import anim_clip
+from ..anim_nmy import placement_role
 from ..art import DEFAULT_PALETTE_SLOT, PALETTE_SLOT_COUNT, SPRITE_PALETTE_SLOT
 from ..renderer import Framebuffer, head_palette565
 from .entities import Player
 from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
+from .moneybag import HANG, bag_draw_sprites
 from .state import CameraRig, GameState, select_clip
 
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
@@ -77,6 +78,7 @@ COLOUR_SKY = pack_rgb565(16, 24, 48)
 COLOUR_SOLID = pack_rgb565(200, 200, 200)
 COLOUR_PLAYER = pack_rgb565(255, 220, 0)
 COLOUR_COLLECTIBLE = pack_rgb565(255, 140, 0)
+COLOUR_COIN = pack_rgb565(255, 230, 0)
 COLOUR_EXIT = pack_rgb565(0, 220, 0)
 
 #: Marker colours for the three ``GNMY`` placement roles Q32 evidenced **[V]**
@@ -197,12 +199,7 @@ def render(
                 sy = cell_y * CELL_PX - cam_y
                 frame.fill_rect(sx, sy, CELL_PX, CELL_PX, COLOUR_SOLID)
 
-    for i, item in enumerate(state.entities.collectibles):
-        if i in state.entities.collected:
-            continue
-        sx = item.cell_x * CELL_PX - cam_x
-        sy = item.cell_y * CELL_PX - cam_y
-        frame.fill_rect(sx + 3, sy + 3, 10, 10, COLOUR_COLLECTIBLE)
+    draw_moneybag_markers(frame, state, cam_x, cam_y, hanging=True)
 
     for exit_ in state.entities.exits:
         sx = exit_.cell_x * CELL_PX - cam_x
@@ -215,6 +212,24 @@ def render(
     sy = int(state.player.y) - cam_y
     frame.fill_rect(sx, sy, state.player.width, state.player.height, COLOUR_PLAYER)
     return frame
+
+
+def draw_moneybag_markers(
+    fb, state: GameState, cam_x: int, cam_y: int, *, hanging: bool = False
+) -> None:
+    """Markers for the bags and coins (FL19): orange 10 px square per bag, yellow 4 px per coin.
+
+    The geometric frame draws every bag (``hanging=True``); the sprite frame draws its placed
+    ``HANG`` sprite for a hanging bag and a marker for a bag that is not hanging, and a marker
+    for every coin, because the ``JUMP`` clip of the bag and the ``COIN`` clip of the items sheet
+    are not resolved by the level loader [H].
+    """
+    for bag in state.entities.moneybags:
+        if bag.released or (bag.state == HANG and not hanging):
+            continue
+        fb.fill_rect(bag.x - cam_x - 5, bag.y - cam_y - 10, 10, 10, COLOUR_COLLECTIBLE)
+    for coin in state.entities.coins:
+        fb.fill_rect(coin.x - cam_x - 2, coin.y - cam_y - 8, 4, 4, COLOUR_COIN)
 
 
 def overlay_gnmy(
@@ -787,13 +802,14 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        pad_draw_sprites(level, state),
+        bag_draw_sprites(pad_draw_sprites(level, state), state),
         sprite_palette,
         cam_x,
         cam_y,
         skip_henc=bool(level.enemy_clips),
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
+    draw_moneybag_markers(fb, state, cam_x, cam_y)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
 
     # Clip choice is data: the pure selector names a (tag, pose index) pair, the

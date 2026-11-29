@@ -1,4 +1,4 @@
-"""Attack hits (FL15d): Henchlemming defeat, Pots, Generators.
+"""Attack hits (FL15d, FL19): Henchlemming defeat, Pots, Generators, hanging Moneybags.
 
 Implements ``docs/file-formats.md`` §2.12.b (``Generator``/``Pots`` rows),
 §2.14.c/g/h (what hits and what a hit does).  Tags: [V] verified in the exe, [M]
@@ -6,7 +6,8 @@ measured, [H] hypothesis, [derived] computed from cited numbers.  The attack box
 come from :func:`attack.attack_sources` (the one box query) read on a snapshot taken at
 the start of the tick, i.e. the hero's clip of the *previous* tick, the convention
 ``spin_seen_by_targets`` uses for contact.  Only living ``Henchlemming``s and ``Pots``
-are tested (Moneybags are not affected by attacks, Q54/D8); no random number is drawn.
+and hanging ``Moneybag``s are tested (FL19: D9 and §2.16.a reverse D8, "bags are not affected by
+attacks"; a bag that is not hanging ignores hits); no random number is drawn.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from .entities import (
     Pot,
 )
 from .level import GENERATOR_SPAWNED_FLAG
+from .moneybag import HANG_BOX, hit_bag
 
 if TYPE_CHECKING:
     from .level import Level
@@ -44,10 +46,10 @@ POT_BOX = (-14, -30, 14, 0)  # [H] standing on the placement, bottom-anchored
 GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
 
 RULES_LINE = (
-    "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming and Pots only; Moneybags "
-    "are not affected by attacks (Q54/D8); Pots box, TUMB trigger without slide, Pots "
-    "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, coins go straight to "
-    "the counter (no coin entity), Lemming PLOP effect not drawn, Generator firing "
+    "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming, Pots and hanging Moneybags "
+    "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger without slide, Pots "
+    "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, pot and lemming coins go "
+    "straight to the counter (no coin entity; bag coins are entities, FL19), Lemming PLOP effect not drawn, Generator firing "
     "box and re-spawn windows [H]; no score [V]"
 )
 
@@ -162,7 +164,7 @@ def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
     state.flash_timer = FLASH_TICKS
     effect = "freed lemming +1"
     if e.x & 1:
-        state._add_coins(1)
+        state._add_coins(1, source="enemies")
         effect += ", coin +1"
     state.hit_log.append(
         f"kill at tick {state.tick_count}: henchlemming {e.index} by {source}, effect {effect}"
@@ -191,7 +193,7 @@ def _hit_pot(state: GameState, pot: Pot) -> None:
         pot.state = POT_SHATTERED
         coin = pot.x & 1
         if coin:
-            state._add_coins(1)
+            state._add_coins(1, source="pots")
         state.hit_log.append(
             f"shattered: pots {pot.index} at tick {state.tick_count}, coins +{coin}"
         )
@@ -200,7 +202,7 @@ def _hit_pot(state: GameState, pot: Pot) -> None:
 def _release_pot(state: GameState, pot: Pot) -> None:
     """The content after the 40-tick delay (``0x42C34D``-``0x42C56B``)."""
     if pot.p1 < 0 and pot.p1 != POT_EMPTY:
-        state._add_coins(-pot.p1)
+        state._add_coins(-pot.p1, source="pots")
     elif pot.p1 == 0:
         state.pick_up_helmet()  # [H] the item is not a flying entity; picked up at once
     elif pot.p1 == 1:
@@ -227,7 +229,7 @@ def step_attack_hits(state: GameState) -> None:
 
     sources = attack_sources(capture(state))
     ents = state.entities
-    for source, box, _hitter_vx in sources:
+    for source, box, hitter_vx in sources:
         for e in ents.enemies:
             if (
                 e.spawned
@@ -239,6 +241,9 @@ def step_attack_hits(state: GameState) -> None:
         for pot in ents.pots:
             if pot.exists and boxes_overlap(box, (0, 0), POT_BOX, (pot.x, pot.y)):
                 _hit_pot(state, pot)
+        for bag in ents.moneybags:
+            if bag.can_be_hit and boxes_overlap(box, (0, 0), HANG_BOX, (bag.x, bag.y)):
+                hit_bag(state, bag, hitter_vx)
 
 
 # --- report and snapshot ---------------------------------------------------------

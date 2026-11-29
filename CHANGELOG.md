@@ -8,6 +8,26 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Moneybag and coin (FL19).** New `engine/moneybag.py` (file-formats §2.16): a `Moneybag`
+  per placement hangs and swings (`HANG`, angle/velocity/target of §2.16.b, drawn unrotated),
+  is knocked down by a `SPIN`, `TUMB` or the thrown helmet **only while it hangs** (`hits.py`;
+  behind `MONEYBAG_FALLS_ON_HIT` and `MONEYBAG_HIT_REQUIRES_SWING`), falls (|vx| = 1.0 + (x & 31)/64
+  signed by the hitter's vx, +32 px, gravity 0.1875 cap 5.0, the `0x412F50` wall probe, the
+  landing probe), and on **every landing** bursts 3 coin entities on the 4th animation tick
+  and hops on the 13th (54 ticks on flat ground). Coins (delay 40, gravity 0.25 cap 6.0,
+  bounce vy -5.0, pool 29) are picked up by the hero box; the class-2 window (3-phase cadence)
+  releases bags and coins for good. Snapshot fields, `state.coin_sources`, a `moneybags:` block
+  and a `coins: N (from bags A, pots B, enemies C)` line in `slice`. `[H]`: the bag's own random
+  source, no rotation, no sound/trail/clip line, class-1 re-init cadence not modelled.
+
+- **Changed: attacks now affect hanging Moneybags (FL19).** Reverses D8 ("bags are not affected by
+  attacks") by D9 and §2.16.a: a hanging bag is hit, a falling, landing or released one ignores
+  hits. The touch-to-collect placeholder (`Entities.collectibles`/`collected`, `Collectible`,
+  `new_game_state(collectibles=)`, 3 coins on overlap) is gone; overlapping a bag placement
+  gives nothing. `solve --collect` keeps its waypoints from `Level.collectables` (a position
+  goal, FL20 replaces it). The `collect: N Moneybag(s)` line of `slice` is now the `coins:` line. The HUD `collect n/m` label now counts Moneybags that have been hit (burst), not bags touched.
+  Real-data note: both L1 bags hang beyond the Rope tier (§2.16.c), so the slice on L1 shows 0 hits.
+
 - **Jumppad (FL18).** A `Jumppad` per placement: the animated platform surface (`PAD`, 9 poses,
   rate 103), landing from above, the launch at touch + 10 (vy -6.0, hold counter `0xA000`,
   hold-rise forced by the new pad flag), the hero's `JPAD` clip while rising, `PAD` drawn per
