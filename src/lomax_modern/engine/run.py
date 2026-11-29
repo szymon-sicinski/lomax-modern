@@ -41,12 +41,12 @@ InputScript = Callable[[int, GameState], Input]
 FrameSink = Callable[[int, Frame], None]
 
 
-def parse_input_script(text: str) -> InputScript:
-    """The minimal ``slice --input`` format (FL16 owns the full one).
+def parse_input_ticks(text: str) -> list[Input]:
+    """Parse a ``slice --input`` witness: one :class:`Input` per tick.
 
     A JSON list; element ``i`` is the list of :class:`Input` field names held on tick
-    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``).  After the list ends no
-    input is held.  Raises :class:`ValueError` on anything else.
+    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``) -- exactly what
+    ``solve --out`` writes.  Raises :class:`ValueError` on anything else.
     """
     try:
         data = json.loads(text)
@@ -67,6 +67,12 @@ def parse_input_script(text: str) -> InputScript:
                 f"input script tick {i}: unknown key(s) {unknown}; allowed {sorted(allowed)}"
             )
         ticks.append(Input(**dict.fromkeys(held, True)))
+    return ticks
+
+
+def parse_input_script(text: str) -> InputScript:
+    """The script of :func:`parse_input_ticks`; after the list ends no input is held."""
+    ticks = parse_input_ticks(text)
 
     def script(tick: int, _state: GameState) -> Input:
         return ticks[tick] if tick < len(ticks) else Input()
@@ -152,6 +158,9 @@ class SliceReport:
     helmet: str = ""
     #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
     hits: str = ""
+    #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
+    #: ended the run there, else ``None``.
+    life_lost: tuple[int, int] | None = None
 
     def format(self) -> str:
         if self.spawn_name is not None:
@@ -183,6 +192,11 @@ class SliceReport:
             start_line = "start: no Start placement; fallback cell, jump kind straight [H]"
         if self.complete:
             result_line = f"result: level complete at tick {self.ticks}"
+        elif self.life_lost is not None:
+            result_line = (
+                f"result: life lost at tick {self.life_lost[0]}: "
+                f"henchlemming {self.life_lost[1]}"
+            )
         elif self.game_over:
             result_line = f"result: game over at tick {self.ticks}"
         else:
@@ -267,6 +281,7 @@ def run_slice(
     script: InputScript | None = None,
     on_frame: FrameSink | None = None,
     start_helmet: bool = False,
+    stop_on_life_lost: bool = False,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -283,6 +298,11 @@ def run_slice(
     presenter passes the path the install check resolved, so a lower-case
     ``worlds/`` folder (or an install found one level down) runs without
     renaming the user's files.
+
+    ``stop_on_life_lost`` ends the run on the tick the hero loses a life to a
+    Henchlemming (the engine's ``life lost at tick N`` event) and reports
+    ``result: life lost at tick N: henchlemming i`` (the ``--input`` replay); the default
+    keeps playing on, as the FL15 callers expect.
 
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
@@ -309,6 +329,8 @@ def run_slice(
     spawn_name = "Start" if level.spawn is not None else None
 
     ticks = 0
+    life_lost: tuple[int, int] | None = None
+    lives_at_start = state.lives
     captured: Frame | None = None
     # One counter per clip in the table, in table order, so the ``clips:`` line is
     # stable across runs and diffs read as data ("which clip, how many ticks").
@@ -323,6 +345,9 @@ def run_slice(
             captured = render_tiles(level, state)
             on_frame(ticks - 1, captured)
         if state.complete or state.game_over:
+            break
+        if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:
+            life_lost = (tick, state.hurt_by)
             break
 
     final_frame = captured if captured is not None else render_tiles(level, state)
@@ -396,5 +421,6 @@ def run_slice(
         attacks=attack_report(state),
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),
+        life_lost=life_lost,
     )
     return report, final_frame
