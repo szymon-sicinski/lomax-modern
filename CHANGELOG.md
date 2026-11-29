@@ -25,7 +25,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
   hits. The touch-to-collect placeholder (`Entities.collectibles`/`collected`, `Collectible`,
   `new_game_state(collectibles=)`, 3 coins on overlap) is gone; overlapping a bag placement
   gives nothing. `solve --collect` keeps its waypoints from `Level.collectables` (a position
-  goal, FL20 replaces it). The `collect: N Moneybag(s)` line of `slice` is now the `coins:` line.
+  goal, FL20 replaces it). The `collect: N Moneybag(s)` line of `slice` is now the `coins:` line. The HUD `collect n/m` label now counts Moneybags that have been hit (burst), not bags touched.
   Real-data note: both L1 bags hang beyond the Rope tier (§2.16.c), so the slice on L1 shows 0 hits.
 
 - **Jumppad (FL18).** A `Jumppad` per placement: the animated platform surface (`PAD`, 9 poses,

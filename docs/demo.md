@@ -157,7 +157,7 @@ playfield: 305x24 cells (4880x384 px)
 collision: byte 0 = passable, non-zero = solid [H]; per-value semantics (material/one-way/hazard) unresolved (Q31); the documented [D] bit-field is retracted
 collision-byte histogram (value: count): 0x00:7107, 0xc1:58, 0xc9:111, 0xd1:10, 0xd9:12, 0xe1:10, 0xe9:12
 spawn: Start (99, 189) px
-collect: 0 Moneybag(s)
+coins: 0 (from bags 0, pots 0, enemies 0)
 result: did not reach exit after 120 ticks
 frames: 120 (fixed 60 Hz: one frame per tick)
 final position: (314.0, 190.2) px
