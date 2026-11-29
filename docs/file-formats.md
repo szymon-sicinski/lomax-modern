@@ -1991,7 +1991,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Generator` (4) | 86 → `0x42D0D0` | **invisible spawn trigger** | none (no clips) | `+0x58` \|= `0x4` (`0x42D0E0`); target = the placement's resolved extra word (`0x42D0DA`–`0x42D0E3`), none → removed (`0x42D0F7`); height = p1, or 64 when p1 = 0 (`0x42D10A`–`0x42D11E`); repeat = placement flag bit 0 (`0x42D128`–`0x42D145`). When the hero (same plane) has the generator's x inside its box's x-span and its box's y-span overlaps [y − height, y] (`0x42D18F`–`0x42D1DA`), it spawns the target and then each placement the target's own extra word names, skipping those already spawned (`0x42D228`–`0x42D25E`); a one-shot generator then removes itself (`0x42D287`–`0x42D292`). L1: all four flags `0x8000`, p1 0 → 64 px, one-shot [M/derived]; chains: (424, 560) → `Pots` (521, 560); (1231, 336) → `Henchlemming` (1018, 320); (1129, 544) → `Pots` (1238, 464); (1934, 272) → `Pots` (2032, 240) [M, `gen_chain.py`] | **hidden by design** | [V] |
 | `Jumppad` (3) | 68 → `0x433ED0` | **springboard platform** | `PAD` pose 0, held: the animation advances only while `+0x80` = 1 (`0x433F48`–`0x433F59`) | the hero stands on it (`0x413510` with a per-pose surface-height function `0x433F20`, table `0x466870`; `0x433F5B`–`0x433F69`) → sound `0x3F` once, the pad animates; when its pose (`+0x6A >> 8`) equals the launch pose — poses − 2, or 4 when poses > 5 (`0x433EFC`–`0x433F18`; `PAD` has 9 poses [M] → 4) — the hero gets state \|= `0x403`, **vy := −6.0** (`0xFFFA0000`) and the hold counter `0x59E94C` := `0xA000`, sound `0x35` (`0x433FA0`–`0x433FDE`); at the wrap it re-forces `PAD` and stops (`0x433FF2`–`0x434001`). The normal jump is −4.0 (§2.9) | yes | [V] |
 | `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [H]. **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
-| `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings between ±400 (`0x428226`–`0x428280`; "swinging" is the reading [H]) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h) | yes | [V] |
+| `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings, turning at ±400 (`0x428226`–`0x428280`; from the first tick, amplitude ±805…±1025, period 168–186 ticks, §2.16.b) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h); in L1 that is after 4–5 landings, when it drops into a pit (§2.16.c). Only a `SPIN`/`TUMB` overlap or the helmet's mark starts the fall, and only while it hangs (Q63, §2.16.a) | yes | [V] |
 | `Exit` (1) | 2 → `0x427670` | level end (§2.10.b) | `EXIT` | §2.10.b: the last 50 px of the plane at its height | yes | [V] |
 | `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally or 80 px vertically → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`). **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
 | `Music` (1) | 37 → `0x423A60` | **music cue** | none | at spawn: p1 > 0 → `0x40E0B0(p1)` (`0x423A65`–`0x423A6E`; "plays track p1" [H]); flag bit 0 with K ≥ 1 → `0x59F170` := 1, else 0 (`0x423A76`–`0x423A92`) — the `Exit` copies it to `0x59E75C` (`0x42774E`); then removes itself (`0x423AA1`). L1: p1 1, flags `0x4001` (spawned at load) | **hidden by design** | [V] |
@@ -2921,7 +2921,8 @@ Update `0x42F660` per tick [V]:
   camera ± (340, 140), §2.13.f) [V], and it cannot come back. On flat ground
   one cycle is 42 airborne + 12 animation ticks = **3 coins every 54 ticks**
   [derived, `arith.py`]. L1 bags: (2104, 304) |vx| 1.375; (2175, 365) |vx|
-  1.484375 [M + derived]. Burst at the 4th animation tick [derived].
+  1.484375 [M + derived]. Burst at the 4th animation tick [derived]. In L1 the bags
+  reach a pit after 4–5 landings and are released by y: 12 or 15 coins each (§2.16.c).
 - **`Pots`** (`0x42C067`): sound `0x11` only when the hitter is not the hero
   (a projectile) (`0x42C07A`–`0x42C087`); a `Generator`-spawned pot gets
   `+0x4` := 0 (`0x42C08F`–`0x42C099`); despawn class 2, clip `CLAY`, update
@@ -2973,7 +2974,9 @@ It prints `fired: generator at (424, 560) at tick 162`, `opened: pots 0 at tick 
 `fired: generator at (1129, 544) at tick 516, spawned placements [24]`. Not reached: the
 `Pots` at (1238, 464) stands on a ledge 80 px above the floor the walk is on (a jump apex is
 33 px); getting there needs the `Rope`/`Jumppad` route (FL16), so the +5 coin opening is
-unit-tested on a synthetic level only. `Moneybag`s are not hit by attacks (Q54, answered).
+unit-tested on a synthetic level only. `Moneybag`s were left unhit per the maintainer's Q54
+answer of 2026-11-28 (D8); D9 (2026-11-29) and the executable (§2.16.a, Q63) say an attack
+does knock down a *hanging* bag, so this engine run is not the original's rule.
 
 #### §2.14.i-ter The FL16 witness solver and the `--input` replay [M, engine run]
 
@@ -3409,6 +3412,258 @@ Q61 and Q62 are answered (§2.15.a–g). `[H]`: the `CLIM`/`CLI*` sprite offsets
 feet point; the meaning of `0x400000` (cleared by the grab and the landing); what `0x412B50`'s
 bank move changes for a rope; whether the route after the ropes needs a Jumppad (FL16 again,
 after FL17); code a handler reaches outside its table range (§2.15.h).
+
+### 2.16 The Moneybag: what starts the fall, the coins and the despawn window (2026-11-29, FL4e)
+
+Recovered by a read-only objdump pass over `LOMAX.EXE` for the first-level plan
+([`../roadmap/47-first-level-plan.md`](../roadmap/47-first-level-plan.md) rev 4; Q63). It
+answers a contradiction: the maintainer's Q54 answer of 2026-11-28 (D8: "not affected by
+attacks, coins on their own when they land") against §2.12.b/§2.14.h (the bag hangs and
+falls only after a hit). The maintainer's later answer (D9, 2026-11-29, on the card) is
+"attacks affect a bag **only while it swings**; a bag that is not swinging does nothing
+when hit". Grades as in §2.15: **[V]** read in the listing (nothing executed), **[M]**
+measured by the named command on the user's own files, **[H]** a guess, **[derived]**
+computed from [V]/[M] inputs by the named script. Entity fields as in §2.13/§2.14. L1 =
+`MEDIEVAL` plane 0; its two bags are at (2104, 304) and (2175, 365), flags `0x0` [M].
+
+**Verdict (a) [V]: only a hero attack starts a `Moneybag`'s fall — a `SPIN`/`TUMB` box
+overlap tested by the bag itself through `0x413E40`, or the thrown helmet's `0x20000`
+mark — and only while the bag hangs, which is also the only state in which it swings;
+nothing else writes the bag's `+0x8C`, whose only two writes are `0x4281F9` (`:= 0`,
+init) and `0x428297` (`:= 1`, the hit).** The executable supports D9's hit-triggered
+fall. It does not support D8's self-started fall: no tick, camera, hero distance,
+`Generator` or other entity starts it.
+
+**Reproduce.** Scratch files outside the repository, not committed:
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl4e/dis.txt
+sh r.sh 428190 428426     # Moneybag init, update, draw        (r.sh prints an address range of dis.txt)
+sh r.sh 413e40 413fdf; sh r.sh 414130 414279; sh r.sh 414280 414370   # hit test, marker, flag search
+sh r.sh 42c240 42c2df; sh r.sh 42c660 42c96f; sh r.sh 42b910 42ba70   # coin create, draw, update, trail
+sh r.sh 412800 4129af; sh r.sh 412740 4127e8; sh r.sh 412b80 412c47   # child alloc, spawn copy, release
+sh r.sh 40f260 40f410; sh r.sh 4161b0 41620a; sh r.sh 412f50 413128   # despawn+draw pass, pose advance, wall probe
+sh r.sh 414390 41444c; sh r.sh 4145d0 414699; sh r.sh 40c270 40c2d5   # pickup touch, entity walls, blit angle mask
+grep -nE '(mov|add|sub|inc|dec|or|and|xor|neg) +(DWORD|WORD|BYTE) PTR \[[a-z]+\+0x8c\]' /tmp/fl4e/dis.txt   # 147 writes
+python3 -I owners.py "$LOMAX_GAME_DIR/LOMAX.EXE" <each VA>          # owning handler by table range (as §2.14)
+env PYTHONPATH=src python3 bag.py "$LOMAX_GAME_DIR"                  # every [M]/[derived] number below
+```
+
+`bag.py` (written for this pass, delegated, then re-run here) loads L1 with the repo's own
+loader (`engine.level.load_level`), reuses `engine.enemies._landing_probe` (the `0x414450`
+port) and `engine.state.CameraRig`, emulates the `0x412F50` wall probe (not in the engine)
+and the bag/coin rules below in 16.16 integers, and prints numbers only. It gates itself on
+six known answers before printing anything else: the `HANG` (−8, −3, 8, 44) and `JUMP`
+(−12, −29, 11, −3) boxes, `SPIN` (−7, −50, 7, −8) and `TUMB` (−12, −41, 12, −9), the
+coin velocity table `0x4645E8`, the margin table `0x464540`, FL4c's 42-tick flat hop
+(§2.14.h) and the two L1 placements — all PASS [M]. Like `r.sh`/`owners.py` it is not
+committed.
+
+#### §2.16.a Every entry into the fall (`+0x8C`, `0x428287`)
+
+| Path | Rule | VA | Grade |
+|---|---|---|---|
+| Writes to the bag's `+0x8C` | init `+0x8C` := 0 (`+0x90` := 0 too); the hit `+0x8C` := 1. The spawn does not clear the fields from `+0x80` up (its `rep stos` covers `+0x20`–`+0x3B` only, `0x412799`), so the init's own zeroing is what makes every (re)spawned bag hang | `0x4281F9`, `0x428297`; `0x412799` | [V] |
+| Nobody else writes it | 147 writes of `[reg+0x8C]` in the executable; outside the `Mone` range (`0x428190`–`0x42875F`) every one is in another handler on its own entity or on a child it has just created (e.g. `Pots` on its new item, `0x42C54C`; the helmet on its trail child, `0x42FBEF`), or on a non-entity object (`0x4018DD`, `0x40236C`) | grep above + owners | [V by scan] |
+| The only branch to `0x428297` | the hanging path calls `0x413E40(self)` every tick (`0x428286`–`0x428291`); a non-zero result is the only way in | `0x428218`–`0x428220`, `0x428287` | [V] |
+| `0x413E40`, hit by a mark | `+0x58` has `0x20000` → clear it, return 1, **before** any other test | `0x413E56`–`0x413E73` | [V] |
+| Who sets `0x20000` on another entity | (1) `0x414130(hitter)`: every entity of both pools with `0x10000` on the hitter's plane whose box overlaps the hitter's box gets `0x20000`, `+0x54` := hitter vx, `+0x14` := hitter; callers `Ball` (63, `0x4298BB`), the weapon-2 bomb (`0x42EB09`) and the **helmet projectile** (`0x42F6AE`, while its clip is `EINS`/`DREI`, §2.14.e). (2) `Live` (`0x4199D3`) and `Aris` (`0x41B942`) mark the entity `0x414280` finds with flag `0x800000`; `Aris` also marks a linked entity whose `+0xF4` = 12345678 (`0x41BA0A`) | `0x41418C`–`0x414252`; `0x4199BC`–`0x4199DA`, `0x41B925`–`0x41B948`, `0x41B9F5`–`0x41BA0F` | [V] |
+| …in L1 | `Ball`, `Live`, `Aris` are not L1 handlers (§2.12.b); the bomb needs a weapon-2 count, 0 in L1 (§2.14.a); the bag never carries `0x800000` (its `+0x58` = placement flags & `0xFF00` = 0, `0x41274D`–`0x412756`, then `\|= 0x10000`, `0x4281B1`). **Only the helmet can mark an L1 bag** | — | [V] |
+| `0x413E40`, hit by the hero | `+0x58` has `0x10000`, bag plane = hero plane, hero clip tag `SPIN` or `TUMB`, `0x52C568` = 0, boxes overlap (the hero box unmirrored, §2.14.c). It stores the hero vx in `+0x54` | `0x413E74`–`0x413F4C` | [V] |
+| What does **not** start it | the hero walking into, standing on or stomping it: the bag has no `0x20`, so the hero's contact loop skips it (`0x40FF07`), and the handler calls neither `0x414390` (touch) nor `0x413510` (platform); a `Henchlemming`, a coin, `Pots` debris (`BOOM`) or a rope: none calls `0x414130` (3 callers above) and none writes `+0x8C`/`+0x58` of a bag; the grab `0x413D60` reads ropes only (§2.15.a) | handler `0x428190`–`0x428425` calls `0x416140`, `0x43AAD0`, `0x413E40`, `0x4161B0`, `0x42C240`, `0x412F50`, `0x414450`, `0x40D5F0`, `0x40C270` only | [V by scan] |
+| After the fall starts | the hit clears `0x10000` (`0x4282E1`) and the falling path never calls `0x413E40` again, so a fallen bag ignores every later hit, and `0x414130` cannot mark it (it needs `0x10000`) | `0x428302`–`0x4283FB` | [V] |
+
+**D9 in the executable [derived from the rows above]:** a hanging bag always swings
+(§2.16.b), so "hit only while swinging" and "hit only while hanging" are the same rule.
+The one bag that is "not swinging" is a bag already knocked down — falling, bouncing or
+sitting in its landing animation — and that one indeed does nothing when hit. That this
+is what the maintainer observed is [H].
+
+#### §2.16.b The hanging bag and its swing
+
+- **Init (`0x428190`–`0x428206`) [V]:** clip `HANG`, update `0x428210`, draw `0x428400`;
+  `+0x58` \|= `0x10000`; despawn class `+0x62` := `+0x62` + 1 when it is ≤ 1 (L1: placement
+  field 0 → class 1, `0x4281B8`–`0x4281C4`; field copied by the spawn at `0x412771`); angle
+  `+0x80` := (5·(rand & 31) − 80)·2 = −160…150 in steps of 10; angular velocity `+0x84`
+  := 30; target velocity `+0x88` := 28 + (rand & 7) = 28…35; `+0x8C` = `+0x90` := 0
+  (`0x4281C8`–`0x4281FF`). rand = `0x43AAD0` (§2.13.h).
+- **Swing, per tick while `+0x8C` = 0 (`0x428226`–`0x428280`) [V]:** angle += velocity;
+  if angle ≥ 400 the target := −\|target\|; if angle ≤ −400 the target := +\|target\|;
+  then the velocity steps 1 toward the target. No condition: it swings **from its first
+  tick**, with no read of the hero, the camera, a timer or a `Generator` (the hanging path
+  reads only `+0x80`/`+0x84`/`+0x88`/`+0x8C`) [V by scan]. The target is never 0, so the
+  swing never stops [V].
+- **Numbers [derived, `bag.py` A; 1000 warm-up ticks dropped, all 32 start angles]:**
+
+  | target \|`+0x88`\| | angle `+0x80` | draw argument `+0x80`/10 | period | as degrees, 1024 units per turn [H] |
+  |---|---|---|---|---|
+  | 28 | ±805 | ±80 | 168–170 ticks | ±28.1° |
+  | 30 | ±855 | ±85 | 172–174 | ±29.9° |
+  | 32 | ±927 | ±92 | 178 | ±32.3° |
+  | 35 | ±1025 | ±102 | 184–186 | ±35.9° |
+
+  (29/31/33/34 lie between.) A period of 168–186 ticks is 2.8–3.1 s at 60 Hz; the first
+  turn-round comes 8–20 ticks after spawn.
+- **Draw (`0x428400`–`0x428425`) [V]:** `0x40C270(self, 1000, +0x80 / 10, 0)` (C
+  division, truncating); the blit keeps the angle argument's low 10 bits
+  (`and ax, 0x3FF`, `0x40C2D1`) [V] — that it is a rotation in 1/1024 of a turn, about the
+  placement point, is the reading [H].
+- **The placement does not move [V]:** the hanging path writes no `+0x3C`/`+0x40`/`+0x44`/
+  `+0x48`. The hit box is the **unrotated** `HANG` box (−8, −3, 8, 44) about the placement
+  point [M] — the bag's 47 px below its hook, whatever angle is drawn.
+- **Hit windows [derived, `bag.py` B]** (feet/origin minus bag placement, inclusive):
+  `SPIN` dx −15…15, dy 5…94; `TUMB` dx −20…20, dy 6…85; helmet projectile (`EINS` box
+  (−10, −18, 10, −1) [M]) dx −18…18, dy −2…62.
+- **What a hero overlap does: nothing** (§2.16.a row "does not start it"): not stompable,
+  not harmful, not a platform, not collectable by touch [V].
+- **While hanging, class 1 [V, §2.13.f]:** released outside cam ± (160, 110); its placement
+  spawned bit is cleared (`0x412C2E`), so it re-spawns inside cam ± (80, 80) (field 0) and
+  re-runs the init — a new random angle and target, never a fallen state.
+
+#### §2.16.c After the hit: the fall, the bounces, the bursts
+
+The hit setup, the fall and the 3-coin burst at pose position `0x200` are §2.14.h's [V]
+reading, re-read here unchanged (`0x428297`–`0x4283FB`): `JUMP` at rate 128, |vx| = 1.0 +
+(x & 31)/64 signed like the hitter's vx (0 → right), y + 32, class 2, `+0x4` := 0 (never
+respawns: `0x412B80` then skips the placement, `0x412C27`–`0x412C2E`); per falling tick wall
+probe → gravity 0.1875 capped 5.0 → move → landing probe; on landing sound `0x4A`, vy :=
+−4.0, 12 animation ticks (6 poses at 0.5 pose/tick, `0x4161B0`), the burst on the 4th, the
+hop on the 13th. L1 |vx|: 1.375 (2104 & 31 = 24) and 1.484375 (2175 & 31 = 31) [derived].
+
+**Where the L1 bags hang [M, `bag.py` F]:** in open air under the diagonal ramp that runs
+down-right from about (2064, 240) to (2224, 368) (shallow then steep cells; the steep run
+of §2.14.g), **195–251 px above the floor below** (bag 0: surfaces 540–555 at x 2089–2119;
+bag 1: 560). Inside each bag's SPIN dx window the only standing surfaces are that ramp,
+30–61 px *above* the hook (dy −61…−30), and that floor (dy 195…251). So:
+- no standing hero is inside the SPIN window, and a held jump from the floor below peaks
+  81.47 px up (§2.15.g table), at dy ≥ 114 — out of reach [derived];
+- `TUMB` (on the ground, on steep cells) cannot reach either bag: no steep surface in its
+  dy window [M];
+- a SPIN reaches a bag only from above or the side: dropping or jumping off the ramp past
+  the bag with a re-press (SPIN is legal "when falling off a ledge", §2.14.c), or a jump
+  off the `Rope` at (2027, 291) (feet span 311–407, §2.15.a), ~31 ticks at 2 px/tick to
+  bag 0's dx window — [H], not simulated;
+- the helmet from the ramp starts ~25 px above the hero's feet (THR1 event (22, −41) +
+  16, §2.14.d), i.e. 55–86 px above the hook, against a window of dy −2…62 — whether a
+  throw's arc gets there is [H], not simulated.
+
+**What the fallen bags do [M, `bag.py` C/G, emulation; t = ticks after the hit tick]:**
+
+| Bag, direction | Landings (t: x, y) | Bursts | Released |
+|---|---|---|---|
+| 0 (2104, 304), right | 58: 2183, 560 · 112: 2241, 560 · 161: 2292, 541 · 211: 2344, 528 · 265: 2402, 528 | 5 (t 62, 116, 165, 215, 269) | t 368–370, by y |
+| 0, left | 52: 2032, 528 · 109: 1970, 542 · 167: 1907, 560 · 221: 1849, 560 | 4 | t 317–319, by y |
+| 1 (2175, 365), right | 46: 2243, 560 · 94: 2296, 539 · 145: 2354, 528 · 199: 2416, 528 | 4 | t 304–306, by y |
+| 1, left | 44: 2109, 550 · 91: 2057, 528 · 145: 1995, 530 · 206: 1922, 560 · 260: 1860, 560 | 5 | t 359–361, by y |
+
+No wall bounce in any run. Every run ends the same way: after 4–5 hops the bag hops off a
+ledge (right of x ≈ 2402–2416, left of x ≈ 1849–1860) into a drop with no floor-class cell
+down to the plane's bottom (640) and is released by the y window at y ≈ 784–786 (the
+"released" ticks span the three unknown phases of §2.16.d). The result is the same with
+the camera fixed on a hero standing under the hit spot and with the camera following the
+bag. So **in L1 the pit, not the x window, ends a bag**, and Q56's "a burst on every
+landing" yields 4 or 5 bursts — **12 or 15 coins per bag**, by hit direction [M]. The
+`Jumppad` at (2359, 528) and the `Thief` at (2298, 538) lie on the right-hand path; the bag
+tests neither (no `0x413510`/`0x414390`/`0x414130` call) [V].
+
+#### §2.16.d The despawn window, as numbers
+
+- **Class 2 [V, §2.13.f; derived]:** released when x ∉ [cam x − 340, cam x + 660] or y ∉
+  [cam y − 140, cam y + 380]. `0x40F040` is also the draw pass (it calls `+0x1C` or the
+  default blit, `0x40F38A`–`0x40F3AB`), and it tests one class per call: the phase
+  `0x49B878` cycles 0, 1, 2 (`0x40F3F3`–`0x40F403`), so a class-2 entity is tested every
+  third call and released **at most 2 calls late** [derived]. The phase at a given hit is
+  not known in advance [H] — `bag.py` runs all three.
+- **Relative to the hero [derived from the `CameraRig` rule, §2.11.f]:** cam x = feet x −
+  160 (clamped to the plane), and cam y settles at feet y − 160 (clamped to 16 … plane
+  height − 240 = 400 in L1). With a settled camera the window is feet x ± 500 and feet y −
+  300 … feet y + 220 (unless the clamp holds the camera).
+- **Can a bag fall out before its first burst?** With the camera settled at the moment of
+  the hit, the first landing (y 528–560) is inside when the hero's feet are at y ≥ 308–340;
+  bag 1's SPIN window is feet y 370–459 (always inside), bag 0's is 309–398, so a bag-0 hit
+  from feet 309–339 with a camera that stays put could put the right-hand landing (560)
+  below the window [derived]. In play the hero is airborne at the hit and falls too, and
+  the camera eases down after it during the bag's 44–58 falling ticks; that this keeps the
+  first landing inside is [H] (the `CameraRig` easing was not replayed with a falling hero).
+- **A hanging bag** is class 1 (§2.16.b) and is reloaded fresh; a hit bag is never reloaded.
+
+#### §2.16.e The coin (`0x42C240`, update `0x42C6A0`, draw `0x42C660`)
+
+- **Create (`0x42C240`–`0x42C2DF`) [V]:** `0x412800(bag, "Items")` copies the bag's x, y,
+  plane, depth and class and sets `+0x4` := 0 (no placement: a coin never respawns),
+  `+0x7C`/`+0x7E` := 20000/−20000 (`0x4128D4`–`0x41294E`); clip `TAIL` and a 4-entry trail
+  (`0x42B910`), alive flag `+0x88` := 1, kind `+0x84` := −1 (coin), clip `COIN`, depth 1,
+  **class 2**, **pickup delay `+0x80` := 40**, y −= 16, `+0x58` \|= `0x80000`. The child
+  pool is 29 slots plus the 32 main slots (`0x412820`–`0x4128D4`); a full pool returns 0 and
+  the bag skips that coin (`0x428351`) [V].
+- **The bag's burst (`0x42832F`–`0x428373`) [V]:** 3 coins with the velocity pairs `s`,
+  `s+1`, `s+2` of `0x4645E8`, s = rand & 3; draw clip line `+0x7C` := bag y − 19; depth 1.
+  The pairs (vx, vy) in px/tick [M]: (1.375, −5.1875), (−0.4375, −5.0), (1.125, −5.375),
+  (−1.0, −5.5), (0.5625, −4.9375), (−1.1875, −5.25).
+- **The clip line [V]:** the actor blit trims the rows below `+0x7C` and above `+0x7E`
+  (`0x40C6F0`–`0x40C715`); the coin resets `+0x7C` := 20000 on its first falling tick (vy >
+  0, `0x42C748`–`0x42C753`). "The coins rise out of the bag's mouth" is the reading [H].
+- **Per tick [V]:** while `+0x80` > 0 it counts down and nothing can pick it up
+  (`0x42C6DD`–`0x42C6EC`); then animate; wall probe `0x412F50` → vx := −vx; vy += 0.25
+  (`0x4000`) capped at 6.0; move; floor `0x413B90(plane, x, y, 4)`; every 8 ticks the
+  entity-wall probe `0x4145D0(self, 16)` (inert in L1: `0x4777D0` = 0, §2.13.e)
+  (`0x42C6F2`–`0x42C7A3`). **Bounce:** vy ≥ 0, a floor found and 0 ≤ y − floor < 8 → y :=
+  floor, **vy := −5.0**, sound 4 (`0x1F` for non-coin items); on a steep cell vx is turned
+  downhill (`0x52C4C8` = 2, `0x52C5A4`) (`0x42C7A6`–`0x42C96A`). No damping: it bounces for
+  ever.
+- **Pickup (`0x42C7EA`–`0x42C915`) [V]:** after the delay, `0x414390`: no death in progress
+  (`0x59C708` = 0), same plane, hero box overlaps the `COIN` box (−3, −11, 3, −5) [M];
+  then `0x498F2C` += 1 (at 100: 0, and the `UP` item of §2.12.c), sound `0x40D570(self, 5,
+  10)`, `+0x88` := 0 — the coin stops drawing (`0x42C665`) and is released once its trail
+  has run out (`0x42C6BF`–`0x42C6D2`).
+- **Lifetime [V]:** no timer. A coin lives until it is picked up or the class-2 window
+  releases it; released, it is gone. In L1 the first-burst coins are 21–72 px above the
+  burst point at their apex and leave a fixed camera's window 198–1061 ticks after the hit
+  [M, `bag.py` D].
+
+#### §2.16.f What the hero can gain [derived]
+
+- Flat ground: one hop + animation = 42 + 12 = 54 ticks → 3 coins / 54 ticks = **3.33
+  coins/s** at most per fallen bag (§2.14.h).
+- L1 [M + derived, `bag.py` E]: bag 0 right 15 coins in ~369 ticks (2.44/s), left 12 in
+  ~318 (2.26/s); bag 1 right 12 in ~305 (2.36/s), left 15 in ~360 (2.50/s). Both bags:
+  24–30 coins released, against the placeholder's 6 (3 per bag, `MONEYBAG_BURST_COINS`).
+  How many of them a player actually picks up (bouncing coins, the 40-tick delay, the pits)
+  is [H].
+
+#### §2.16.g Builder list (FL19) with `[H]` fallbacks
+
+1. **Replace the placeholder.** `state._collect_and_exit` adds 3 coins when the hero
+   overlaps a bag placement; the original bag is not collectable, not stompable and not
+   harmful (§2.16.a). Remove that, keep `Exit`.
+2. **Hanging bag:** `HANG`, the swing of §2.16.b (rand & 31 and rand & 7 of `0x43AAD0`;
+   the engine's `GameState.rand` yields bits only, so the source is [H]), drawn rotated by `+0x80`/10 in 1/1024 turns about the placement point [H
+   unit, H pivot; fallback: draw unrotated]. Hit box = unrotated `HANG` box. Class 1
+   window; a re-spawn re-inits.
+3. **Hit:** add the hanging bags as targets of `engine/hits.py` `step_attack_hits`, which
+   already tests `SPIN`, `TUMB` and the helmet against `Pots`/`Henchlemming` and carries the
+   hitter's vx (the bag's fall direction); only while hanging.
+   Setup of §2.16.c; never respawns.
+4. **Fall/bounce:** port the wall probe `0x412F50` (§2.9.c; not in the engine), reuse
+   `enemies._landing_probe`; gravity 0.1875 cap 5.0; landing → vy −4.0, 12 animation
+   ticks, burst on the 4th, hop on the 13th. Sound `0x4A` [fallback: silent].
+5. **Coin entity** of §2.16.e (delay 40, gravity 0.25 cap 6.0, bounce −5.0, steep downhill
+   turn, pickup box, `0x498F2C` += 1, trail then release). Fallback [H]: skip the clip line
+   and the trail (draw the coin from the burst tick, release on pickup).
+6. **Despawn:** class-2 window with the 3-phase test; the bag that falls into L1's pits is
+   released by y.
+7. **Tests (synthetic level + the L1 numbers):** swing period/amplitude per target (168–186
+   ticks, ±805…±1025); hit windows of §2.16.b; flat hop 42 ticks; burst on the 4th
+   animation tick; coin bounce vy −5.0 and no pickup before tick 40; on L1, bag 0 hit to
+   the right lands first at (2183, 560) at t 58 and bursts 5 times; bags 0/1 yield 15/12
+   (right) and 12/15 (left) coins.
+
+#### §2.16.h What stays open
+
+The rotation unit and pivot of the hanging draw; the clip-line effect as seen; whether the
+`CameraRig` easing keeps a bag-0 hit from feet 309–339 inside the window; which of the
+airborne routes past a bag (ramp drop, rope jump-off, helmet arc) L1 actually allows — a
+witness for FL16; the coin pickup share. All [H] (Q63).
 
 ## 3. `SFX/*.WAV` **[V]**
 
