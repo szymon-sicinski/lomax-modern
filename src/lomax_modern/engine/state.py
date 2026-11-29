@@ -48,6 +48,8 @@ from .entities import (
     MAX_LIVES,
     MONEYBAG_BURST_COINS,
     REVIVE_SLACK_BELOW_PX,
+    ROPE_HOP_VY,
+    ROPE_RELEASE_VX,
     SPIN_COOLDOWN_TICKS,
     SPIN_GROUND_TICKS,
     SPIN_JUMP_HOLD_LIMIT,
@@ -101,6 +103,13 @@ from .level import (
     PLAYER_THROW_DUCK_ANIM,
     PLAYER_WALK_ANIM,
     Level,
+)
+from .rope import (
+    capture_ropes,
+    new_ropes,
+    restore_ropes,
+    step_hero_on_rope,
+    step_ropes,
 )
 
 # Ground clip choice and pose rate come from the original (docs/file-formats.md
@@ -255,6 +264,9 @@ def select_clip(player: Player) -> tuple[str, int]:
     Rules (``docs/file-formats.md`` §2.6.2 a; Q38 is answered [V]):
 
     * throw active (:attr:`Player.throw_active`) → ``THR1``/``THR2``/``THR3`` (FL15c);
+    * held by a rope (:attr:`Player.on_rope`) → ``CLIM``/``CLI2``/``CLI3``/``CLI4``
+      chosen by :func:`lomax_modern.engine.rope.step_hero_on_rope` (FL17; a throw on a
+      rope is ``THR3`` above);
     * spin active (:attr:`Player.spin_active`) → ``SPIN`` at ``spin_phase >> 8``;
     * airborne (``not on_ground``) → :func:`select_air_clip`: ``JMP1``/``JMP2``
       by jump kind, ``FLO1``/``FLO2`` in a fast fall; never a ground clip;
@@ -277,6 +289,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     if player.throw_active:  # THR1/THR2/THR3 (FL15c, §2.14.d): row 4 outranks SPIN (row 7)
         last = THROW_POSES[player.throw_clip] - 1
         return player.throw_clip, min(player.throw_phase >> 8, last)  # one-shot: holds
+    if player.on_rope and player.rope_clip:  # CLIM/CLI2/CLI3/CLI4 (FL17, §2.15.c row 13)
+        return player.rope_clip, player.rope_frame
     if player.spin_active:  # SPIN (FL15b, §2.14.c): outranks air and ground clips
         return PLAYER_SPIN_ANIM, player.spin_phase >> 8
     if not player.on_ground:
@@ -599,6 +613,7 @@ def step_player(
     *,
     rand: RandomBits | None = None,
     can_throw: bool = False,
+    rope_hop: bool = False,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
 
@@ -611,7 +626,14 @@ def step_player(
 
     ``can_throw`` is "the helmet is worn" (``GameState.helmet``): a throw edge starts the
     THR clip and, grounded and not ducking, the throw hop (§2.14.d).
+
+    ``rope_hop`` is "a jump released a rope this tick" (FL17, §2.15.d): the hero is not
+    airborne (the rope cleared bit ``0x1``), vx is ±2.0 by facing whatever the keys say, and
+    the launch is the −2.0 hop instead of −4.0 (``0x41067B``).
     """
+    if rope_hop:
+        player.on_ground = True  # [V] the rope's release cleared state bit 0x1
+        can_throw = False  # the release returns before the rope's own throw test
     spin_was_active = player.spin_active
     throw_was_active = player.throw_active
     player.throw_started = player.throw_release_now = False
@@ -651,6 +673,8 @@ def step_player(
         player.vx = WALK_SPEED
     else:
         player.vx = 0.0
+    if rope_hop:
+        player.vx = ROPE_RELEASE_VX * player.facing  # [V] 0x42A06E-0x42A0C9
 
     # Moving-animation bookkeeping: the pose advances at the original's rate
     # (``pose_rate_px256``).  The facing is the sign of the current velocity and
@@ -680,7 +704,7 @@ def step_player(
     # launched now, or the engine value read *before* this tick's update is > 1.
     frozen = launched or (not was_grounded and player.jump_lockout > 1)
     if launched:
-        player.vy = JUMP_SPEED
+        player.vy = ROPE_HOP_VY if rope_hop else JUMP_SPEED
         player.jump_hold = JUMP_HOLD_START
         player.on_ground = False
     elif not was_grounded and not frozen:
@@ -847,6 +871,8 @@ class GameState:
     bonus_flag: bool = False
     flash_timer: int = 0
     hit_log: list[str] = field(default_factory=list)
+    #: FL17: ``rope: grabbed/released`` event log (§2.15).
+    rope_log: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -862,14 +888,22 @@ class GameState:
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             step_pots(self)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
+            rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
             if self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
                 step_hurt(self)
+            elif self.player.on_rope:
+                step_hero_on_rope(self, inp)
             else:
                 step_player(
-                    self.level, self.player, inp, rand=self.rand, can_throw=self.helmet
+                    self.level,
+                    self.player,
+                    inp,
+                    rand=self.rand,
+                    can_throw=self.helmet,
+                    rope_hop=rope_hop,
                 )
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
@@ -1061,6 +1095,7 @@ def new_game_state(
             enemies=new_enemies(level),
             pots=new_pots(level),
             generators=new_generators(level),
+            ropes=new_ropes(level),
         ),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
@@ -1155,6 +1190,16 @@ class Snapshot:
     freed_lemmings: int = 0
     bonus_flag: bool = False
     flash_timer: int = 0
+    #: FL17 rope: facing (+1/-1), held rope index (-1 none), per-rope re-grab delays, the
+    #: rope clip and its pose index, 1/256-pose position and signed rate.  Defaults let old
+    #: saves load.
+    facing: int = 1
+    rope: int = -1
+    rope_delays: tuple[int, ...] = ()
+    rope_clip: str = ""
+    rope_frame: int = 0
+    rope_phase: int = 0
+    rope_rate: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -1211,6 +1256,13 @@ class Snapshot:
             "freed_lemmings": self.freed_lemmings,
             "bonus_flag": self.bonus_flag,
             "flash_timer": self.flash_timer,
+            "facing": self.facing,
+            "rope": self.rope,
+            "rope_delays": list(self.rope_delays),
+            "rope_clip": self.rope_clip,
+            "rope_frame": self.rope_frame,
+            "rope_phase": self.rope_phase,
+            "rope_rate": self.rope_rate,
         }
 
     @classmethod
@@ -1270,6 +1322,13 @@ class Snapshot:
             freed_lemmings=data.get("freed_lemmings", 0),
             bonus_flag=data.get("bonus_flag", False),
             flash_timer=data.get("flash_timer", 0),
+            facing=data.get("facing", 1),
+            rope=data.get("rope", -1),
+            rope_delays=tuple(data.get("rope_delays", ())),
+            rope_clip=data.get("rope_clip", ""),
+            rope_frame=data.get("rope_frame", 0),
+            rope_phase=data.get("rope_phase", 0),
+            rope_rate=data.get("rope_rate", 0),
         )
 
 
@@ -1325,6 +1384,7 @@ def capture(state: GameState) -> Snapshot:
         prev_throw=state.player.prev_throw,
         projectile=state.projectile.to_dict() if state.projectile else None,
         **capture_hits(state),
+        **capture_ropes(state),
     )
 
 
@@ -1398,3 +1458,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
             apply_tuple(enemy, data)
     state.entities.enemies = fresh
     restore_hits(state, snapshot)
+    restore_ropes(state, snapshot)

@@ -98,6 +98,14 @@ PLAYER_THROW_ANIM = "THR1"
 PLAYER_THROW_DUCK_ANIM = "THR2"
 PLAYER_THROW_CLIMB_ANIM = "THR3"
 
+#: The rope clips (FL17, §2.15.c, selector row 13): ``CLIM`` climbing (16 poses, played
+#: forward going up, backward going down), ``CLI2`` the 13-tick start of a climb,
+#: ``CLI3`` the hang loop, ``CLI4`` the 12-tick settle after a grab or a stop.
+PLAYER_CLIMB_ANIM = "CLIM"
+PLAYER_CLIMB_START_ANIM = "CLI2"
+PLAYER_CLIMB_HANG_ANIM = "CLI3"
+PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -120,6 +128,10 @@ PLAYER_CLIP_TAGS = (
     PLAYER_THROW_ANIM,
     PLAYER_THROW_DUCK_ANIM,
     PLAYER_THROW_CLIMB_ANIM,
+    PLAYER_CLIMB_ANIM,
+    PLAYER_CLIMB_START_ANIM,
+    PLAYER_CLIMB_HANG_ANIM,
+    PLAYER_CLIMB_SETTLE_ANIM,
 )
 
 

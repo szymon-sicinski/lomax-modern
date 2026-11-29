@@ -75,21 +75,27 @@ class Keymap:
     right: frozenset[int] = field(default_factory=frozenset)
     jump: frozenset[int] = field(default_factory=frozenset)
     down: frozenset[int] = field(default_factory=frozenset)
+    up: frozenset[int] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        for name in ("left", "right", "jump", "down"):
+        for name in ("left", "right", "jump", "down", "up"):
             binding = getattr(self, name)
             if not isinstance(binding, frozenset):
                 object.__setattr__(self, name, frozenset(binding))
 
     @classmethod
     def default(cls) -> "Keymap":
-        """Arrow keys and WASD, with Space / Up / W as jump and Down / S as duck."""
+        """Arrow keys and WASD: Space jumps, Up / W climb a rope, Down / S duck or descend.
+
+        Up / W are the original's held ``Up`` (a rope climb, FL17 §2.15.i), not jump: a jump
+        press on a rope releases it.
+        """
         return cls(
             left=(SDLK_LEFT, SDLK_a),
             right=(SDLK_RIGHT, SDLK_d),
-            jump=(SDLK_SPACE, SDLK_UP, SDLK_w),
+            jump=(SDLK_SPACE,),
             down=(SDLK_DOWN, SDLK_s),
+            up=(SDLK_UP, SDLK_w),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -99,7 +105,7 @@ class Keymap:
         whose press landed this tick.  ``left``/``right`` are set when only
         one side is held (both ⇒ neutral); ``jump`` is set only when a jump
         key appears in ``pressed``, so holding it never re-triggers a jump;
-        ``down`` is level-triggered: set while any down key is in ``held``.
+        ``down`` and ``up`` are level-triggered: set while any such key is in ``held``.
         """
         held_keys = frozenset(held)
         pressed_keys = frozenset(pressed)
@@ -110,6 +116,7 @@ class Keymap:
             right=right_held and not left_held,
             jump=bool(self.jump & pressed_keys),
             down=bool(self.down & held_keys),
+            up=bool(self.up & held_keys),
         )
 
 

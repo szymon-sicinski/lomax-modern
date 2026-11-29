@@ -160,6 +160,10 @@ def test_clip_loader_takes_any_tag_not_a_fixed_pair(tmp_path: Path) -> None:
         "THR1",
         "THR2",
         "THR3",
+        "CLIM",
+        "CLI2",
+        "CLI3",
+        "CLI4",
     )
     # ``STA1`` and ``RUN`` are declared but this file has no such clips: absent, not invented.
     # ``DUCK`` is a declared tag since AN5, so it loads by default as well.
@@ -365,6 +369,10 @@ def test_slice_report_names_the_clips_it_drew_and_counts_every_tick(
         "THR1",
         "THR2",
         "THR3",
+        "CLIM",
+        "CLI2",
+        "CLI3",
+        "CLI4",
     )
     clips = (
         _hero_clips()
@@ -409,6 +417,10 @@ def test_slice_report_names_the_clips_it_drew_and_counts_every_tick(
         "THR1": 0,
         "THR2": 0,
         "THR3": 0,
+        "CLIM": 0,
+        "CLI2": 0,
+        "CLI3": 0,
+        "CLI4": 0,
     }
 
     line = next(

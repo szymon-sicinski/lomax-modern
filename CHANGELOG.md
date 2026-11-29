@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Rope (FL17).** `Input.up` (held; `up` in `slice --input` JSON; Up/W in `play`, which no
+  longer jump), a `Rope` per placement (span `p1 * 32`, 10-tick re-grab delay), the grab
+  window, climb, jump/bottom/hurt releases, the `CLIM`/`CLI2`/`CLI3`/`CLI4` clips and a
+  `ropes:` block in `slice` (file-formats §2.15.a–e, §2.15.i; `[H]` choices listed in it).
 - **HUD weapon icon/count by selection and spare-helmet box (FL15e).** The weapon `Icons`
   clip follows `weapon_select`, the digits read `weapon_counts[weapon_select]` (icon dimmed
   at 0), a helmet throw changes no HUD count, and `Display.HELM` is drawn at (160, 51)
