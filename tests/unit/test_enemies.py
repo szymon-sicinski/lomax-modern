@@ -596,7 +596,8 @@ def test_enemies_report_text(tmp_path):
     state = new_game_state(level)
     text = enemies_report(state)
     lines = text.splitlines()
-    assert lines[0] == "enemies: 3 Henchlemming, 2 moving, 1 static fallback [H]"
+    assert lines[0] == "enemies: 3 Henchlemming, 0 killed"
+    assert "2 moving, 1 static fallback [H]" in lines[-1]
     assert (
         "henchlemming 0: (300, 176) -> (300, 176) at tick 0, not yet spawned, 0 hops"
         in lines[1]

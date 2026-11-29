@@ -234,7 +234,8 @@ def test_respawn_clears_the_spin(tmp_path: Path) -> None:
 
 def test_contact_is_skipped_while_spinning_and_resumes_after(tmp_path: Path) -> None:
     state = _state(tmp_path)
-    _enemy(state, 64)  # overlapping the grounded hero
+    # Overlaps the grounded hero's box but sits below the SPIN box (no kill, FL15d).
+    _enemy(state, 64, int(state.player.y + state.player.height) + 19)
     p = state.player
     p.spin_ground = 1
     p.spin_phase = 2048 - 128  # the next tick wraps: the spin ends on it

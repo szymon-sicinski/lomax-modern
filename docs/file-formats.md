@@ -2954,6 +2954,20 @@ Update `0x42F660` per tick [V]:
   in flight, or a death). The first `Henchlemming` (701, 542) lies after that
   pot. The throw needs no weapon count.
 
+#### §2.14.i-bis The FL15d witness script on L1 [M, engine run]
+
+Engine measurement (FL15d, not an executable read), `slice --section 0 --sublevel 0
+--input <script> --frames 540`; the script is a JSON list of held keys per tick, run-length
+encoded here as `keys x ticks`: `right x198, right+jump x1, right x2, right+jump x1, right x2,
+right+jump x1, right x43, right+throw x1, right x3, right+throw x1, right x3, right+throw x1,
+right x96, right+jump x1, right x132, (right+jump x1, right x2) x5, right+jump x1, right x35` (540 ticks).
+It prints `fired: generator at (424, 560) at tick 162`, `opened: pots 0 at tick 206, +helmet`,
+`kill at tick 265: henchlemming 0 by helmet`, `kill at tick 506: henchlemming 2 by spin`,
+`fired: generator at (1129, 544) at tick 516, spawned placements [24]`. Not reached: the
+`Pots` at (1238, 464) stands on a ledge 80 px above the floor the walk is on (a jump apex is
+33 px); getting there needs the `Rope`/`Jumppad` route (FL16), so the +5 coin opening is
+unit-tested on a synthetic level only. `Moneybag`s are not hit by attacks (Q54, answered).
+
 #### §2.14.j Constants for FL15b–FL15e (D5)
 
 | Name | Value | VA | Grade |

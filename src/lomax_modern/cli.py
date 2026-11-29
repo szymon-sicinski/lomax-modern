@@ -37,7 +37,7 @@ from .anim_nmy import probe_gnmy
 from .doctor import find_world_files, format_report, inventory
 from .engine.entities import Input
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
-from .engine.run import default_script, run_slice
+from .engine.run import default_script, parse_input_script, run_slice
 from .input import DEFAULT_KEYMAP
 from . import art as _art_mod
 from . import wld as _wld_mod
@@ -397,6 +397,14 @@ def _cmd_slice(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+    script = None
+    input_file = getattr(args, "input", None)
+    if input_file:
+        try:
+            script = parse_input_script(Path(input_file).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"error: --input {input_file}: {exc}", file=sys.stderr)
+            return 2
     resolved: ResolvedLevel | None = None
     world_name = args.world
     playfield = args.playfield
@@ -442,6 +450,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
                 else None
             ),
             start_helmet=bool(getattr(args, "helmet", False)),
+            script=script,
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -1394,6 +1403,16 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=300,
         help="maximum ticks to run (default: 300 = 5 s at 60 Hz; --frames wins)",
+    )
+    p_slice.add_argument(
+        "--input",
+        metavar="FILE",
+        default=None,
+        help=(
+            "MINIMAL input script (the full one is FL16): a JSON list, element i = the "
+            "list of key names held on tick i (left, right, jump, down, throw); after "
+            "the list ends no input is held (default: the built-in walk-and-jump)"
+        ),
     )
     p_slice.add_argument(
         "--playfield",
