@@ -129,8 +129,8 @@ def step_contact(state: GameState) -> None:
 
     if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over or state.complete:
         return
-    if state.spin_seen_by_targets:  # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop
-        return
+    if state.spin_seen_by_targets or state.tumb_seen_by_targets:
+        return  # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop; TUMB the same (§2.14.g)
     player = state.player
     feet = _feet(player)
     box = hero_box(select_clip(player)[0], player.facing)

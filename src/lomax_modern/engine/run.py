@@ -9,7 +9,8 @@ lands in the input and presenter cards.
 from __future__ import annotations
 
 import collections
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Callable
 
@@ -20,6 +21,7 @@ from .contact import contact_report
 from .enemies import enemies_report
 from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .helmet import helmet_report
+from .hits import hits_report
 from .hud import hud_report
 from .level import (
     PLAYER_IDLE_ANIM,
@@ -37,6 +39,39 @@ InputScript = Callable[[int, GameState], Input]
 
 #: A frame sink receives ``(tick_index, frame)`` after each engine tick.
 FrameSink = Callable[[int, Frame], None]
+
+
+def parse_input_script(text: str) -> InputScript:
+    """The minimal ``slice --input`` format (FL16 owns the full one).
+
+    A JSON list; element ``i`` is the list of :class:`Input` field names held on tick
+    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``).  After the list ends no
+    input is held.  Raises :class:`ValueError` on anything else.
+    """
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"input script is not valid JSON: {exc}") from exc
+    if not isinstance(data, list):
+        raise ValueError(  # noqa: TRY004 - the documented error type is ValueError
+            "input script must be a JSON list (one list of held keys per tick)"
+        )
+    allowed = {f.name for f in fields(Input)}
+    ticks: list[Input] = []
+    for i, held in enumerate(data):
+        if not isinstance(held, list) or not all(isinstance(n, str) for n in held):
+            raise ValueError(f"input script tick {i}: expected a list of key names")
+        unknown = sorted(set(held) - allowed)
+        if unknown:
+            raise ValueError(
+                f"input script tick {i}: unknown key(s) {unknown}; allowed {sorted(allowed)}"
+            )
+        ticks.append(Input(**dict.fromkeys(held, True)))
+
+    def script(tick: int, _state: GameState) -> Input:
+        return ticks[tick] if tick < len(ticks) else Input()
+
+    return script
 
 
 def default_script(tick: int, state: GameState) -> Input:
@@ -115,6 +150,8 @@ class SliceReport:
     attacks: str = ""
     #: The ``helmet:`` block (:func:`lomax_modern.engine.helmet.helmet_report`).
     helmet: str = ""
+    #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
+    hits: str = ""
 
     def format(self) -> str:
         if self.spawn_name is not None:
@@ -209,6 +246,8 @@ class SliceReport:
             lines.append(self.attacks)
         if self.helmet:
             lines.append(self.helmet)
+        if self.hits:
+            lines.append(self.hits)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -356,5 +395,6 @@ def run_slice(
         contacts=contact_report(state),
         attacks=attack_report(state),
         helmet=helmet_report(state, start_helmet=start_helmet),
+        hits=hits_report(state),
     )
     return report, final_frame

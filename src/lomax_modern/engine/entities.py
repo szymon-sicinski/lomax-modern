@@ -203,6 +203,7 @@ SPIN_JUMP_HOLD_LIMIT = 0x9000  # [V] 0x41074D, trigger needs the hold counter be
 SPIN_COOLDOWN_TICKS = 0  # [V] §2.14.c "Cooldown": none
 SPIN_BOX = (-7, -50, 7, -8)  # [M] left, top, right, bottom around the feet; not mirrored
 SPIN_LOOP = SPIN_POSES * 256  # the clip loop in 1/256 poses
+TUMB_BOX = (-12, -41, 12, -9)  # [M] §2.14.g, around the feet; not mirrored
 
 
 @dataclass(frozen=True)
@@ -280,6 +281,9 @@ class Player:
     spin_phase: int = 0
     prev_jump: bool = False
     spin_started: bool = False  # transient: this step_player call began a fresh spin
+    #: FL15d TUMB (§2.14.g, state 0x8): Down held on the ground on a steep cell [H: no
+    #: slide, no clip drawn]; recomputed every tick by ``step_player``.
+    tumb_active: bool = False
     # FL15c helmet throw (engine/helmet.py): state bit 0x100, the THR clip being drawn,
     # its 1/256-pose position, whether the event keyframe has fired, the previous tick's
     # throw flag, and two transients set by ``step_player``.
@@ -297,6 +301,7 @@ class Player:
 
     def cancel_spin(self) -> None:
         """Hurt, death, respawn and a ground launch zero the spin [V] §2.14.c."""
+        self.tumb_active = False
         self.spin_air = False
         self.spin_ground = 0
         self.spin_phase = 0
@@ -384,6 +389,9 @@ class Henchlemming:
     pose_phase: int = 0
     hops: int = 0
     static_fallback: bool = False
+    #: FL15d: defeated for good (``+0x4`` := 0, §2.14.h); index into ``level.gnmy``.
+    killed: bool = False
+    gnmy_index: int = -1
 
 
 @dataclass
@@ -398,3 +406,38 @@ class Entities:
     touched_revive: int | None = None
     #: One per ``Henc*`` placement, in placement order (§2.13).
     enemies: list[Henchlemming] = field(default_factory=list)
+    #: FL15d: pots, generators, and the ``level.gnmy`` indices a Generator has spawned.
+    pots: list[Pot] = field(default_factory=list)
+    generators: list[Generator] = field(default_factory=list)
+    generated: set[int] = field(default_factory=set)
+
+
+@dataclass
+class Pot:
+    """A ``Pots`` placement (FL15d, §2.12.b / §2.14.h).
+
+    ``state``: 0 closed, 1 opened and in its 40-tick delay, 2 opened (content released),
+    3 shattered.  ``exists`` is False for a Generator-spawned pot until it fires.
+    """
+
+    index: int
+    gnmy_index: int
+    x: int
+    y: int
+    p1: int
+    exists: bool = True
+    state: int = 0
+    timer: int = 0
+
+
+@dataclass
+class Generator:
+    """A ``Generator`` placement (§2.12.b): fires its target chain once the hero is in range."""
+
+    gnmy_index: int
+    x: int
+    y: int
+    height: int
+    repeat: bool
+    target: int | None
+    fired: bool = False

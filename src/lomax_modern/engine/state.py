@@ -76,6 +76,15 @@ from .helmet import (
     spawn_projectile,
     step_projectile,
 )
+from .hits import (
+    capture_hits,
+    new_generators,
+    new_pots,
+    restore_hits,
+    step_attack_hits,
+    step_generators,
+    step_pots,
+)
 from .level import (
     CELL_PX,
     PLAYER_DUCK_ANIM,
@@ -350,6 +359,9 @@ def _resolve_y(level: Level, player: Player) -> None:
                 break
 
 
+#: Floor kind of a steep (``0xF0``) cell (§2.9, §2.14.g).
+TUMB_FLOOR_KIND = 2
+
 #: Landing vy gate by floor kind (flat, shallow, steep): land only when
 #: ``vy`` exceeds it (§2.9.d [V]).
 _LANDING_MIN_VY = (0.0, -1.5, -3.25)
@@ -494,6 +506,16 @@ def _update_throw(player: Player) -> None:
         player.cancel_throw()
     elif not player.throw_released and player.throw_phase >> 8 >= THROW_RELEASE_POSE[clip]:
         player.throw_released = player.throw_release_now = True
+
+
+def _update_tumb(level: Level, player: Player, inp: Input) -> None:
+    """TUMB (§2.14.g, state 0x8): Down held on the ground on a steep (``0xF0``) cell.
+
+    Re-armed every tick while it holds [V]; the original also keeps it until the clip
+    wraps, and the hero slides on the slope: neither is modelled (no slide) [H].
+    """
+    found = level.floor_at(*_feet(player)) if player.on_ground and inp.down else None
+    player.tumb_active = found is not None and found[1] == TUMB_FLOOR_KIND
 
 
 def _update_duck(player: Player, inp: Input) -> None:
@@ -699,6 +721,7 @@ def step_player(
     if throw_was_active and player.throw_active:  # the press tick itself does not advance
         _update_throw(player)
     _update_duck(player, inp)
+    _update_tumb(level, player, inp)
     _update_idle(player, rand if rand is not None else default_random_bits())
 
 
@@ -817,6 +840,13 @@ class GameState:
     #: of this tick was SPIN (targets and the contact loop see the previous clip).
     attacks: list[str] = field(default_factory=list)
     spin_seen_by_targets: bool = False
+    tumb_seen_by_targets: bool = False
+    #: FL15d (§2.14.h): freed-lemming counter ``0x52C5A8`` (50 -> bonus flag ``0x59C718``,
+    #: counter 0), HUD flash timer ``0x52C700``, and the ``kill``/``opened`` event log.
+    freed_lemmings: int = 0
+    bonus_flag: bool = False
+    flash_timer: int = 0
+    hit_log: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -826,7 +856,12 @@ class GameState:
         """Advance exactly one 60 Hz logic tick."""
         if not self.game_over:
             self.spin_seen_by_targets = self.player.spin_active
+            self.tumb_seen_by_targets = self.player.tumb_active
+            if self.flash_timer > 0:
+                self.flash_timer -= 1
             step_enemies(self)  # original order: spawn -> entity updates -> hero
+            step_pots(self)
+            step_attack_hits(self)  # attack boxes of the previous tick's hero state
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
             if self.death_timer > 0:
                 step_dying(self)
@@ -844,6 +879,7 @@ class GameState:
                 if self.helmet:
                     spawn_projectile(self, inp)
             step_contact(self)
+            step_generators(self)
             self._collect_and_exit()
             self._touch_revives()
             self._check_fail()
@@ -1023,6 +1059,8 @@ def new_game_state(
             exits=list(exits),
             revives=list(revives),
             enemies=new_enemies(level),
+            pots=new_pots(level),
+            generators=new_generators(level),
         ),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
@@ -1107,6 +1145,16 @@ class Snapshot:
     throw_released: bool = False
     prev_throw: bool = False
     projectile: dict | None = None
+    #: FL15d: killed Henchlemming indices, Generator-spawned placement indices, fired
+    #: Generators (placement indices), per-pot ``(exists, state, timer)``, freed-lemming
+    #: counter, bonus flag, flash timer.
+    killed: tuple[int, ...] = ()
+    generated: tuple[int, ...] = ()
+    generators_fired: tuple[int, ...] = ()
+    pots: tuple[tuple[int, ...], ...] = ()
+    freed_lemmings: int = 0
+    bonus_flag: bool = False
+    flash_timer: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -1156,6 +1204,13 @@ class Snapshot:
             "throw_released": self.throw_released,
             "prev_throw": self.prev_throw,
             "projectile": self.projectile,
+            "killed": list(self.killed),
+            "generated": list(self.generated),
+            "generators_fired": list(self.generators_fired),
+            "pots": [list(p) for p in self.pots],
+            "freed_lemmings": self.freed_lemmings,
+            "bonus_flag": self.bonus_flag,
+            "flash_timer": self.flash_timer,
         }
 
     @classmethod
@@ -1208,6 +1263,13 @@ class Snapshot:
             throw_released=data.get("throw_released", False),
             prev_throw=data.get("prev_throw", False),
             projectile=data.get("projectile"),
+            killed=tuple(data.get("killed", ())),
+            generated=tuple(data.get("generated", ())),
+            generators_fired=tuple(data.get("generators_fired", ())),
+            pots=tuple(tuple(p) for p in data.get("pots", ())),
+            freed_lemmings=data.get("freed_lemmings", 0),
+            bonus_flag=data.get("bonus_flag", False),
+            flash_timer=data.get("flash_timer", 0),
         )
 
 
@@ -1244,7 +1306,9 @@ def capture(state: GameState) -> Snapshot:
         hurt_phase=state.player.hurt_phase,
         knockback_vx=state.player.knockback_vx,
         hurt_by=state.hurt_by,
-        attack="spin" if state.player.spin_active else "",
+        attack="spin"
+        if state.player.spin_active
+        else ("tumb" if state.player.tumb_active else ""),
         attack_air=state.player.spin_air,
         attack_ground=state.player.spin_ground,
         attack_phase=state.player.spin_phase,
@@ -1260,6 +1324,7 @@ def capture(state: GameState) -> Snapshot:
         throw_released=state.player.throw_released,
         prev_throw=state.player.prev_throw,
         projectile=state.projectile.to_dict() if state.projectile else None,
+        **capture_hits(state),
     )
 
 
@@ -1318,6 +1383,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
         state.player.throw_phase = snapshot.throw_phase
         state.player.throw_released = snapshot.throw_released
     state.player.cancel_spin()
+    state.player.tumb_active = snapshot.attack == "tumb"
     if snapshot.attack == "spin":
         state.player.spin_air = snapshot.attack_air
         state.player.spin_ground = snapshot.attack_ground
@@ -1331,3 +1397,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
         for enemy, data in zip(fresh, snapshot.enemies):
             apply_tuple(enemy, data)
     state.entities.enemies = fresh
+    restore_hits(state, snapshot)

@@ -17,6 +17,13 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Attack hits (FL15d).** SPIN, TUMB (Down on a steep cell, no slide) and the helmet projectile
+  now kill living `Henchlemming`s (never respawn; freed-lemming counter, coin on odd x) and open
+  `Pots` (contents after 40 ticks; second hit shatters, coin on odd x; helmet via
+  `pick_up_helmet`); `Generator`s spawn their chains. `Moneybag`s are not affected (Q54/D8
+  answered). Kill and opening state are in `Snapshot`; `slice --input FILE` (minimal JSON
+  script) and `kill at tick N` / `opened: pots` / `enemies: 8 Henchlemming, K killed` lines.
+
 - **Hero helmet throw (FL15c, hero side).** With the helmet worn (no weapon count), a new
   throw edge makes the hero hop and play `THR1`/`THR2`/`THR3`; at the release pose the `Helmet`
   projectile flies out 18 ticks, hovers, homes back and is caught (helmet restored, no terrain

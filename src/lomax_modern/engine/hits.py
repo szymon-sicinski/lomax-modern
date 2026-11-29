@@ -1,0 +1,294 @@
+"""Attack hits (FL15d): Henchlemming defeat, Pots, Generators.
+
+Implements ``docs/file-formats.md`` §2.12.b (``Generator``/``Pots`` rows),
+§2.14.c/g/h (what hits and what a hit does).  Tags: [V] verified in the exe, [M]
+measured, [H] hypothesis, [derived] computed from cited numbers.  The attack boxes
+come from :func:`attack.attack_sources` (the one box query) read on a snapshot taken at
+the start of the tick, i.e. the hero's clip of the *previous* tick, the convention
+``spin_seen_by_targets`` uses for contact.  Only living ``Henchlemming``s and ``Pots``
+are tested (Moneybags are not affected by attacks, Q54/D8); no random number is drawn.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..anim_nmy import placement_role
+from .attack import attack_sources
+from .contact import boxes_overlap, enemy_box, hero_box
+from .enemies import init_enemy
+from .entities import (
+    MAX_LIVES,
+    Generator,
+    Henchlemming,
+    Pot,
+)
+from .level import GENERATOR_SPAWNED_FLAG
+
+if TYPE_CHECKING:
+    from .level import Level
+    from .state import GameState, Snapshot
+
+# --- Henchlemming defeat (0x42CD00, §2.14.h) ------------------------------------
+FREED_BONUS_AT = 50  # [V] 0x42CD1B-0x42CD37: at 50 the bonus flag is set, counter 0
+FLASH_TICKS = 60  # [V] HUD flash timer 0x52C700 := 60
+
+# --- Pots (0x42C067, §2.14.h) ---------------------------------------------------
+POT_DELAY_TICKS = 40  # [V] 0x42C0A0-0x42C0BF
+POT_EMPTY = -200  # [V] 0x42C56B
+POT_CLOSED, POT_OPENING, POT_OPEN, POT_SHATTERED = 0, 1, 2, 3
+
+# --- hit boxes of the targets: not read from the exe [H] -----------------------
+POT_BOX = (-14, -30, 14, 0)  # [H] standing on the placement, bottom-anchored
+
+GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
+
+RULES_LINE = (
+    "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming and Pots only; Moneybags "
+    "are not affected by attacks (Q54/D8); Pots box, TUMB trigger without slide, Pots "
+    "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, coins go straight to "
+    "the counter (no coin entity), Lemming PLOP effect not drawn, Generator firing "
+    "box and re-spawn windows [H]; no score [V]"
+)
+
+
+def _signed16(value: int) -> int:
+    return value - 0x10000 if value >= 0x8000 else value
+
+
+def new_pots(level: Level) -> list[Pot]:
+    """One :class:`Pot` per ``Pots`` placement; flag ``0x2000`` ones start nonexistent."""
+    out: list[Pot] = []
+    for gnmy_index, entry in enumerate(level.gnmy):
+        if placement_role(entry.name) != "pots":
+            continue
+        p1 = _signed16(entry.params[0]) if entry.params else 0
+        out.append(
+            Pot(
+                index=len(out),
+                gnmy_index=gnmy_index,
+                x=entry.x,
+                y=entry.y,
+                p1=p1,
+                exists=not entry.flags & GENERATOR_SPAWNED_FLAG,
+            )
+        )
+    return out
+
+
+def new_generators(level: Level) -> list[Generator]:
+    """One :class:`Generator` per ``Generator`` placement (§2.12.b row ``Generator``)."""
+    out: list[Generator] = []
+    for gnmy_index, entry in enumerate(level.gnmy):
+        if placement_role(entry.name) != "generator":
+            continue
+        p1 = entry.params[0] if entry.params else 0
+        out.append(
+            Generator(
+                gnmy_index=gnmy_index,
+                x=entry.x,
+                y=entry.y,
+                height=p1 or GENERATOR_DEFAULT_HEIGHT,
+                repeat=bool(entry.flags & 1),
+                target=entry.extra,
+            )
+        )
+    return out
+
+
+# --- Generators ----------------------------------------------------------------
+
+
+def _spawn_placement(state: GameState, index: int) -> None:
+    ents = state.entities
+    ents.generated.add(index)
+    for pot in ents.pots:
+        if pot.gnmy_index == index:
+            pot.exists = True
+    for e in ents.enemies:
+        if e.gnmy_index == index and not e.killed:
+            e.static_fallback = False
+            init_enemy(e)
+
+
+def step_generators(state: GameState) -> None:
+    """Fire every unfired Generator whose x the hero's box spans and whose y-range it overlaps."""
+    from .state import _feet, select_clip
+
+    ents = state.entities
+    if not ents.generators or state.death_timer > 0 or state.game_over:
+        return
+    player = state.player
+    fx, fy = _feet(player)
+    left, top, right, bottom = hero_box(select_clip(player)[0], player.facing)
+    for g in ents.generators:
+        if g.fired:
+            continue
+        # [H] the box edges are inclusive; the original's edge convention is unread.
+        if not (fx + left <= g.x <= fx + right):
+            continue
+        if not (fy + top <= g.y and fy + bottom >= g.y - g.height):
+            continue
+        chain: list[int] = []
+        seen: set[int] = set()
+        index = g.target
+        gnmy = state.level.gnmy
+        while index is not None and 0 <= index < len(gnmy) and index not in seen:
+            seen.add(index)
+            if index not in ents.generated:
+                _spawn_placement(state, index)
+                chain.append(index)
+            index = gnmy[index].extra
+        if not g.repeat:
+            g.fired = True
+        state.hit_log.append(
+            f"fired: generator at ({g.x}, {g.y}) at tick {state.tick_count}, "
+            f"spawned placements {chain}"
+        )
+
+
+# --- defeat, bags, pots ----------------------------------------------------------
+
+
+def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
+    """``0x42CD00`` + ``0x430320`` (§2.14.h): gone for good, counters, odd-x coin."""
+    e.spawned = False
+    e.released = False
+    e.killed = True  # +0x4 := 0: never respawns
+    state.freed_lemmings += 1
+    if state.freed_lemmings >= FREED_BONUS_AT:
+        state.bonus_flag = True
+        state.freed_lemmings = 0
+    state.flash_timer = FLASH_TICKS
+    effect = "freed lemming +1"
+    if e.x & 1:
+        state._add_coins(1)
+        effect += ", coin +1"
+    state.hit_log.append(
+        f"kill at tick {state.tick_count}: henchlemming {e.index} by {source}, effect {effect}"
+    )
+
+
+def _content_text(pot: Pot) -> str:
+    if pot.p1 == POT_EMPTY:
+        return "+0 (empty)"
+    if pot.p1 < 0:
+        return f"+{-pot.p1}"
+    if pot.p1 == 0:
+        return "+helmet"
+    if pot.p1 == 1:
+        return "+up [H: +1 life]"
+    return f"+weapon {pot.p1 - 2} [H: ignored]"
+
+
+def _hit_pot(state: GameState, pot: Pot) -> None:
+    if pot.state == POT_CLOSED:
+        pot.state, pot.timer = POT_OPENING, POT_DELAY_TICKS
+        state.hit_log.append(
+            f"opened: pots {pot.index} at tick {state.tick_count}, {_content_text(pot)}"
+        )
+    elif pot.state == POT_OPEN:  # shatter (0x42C575-0x42C5DB)
+        pot.state = POT_SHATTERED
+        coin = pot.x & 1
+        if coin:
+            state._add_coins(1)
+        state.hit_log.append(
+            f"shattered: pots {pot.index} at tick {state.tick_count}, coins +{coin}"
+        )
+
+
+def _release_pot(state: GameState, pot: Pot) -> None:
+    """The content after the 40-tick delay (``0x42C34D``-``0x42C56B``)."""
+    if pot.p1 < 0 and pot.p1 != POT_EMPTY:
+        state._add_coins(-pot.p1)
+    elif pot.p1 == 0:
+        state.pick_up_helmet()  # [H] the item is not a flying entity; picked up at once
+    elif pot.p1 == 1:
+        state.lives = min(state.lives + 1, MAX_LIVES)  # [H] UP = one life
+    pot.state = POT_OPEN
+
+
+def step_pots(state: GameState) -> None:
+    for pot in state.entities.pots:
+        if pot.state == POT_OPENING:
+            pot.timer -= 1
+            if pot.timer <= 0:
+                _release_pot(state, pot)
+
+
+def step_attack_hits(state: GameState) -> None:
+    """Test every active attack box against the living targets, at the start of a tick."""
+    player = state.player
+    if state.complete or state.game_over or state.death_timer > 0:
+        return
+    if not (player.spin_active or player.tumb_active or state.projectile is not None):
+        return
+    from .state import capture
+
+    sources = attack_sources(capture(state))
+    ents = state.entities
+    for source, box, _hitter_vx in sources:
+        for e in ents.enemies:
+            if (
+                e.spawned
+                and not e.static_fallback
+                and not e.killed
+                and boxes_overlap(box, (0, 0), enemy_box(e), (e.x, e.y))
+            ):
+                kill_enemy(state, e, source)
+        for pot in ents.pots:
+            if pot.exists and boxes_overlap(box, (0, 0), POT_BOX, (pot.x, pot.y)):
+                _hit_pot(state, pot)
+
+
+# --- report and snapshot ---------------------------------------------------------
+
+
+def hits_report(state: GameState) -> str:
+    """The ``hits:`` block of the slice report; event lines are unindented."""
+    ents = state.entities
+    killed = sum(e.killed for e in ents.enemies)
+    head = (
+        f"hits: {killed} killed, "
+        f"{sum(p.state >= POT_OPENING for p in ents.pots)} pots opened, "
+        f"{sum(p.state == POT_SHATTERED for p in ents.pots)} shattered; "
+        f"freed lemmings {state.freed_lemmings}, bonus flag {int(state.bonus_flag)}, "
+        f"flash timer {state.flash_timer}, coins {state.coins}"
+    )
+    return "\n".join([head, *state.hit_log, f"  {RULES_LINE}"])
+
+
+def capture_hits(state: GameState) -> dict:
+    """The FL15d fields of a :class:`Snapshot`."""
+    ents = state.entities
+    return {
+        "killed": tuple(e.index for e in ents.enemies if e.killed),
+        "generated": tuple(sorted(ents.generated)),
+        "generators_fired": tuple(g.gnmy_index for g in ents.generators if g.fired),
+        "pots": tuple((int(p.exists), p.state, p.timer) for p in ents.pots),
+        "freed_lemmings": state.freed_lemmings,
+        "bonus_flag": state.bonus_flag,
+        "flash_timer": state.flash_timer,
+    }
+
+
+def restore_hits(state: GameState, snapshot: Snapshot) -> None:
+    """Rebuild pots/generators from the level, then apply the snapshot's FL15d fields."""
+    ents = state.entities
+    ents.pots = new_pots(state.level)
+    if len(snapshot.pots) == len(ents.pots):
+        for pot, (exists, pstate, timer) in zip(ents.pots, snapshot.pots):
+            pot.exists, pot.state, pot.timer = bool(exists), pstate, timer
+    ents.generators = new_generators(state.level)
+    fired = set(snapshot.generators_fired)
+    for g in ents.generators:
+        g.fired = g.gnmy_index in fired
+    ents.generated = set(snapshot.generated)
+    killed = set(snapshot.killed)
+    for e in ents.enemies:
+        e.killed = e.index in killed
+        if e.gnmy_index in ents.generated:
+            e.static_fallback = False
+    state.freed_lemmings = snapshot.freed_lemmings
+    state.bonus_flag = snapshot.bonus_flag
+    state.flash_timer = snapshot.flash_timer

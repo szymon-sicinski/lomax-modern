@@ -5,7 +5,7 @@ landing probe ``0x414450``, look-ahead ``0x414510``, same-kind probe
 ``0x4146A0``, wake rule ``0x412450``/``0x40F040``).  Pure functions on a
 :class:`~lomax_modern.engine.entities.Henchlemming` and a level that offers
 ``floor_probe(x, y, rows)`` and ``width_px``.  Contact, stomp and hurt live in
-``contact.py`` (FL15); the kill is FL15d: the enemy is unkillable.  The living behaviour draws no
+``contact.py`` (FL15); the kill is ``hits.py`` (FL15d).  The living behaviour draws no
 random number (§2.13.h).
 """
 
@@ -78,7 +78,7 @@ ENEMY_TUPLE_FIELDS = (
 def new_enemies(level) -> list[Henchlemming]:
     """One unspawned :class:`Henchlemming` per ``Henc*`` placement, in order."""
     out: list[Henchlemming] = []
-    for entry in level.gnmy:
+    for gnmy_index, entry in enumerate(level.gnmy):
         if (entry.name or "")[:4] != "Henc":
             continue
         out.append(
@@ -90,6 +90,7 @@ def new_enemies(level) -> list[Henchlemming]:
                 x=entry.x,
                 y=entry.y,
                 static_fallback=bool(entry.flags & GENERATOR_SPAWNED_FLAG),
+                gnmy_index=gnmy_index,
             )
         )
     return out
@@ -235,7 +236,7 @@ def step_enemies(state: GameState) -> None:
         mx, my = HENCH_SPAWN_MARGIN
         # The original's extra 0x59F1DC exclusion window is not modelled [H].
         for e in enemies:
-            if e.spawned or e.static_fallback:
+            if e.spawned or e.static_fallback or e.killed:
                 continue
             if (
                 cx - mx <= e.place_x <= cx + VIEW_W + mx
@@ -310,14 +311,14 @@ def enemies_report(state: GameState) -> str:
     if not enemies:
         return "enemies: none"
     static = sum(e.static_fallback for e in enemies)
-    summary = (
-        f"enemies: {len(enemies)} Henchlemming, {len(enemies) - static} moving, "
-        f"{static} static fallback [H]"
-    )
+    killed = sum(e.killed for e in enemies)
+    summary = f"enemies: {len(enemies)} Henchlemming, {killed} killed"
     lines = [summary]
     for i, e in enumerate(enemies):
         head = f"  henchlemming {i}: ({e.place_x}, {e.place_y}) -> ({e.x}, {e.y}) at tick {state.tick_count}, "
-        if e.static_fallback:
+        if e.killed:
+            tail = f"killed (never respawns), {e.hops} hops"
+        elif e.static_fallback:
             tail = (
                 f"clip {e.clip} (static fallback [H]: Generator-spawned, "
                 "the Generator is not ported)"
@@ -332,7 +333,7 @@ def enemies_report(state: GameState) -> str:
     lines.append(
         "  rules: hop-only STAY/JUMP, turns at ledges/walls/same-kind [V §2.13]; "
         "wake = spawn 80x80 / release 160x110 windows around the camera [V]; "
-        "contact/stomp/hurt: see contacts (FL15); kill by hero attack is FL15d "
-        "(enemies are unkillable here)"
+        "contact/stomp/hurt: see contacts (FL15); kills: see hits (FL15d); "
+        f"{len(enemies) - static} moving, {static} static fallback [H]"
     )
     return "\n".join(lines)
