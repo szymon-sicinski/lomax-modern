@@ -109,11 +109,11 @@ def _px(fb: Framebuffer, x: int, y: int) -> int:
     return fb.pixels[y * 320 + x]
 
 
-def test_four_elements_two_live_and_extensible(tmp_path: Path) -> None:
+def test_four_elements_three_live_and_extensible(tmp_path: Path) -> None:
     hud = load_hud(_write_main(tmp_path))
     assert hud is not None
     assert len(HUD_ELEMENTS) == 4
-    assert [e.name for e in hud.elements if e.live] == ["coins", "lives"]
+    assert [e.name for e in hud.elements if e.live] == ["weapon", "coins", "lives"]
     fifth = HudElement(
         "fifth",
         False,
@@ -123,7 +123,7 @@ def test_four_elements_two_live_and_extensible(tmp_path: Path) -> None:
     bigger = Hud(hud.clips, (*hud.elements, fifth))
     assert len(bigger.elements) == 5
     assert bigger.report(new_game_state(_level(tmp_path))).splitlines()[0] == (
-        "hud: 5 elements, 2 live"
+        "hud: 5 elements, 3 live"
     )
     assert (
         _px(_draw(bigger, new_game_state(_level(tmp_path))), 10, 10) == 0x1000 + EINS_B
@@ -219,7 +219,7 @@ def test_slice_reports_hud_block(tmp_path: Path) -> None:
     (tmp_path / "WORLDS" / "L.WLD").write_bytes(backdrop_world([{"w": 40, "h": 30}]))
     report, _frame = run_slice(tmp_path, worlds=("L",), max_ticks=3)
     lines = report.format().splitlines()
-    i = lines.index("hud: 4 elements, 2 live")
+    i = lines.index("hud: 4 elements, 3 live")
     block = lines[i + 1 : i + 5]
     assert [b.split(":")[0].strip() for b in block] == [
         "weapon",
@@ -227,7 +227,9 @@ def test_slice_reports_hud_block(tmp_path: Path) -> None:
         "coins",
         "lives",
     ]
-    assert "initial" in block[0] and "live" in block[2].split(";")[0]
+    assert "live" in block[0].split(";")[0] and "live" in block[2].split(";")[0]
+    assert "hud: weapon FUNF, count 0" in lines
+    assert "hud: spare helmet 0" in lines
     assert "lives: 3, coins: 0" in lines  # existing line unchanged
 
 
@@ -275,3 +277,136 @@ def test_box_bonus_text_only_when_bonus_level(tmp_path: Path) -> None:
     assert _row(on, oy - 22, ox - 10, 2) == [0x1000 + 1, 0x1000 + 2]
     assert _row(on, oy - 16, ox - 16, 3) == [0, 0x1000 + 6, 0x1000 + 7]
     assert Hud({}).bonus_level is False
+
+
+# -- FL15e: weapon icon/count by selection, spare-helmet box ------------------
+
+# Extra synthetic sprites: Icons VIER/SECH/EINS/ZWEI/DREI (one byte each) and 16
+# Display.HELM keyframes; the palette index equals the byte.
+ICON_B = {"VIER": 40, "SECH": 41, "EINS": 42, "ZWEI": 43, "DREI": 44}
+HELM_B = 60
+
+
+def _extra_sprites() -> tuple[bytes, ...]:
+    bytes_ = [*ICON_B.values(), *range(HELM_B, HELM_B + 16)]
+    return tuple(
+        anim_payload(1, width=1, height=1, type_index=b - 1, pixels=bytes([b]))
+        for b in bytes_
+    )
+
+
+def _full_hud(tmp_path: Path) -> Hud:
+    display = (*DISPLAY[:2], (*DISPLAY[2], ("HELM", _kfs(HELM_B, 16))))
+    icons = (
+        "Icons",
+        0,
+        (("FUNF", _kfs(FUNF_B)), *((n, _kfs(b)) for n, b in ICON_B.items())),
+    )
+    path = tmp_path / "MAIN.WLD"
+    path.write_bytes(
+        backdrop_world(
+            [{"w": 40, "h": 30}],
+            records=(display, icons),
+            sprites=(*_sprites(), *_extra_sprites()),
+        )
+    )
+    hud = load_hud(path)
+    assert hud is not None
+    return hud
+
+
+def _icon_word(byte: int, dim: bool) -> int:
+    word = 0x1000 + byte
+    return (word >> 1) & 0x7BEF if dim else word
+
+
+def test_weapon_icon_clip_follows_selection(tmp_path: Path) -> None:
+    hud = _full_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    expected = {
+        0: ICON_B["VIER"],
+        1: FUNF_B,
+        2: ICON_B["SECH"],
+        3: ICON_B["EINS"],
+        4: ICON_B["ZWEI"],
+        5: ICON_B["DREI"],
+    }
+    for sel, byte in expected.items():
+        state.weapon_select = sel
+        state.weapon_counts = [0] * 6
+        assert _px(_draw(hud, state), 27, 30) == _icon_word(byte, True)
+
+
+def test_weapon_count_and_dim_come_from_selected_counter(tmp_path: Path) -> None:
+    hud = _full_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    state.weapon_counts = [0, 0, 7, 12, 0, 0]
+    state.weapon_select = 3
+    fb = _draw(hud, state)
+    assert _px(fb, 27, 30) == _icon_word(ICON_B["EINS"], False)  # count > 0
+    assert _px(fb, 35, 41) == 0x1000 + KLEI_BASE + 2
+    assert _px(fb, 30, 41) == 0x1000 + KLEI_BASE + 1
+    state.weapon_select = 2
+    fb = _draw(hud, state)
+    assert _px(fb, 27, 30) == _icon_word(ICON_B["SECH"], False)
+    assert _px(fb, 35, 41) == 0x1000 + KLEI_BASE + 7
+    assert _px(fb, 30, 41) == 0  # tens empty
+    state.weapon_select = 1  # other counters do not leak in
+    fb = _draw(hud, state)
+    assert _px(fb, 27, 30) == _icon_word(FUNF_B, True)
+    assert _px(fb, 35, 41) == 0x1000 + KLEI_BASE
+
+
+def test_helmet_throw_changes_no_weapon_pixels(tmp_path: Path) -> None:
+    hud = _full_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    state.weapon_select, state.weapon_counts = 3, [0, 0, 0, 5, 0, 0]
+
+    def weapon_px(fb: Framebuffer) -> list[int]:
+        return [_px(fb, x, y) for y in range(28, 44) for x in range(24, 40)]
+
+    before = weapon_px(_draw(hud, state))
+    state.spare_helmet = not state.spare_helmet  # a throw: flags, not counts
+    state.tick_count += 8
+    assert weapon_px(_draw(hud, state)) == before
+    assert any(before)
+
+
+def test_spare_helmet_drawn_only_with_flag_and_pose_follows_tick(
+    tmp_path: Path,
+) -> None:
+    hud = _full_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    state.spare_helmet = False
+    assert _px(_draw(hud, state), 160, 51) == 0  # box text layer off, no helmet
+    state.spare_helmet = True
+    for tick, pose in ((0, 0), (4, 2), (8, 4), (28, 14), (32, 0)):
+        state.tick_count = tick
+        assert _px(_draw(hud, state), 160, 51) == 0x1000 + HELM_B + pose
+
+
+def test_missing_optional_clips_are_skipped_not_fatal(tmp_path: Path) -> None:
+    hud = load_hud(_write_main(tmp_path))  # only FUNF and no HELM
+    assert hud is not None
+    assert "Display.HELM" not in hud.clips and "Icons.SECH" not in hud.clips
+    state = new_game_state(_level(tmp_path))
+    state.spare_helmet = True
+    state.weapon_select = 2
+    state.weapon_counts = [0, 0, 9, 0, 0, 0]
+    fb = _draw(hud, state)
+    assert _px(fb, 27, 30) == 0  # SECH missing: icon skipped
+    assert _px(fb, 35, 41) == 0x1000 + KLEI_BASE + 9  # digits still drawn
+    assert _px(fb, 160, 51) == 0  # HELM missing: skipped
+
+
+def test_report_lines_weapon_and_spare(tmp_path: Path) -> None:
+    hud = _full_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    assert "hud: weapon FUNF, count 0" in hud.report(state).splitlines()
+    assert "hud: spare helmet 0" in hud.report(state).splitlines()
+    state.weapon_select, state.weapon_counts = 4, [0, 0, 0, 0, 13, 0]
+    state.spare_helmet = True
+    lines = hud.report(state).splitlines()
+    assert "hud: weapon ZWEI, count 13" in lines
+    assert "hud: spare helmet 1" in lines
+    assert lines[-1].startswith("  digit -> pose")
