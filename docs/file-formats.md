@@ -995,10 +995,12 @@ so "per tick" is "per 1/60 s". The four rates, which the engine carries as
 Measured nuances the engine's simple `impulse + constant gravity` model does
 not yet reproduce, recorded here so they are not silently dropped:
 
-- **The normal jump impulse is −4.0 everywhere.** Stomping an enemy or a spring
-  uses a higher impulse (**−5.0** at `0x412F14`, **−6.0** at `0x41022A`), and a
-  small hop uses **−2.0** (`0x41067B`); the engine's single `JUMP_SPEED` is the
-  normal jump.
+- **The normal jump impulse is −4.0 everywhere.** Stomping an enemy uses a
+  higher impulse (**−5.0** at `0x412F14`); **−6.0** at `0x41022A` is the death
+  hop (it follows the death timer := 300 at `0x410216`), the `Jumppad`'s −6.0 is
+  `0x433FCA` (§2.15.g); the **−2.0** hop (`0x41067B`) is the jump off a `Rope`
+  (state `0x1000`, §2.15.d). The engine's single `JUMP_SPEED` is the normal
+  jump. (FL4d corrected the earlier "spring" / "small hop" readings.)
 - **Gravity is skipped for a few ticks after a jump — adopted (FL8).**
   `0x59E764` is set to 5 (jumping while moving) or 10 (a straight-up jump) at
   `0x4106EC`/`0x4106FF`, decremented once a tick (`0x410D36`, in the same tick as
@@ -1985,7 +1987,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 |---|---|---|---|---|---|---|
 | `Beestjes` (19) | 52 → `0x4270A0` | ambient critter (a bug is the reading [H]) | `EINS` or `DREI`, by bit 0 of `0x43AAD0` (`0x4270B2`–`0x4270C8`) | walks at ±0.125 px/tick (`0x2000`, `0x4270D5`–`0x4270E0`) and turns on random timers (`0x42724F`–`0x42726D`); when the hero touches it (`0x414390`, `0x4271D5`) it switches to `ZWEI` (from `EINS`) or `VIER` (from `DREI`) and flies off at vy −1.0…0 px/tick (`0x42728B`–`0x4272F6`; flight `0x427176`–`0x4271AC`). No `0x20`/`0x10000`: harmless | yes, default draw | [V] |
 | `Henchlemming` (8) | 84 → `0x42DD70` | **enemy** | `STAY` (`0x42DD82`); mirrored when x & `0x10` (`0x42DDA8`–`0x42DDAF`) | `+0x58` gets `0x20` (hurts the hero, §2.10.d) and `0x10000` (can be hit; stomp per §2.10.d) (`0x42DD7F`–`0x42DD90`); behaviour, contact and defeat: §2.13. The placement at (1018, 320) has flag `0x2000` and is spawned only by the `Generator` at (1231, 336) [M] | yes | role [V]; behaviour §2.13 |
-| `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`) | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58`, meaning [H] | yes | [V] |
+| `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`) | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58` (no reader) and are the spawn/despawn class 1/2 (`+0x62`, §2.15.e) [V]; hero side: §2.15 | yes | [V] |
 | `Generator` (4) | 86 → `0x42D0D0` | **invisible spawn trigger** | none (no clips) | `+0x58` \|= `0x4` (`0x42D0E0`); target = the placement's resolved extra word (`0x42D0DA`–`0x42D0E3`), none → removed (`0x42D0F7`); height = p1, or 64 when p1 = 0 (`0x42D10A`–`0x42D11E`); repeat = placement flag bit 0 (`0x42D128`–`0x42D145`). When the hero (same plane) has the generator's x inside its box's x-span and its box's y-span overlaps [y − height, y] (`0x42D18F`–`0x42D1DA`), it spawns the target and then each placement the target's own extra word names, skipping those already spawned (`0x42D228`–`0x42D25E`); a one-shot generator then removes itself (`0x42D287`–`0x42D292`). L1: all four flags `0x8000`, p1 0 → 64 px, one-shot [M/derived]; chains: (424, 560) → `Pots` (521, 560); (1231, 336) → `Henchlemming` (1018, 320); (1129, 544) → `Pots` (1238, 464); (1934, 272) → `Pots` (2032, 240) [M, `gen_chain.py`] | **hidden by design** | [V] |
 | `Jumppad` (3) | 68 → `0x433ED0` | **springboard platform** | `PAD` pose 0, held: the animation advances only while `+0x80` = 1 (`0x433F48`–`0x433F59`) | the hero stands on it (`0x413510` with a per-pose surface-height function `0x433F20`, table `0x466870`; `0x433F5B`–`0x433F69`) → sound `0x3F` once, the pad animates; when its pose (`+0x6A >> 8`) equals the launch pose — poses − 2, or 4 when poses > 5 (`0x433EFC`–`0x433F18`; `PAD` has 9 poses [M] → 4) — the hero gets state \|= `0x403`, **vy := −6.0** (`0xFFFA0000`) and the hold counter `0x59E94C` := `0xA000`, sound `0x35` (`0x433FA0`–`0x433FDE`); at the wrap it re-forces `PAD` and stops (`0x433FF2`–`0x434001`). The normal jump is −4.0 (§2.9) | yes | [V] |
 | `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [H]. **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
@@ -3145,6 +3147,268 @@ step functions over `GameState`, no random number drawn.
   implemented (no up input); spawn on the tick vs on the draw; the catch box uses the `STA1` top;
   the trail is drawn opaque (fade not drawn); sounds `0x30`/`0x13`/`0x37` are not played; the
   `HELM` drop on a hurt is not drawn; a throw is cancelled by a hurt; target hits are FL15d.
+
+### 2.15 Rope and Jumppad, hero side (2026-11-29, FL4d)
+
+Recovered by a read-only objdump pass over `LOMAX.EXE` for the first-level plan
+([`../roadmap/47-first-level-plan.md`](../roadmap/47-first-level-plan.md) rev 4, the
+extension for FL16's R1 no-go; Q61 Rope, Q62 Jumppad). §2.12.b read the *object* side of
+`Rope` (67 → `0x429F60`) and `Jumppad` (68 → `0x433ED0`); this section reads what the
+**hero** does under the states those objects set. Grades as in §2.10: **[V]** the cited
+instruction was read in the listing (objdump only, nothing executed), **[M]** measured by
+the named command, **[H]** a guess, **[derived]** computed from [V]/[M] inputs by the named
+script. Hero globals as in §2.14 (x `0x59F23C`, y `0x59F240`, 16.16 x/y `0x59F244`/`0x59F248`
+with integer words `0x59F246`/`0x59F24A`, vx `0x59F24C`, vy `0x59F250`, flags `0x59F258`,
+state `0x49C4C4`, hold counter `0x59E94C`, lockout `0x59E764`). Hero x/y are the **feet
+point**: every `Hero` clip box has its bottom at −1…−10 and is centred near 0, e.g. `STA1`
+(−9, −41, 9, −1), `SPIN` (−7, −50, 7, −8) [M, `fl4d_probe.py`].
+
+**Reproduce.** Scratch files outside the repository, not committed:
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl4d/dis.txt
+sh r.sh 413d60 413e3e     # grab test                       (r.sh prints an address range of dis.txt)
+sh r.sh 429f60 42a2e8     # Rope init, idle update, held update, draw
+sh r.sh 40fbde 40fbfe; sh r.sh 410590 410757; sh r.sh 410b0a 410c24; sh r.sh 410d3d 410f09
+sh r.sh 4117b1 41193e     # selector row 13 (CLIM/CLI2/CLI3/CLI4)
+sh r.sh 433ed0 434010; sh r.sh 413510 4136b0; sh r.sh 40eedf 40ef45; sh r.sh 410f09 41113e
+sh r.sh 4161b0 41620b     # pose advance
+sh r.sh 412740 412790     # spawn: placement flags -> +0x58 / +0x60 / +0x62
+objdump -s --start-address=0x466870 --stop-address=0x466882 "$LOMAX_GAME_DIR/LOMAX.EXE"   # pad height table
+sh writers.sh             # hero-global writers inside each L1 handler's table range
+env PYTHONPATH=src python3 fl4d_probe.py "$LOMAX_GAME_DIR"    # placements, foot floors, clip headers
+python3 fl4d_arith.py --pad-rate 103                           # every [derived] rise/tick below
+env PYTHONPATH=src python3 -m lomax_modern solve "$LOMAX_GAME_DIR" --section 0 --sublevel 0 --enemies off --out /tmp/fl4d/w.json
+```
+
+`fl4d_probe.py` loads L1 with the repo's own loader (`engine.level.load_level`, as `solve`
+does) and its clip reader; it prints numbers only. `fl4d_arith.py` replays the 16.16 order
+of §2.15.d/§2.15.g in integers. `writers.sh` greps two-operand writes and single-operand
+`inc`/`dec`. The two Python scripts were written for this pass (delegated, then re-run
+here; the clip-box word index was corrected and checked against `SPIN`'s known box) and,
+like `r.sh`/`writers.sh`, are not committed.
+
+#### §2.15.a Rope: the grab (`0x413D60`, called by the idle update `0x429FC0`)
+
+| Item | Rule | VA | Grade |
+|---|---|---|---|
+| Re-grab delay | The idle update first tests `+0x80`: non-zero → decrement and return **without** a grab test. A release sets `+0x80` := 10, so the grab test runs again on the **11th** tick after the release tick. Per rope: another rope can be grabbed at once | `0x429FC5`–`0x429FD7`; `0x42A02E`, `0x42A08C`, `0x42A161` | [V] |
+| Blocked by | state `0x20000` (helicopter), death timer `0x59C708` ≠ 0, hurt timer `0x59E938` **> 0** (a landing negates it, `0x410EC8`–`0x410ED3`, so a hurt hero that has touched down can grab again), the rope on another plane (`+0x5E` ≠ `0x59F25E`). No test of `+0x58`, of state `0x10` (already on a rope), of vx or of vy | `0x413D61`–`0x413D99` | [V] |
+| Airborne only | state bit `0x1` must be set, else return 0. **A hero standing at the rope's foot cannot grab it**: it has to jump (or walk off a ledge) | `0x413D9F`–`0x413DAB` | [V] |
+| x window | rope x − 2 ≤ hero x ≤ rope x + 2 (integers, inclusive) | `0x413DAC`–`0x413DC1` | [V] |
+| y window | rope y + 20 ≤ hero y ≤ rope y + L + 20, **hero y = the feet point**, L = p1 · 32 (`+0x84`, pushed by `0x429FD8`) | `0x413DC3`–`0x413DDE`; `0x429F9A`–`0x429FA1` | [V] |
+| Rising or falling | No velocity test: a rising and a falling hero grab alike, on the first tick both windows hold (the rope updates before the hero, §2.13.f, so it sees the previous tick's position) | `0x413D60`–`0x413E31` | [V] |
+| On success | hero x := rope x (integer and the 16.16 high word; the x fraction is kept); vx := vy := 0; state \|= `0x1010` then &= ~`0x400400` (clears the Jumppad bit `0x400` and `0x400000`); SPIN cancelled (`0x59F164` := 0, `0x498F70` := 0); `0x59E94C` := −1. Facing (`0x59F258`) is **not** changed. The rope's update becomes `0x42A000` | `0x413DE0`–`0x413E27`; `0x429FEC` | [V] |
+| Boarding from the ground in L1 | foot floor − span bottom (positive = the floor is below the span): (1326, 269) **15 px**; (1163, 407) **21**; (1161, 129) **39**; (1972, 309) **52**; (2027, 291) **121** [M, `fl4d_probe.py`]. A straight tap jump rises 19.375 px, a straight jump held ≥ 20 ticks 69.6–81.5 px, a moving jump held throughout 81.5 px [derived, `fl4d_arith.py` D/C]. So a tap boards only the first; holding the jump boards all but (2027, 291), which needs a ledge or another rope | — | [M] + [derived] |
+
+#### §2.15.b Rope: the hero while held (state `0x10` / `0x1000`)
+
+State bits, not inputs: `0x10` = "held by a rope" (it gates the hero code below), `0x1000` =
+"rope climb" (selector row 13 and the release hop). Each tick the rope update (`0x42A000`,
+before the hero) clears `0x2000`/`0x4000` and sets `0x2000` when it moved the hero up and
+`0x4000` while Down is held. They share their values with the **held-input** masks Up
+`0x1000` and Down `0x4000` (word `0x464434`), but nothing copies one into the other.
+
+| Item | Rule | VA | Grade |
+|---|---|---|---|
+| Hero input | While state `0x10` is set the hero tick **zeroes its own copy** of both input words (held `0x464434`, new `0x464438`) and restores them on exit, so the hero's own jump, throw, walk, duck and SPIN code see no key; only the rope update (which runs first, with the real input) reacts to keys | `0x40FBDE`–`0x40FBF8`; restore `0x4120B2`–`0x4120CE` | [V] |
+| Gravity, motion | Gravity is still added (state `0x1` stays set), then **vx := vy := 0** when `0x10` is set, so the vertical integration and x += vx move nothing; the floor probe (`0x413B90`) still runs | `0x410B0A`–`0x410BCF`, `0x410BD4`–`0x410BE4`, `0x410BE9`–`0x410C46` | [V] |
+| Landing while held | The touchdown test still runs; with vy = 0 it passes only on a slope cell (kind 1: vy > −1.5; kind 2: vy > −3.25), never on flat floor (kind 0 needs vy > 0). A touchdown clears `0x1`/`0x400`/`0x400000` but **not** `0x10`/`0x1000`, so the hero stays held. None of L1's span bottoms reaches its foot floor (§2.15.a), so it does not happen there | `0x410D79`–`0x410DDC`, `0x410E19` | [V] path; L1 [M] |
+| Walls | x does not change while held, so no wall response | — | [derived] |
+| Left / Right | Ignored for motion (no x write in `0x42A000`); used only to set the facing at a jump or throw release (Left held `0x8000` → mirrored; Right `0x2000` → not, Right wins when both) | `0x42A096`–`0x42A0AF`, `0x42A190`–`0x42A1A9` | [V] |
+| Up (held `0x1000`) | if hero y > rope y + 20: y −= 1 (integer word and `0x59F240`), state \|= `0x2000`. At y = rope y + 20 it **stops**; there is no step-off at the top | `0x42A0D3`–`0x42A103` | [V] |
+| Down (held `0x4000`) | state \|= `0x4000`, y += 1; if y > rope y + L + 20 → **release**: state &= ~`0x1010` (`0x1` stays: the hero falls with vx = vy = 0), idle update, delay 10 | `0x42A109`–`0x42A161` | [V] |
+| Speed | 1 px/tick both ways, the 16.16 fraction of y untouched | same | [V] |
+| Freeze | `0x52C52C` ≠ 0 (the Exit's input freeze, §2.10.b) → the update returns after the hurt test: no key works | `0x42A05F`–`0x42A066` | [V] |
+
+#### §2.15.c Rope: the clips (selector row 13, `0x4117B1`–`0x411939`)
+
+Row 13 is reached in the air branch with state `0x1000`; rows 1–12 win first (`JPAD`, `WAHL`,
+`THR3` while throwing, `SPIN`, `OHNO` while dying, `OUCH` while hurt, …; §2.6.2 a). "Wrapped"
+is the advance result of this tick (`[esp+0x24]`, §2.14.c).
+
+| Sub-state | Current clip | Result | VA | Grade |
+|---|---|---|---|---|
+| `0x2000` (moved up) | `CLIM` | keep; sound `0x27` when the pose position is exactly `0x300` or `0xB00` | `0x4117C8`–`0x4117F9` | [V] |
+| | `CLI2`, wrapped | set `CLIM`, **rate := +128** (forward) | `0x4117FE`–`0x41182C` | [V] |
+| | anything else | set `CLI2` | `0x411831` | [V] |
+| `0x4000` (Down held) | `CLIM` | rate := −\|rate\| (**backward**); sound `0x27` at `0x300`/`0xB00` | `0x411848`–`0x41189C` | [V] |
+| | `CLI2`, wrapped | set `CLIM`, **rate := −128** | `0x4118A1`–`0x4118CF` | [V] |
+| | anything else | set `CLI2` | `0x4118D4` | [V] |
+| neither | `CLI3` | keep | `0x4118EB` | [V] |
+| | `CLI4` or `THR3`, wrapped | set `CLI3` | `0x4118F6`–`0x411922` | [V] |
+| | anything else | set `CLI4` | `0x411927` | [V] |
+
+- **Rate sign = direction of play [V]:** `0x4161B0` adds the signed rate to the 8.8 pose
+  position and, on leaving the range with a high byte > `0xC0` (negative), adds the pose
+  count back (`0x4161E6`–`0x4161ED`): −128 plays `CLIM` backward, 2 ticks per pose. Going
+  from Down straight to Up while `CLIM` plays keeps the negative rate (the Up branch does
+  not reset it) [V].
+- **Data [M, `fl4d_probe.py`]:** `CLIM` 16 poses (default rate 102, always overridden to ±128
+  because `CLIM` is only ever set at `0x411811`/`0x4118B4` [V by tag scan]) → one loop per
+  32 ticks, step sound twice per loop [derived]; `CLI2` 3 poses rate 60 → wraps 13 ticks
+  after it is set [derived]; `CLI4` 3 poses rate 64 → 12 ticks; `CLI3` 32 poses rate 64 →
+  a 128-tick hang loop; `THR3` 5 poses rate 64.
+- **Sequence [derived]:** grab → `CLI4` (12 ticks) → `CLI3`; start climbing → `CLI2` for 13
+  ticks → `CLIM`; stop → `CLI4` → `CLI3`. The y motion does not wait for the clip.
+- **x offset and facing [V]:** the hero's x **is** the rope's x (§2.15.a); facing is kept from
+  before the grab (vx = 0 leaves `0x4104ED`–`0x41050A` idle). The `CLIM`/`CLI*` sprite
+  offsets relative to the feet point are not measured [H].
+
+#### §2.15.d Rope: the release paths
+
+| Path | What happens | VA | Grade |
+|---|---|---|---|
+| **Jump** (jump newly pressed) | Rope: state &= ~`0x11` (`0x1000` **stays**), idle update, delay 10, facing from Left/Right, **vx := −2.0 if facing left else +2.0**. Hero, same tick (input no longer zeroed): not airborne and `0x59E94C` = −1 (the hero's own code rewrote −1 every held tick: no jump key seen, `0x400` clear) → the normal launch path: state \|= `0x1`, counter := `0x9800`, and because `0x1000` is set **vy := −2.0** and `0x1000` is cleared (the "small hop −2.0" of §2.9); vx ≠ 0 → lockout 5, `0x2` cleared (a moving jump: `JMP2`); sound `0x16`. Holding the jump then rises like a normal jump | `0x42A06E`–`0x42A0C9`; `0x4105A2`–`0x4105AD`, `0x4105F8`–`0x410685`, `0x4106DE`–`0x41071E` | [V] |
+| Jump: height | apex rise 4.375 px (tap), 20.06 (held 10 ticks), **38.0** (held throughout) at tick 24, 48 px sideways [derived, `fl4d_arith.py` B] | — | [derived] |
+| Jump: SPIN | Not on the release tick (counter `0x9800` ≥ `0x9000`); the counter does not move during the 5-tick lockout, so with the jump still held SPIN opens at tick 7 (`0x8800`), or at once after a release (counter −1) followed by a new press [derived, B] | `0x410726`–`0x41074D` | [V] gate; [derived] tick |
+| **Bottom** | Down past rope y + L + 20 → state &= ~`0x1010`; the hero falls from rest (vx = vy = 0), no jump, no sound | `0x42A14E`–`0x42A161` | [V] |
+| **Hurt / death** | `0x59E938` > 0 (a hurt, and 1000 at a death `0x410220`) → state &= ~`0x11` (`0x1000` stays), idle update, delay 10, vx := ±2.0 by facing, vy unchanged (0). The hero is then "grounded" with no floor and drops (`0x410F2A`–`0x410F5E`: \|y − floor\| ≥ 3 → airborne, y += 2). **Quirk [V by writer list]:** the leftover `0x1000` is cleared only by a jump launch (`0x410685`), a bottom release (`0x42A150`), level entry (`0x40F9A7`, state := 0) or `Start` (`0x42AC56`), so the next jump after a hurt-release is a −2.0 hop, and once `OUCH` stops winning row 10 an airborne hero draws `CLI4`/`CLI3` | `0x42A00C`–`0x42A04F` | [V] |
+| Level entry / respawn | The hero init sets state := 0, `0x59E94C` := −1, lockout := 0 (`0x40F996`–`0x40F9A7`); a rope's init puts its update back to idle (`0x429F70`) | as cited | [V] |
+| **Throw** on a rope | Rope: throw newly pressed, helmet worn (`0x52C570` ≠ 0), not already `0x100` → facing from Left/Right, state \|= `0x100`. The hero's own throw code never sees the key (input zeroed); the selector draws `THR3` (row 4: `0x100` with `0x1000`), one-shot, clearing `0x100` when it ends; the helmet leaves at `THR3` keyframe 3 (§2.14.d [M]: tick 8). No hop: vy is zeroed while held. Weapon key: bomb (weapon 2, `0x900`) and weapon 5 (`0x40100`) also start from here — counts are 0 in L1 (§2.14.f) | `0x42A16B`–`0x42A1B0`, `0x42A1BA`–`0x42A267`; `0x4115C8`–`0x4115D2`, `0x41158D`–`0x4115AE` | [V] |
+| **SPIN** on a rope | Impossible: its trigger runs in the hero tick on the zeroed input, and the jump edge releases the rope first (row above) | `0x40FBDE`; `0x410726` | [V] |
+
+#### §2.15.e Rope: camera, draw, placement flags
+
+- **Camera [V]:** the camera code in the hero tick (`0x4120E0`–`0x4122B7`) tests state `0x80`
+  and `0x40` only; neither object sets them (writers: §2.15.h). A held hero is followed like a
+  standing one (§2.11.f).
+- **Placement flags `0x100`/`0x200` [V]:** the spawn copies `flags & 0xFF00` to `+0x58`,
+  `(flags & 0x1C00) >> 10` to the depth `+0x60`, and the reader's 2-bit field (node `+0x12`,
+  flags bits 8–9, §2.5) to `+0x62` (`0x412751`–`0x412778`). So `0x100` → spawn/despawn class 1
+  (margin 160 × 110) and `0x200` → class 2 (margin 340 × 140) of §2.13.f, and depth 0. No
+  rope code reads `+0x58` (`0x429F60`–`0x42A2E7`), and no `test` of bits `0x100`/`0x200` follows
+  any `+0x58` load in the listing (3-line window, 444 loads) [V by scan]. A held rope is in view
+  and is never released [derived]. L1 [M, `fl4d_probe.py`]: (1326, 269) p1 4, `0x100`;
+  (1163, 407) p1 3, `0x100`; (1161, 129) p1 5, `0x200`; (1972, 309) p1 5, `0x200`; (2027, 291)
+  p1 3, `0x200`. Spans 128/96/160/160/96 px [derived]. (§2.12.b's "p1 = 5, 3, 4, 5, 3" lists
+  the same five values in a different placement order.)
+- **Neighbour [V]:** `0x413D60` has one caller (`0x429FE0`). Handler index 24
+  (`0x41F930`–`0x41FF4F`, not in L1) sets `0x1010` with its own grab (`0x41FBE1`) and clears
+  `0x1010` at `0x41FDDB`/`0x41FEBD`: a second climbable outside this milestone.
+
+#### §2.15.f Jumppad: standing on it (`0x413510` with `0x433F20`)
+
+The pad calls the shared platform test every tick with its surface-height callback.
+
+| Item | Rule | VA | Grade |
+|---|---|---|---|
+| Per-tick setup | Before the object pass: `0x59C750` := last tick's platform surface `0x52C704`; `0x52C6CC` := hero y (start of tick); `0x52C704` := 20000 (none); `0x59C710` := the hero's predicted feet y = high word of (Y + vy) + slope kind + 1 | `0x40EEDF`–`0x40EF3F` | [V] |
+| Surface | s = pad y + box top + h(pose); box = `PAD`'s clip box (−16, −16, 15, −2) [M]; h = s16 table `0x466870` indexed by pose (`0x433F20`: `(pos & 0xFF7F) >> 7` = 2 · pose, a byte offset) = **0, 2, −15, −17, −17, 0, 1, 2, 0** for poses 0–8 [M, objdump -s]. So s = pad y − 16, −14, −31, −33, −33, −16, −15, −14, −16 | `0x41351D`–`0x413584`, `0x4135B4`–`0x4135CE`; `0x433F20`–`0x433F38` | [V]; values [M] |
+| x | pad x − 16 < hero x < pad x + 15 (strict; box not mirrored) | `0x413625`–`0x41364D` | [V] |
+| From above only | Not riding last tick: hero y at tick start ≤ last tick's surface **and** predicted feet y ≥ s, and the hero not rising faster than 1.0 px/tick (vy ≥ min(pad vy, 0) − 1.0; vy counts as 0 while airborne in the lockout). Walking into a pad from the side at floor level fails the first test | `0x41355F`–`0x413566`, `0x4135F1`–`0x413623`, `0x413658`–`0x413668` | [V] |
+| Riding | If the pad was the hero's platform last tick (`0x59C744`): the old surface is `0x59C750`, the predicted y is forced to s, and **hero x := pad x + (hero x − pad x)** before the pad moves (pads have no motion code, so this is a no-op) | `0x41351B`–`0x41352B`, `0x413552`–`0x41355D`, `0x4135D5`–`0x4135EC` | [V] |
+| Claim | best (lowest y) platform wins: s < `0x52C704` → `0x52C704` := s, `0x59C744` := pad. Refused with state `0x20000`, death, another plane, or state `0x200` with pad vy > 0 | `0x41364F`, `0x413682`–`0x41368F`; `0x413587`–`0x4135AE`, `0x41366A`–`0x413676` | [V] |
+| What carries the hero | The hero's floor is the lower of the tile probe and `0x52C704` (slope kind := 0 on the platform, `0x410CE8`–`0x410D27`); a grounded hero is snapped to it when \|y − floor\| ≤ 18 (`0x410F1B`–`0x410F28`, `0x411134`–`0x411139`). The table's largest step is 17 px (pose 1 → 2), so the hero rides the pad up | as cited | [V]; 17 [derived] |
+
+#### §2.15.g Jumppad: the launch (`0x433F40`)
+
+| Item | Rule | VA | Grade |
+|---|---|---|---|
+| Start | Any tick the test holds — **landing on it or standing on it**: first such tick sound `0x3F` (`+0x84` := 1, re-armed when the test fails), `+0x80` := 1 (animate), **`0x59E94C` := 0** | `0x433F6D`–`0x433F96` | [V] |
+| No normal jump from a pad | The counter is 0 every standing tick before the hero runs; the hero's launch needs −1 (`0x4105F2`: 0 → skip) and sets −1 only when the jump is *not* held. So pressing or holding jump on a pad does nothing | `0x433F96`; `0x4105A0`–`0x4105F2` | [V] |
+| Animation | `+0x80` = 1 → the pose advances (`0x4161B0`) at the start of each later tick, by `PAD`'s rate 103 [M]; it keeps running after the hero leaves; at the wrap `PAD` is forced (pose 0) and `+0x80` := 0 | `0x433F48`–`0x433F59`, `0x433FF2`–`0x434001` | [V] |
+| **Launch tick** | the first standing tick whose pose (`+0x6A >> 8`) equals `+0x88` = 4 (9 poses > 5, init `0x433EFC`–`0x433F09`): **touch tick + 10** (pose 4 at 1,030/256), wrap at touch + 23 (2,369 ≥ 9 · 256) [derived, `fl4d_arith.py --pad-rate 103`]. Leaving before then: no launch. The hero rides poses 0,0,1,1,2,2,2,3,3,4 on ticks +1…+10 and leaves from s = pad y − 33 | `0x433FA0`–`0x433FB3` | [V]; ticks [derived] |
+| Launch writes | state \|= `0x403` (`0x1` airborne, `0x2` straight jump, `0x400` pad); **vy := −6.0**; `0x59E94C` := `0xA000`; sound `0x35` via `0x40D570(0, 0x35, 0x28)`. vx and the lockout are **not** written (the lockout is 0 after a landing, `0x410E48`) | `0x433FB5`–`0x433FDE` | [V] |
+| Hold-rise **forced** | The hold test reads "jump held **or state `0x400`**", so with `0x400` the counter runs whatever the key does: from the launch tick on, `new = counter − 0x800`, vy −= new, while counter > 0 and the lockout is 0 — 20 ticks (`0x9800` … `0`), Σ = `0x5F000` = 5.9375 px/tick, then counter 0 → nothing. **The jump key does not matter** | `0x4105A2`–`0x4105E7`, `0x4105F2` | [V]; Σ [derived] |
+| Per tick | hold-rise, then gravity +0.375 (cap 6.0), then y += vy (§2.9 order) | `0x4105D4`, `0x410BB3`, `0x410BF7` | [V] |
+| Horizontal | unchanged: the air control `0x410356`–`0x4104B0` tests state `0x4` only; facing follows vx (`0x4104B9`–`0x41050A`: `0x400` blocks it only while grounded) | as cited | [V] |
+| Clip | row 15: air, `0x2`, `0x400`, vy < 0 → `JPAD` rate 186 (21 poses [M] → 28.9 ticks a loop [derived]); after the apex `FLO1` (vy ≥ 2.5) or `JMP1` by vy (rows 18/19); the `HELI` row needs weapon 1 (count 0 in L1) | `0x411983`–`0x4119A8`, `0x4119D0`–`0x411A51` | [V]; data [M] |
+| SPIN | eligible from **tick 3** after the launch (counter `0x8800` < `0x9000`) on a new jump press; the `0xA000` start only blocks ticks 1–2 | `0x410726`–`0x41074D` | [V] gate; [derived] |
+| Landing | the normal touchdown clears `0x1`, `0x400`, `0x400000`; `0x2` stays, so it arms `LND1` (10 ticks) unless spinning or throwing | `0x410E13`–`0x410E19`, `0x410E96`–`0x410EB4` | [V] |
+| Camera | no pad-specific code (§2.15.e) | — | [V] |
+
+**Apex table [derived, `fl4d_arith.py`; tick 1 = the launch tick, y fraction 0 at launch]:**
+
+| Launch | Held | vy tick 1 (after gravity) | Apex rise | Apex tick | x at apex (vx) |
+|---|---|---|---|---|---|
+| Jumppad | jump held throughout | −6.21875 | **148.4375 px** (integer 149) | 31 | 0 (vx 0) |
+| Jumppad | jump never held | −6.21875 | **148.4375 px** (identical: `0x400` forces the rise) | 31 | 0 |
+| Rope jump-off | tap / 10 / 20 / throughout | (lockout 5) | 4.375 / 20.0625 / 37.375 / 38.0 px | 10 / 16 / 24 / 24 | 20 / 32 / 48 / 48 px (2.0) |
+| Normal, moving | tap / 10 / 20 / throughout | (lockout 5) | 19.375 / 48.4375 / 79.9062 / 81.4688 px | 15 / 22 / 29 / 29 | 30 / 44 / 58 / 58 px (2.0) |
+| Normal, straight | tap / 10 / 20 / throughout | (lockout 10) | 19.375 / 19.375 / 69.5625 / 81.4688 px | 20 / 20 / 31 / 34 | 0 |
+
+Pad rise per tick (integer): 7, 13, 20, 26, 33, 40, 47, 54, 61, 67, 74, 81, 87, 93, 99, 105, 110,
+116, 120, 125 (ticks 1–20) [derived]. Above the pad: the hero's feet reach pad y − 33 − 148 ≈
+pad y − 181 [derived].
+
+#### §2.15.h L1's Jumppads, and what else a Start → Exit walk can touch
+
+- **Placements [M, `fl4d_probe.py`]:** (1836, 400), (2359, 528), (2502, 368), flags `0x0` (class
+  0, margin 80 × 80), each on a flat one-way floor at its own y. Distance from FL16's furthest
+  grounded point (1449, 418): dx = +387, +910, +1053 [M].
+- **Reachable from the tier? [M]:** `solve … --enemies off` ends `no route: the reachable space
+  is exhausted (2568 landing states); furthest grounded x 1449 at y 418 (tick 737); Rope at
+  (1161,129); Rope at (1163,407); Rope at (1326,269)` — no Jumppad within its 200-px window,
+  and all three lie beyond x 1449. So **no Jumppad is reachable before a Rope**; FL17 (Rope)
+  comes first, FL18 (Jumppad) after it. Whether the route after the ropes needs a pad is for
+  the solver once FL17 lands [H].
+- **Hero-global writers in L1's 15 handler ranges** (table range = handler VA up to the next
+  table VA; `writers.sh`, counting `mov`/`or`/`and`/`add`/`sub`/`inc`/`dec`/`xor` to state, x/y,
+  vx/vy, the hold counter, the lockout and coins `0x498F2C`) [V by scan]: `Rope` 17 + one coin
+  write at `0x42A444` that belongs to the HUD code `0x42A2F0` in the same range; `Jumppad` 4;
+  `Pots` 2 (coin pickup, `0x42C809`–`0x42C81D`); `Thief` 1 (`dec` coins, `0x424AFD`). **None** in
+  `Exit`, `Revive`, `Music`, `Beestjes`, `Ufos`, `Moneybag`, `Lorock`, `Henchlemming` (it hurts
+  through the shared contact loop, §2.13.g), `Generator`, `Parallax`. `Start`'s table range
+  (`0x42A780`–`0x42A7AF`) is only its record swap; its shared init `0x42A820` lies in the next
+  range and sets the hero state at entry (`0x42AC56`, §2.10.c). So beyond
+  §2.13 (the `Henchlemming`), the only behaviour FL4 did not class as harmless is the
+  **`Thief`** at (2298, 538) [M]: it takes coins (§2.12.b; its trigger `+0x8C` is [H]) but
+  writes no hero state, position or velocity in `0x4249D0`–`0x424F2F` — it cannot hold the hero
+  or block the walk [V by scan]. Code a handler reaches outside its table range is not covered
+  by this scan.
+
+#### §2.15.i Builder list (FL17 Rope, FL18 Jumppad) with `[H]` fallbacks
+
+**Input.** The engine's `Input` (`engine/entities.py`) has no `up`. Add `up: bool`
+(level-triggered, like `down`) = the original's **held mask `0x1000`**, default key DirectInput
+200 (Up arrow) [M §2.14.b]; Down = `0x4000` (208). The witness format gains `"up"`.
+
+FL17 — Rope:
+
+1. Rope object: span L = p1 · 32; idle state with a re-grab delay counter (release → 10; the
+   grab test runs again on the 11th tick).
+2. Grab, run in the object pass before the hero: airborne, not hurt (hurt timer > 0), not dying,
+   \|feet x − rope x\| ≤ 2, rope y + 20 ≤ feet y ≤ rope y + L + 20 → feet x := rope x, vx = vy =
+   0, `on_rope`, `rope_climb` (= `0x1000`), clear the pad flag, cancel SPIN, hold counter := −1.
+   Convert the engine's top-left player box to the feet point first [H: the engine's feet
+   point].
+3. While held: no gravity, no integration, no walk/duck/jump/SPIN of the hero's own; Up
+   (feet y > rope y + 20) −1 px/tick; Down +1 px/tick and release past the bottom (fall from
+   rest); facing kept.
+4. Jump press: release (keep `rope_climb`), vx = ±2.0 by facing (Left/Right held set the facing
+   first), then the hero's normal launch the same tick with vy −2.0 instead of −4.0, lockout 5,
+   moving-jump clip, hold-rise from `0x9800`; clear `rope_climb`. Unit test: apex 38.0 px at
+   tick 24 held, 4.375 px tapped (§2.15.g table).
+5. Hurt while held: release with vx ±2.0 by facing, vy 0. The leftover `rope_climb` quirk
+   (§2.15.d) — port it or drop it as a named `[H]`.
+6. Throw while held: `THR3` with the helmet (§2.14.d); no hop.
+7. Clips: row 13 table (§2.15.c) — `CLI4` → `CLI3` when still, `CLI2` → `CLIM` ±128 when moving.
+   Fallback [H]: if the clip offsets look wrong, draw `CLI3` at the feet point.
+8. Tests: the five L1 ropes' windows (§2.15.e), the foot-floor distances (§2.15.a), boarding by a
+   tap jump at (1326, 269) only.
+
+FL18 — Jumppad:
+
+1. Surface s(pose) = pad y − 16 + (0, 2, −15, −17, −17, 0, 1, 2, 0)[pose], x window
+   (pad x − 16, pad x + 15) exclusive, landing from above only (§2.15.f); a grounded hero
+   follows s (≤ 18 px snap).
+2. Animation: starts the tick the hero first stands (pose position 0, +103/tick from the next
+   tick), runs to the wrap (touch + 23) even if the hero leaves.
+3. Launch at the first standing tick of pose 4 (touch + 10): airborne, straight-jump flag, pad
+   flag, vy −6.0, hold counter `0xA000`; the hold-rise runs **without** the jump key while the
+   pad flag is set; the pad flag clears on landing. No normal jump while standing on a pad.
+4. `JPAD` while rising (rate 186), SPIN gate from tick 3, `LND1` on landing.
+5. Tests: launch tick = touch + 10; rise table (7, 13, 20, … ; apex 148.4375 px at tick 31) held
+   and not held identical.
+6. Fallback [H]: sounds `0x3F`/`0x35` are not played.
+
+#### §2.15.j What stays open
+
+Q61 and Q62 are answered (§2.15.a–g). `[H]`: the `CLIM`/`CLI*` sprite offsets relative to the
+feet point; the meaning of `0x400000` (cleared by the grab and the landing); what `0x412B50`'s
+bank move changes for a rope; whether the route after the ropes needs a Jumppad (FL16 again,
+after FL17); code a handler reaches outside its table range (§2.15.h).
 
 ## 3. `SFX/*.WAV` **[V]**
 
