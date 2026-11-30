@@ -13,15 +13,15 @@ tick:
 
 * ``held`` — every keycode currently down, and
 * ``pressed`` — the keycodes whose ``SDL_KEYDOWN`` arrived *this tick* (the
-  press edge).
+  press edge; no longer used by the default bindings, kept for the call shape).
 
 :meth:`Keymap.update` folds those two sets into one
 :class:`~lomax_modern.engine.entities.Input`.  ``left``/``right`` are
 level-triggered and mutually exclusive (both held ⇒ neutral), ``down`` is
-level-triggered too (true while any down key is held), while ``jump``
-is *edge-triggered*: it is set only from ``pressed``, so a held jump key does
-not re-jump on landing — the exact ``Input.jump`` contract
-(``engine/entities.py``).
+level-triggered too (true while any down key is held), and so is ``jump``: it is
+the held button (the original's ``0x464434``, ``docs/file-formats.md`` §2.17).  A
+held jump key does not re-jump on landing because the engine's hold counter gates
+the launch, not the keymap — the ``Input.jump`` contract (``engine/entities.py``).
 """
 
 from __future__ import annotations
@@ -65,10 +65,10 @@ __all__ = [
 class Keymap:
     """Bindings from keycodes to the ``Input`` axes.
 
-    ``left``/``right``/``jump``/``down`` are keycode sets.  ``update`` is level
-    (``left``/``right``/``down``) and edge (``jump``) triggered as documented at
-    the module level.  Constructing one with lists or sets coerces them to
-    ``frozenset`` so the value stays hashable and immutable.
+    ``left``/``right``/``jump``/``down`` are keycode sets.  ``update`` is level-triggered
+    on every axis, ``jump`` included, as documented at the module level.
+    Constructing one with lists or sets coerces them to ``frozenset`` so the value
+    stays hashable and immutable.
     """
 
     left: frozenset[int] = field(default_factory=frozenset)
@@ -103,18 +103,17 @@ class Keymap:
 
         ``held`` is every keycode currently down; ``pressed`` is the subset
         whose press landed this tick.  ``left``/``right`` are set when only
-        one side is held (both ⇒ neutral); ``jump`` is set only when a jump
-        key appears in ``pressed``, so holding it never re-triggers a jump;
-        ``down`` and ``up`` are level-triggered: set while any such key is in ``held``.
+        one side is held (both ⇒ neutral); ``jump``, ``down`` and ``up``
+        are level-triggered: set while any such key is in ``held``.  ``pressed`` is
+        accepted but unused.
         """
         held_keys = frozenset(held)
-        pressed_keys = frozenset(pressed)
         left_held = bool(self.left & held_keys)
         right_held = bool(self.right & held_keys)
         return Input(
             left=left_held and not right_held,
             right=right_held and not left_held,
-            jump=bool(self.jump & pressed_keys),
+            jump=bool(self.jump & held_keys),
             down=bool(self.down & held_keys),
             up=bool(self.up & held_keys),
         )
