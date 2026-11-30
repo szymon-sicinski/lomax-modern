@@ -1419,9 +1419,13 @@ handler 42 → `0x424500`.
   loaded: `0x40EC40(0)` writes 0 to every node's `+0x14` (`0x40ED8B`) and sets
   `0x46AB44` := −1 (`0x40EC7A`).
 - **Respawn rule [V].** After a death the rebuild re-runs the entry point's
-  init: if `0x46AB44` ≥ 0 the hero is placed **at the touched `Revive`'s
-  (x, y)** with state 0 (`0x42AAB9`–`0x42AB51`); otherwise the entry sequence
-  of §2.10.c runs again from the `Start`. After an `Exit` (`0x49C4B0` set) the
+  init: if `0x46AB44` ≥ 0 the hero is placed **at the stored respawn point**
+  with state 0 (`0x42AAB9`–`0x42AB51`). The first entry itself stores the
+  `Start`'s x and the floor under it there (`0x42ABAB`, `0x42ABC1`) and a death
+  does not reset it, so without a touched `Revive` the hero respawns standing
+  under the open trapdoor: the entry sequence of §2.10.c runs **once per level
+  load** (corrected by FL25, §2.20.e; this line said before that it ran again
+  from the `Start`). After an `Exit` (`0x49C4B0` set) the
   next sub-level's entry point instead places the hero at x = −100 on the
   floor under the `Start` (`0x42A95F`–`0x42AA15`), and `0x49C4B0` is cleared
   when the hero x reaches the `Start`'s x (`0x42ADB5`–`0x42ADD9`) — a walk-in
@@ -1459,8 +1463,9 @@ handler 42 → `0x424500`.
   entry point clears `0x10`, sets **vy := +4.0 (downward)** and plays sound
   `0x45` (`0x42B18B`–`0x42B1AF`); when the hero is no longer airborne it clears
   `0x40`, plays sound `0x1A` and raises banner kind 1 (clip `ZWEI` of the
-  banner object) (`0x42B1ED`–`0x42B242`). Reading the 4 s hold as "the hero
-  appears inside the entry object and drops out" is [H].
+  banner object) (`0x42B1ED`–`0x42B242`). That the hero waits inside the
+  entry object (`MAIN` `Trapdoor`), hidden by a top clip line, and drops out of
+  it is now [V + M] (FL25, §2.20).
 - **Initial facing: +x (right) [V].** Facing is bit `0x8` of the hero's entity
   flags `0x59F258` (set by Left input `0x8000`, cleared by Right `0x2000`,
   `0x410A8C`–`0x410ABA`; `0x8000` subtracts and `0x2000` adds vx,
@@ -1476,7 +1481,7 @@ handler 42 → `0x424500`.
   (`engine/entities.py`, FL8) now matches; a bare `Player(...)` keeps the
   state-0 kind. `new_game_state` also places a Start-derived spawn so the feet
   are at `(sx, sy − 40)` (`START_FEET_OFFSET_Y`); the 240-tick entry hold and
-  the vy +4.0 drop are not modelled [H].
+  the vy +4.0 drop are not modelled (read in full in §2.20; builder list §2.20.g).
 - **Collision box [V]+[M].** The hero's box for objects is the **current
   clip's** four signed words at animation-node `+0x10..+0x16` (the 2nd–5th of
   the nine `NMY` animation parameters, stored by the `NMY` reader at
@@ -4695,6 +4700,274 @@ ffmpeg -i video_C.webm -vsync 0 fr/%04d.png; ffprobe -show_entries frame=pts_tim
 python3 camtrack.py fr 100 640 420 880 24 camC.csv           # camera still from frame 141
 python3 track2.py                                            # bird and bug tracks, frames 141-255
 ```
+
+### 2.20 How the hero enters a level: the `Start` trapdoor, the hold, the drop and the banner (2026-11-30, FL25)
+
+Recovered for the maintainer's note on L1 ("Lomax spawns from the box, we also need to
+have that") by a read-only objdump pass over `LOMAX.EXE` and two recordings of the
+original. Grades as in §2.10. It extends §2.10.b/§2.10.c (which read the writes of the
+entry branch but not what they look like) and corrects one rule there (§2.20.e).
+
+**Reproduce.** Scratch scripts outside the repository, not committed; recordings outside
+Git (`video_D_spawn_*.webm`: a level start; `video_C_*.webm`: §2.18/§2.19's recording,
+which begins with a respawn, §2.20.e):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl25/lomax.asm
+python3 -I bytes.py "$LOMAX_GAME_DIR/LOMAX.EXE" 4669b4 3 cstr   # record names used by the entry and the banner
+env PYTHONPATH=src python3 clips.py "$LOMAX_GAME_DIR" MAIN Trapdoor Inserts   # clip poses/rates
+python3 -I fall.py 367 480 4.0        # hero integrator (§2.9): 20 ticks
+ffprobe -v error -select_streams v -show_entries frame=pts_time -of csv=p=0 VIDEO > pts.txt
+python3 -I vidstat.py VIDEO pts.txt stat.csv   # per-frame ROI means (no frames are stored)
+```
+
+#### §2.20.a Verdict
+
+- **The box is the `Start` placement itself [V].** The handler (name index 0, `0x42A780`)
+  replaces the placement's record with `MAIN`'s **`Trapdoor`** (`0x42A780`–`0x42A791`,
+  name at `0x4669B4`) and its shared init `0x42A820` takes the entry-point role when the
+  placement flag bit `0x4000` is set (§2.10.b). There is no separate box object, spawner
+  or `Generator` among L1's 52 placements: the trapdoor is drawn at the `Start`'s
+  (89, 407). `Finish` uses the same init in its lift role (§2.10.b).
+- **What the player sees on a fresh level start [V + M]:** the view fades in from black
+  (64 ticks); nothing is at the `Start` for 120 ticks; then a puff and four star bursts
+  (sound `0x2F`) and, 16 ticks later, the closed trapdoor (`EINS` pose 0), bobbing 3 px;
+  at tick 240 the trapdoor opens and the hero, held invisibly inside it since tick 0,
+  drops out from under it (sound `0x45`, vy +4.0); he lands about 20 ticks later (sound
+  `0x1A`), the `LET'S GO!` banner appears and control starts. The trapdoor stays open
+  (`ZWEI`, looping) for the rest of the level.
+- **Control starts ≈ 260–261 ticks after the level's first frame [derived]; the
+  recording gives 260–267 [M]** (§2.20.f). This settles §2.10.c's "240-tick hold [H]": the
+  hold is 240 ticks of a frozen, invisible hero, plus the drop.
+- **The drop does not replay on a respawn [V + M].** The first entry stores the `Start`'s
+  x and floor as the respawn point (`0x42ABAB`, `0x42ABC1`), and a death's rebuild does not
+  reset it (`0x40F716` → `0x40F737` skips `0x40EC40`). Every later life starts **standing
+  on the floor under the open trapdoor**, with 60 ticks of locked input and then the banner
+  (§2.20.e). `video_C` begins with exactly that.
+- **Same family as the wizard [V]:** the puff and star bursts are `0x42B2D0(4)`, the
+  routine the wizard's hat (`Lorock`, §2.18.c) calls when touched; both spawn `MAIN`
+  `Trapdoor` `PUFF`/`STA1`/`STA2` children. The objects are different (`Start` vs
+  `Lorock`).
+- **The card's first reading is corrected:** the box does not hang at the top left from
+  the start. It appears in its puff ≈ 2 s into the level. In a Lomax+ widescreen view the
+  banner sits near the top centre, not at the upper right (§2.20.d).
+
+#### §2.20.b The entry branch of the `Start` init (`0x42ABA0`–`0x42ACDF`) [V unless marked]
+
+Fresh entry = role bit `0x4000` set, no `Exit` walk-in pending (`0x49C4B0` = 0) and no
+respawn point yet (`0x46AB44` < 0, which `0x40EC40` sets at every level load, `0x40EC7A`).
+
+| Write | Value | VA |
+|---|---|---|
+| respawn point x / y | `Start` x / floor probe `0x413B90(plane, x, y, 100)` (L1: (89, 480) [derived, §2.10.c]) | `0x42ABAB`, `0x42ABC1` |
+| hero x, y (feet) | `Start` x, `Start` y − 40 (L1: (89, 367)) | `0x42AC10`, `0x42AC22`–`0x42AC3E` |
+| hero state | `\|= 0x53` (airborne, straight kind, **frozen `0x10`**, `0x40`) | `0x42AC35`–`0x42AC56` |
+| hero top clip `+0x7E` (`0x59F27E`) | `Start` y − 8 | `0x42AC43`–`0x42AC50` |
+| trapdoor flags `+0x58` | `\|= 0x4` (not drawn, §2.12) | `0x42AC5C`–`0x42AC62` |
+| trapdoor clip | `EINS` (`0x42AC46`, `0x42AC65`), pose 0 | `0x42AC65` |
+| entry timer `+0x80` | 240 | `0x42AC6A` |
+| camera left / top | respawn x − 160 / respawn y − 160 (`0x464420` = 160) | `0x42AC77`–`0x42AC9D` |
+| contact timer `0x59E938` | −1 (no hurt contact; −1 counts up to 0 next tick, `0x4100EF`–`0x4100F9`) | `0x42ACA0` |
+| `0x59F1DC` | 0 (set again 4 ticks into the fade, `0x40F5BD`–`0x40F5C6`; meaning [H]) | `0x42ACAA` |
+| transition `0x52C5F4` | +64 if it was 0 (the level load at `0x417ECB` also writes +64) | `0x42ACB4`–`0x42ACBE` |
+| bob counter `+0x88`, lock timer `+0x90`, bob base `+0x84` | 0, 60, `Start` y | `0x42ACC8`–`0x42ACDF` |
+
+Common to every role (`0x42A827`–`0x42A84D`): update `0x42AD80`, despawn class `+0x62` = 3
+(never released, §2.13.f), `+0x94` = 0 (not a lift), sprite depth index `+0x60` = 1, and
+the HUD is created unless the demo flag is set (§2.12). The player build before it
+(`0x40F856`–`0x40FB5D`) writes the hero's clip `STA1`, vx = vy = 0, state 0, facing +x and
+`+0x7E` = `0xB1E0` (−20000, "no clip", `0x40F91A`) (§2.10.c).
+
+**The top clip `+0x7E` [V cut, derived frame].** The actor blit compares each sprite's top
+row with the entity's `+0x7E` and cuts the rows above it (`0x40C705`–`0x40C71A`: the excess
+is subtracted from the height and added to the draw row, `0x40C7A5`); `+0x7C` is the matching
+bottom line (`0x40C6F0`–`0x40C700`). The writer passes a world y (`Start` y − 8), so the
+line is a world row. The hero's sprite (feet 367, top ≈ 326) lies wholly above 399, so
+**the frozen hero is not drawn** [derived], and he appears row by row from under the box as
+he falls. That is the "comes out of the box" look in `video_D` [M].
+
+#### §2.20.c The update `0x42AD80` in the entry role, per tick [V unless marked]
+
+The lift block (`0x42ADF2`–`0x42B0DC`) is skipped because `+0x94` = 0. In order:
+
+1. **Lock window `+0x90`** (`0x42B0E6`–`0x42B148`). While it counts down from 60 and stays
+   > 0: input lock `0x52C52C` := 1 and idle counter `0x46ABBC` := 0. When it reaches 0:
+   := −1, lock := 1 for that tick, and **if** `+0x80` = −200 (a respawn, §2.20.e) sound
+   `0x1A` and banner `0x427940(1)`. On a fresh entry `+0x80` is 180 then, so nothing more.
+2. **Entry timer `+0x80`** (`0x42B152`–`0x42B1B7`). While > 0 it decrements by 1:
+   - at **120**: `0x42B2D0(this, 4)`: four `Trapdoor` star bursts (`STA1`/`STA2`, 12
+     particles each, own update `0x42B510` and draw `0x42B580`), then one `Trapdoor`
+     `PUFF` (update `0x42FD20`, depth index 3) and sound `0x2F` (`0x42B2D0`–`0x42B321`);
+   - at **104**: clears `+0x58` bit `0x4`, so the trapdoor is drawn from now on (closed,
+     `EINS` pose 0, not advanced while `+0x80` > 0);
+   - at **0** (the 240th update): hero state `&= ~0x10` (thawed), hero **vy := +4.0**
+     (`0x40000`), `+0x80` := −100, sound `0x45` (`0x42B18B`–`0x42B1AF`).
+   While `+0x80` < 0, the trapdoor's clip advances every tick (`0x4161B0`, `0x42B1B9`).
+   When `EINS` ends (8 poses at rate 64 = **32 ticks** [M rate, derived]) it switches to
+   `ZWEI` (28 poses, rate 72, a ≈ 100-tick loop [M, derived]) and the hero's top clip is
+   switched off (`+0x7E` := `0xB1E0`) (`0x42B1C4`–`0x42B1E1`).
+3. **Landing** (`0x42B1ED`–`0x42B247`). When `+0x80` = −100 and the hero is not airborne:
+   `+0x80` := −200, state `&= ~0x40` (and `&= ~0x20` in a world of type 7), sound `0x1A`,
+   banner `0x427940(1)`.
+4. **Hold** (`0x42B24A`–`0x42B279`). While `+0x80` > −200: lock `0x52C52C` := 1, the hero's
+   top clip follows the trapdoor (`+0x7E` := trapdoor y − 8 unless already `0xB1E0`), and
+   `0x59E938` := −1.
+5. **Bob** (`0x42B283`–`0x42B2B9`), every tick: `c` = `+0x88` + 1; `t = c & 63`,
+   folded to `63 − t` when ≥ 32; trapdoor y = `+0x84` + ⌊t / 8⌋ − 4. So the box rests at
+   `Start` y − 4 … y − 1, a triangle with a 64-tick period [derived]; the hero does not bob.
+
+**Input lock [V].** The per-tick routine `0x40EE50` (called from the main loop, `0x404C6F`)
+writes `0x52C52C` := 1 and then 0 unless `0x59F174` is set (`0x40EEAA`–`0x40EEC2`); the
+hero update clears the input words while it is set or while state has `0x10`
+(`0x40FBE3`–`0x40FBF8`). So the lock is re-derived every tick, and the entry keeps it set
+from the init until the landing tick. Whether the first free tick is the landing tick or
+the one after depends on the order of the hero and entity updates inside a tick, which was
+not traced [H]; the same holds for the contact immunity (`0x59E938` −1 → 0).
+
+**Camera [V init, M motion].** Only the init writes the camera (left = x − 160, top = floor
+y − 160); the per-tick camera code (§2.11.f) then runs as usual on the frozen hero. In
+`video_D` the view does not move from the end of the fade to the landing (the picture mean
+is constant within 0.3 grey levels from 2.85 s to 5.81 s) [M].
+
+**Draw order [V writes, derived depths].** Trapdoor: `+0x60` = 1 → plane 0 depth 144 + 4 =
+148, **behind the hero (150)** (§2.19.e). `PUFF`: index 3 → 154, in front. Star bursts:
+index 8 when the creator's draw is `0x419150`, else 3 (`0x42B384`–`0x42B391`), i.e. 136 or
+154; which applies to the `Start` was not read [H].
+
+#### §2.20.d The `LET'S GO!` banner (`0x427940(1)`) and the fade [V unless marked]
+
+- **Banner entity.** `0x412800(0, "Inserts")` makes an entity from `MAIN`'s `Inserts`
+  record (`0x427943`–`0x427956`); kind 1 (jump table `0x427C2C`) sets clip **`ZWEI`**
+  (`0x427A29`), update `0x427C50`, lifetime `+0x88` = **120 ticks** (`0x427A3B`). Common
+  setup: screen-space anchor x = 160, y = view height / 3 = **80** (`0x4279C8`–`0x4279D7`),
+  draw `0x427DD0` (`0x42799E`), depth index −1, `+0x58 |= 0x40`, class 3
+  (`0x427C03`–`0x427C1D`). The banner is not shown in worlds of type ≥ 6 or while
+  `0x46462C` and `0x464628` are both set (`0x427964`–`0x427996`) [V; meaning H].
+- **Its motion (`0x427C50`).** Lifetime −1 per tick; at 0 the entity is removed (kind 1 has
+  `+0xCC` = 0). The draw passes `+0x80` and `+0x84` to the actor blit `0x40C270`:
+  `+0x80` = 2 · (5 · |c − 15| + 500) with c cycling 0…30 → **1000…1150**, a 31-tick
+  pulse; `+0x84` = `+0xA8` / 10, where `+0xA8` integrates a velocity that is stepped by ±1
+  towards ±10 and flips at ±100 (`0x427C92`–`0x427CF4`). Reading `+0x80` as a scale in
+  1/1000 and `+0x84` as a rotation is [H] (the game-over banner, kind 2, drives `+0x84`
+  modulo 1023, `0x427D58`–`0x427D6C`). The draw skips while `0x52C5F8` or `0x59F174` is set
+  (`0x427DDB`–`0x427DEB`).
+- **Measured [M].** `video_D`: the banner's first frame is the one after the landing
+  (6.188 s). `video_C`: visible from 0.527 s to between 2.45 s and 2.50 s (frames checked
+  by eye), i.e. 116–119 ticks against 120. Its centre lies at ≈ (216, 74) game px of the
+  Lomax+ view (≈ 433 px wide), i.e. (160, 74) after removing the loader's (433 − 320) / 2
+  offset: the code's (160, 80) within the measurement error [M + derived].
+- **The fade `0x52C5F4` [V counter, H look].** +64 at a level start; −1 per tick
+  (`0x40F5AA`–`0x40F5B7`); at 60 it calls `0x438460` with a volume argument (music start [H], `0x40F5BD`–`0x40F5F9`). The sound
+  volume is scaled by (64 − t)/64 (`0x40D77D`–`0x40D7A3`). The picture: `0x4055C0` builds a
+  32 × 32 mask in which each pixel is kept with probability (64 − t)/64 (`rand & 63` <
+  64 − t, `0x405657`–`0x4056E7`, 8- and 16-bit paths) and blits it over the 320 × 240 view
+  with a colour key (`0x1008000`), i.e. a **random dissolve from black** [V arithmetic;
+  which mask value is the key is H]. `video_D`, recorded under Lomax+, shows instead a
+  **smooth, uniform** brightening: picture mean 0.1 → 122 from 1.736 s to ≈ 2.85 s,
+  linear, with no visible speckle in a full-resolution crop [M]. Both give 64 ticks within
+  a frame or two; the look differs (the loader may replace the presentation path [H]).
+
+#### §2.20.e Respawn, walk-in, and what the trapdoor does afterwards [V unless marked]
+
+- **After a lost life.** A death's rebuild `0x40F670` jumps over the rescan when no `Exit`
+  was reached (`0x40F70F`–`0x40F716` → `0x40F737`), so `0x46AB44`/`0x46AB48` keep the last
+  respawn point: a touched `Revive`, **or the `Start`'s own (x, floor) stored by the first
+  entry**. The init then takes the respawn branch (`0x42AAB9`–`0x42AB9F`): hero at that
+  point with the build's state 0 (standing, moving jump kind), trapdoor clip `ZWEI` (open),
+  `+0x7E` off, `+0x80` = −200, `+0x90` = **60**, camera as on entry, transition +64. So the
+  player sees the fade, the open trapdoor and the hero standing on the floor, input locked
+  for **60 ticks**, then sound `0x1A` and the banner (§2.20.c step 1). **This corrects
+  §2.10.b**, which said the entry sequence runs again from the `Start` when no `Revive` was
+  touched; it runs once per level load. The trapdoor is hidden on a respawn only when the
+  node's bit 0 is set, which only the `Exit` walk-in sets (`0x42AB54`–`0x42AB5D`).
+- **`video_C` is such a respawn [M].** It starts mid-fade (picture mean 53 → plateau 119.7
+  at 0.59 s, the same 113 grey/s slope as `video_D`'s fade, so the fade began ≈ 0.47 s
+  before the first frame), with the hero standing under the open trapdoor; the banner
+  appears at 0.51 ± 0.02 s, i.e. 0.98 s ≈ 59 ticks after the fade's start, against the
+  code's 60.
+- **After an `Exit` (the next sub-level).** Branch `0x42A95F`–`0x42AAB8`: hero at x = −100
+  on the floor under the `Start`, trapdoor **hidden** (`+0x58 |= 4`, node bit 0 set), `+0x80`
+  = −200, `+0x90` = 10, `0x59F174` := 1 (input locked by `0x40EE50` until the hero's x
+  reaches the `Start`'s, `0x42ADB5`–`0x42ADD9`). The banner is raised after 10 ticks but its
+  draw is skipped while `0x59F174` is set, so a walk-in longer than 120 ticks shows no
+  banner [derived]. L1 is entered fresh, so this branch is outside the L1 build.
+- **The trapdoor afterwards.** It is never removed (class 3, no removal call in the entry
+  role) and keeps looping `ZWEI` and bobbing for the whole level [V]; `video_C` shows it at
+  the top left throughout [M].
+
+#### §2.20.f The recordings next to the code [M unless marked]
+
+Tick = 60 × pts; `video_D` decodes to 229 frames over 7.08 s (≈ 32 distinct frames/s), so
+each event is bounded by the last frame before it and the first frame after it. Region
+means from `vidstat.py` (a box region around the trapdoor, a region under it, the banner
+region); frames confirmed by eye.
+
+| Event (`video_D`) | Last frame before / first after | Interval from fade start [M] | Code [V / derived] |
+|---|---|---|---|
+| fade starts (first frame brighter than black) | 1.736 / 1.820 s | 0 | tick 0 (= the init) |
+| fade ends (plateau) | ≈ 2.82 / 2.854 s | 60–67 ticks | 64 |
+| puff and star bursts at the `Start` | 3.750 / 3.785 s | 116–123 ticks | 120 |
+| trapdoor opens, hero starts to drop | 5.813 / 5.848 s | 240–247 ticks | 240 |
+| hero lands, banner appears (= first control) | 6.160 / 6.188 s | 260–267 ticks | 240 + 20 = 260 (+0…1, §2.20.c) |
+| puff → drop | | 122–126 ticks | 120 |
+| drop → landing | | 19–22 ticks | 20 (`fall.py 367 480 4.0`) |
+
+Disagreement reported, not resolved: puff → drop is 2–6 ticks longer in the video than in
+the code; a variable-frame-rate capture under Wine is the likely cause [H]. The look of the
+fade differs (§2.20.d). Nothing else disagrees.
+
+#### §2.20.g Builder list (FL25 build card) with `[H]` fallbacks
+
+Engine scope: a fresh L1 start and a respawn. No engine code is in this card.
+
+1. **Fields.** `EntryState` on the game state: `timer` (240 → 0, then −100, −200), `lock`
+   (60 → 0 → −1), `bob` (0…), `box_visible` (False until `timer` reaches 104), `box_clip`
+   (`EINS`/`ZWEI`) and its 8.8 pose, `hero_clip_top` (world y or None),
+   `respawn_point` (None until the first entry; a touched `Revive` overwrites it), and a
+   `Banner` (`ttl` 120, pulse counter `c`, wobble `a8`/`ac`/`b0`). Put all of them in
+   `Snapshot`/`restore` (with defaults so older snapshots load) and in the `solve` dedupe
+   key while `timer` > −200.
+2. **Init, fresh** (`respawn_point` is None): §2.20.b's table. Hero feet (sx, sy − 40),
+   state airborne + straight kind (already FL8), **frozen**: vx = vy = 0 every tick, no
+   gravity, no input. `respawn_point` := (sx, floor under (sx, sy) within 100 px).
+3. **Per tick**, §2.20.c steps 1–5 in that order, then the hero update. Constants: 240,
+   120 (effect), 104 (visible), 60 (lock), vy +4.0 (`0x42B196`), −100/−200 phases, bob
+   ⌊t/8⌋ − 4 with a 64-tick triangle, `EINS` 32 ticks then `ZWEI` at rate 72.
+4. **Draw.** Trapdoor at depth 148 (behind the hero) at (sx, bob y); hero rows above
+   `hero_clip_top` cut; `PUFF` at 154; star bursts: [H] fallback, draw the `PUFF` only.
+   Banner in screen space, centred at (160, 80) of the 320 × 240 view (shift by the view's
+   extra width / 2 in a widescreen view, as §2.18's text box), scale pulse and wobble [H]
+   fallback: draw it unscaled for 120 ticks.
+5. **Fade.** A 64-tick fade from black at every (re)start; a uniform fade is acceptable
+   ([H] fallback; the original's 8/16-bit path is a random dissolve, §2.20.d).
+6. **Respawn.** Hero standing at `respawn_point`, state 0, box `ZWEI` visible, lock 60
+   ticks, then the banner; no drop. Replaces FL11's "respawn at the `Start`" rule where it
+   placed the hero at (sx, sy − 40).
+7. **Sounds.** `0x2F` at the puff, `0x45` at the release, `0x1A` at the landing (and at
+   the end of a respawn's lock).
+8. **`solve` / `slice --input` [derived].** The witnesses assume control from tick 0
+   with the hero dropping from (89, 367) at vy 0 (27 ticks to the floor). With the entry
+   the first effective input is at tick ≈ 260, standing at (89, 480). A witness replays
+   unchanged if the builder adds `--skip-entry` (start in the post-landing state, keeping
+   today's tick numbering) or if every old witness is prefixed with 260 − 27 = **233 idle
+   ticks** (the old witness's first 27 ticks are its own fall, which needs no input).
+   Without either, every recorded input before the landing is discarded and the route
+   desynchronises. Witness lengths and `level complete at tick N` grow by 233 (fresh start)
+   and by 60 per respawn. Pick one and state it in the build card.
+9. **Known answers (tests, synthetic level with Start (89, 407), floor 480):** hero
+   invisible and frozen at (89, 367) for ticks 0–239; `box_visible` false at tick 135,
+   true at 136; effect spawned at tick 120; vy = +4.0 on tick 240; landing on tick 259/260
+   (20 integrator ticks); banner alive for exactly 120 ticks from the landing; input held
+   from tick 0 has no effect before the landing; after a death with no `Revive`, the hero
+   stands at (89, 480) with `ZWEI` and the banner appears 60 ticks after the rebuild.
+
+#### §2.20.h What stays open
+
+[H]: the update order inside a tick (landing tick vs +1 for the first free input); the
+look of the fade (dissolve vs the recording's uniform dim) and the mask's key colour; the
+banner's scale and rotation units; the star-burst depth for the `Start`; `0x59F1DC`'s
+meaning; the meaning of state `0x40` and of world type 7's `0x20` clear; the puff → drop
+2–6-tick excess in the recording (Q67).
 
 ## 3. `SFX/*.WAV` **[V]**
 
