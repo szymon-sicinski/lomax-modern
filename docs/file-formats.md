@@ -2416,7 +2416,7 @@ in the air.
 - **Hero clips for it (D6) [V rows of §2.6.2 a, M data]:** death → airborne,
   row 9 `OHNO` while `0x59C708` ≠ 0 (`OHNO` 6 poses, rate 76); helmet hurt →
   row 10 `OUCH` while `0x59E938` > 0 (`OUCH` 3 poses, rate 34); at timer 250
-  `0x42FFB0` (the death clip is [H], §2.10.d).
+  `0x42FFB0`, the `PLOP` burst and confetti, and the hero is hidden (§2.22).
 - **What kills it [V]:** only `0x413E40` true (`0x42DDE7`): flag `0x20000` (a
   projectile, `0x414130`) or `0x10000` with the hero's clip `SPIN` or `TUMB`,
   same plane, `0x52C568` = 0, boxes overlap (`0x413E74`–`0x413F57`). `SPIN` is
@@ -2519,7 +2519,7 @@ is FL14's measurement [H].
 #### §2.13.l What stays open
 
 Q57 answered by the maintainer (D7); `TUMB` graded cheap in §2.14.g. `[H]`: `0x59F1DC`'s meaning, sound meanings,
-`TUMB`'s motion, `0x52C568`, the `0x42FFB0` death clip. Q50 is answered.
+`TUMB`'s motion, `0x52C568`. Q50 is answered; `0x42FFB0` is answered in §2.22.
 
 #### §2.13.m FL14 implementation notes
 
@@ -2905,6 +2905,11 @@ Update `0x42F660` per tick [V]:
   [H].
 
 #### §2.14.h What a hit does [V unless marked]
+
+Drawing [H]: a live `Pots` (not shattered) is drawn as `Krug` `CLAY` pose 0 at the
+placement origin in `play`/`slice`. The non-art contact keyframe (sprite 169, step 0)
+is dropped, so pose 0 is the first art keyframe (step 3, 36x28), the rest pose. The hop/squash, the LID fly-off, ROCK and the BOOM
+debris are not drawn.
 
 - **`Henchlemming`** (`0x42DDE7`): defeat `0x42CD00` then `0x430320`, y − 10
   (§2.13.g). `0x42CD00`: a `MAIN` `Classic` lemming (string `0x466984`) in
@@ -5010,11 +5015,294 @@ banner's scale and rotation units; the star-burst depth for the `Start`; `0x59F1
 meaning; the meaning of state `0x40` and of world type 7's `0x20` clear; the puff → drop
 2–6-tick excess in the recording (Q67).
 
+### 2.21 Sound effects: the request routine, the id → `SFX/*.WAV` table, the mixer and the event map (2026-11-30, FL31)
+
+The engine plays no sound (FL30 records the entry's sounds as `(tick, id)` events only). This
+section reads the effect path of `LOMAX.EXE` from the request down to the mixer voice, maps every
+sound id to its file, and lists, for each event the engine already models, the call site and
+the trigger. It adds sound call sites to handlers documented in earlier sections and does not
+re-read those handlers. File names and ids only: no sample data, waveform or hash is in this
+repository. Grades: [V] read from the code, [M] measured on the user's install (headers and
+names only), [derived] arithmetic, [H] hypothesis.
+
+Reproduce (read-only): `objdump -d -M intel --start-address=0x401000 LOMAX.EXE > lomax.asm`;
+the table is 99 records of `0x14` bytes at VA `0x461D08` (file offset = VA − `0x461000` +
+`0x5FA00`, section `.data`); the call sites are every `call 0x40D5F0` / `call 0x40D570` with
+the two or three `push`es before them (a block entered by a jump into the `push` run, such as
+`push 4 / jmp 0x42C924`, has to be followed by hand; four of them are listed below).
+
+#### §2.21.a The sound table at `0x461D08` [V]
+
+Record layout (reader: the loader `0x403B40` and the request `0x40D5F0`):
+
+| Offset | Width | Meaning | Evidence |
+|---|---|---|---|
+| `+0x00` | `i32` | **sample handle** after loading; before loading `−1` = "load the file named at `+0x04`", `n ≥ 0` = "alias: copy the handle of record `n`" | loader `0x403BAE`–`0x403C0E` |
+| `+0x04` | `u32` | pointer to the file stem (`"JUMPX"`), or 0 for an alias | `0x403BB5`; unloader `0x403EDC` frees only records with a name |
+| `+0x08` | `i16` | volume, 0–255 (200 for most) | `0x40D621` |
+| `+0x0A` | `i16` | playback rate in 1/256 of the file's rate (256 = as recorded; clamped 16–1024 by `0x438560`/`0x4385F0`) | `0x40D7D5`, `0x40D7F8`; `0x43858A`–`0x4385A1`; the mixer takes its no-resample path only when the voice rate is `0x100` (`0x435DF5`) |
+| `+0x0C` | `u16` | **loop flag**: non-zero → started as a looped voice whose channel the caller keeps | `0x40D7CB`–`0x40D7E8` |
+| `+0x0E` | `u16` | retrigger lock counter (run time; 0 in the file) | `0x40D58F`–`0x40D5BA`, `0x40EFF1`–`0x40F01A` |
+| `+0x10` | `u32` | unused by every reader found (0 in all 99) | [V by scan] |
+
+The 99 records (`vol/rate`; an alias names its target and keeps its **own** volume and rate, so
+`0x4A` is `POTBNCE2` played 17 % faster) [V, read from the file with `tbl2.py`]:
+
+| ids | entry (file or → alias target) volume/rate |
+|---|---|
+| `0x00`–`0x05` | `0x00` BOUNCE1 200/256 · `0x01` BOUNCE2 200/256 · `0x02` BOUNCE3 200/256 · `0x03` 1UP 200/256 · `0x04` COINBNCE 200/256 · `0x05` COINS 200/256 |
+| `0x06`–`0x0B` | `0x06` DIG01 200/230 · `0x07` DIZZY 200/256 · `0x08` DROWN 200/256 · `0x09` DUCK1 200/256 · `0x0A` EXPLOS1 200/180 · `0x0B` EXPLOS2 200/150 |
+| `0x0C`–`0x11` | `0x0C` FALL1 80/256 · `0x0D` FALL2 80/256 · `0x0E` GRAB1 200/256 · `0x0F` → `0x00` BOUNCE1 200/256 · `0x10` GRSTEP02 200/256 · `0x11` HELMHIT1 100/220 |
+| `0x12`–`0x17` | `0x12` HELMRETN 200/128 · `0x13` HELMSPN2 60/200 **loop** · `0x14` FANFARE 200/256 · `0x15` HELP2 200/256 · `0x16` HUP 200/256 · `0x17` ICONIN 200/256 |
+| `0x18`–`0x1D` | `0x18` ICONOUT 200/256 · `0x19` JUMPX 150/256 · `0x1A` LETSGO 200/256 · `0x1B` LOROKZIP 200/300 · `0x1C` POTBREAK 200/256 · `0x1D` MTLBNCE1 200/300 |
+| `0x1E`–`0x23` | `0x1E` MTLBNCE2 200/256 · `0x1F` MTLBNCE3 200/256 · `0x20` OHNO 200/256 · `0x21` OK 200/256 · `0x22` OUCH 200/256 · `0x23` → `0x00` BOUNCE1 200/256 |
+| `0x24`–`0x29` | `0x24` → `0x00` BOUNCE1 200/256 · `0x25` PUSH 200/256 · `0x26` ROCKHITX 200/256 · `0x27` ROPECLIM 200/256 · `0x28` → `0x00` BOUNCE1 200/256 · `0x29` SNDSTEP1 200/256 |
+| `0x2A`–`0x2F` | `0x2A` SNDSTEP2 100/300 · `0x2B` SPIN02 120/200 · `0x2C` SPLASH3 200/256 · `0x2D` STRETCH1 200/320 · `0x2E` STRETCH2 200/320 · `0x2F` TDOREXPL 200/256 |
+| `0x30`–`0x35` | `0x30` THROW1 200/256 · `0x31` THROW2 200/360 · `0x32` THROW4 200/256 · `0x33` TUMBLE 200/256 · `0x34` SKID 50/256 · `0x35` WOOAAH 200/256 |
+| `0x36`–`0x3B` | `0x36` WOODBNC1 200/180 · `0x37` WOODSTP1 200/220 · `0x38` WOODSTP2 200/256 · `0x39` YIPPEE 200/256 · `0x3A` ZAP1 200/256 · `0x3B` ZAP2 200/256 |
+| `0x3C`–`0x41` | `0x3C` ZOOM1 200/360 · `0x3D` ZOMBIE1 200/256 · `0x3E` POTBNCE2 200/256 · `0x3F` POTBNCE1 200/256 · `0x40` PICKUP4 200/256 · `0x41` ICONSLCT 200/256 |
+| `0x42`–`0x47` | `0x42` HELILOOP 140/256 **loop** · `0x43` DIEXPLOS 200/256 · `0x44` BOMBWHIS 200/256 · `0x45` TDOROPEN 200/256 · `0x46` TREECRK1 200/256 · `0x47` → `0x46` TREECRK1 200/180 |
+| `0x48`–`0x4D` | `0x48` → `0x35` WOOAAH 60/256 · `0x49` → `0x39` YIPPEE 60/256 · `0x4A` → `0x3E` POTBNCE2 200/300 · `0x4B` → `0x0B` EXPLOS2 255/80 · `0x4C` → `0x0A` EXPLOS1 100/276 · `0x4D` → `0x0A` EXPLOS1 100/180 |
+| `0x4E`–`0x53` | `0x4E` → `0x35` WOOAAH 100/280 · `0x4F` → `0x01` BOUNCE2 200/280 · `0x50` → `0x06` DIG01 200/100 · `0x51` → `0x3F` POTBNCE1 100/180 · `0x52` → `0x1D` MTLBNCE1 200/220 · `0x53` → `0x46` TREECRK1 200/280 |
+| `0x54`–`0x59` | `0x54` → `0x46` TREECRK1 200/400 · `0x55` → `0x31` THROW2 200/300 · `0x56` → `0x1C` POTBREAK 200/400 · `0x57` → `0x11` HELMHIT1 200/300 · `0x58` → `0x0B` EXPLOS2 180/80 · `0x59` → `0x01` BOUNCE2 200/310 |
+| `0x5A`–`0x5F` | `0x5A` → `0x0A` EXPLOS1 200/320 · `0x5B` → `0x27` ROPECLIM 200/256 · `0x5C` → `0x1D` MTLBNCE1 200/380 · `0x5D` → `0x46` TREECRK1 200/144 · `0x5E` → `0x31` THROW2 200/320 · `0x5F` → `0x44` BOMBWHIS 200/170 |
+| `0x60`–`0x62` | `0x60` → `0x22` OUCH 200/200 · `0x61` → `0x26` ROCKHITX 255/256 · `0x62` → `0x1E` MTLBNCE2 200/132 |
+
+- **Names [M]:** the 67 named records are exactly the 67 files of the user's `SFX` folder
+  (set comparison, case-insensitive: nothing only in the table, nothing only in the folder).
+- **Record count [V]:** 99 = (`0x4624C4` − `0x461D08`) / `0x14`; both loops stop at
+  `0x4624C4` (`0x403C13`, `0x403EEF`). The jingle table follows at `0x4624C8` (§2.21.f).
+- **Records `0x0F`, `0x23`, `0x24`, `0x28`** have no name and `+0x00` = 0, so the loader makes
+  them aliases of record 0 (`BOUNCE1`) [V]; no call site requests them [V by scan].
+
+#### §2.21.b Loading: all at start-up, from `SFX\%s.WAV` [V]
+
+- `0x403B40` is called once at start-up (`0x40362A`). It opens the mixer at 22,050 Hz
+  (`0x437F80(…, 2, 0x5622)`, `0x403B4C`), sets the mixed-voice limit (§2.21.d), then for each of
+  the 99 records in order: a `−1` record formats `SFX\%s.WAV` (format string at `0x46278C`) with
+  its stem, reads the whole file (`0x4169A0`; `0x416A70(100000)` only advances the loading bar —
+  it is not a size cap, and no file is above 100,000 bytes [M]), and creates a sample with
+  `0x4382D0(buffer, 0, 0)` → handle at `+0x00`; an alias record copies `table[n].+0x00`
+  (`0x403C04`–`0x403C0E`). Aliases point at lower records, so their targets are already loaded.
+- **Accepted format [V]:** `0x4382D0` reads fixed header offsets — `"WAVE"` at `+0x08`,
+  channels (`+0x16`) = 1, sample rate (`+0x18`) = 22,050, bits (`+0x22`) = 16 — and returns
+  −3/−4 otherwise (`0x4382F8`–`0x438333`). A failed file leaves the handle negative, and the
+  request routine then returns −1 for that id for the whole session: **silently missing, not an
+  error**. All 67 files pass: RIFF/WAVE, `fmt ` at 12, `data` at 36, mono, 22,050 Hz, 16-bit [M,
+  header fields only; §3].
+- Nothing is loaded on demand; the samples are freed on exit (`0x403ED0`–`0x403EF5`, records with
+  a name only).
+
+#### §2.21.c The request: `0x40D5F0(entity, id)` and `0x40D570(entity, id, lock)` [V]
+
+`0x40D5F0(entity, id)` → `−1` (not played), `0` (one-shot started or dropped by the mixer), or
+the channel of a looped voice.
+
+1. **Gates**: audio initialised `0x461C78`, the `UseEffects` option `0x461CEC` (the settings
+   dialog's checkbox, `0x40192E`–`0x40193D`; registry value `UseEffects` under `System`,
+   `0x402F83`–`0x402F9A`), a level running `0x59F1DC`, and a loaded handle (`+0x00` ≥ 0)
+   (`0x40D5F3`–`0x40D64B`). `v` := the record's volume, pan `p` := 15 (centre).
+2. **`entity` = −1** (`0xFFFFFFFF`): no positioning — skip to step 5. **`entity` = 0** means the
+   hero (`0x59F200`) (`0x40D65A`–`0x40D671`).
+3. **Plane depth**: `P` = plane record `0x49B880` + `0x9C` · `entity.+0x5E`; its depth `+0x38`
+   (§2.11.a) must be in **77–176** (`0x4D`–`0xB0`), else return −1 (`0x40D676`–`0x40D6A6`).
+   So an object on a back plane is silent: in L1 the planes 11/12/13 have depths 64/32/16
+   [derived from §2.11.a], only plane 0 (144) is heard.
+4. **Distance and pan** (all integer, truncating):
+   - `dx` = |x − P.scroll_x − 160| >> 3. If `dx` > 12: `k` = min(dx − 12, 15),
+     `v` := v · (15 − k) / 15, and `p` := 15 + k when the hero's x (`0x59F23C`) is left of the
+     entity, else 15 − k (`0x40D6AC`–`0x40D705`). So the volume falls off from 104 px right or
+     left of the **screen centre** (dx = 13) to silence at 216 px (dx = 27), while the pan **side** is taken from
+     the hero's x [V; derived px].
+   - depth: `v` := v · min(depth, 144) / 144 (`0x40D70C`–`0x40D724`).
+   - `dy` = |y − P.scroll_y − `0x464424`/2| >> 3 (`0x464424` = 240 [M, §2.10]). If `dy` > 12:
+     `k` = min(dy − 12, 10), `v` := v · (10 − k) / 10 (`0x40D72C`–`0x40D76E`): from 104 px
+     above or below the centre to silence at 176 px [derived]. No vertical pan.
+5. **id `0x20` (`OHNO`)** gets its table volume back after step 4 (`0x40D770`–`0x40D779`): it is
+   never attenuated by distance or depth (it keeps its pan).
+6. **Screen transition**: with the transition counter `c` = `0x52C5F4` (§2.10, +64 at a level start
+   counting down, −64 at an end counting up), `v` := v · (64 − c) / 64 for c > 0 and
+   v · |c| / 64 for c < 0 (`0x40D77D`–`0x40D7A6`), so effects fade with the picture.
+7. **Master volume**: `v` := v · `0x464578` / 100 (`Effects-Volume`, 0–100, from the dialog's
+   slider as 100 − position, `0x4019A6`–`0x4019C3`; registry `0x402F9F`–`0x402FB6`). **v < 10
+   → return −1** (`0x40D7A8`–`0x40D7CA`).
+8. **Start**: loop flag 0 → `0x438560(handle, v, p, 15, rate, 0)`, return 0; loop flag ≠ 0 →
+   `0x4385F0(handle, v, p, 15, rate, 9)` and return its channel (`0x40D7CB`–`0x40D81C`). The
+   constant 15 lands in voice `+0x2E` (§2.21.d); what it means is [H] (a priority is the
+   reading).
+
+`0x40D570(entity, id, lock)` is the **retrigger lock**: if record `+0x0E` ≠ 0 it returns −1
+without playing; otherwise it calls `0x40D5F0` and, when that returned ≥ 0, sets `+0x0E` := lock
+and the id's bit in the 128-bit map `0x52C530` (`0x40D57B`–`0x40D5D1`). Once per logic tick
+`0x40EE50` (from the tick loop, `0x404C6F`) decrements `+0x0E` for every id whose bit is set and
+clears the bit at 0 (`0x40EFE5`–`0x40F036`). So `lock` = **"at most once per `lock` ticks for this
+id, game-wide"** (not per entity) [V]. Because a dropped one-shot also returns 0, a request that
+found no free voice still arms the lock [V].
+
+`0x40D840(channel)` stops a looped voice (`0x438690`); the callers keep the channel in a global
+and reset it to −1.
+
+#### §2.21.d The mixer: 16 voices, 4 or 8 mixed [V unless marked]
+
+- The default path is the game's own software mixer (`0x4343E0`/`0x4345F0`/`0x434710`):
+  `0x4382D0` takes it when `0x466B64` is clear and the create flags lack bit 2
+  (`0x438388`–`0x4383C5`); `0x466B64` is set from a device-caps bit (`0x438094`–`0x4380A0`) and
+  selects a second path (`0x435210`…, handles tagged `| 0x400`) that this card did not read
+  [H: a DirectSound-buffer path].
+- **Voices**: 16 slots of 8 bytes at `0x59FE08`–`0x59FE87`. A one-shot (`0x4345F0`) takes the
+  first free slot; **with all 16 busy it returns and nothing plays — no voice is stolen**
+  (`0x43462E`–`0x43464A`). A looped start (`0x434710`) returns −2 in the same case. Samples: up
+  to 129 (`0x59F400`, index ≤ `0x80`, `0x43460D`); the game uses 67 + 3 jingles + 12 ambient =
+  82 [derived].
+- **Mixed-voice limit** `0x5A5570`: 8 by default (`0x4342A0`), **4 when the `4Channels` option
+  is set** (`0x461CF8` → `0x4382B0(4 or 8)` → `0x4343C0`, which accepts ≤ 8;
+  `0x403B64`–`0x403B73`; registry `4Channels`, `0x402FF1`–`0x40300A`). The mix routines stop after
+  that many voices of the active list (`0x435DAA`–`0x435DB7`); whether the voices beyond the limit
+  still advance is [H].
+- **Voice fields** (`0x4345F0`): `+0x2C` = volume >> 3 (0–31), `+0x2D` = pan 0–30 (clamped,
+  15 = centre), `+0x2E` = the constant 15, `+0x26` = rate (16–1024), `+0x22` flags (one-shot 1;
+  looped 7, plus `+0x23` bit `0x4` from create flag 8). Pan law and the volume curve are [H].
+- **Looped effects** (loop flag set): only `0x13` `HELMSPN2` and `0x42` `HELILOOP`. `ROPECLIM` is
+  **not** looped: the climb re-requests it at two pose positions (§2.21.e).
+- **Looped effects are not positioned after their start [V]:** every tick `0x40DAF0` (from
+  the tick loop, `0x404C5B`) re-sets the volume of channel `0x4645CC` (`HELILOOP`) to
+  140 · `Effects-Volume` / 100 and of `0x4645D0` (`HELMSPN2`) to 60 · `Effects-Volume` / 100,
+  scaled by the transition fade of §2.21.c.6, and to **0** while `0x52C5F8` is set, while no
+  level runs (`0x59F1DC` = 0), while `UseEffects` is off or while `[0x498F1C]+0x48` ≠ 0
+  (`0x40DB00`–`0x40DB9C`, the same for the second channel from `0x40DB9F`). What
+  `0x52C5F8` and that plane field mean is [H] (a pause is the reading). So a thrown helmet's
+  hum does not fade with distance; it is muted, not stopped, by those states.
+
+#### §2.21.e Event → sound for what the engine models
+
+`E` = the `entity` argument (`0` = the hero, `self` = the object, `−1` = unpositioned). "Lock n"
+= `0x40D570` with lock n ticks; otherwise `0x40D5F0`. All are one-shots unless marked loop.
+
+| Event (engine module) | id → file | Call site and trigger | E / lock | Grade |
+|---|---|---|---|---|
+| Hero jump launch, ground jump and rope hop alike (`state.py`, `rope.py`) | `0x16` `HUP` | `0x41071E`, at the end of the launch block `0x4106DE`–`0x410710` (the rope hop at `0x41067B` jumps into it), same tick as vy := −4.0 / −2.0 | 0 | [V] |
+| Landing (`state.py`) | `0x0C` `FALL1` (vol 80) | `0x410DE6`, right after the touchdown test `0x410D79`–`0x410DDC` passes — every touchdown, a pad landing too | 0 | [V] |
+| Duck start (`state.py` `_update_duck`) | `0x09` `DUCK1` | `0x410A73`: Down held (`0x464434` bit `0x4000`), state & `0x109` = 0, slope kind `0x52C574` ≠ 2, not already ducking (state `0x4`, set right after at `0x410A89`) | 0 | [V] |
+| Tumble start (`state.py` `_update_tumb`) | `0x33` `TUMBLE` | `0x410782`: Down held, on the ground, slope kind 2, state `0x8` not yet set (`0x410757`–`0x41077A`) | 0 / lock 30 | [V] |
+| SPIN (`attack.py`) | `0x2B` `SPIN02` (120/200) | `0x411FFC`, every tick the `SPIN` pose position is > `0x200` (§2.14.c) — so at most once per 30 ticks while spinning | 0 / lock 30 | [V]; cadence [derived] |
+| Helmet throw (`helmet.py`) | `0x13` `HELMSPN2` **loop** (vol 60) + `0x30` `THROW1` | spawn `0x42F440`: the loop starts only when channel `0x4645D0` < 0 (`0x42F4B6`–`0x42F4CC`), `THROW1` at `0x42F5DF` | 0 for the loop, self for the throw | [V] |
+| Helmet hits a target | none of its own | no request in the update `0x42F660` before `0x42FA05` [V by scan]; the target makes the sound (the `Pots` and defeat rows) | — | [V] |
+| Helmet caught back (`helmet.py`) | stop `0x13`, then `0x37` `WOODSTP1` | `0x42FA05`/`0x42FA1A` in `0x42F9F0`–`0x42FA27` (the return path, then `0x52C570` := 1) | self | [V] |
+| Hurt with the helmet (`hits.py`) | `0x22` `OUCH` | `0x412EE4` in `0x412EDB`–`0x412F14` (§2.10.d); the helmet loss `0x42E850` also stops `0x13` when the helmet is in flight (`0x42E884`–`0x42E89A`, `0x42E929`–`0x42E939`) | 0 | [V] |
+| Hurt without the helmet = death (`hits.py`) | `0x20` `OHNO` | `0x412ECC` in `0x412E9F`–`0x412ECC` | the toucher (`edx`), but `0x20` ignores distance (§2.21.c.5) | [V] |
+| Pit death (`contact.py`) | `0x20` `OHNO` | `0x410238` in `0x4101B4`–`0x41025A` (death timer 300, vy −6.0) | 0 | [V] |
+| Death burst (§2.22), death timer = 250 (`state.py`) | `0x43` `DIEXPLOS` | `0x43001B` in `0x42FFB0` (called from `0x4102AA`–`0x4102FB`) | 0 | [V] |
+| Life lost / game over (`state.py`) | none | no request in `0x41025F`–`0x4102FB` other than the row above; the game-over banner `0x427940(2)` requests no effect and no jingle [V by scan] | — | [V] |
+| Stomp bounce on an enemy (`hits.py`) | `0x02` `BOUNCE3` | `0x412E10` in `0x412D90` | 0 | [V] |
+| `Henchlemming` take-off (`enemies.py`) | `0x19` `JUMPX` (vol 150) | `0x42DF1D` in `0x42DEFE`–`0x42DF22` (§2.13.c) | self | [V] |
+| `Henchlemming` landing (`enemies.py`) | `0x0D` `FALL2` (vol 80) | `0x42DF6C` in `0x42DF69`–`0x42DF82` | self | [V] |
+| Enemy defeat `0x42CD00` (`hits.py`) | `0x43` `DIEXPLOS` + `0x39` `YIPPEE` | `0x42CDD1`, `0x42CDDC` (§2.14.h) — `JUMPX` is the lemming's, **not the hero's** jump | self | [V] |
+| `Pots` hit by a projectile (`hits.py`) | `0x11` `HELMHIT1` (100/220) | `0x42C087`, only when the hitter is not the hero (`0x42C07A`–`0x42C087`) | self | [V] |
+| `Pots` shattered (`hits.py`) | `0x1C` `POTBREAK` | `0x42C5CD` in `0x42C575`–`0x42C5DB` | self | [V] |
+| `Pots` update bounce | `0x3E` `POTBNCE2` | `0x42C1F3`: falling and y reached `+0x7C` → vy −5.0, `+0x80` := 24 (`0x42C1C8`–`0x42C1F3`) | self | [V] code; which visible motion it is [H] |
+| Coin bounce (`moneybag.py`) | `0x04` `COINBNCE` (an `Items` object: `0x1F` `MTLBNCE3`) | `push 4 / jmp` at `0x42C7E3` → call `0x42C925`; items take `0x42C922` (`+0x84` ≥ 0) | self | [V] |
+| Coin pickup (`moneybag.py`, `hud.py`) | `0x05` `COINS` | `0x42C8D3` in `0x42C7EA`–`0x42C915` (also on the 100th coin, `0x42C817`) | self / lock 10 | [V] |
+| `Items` `UP` = extra life (`hits.py`) | `0x03` `1UP` | `0x42CA45` (`0x42CA25`–`0x42CA3D`) | self | [V] |
+| `Items` `HELM`, and the dropped spare helmet (`helmet.py`) | `0x14` `FANFARE` | `0x42C8E0` (`0x42C8DD`–`0x42C90B`); spare `0x42E790` in `0x42E760` | self | [V] |
+| Weapon icon pickup | `0x40` `PICKUP4` | `0x42CCB2` (ammo table `0x466848`, capped 99) | self | [V]; not modelled |
+| `Moneybag` landing (`moneybag.py`) | `0x4A` → `POTBNCE2` at rate 300 | `0x4283DE` in `0x4283DB`–`0x4283EA`; the hit itself has none (no other request in `0x428210`–`0x4283FB`) | self | [V] |
+| `Jumppad` touch (`jumppad.py`) | `0x3F` `POTBNCE1` | `0x433F7A`, first tick of a touch, re-armed when the touch test fails (`0x433F6D`–`0x433F96`) | self | [V] |
+| `Jumppad` launch (`jumppad.py`) | `0x35` `WOOAAH` | `0x433FDE` (`0x433FB5`–`0x433FDE`, §2.15.g) | 0 / lock 40 | [V] |
+| `Rope` grab (`rope.py`) | none | no request in the grab test `0x413D60`–`0x413E31` [V by scan] | — | [V] |
+| `Rope` climb (`rope.py`) | `0x27` `ROPECLIM` | `0x4117F1` (up) / `0x411894` (down) when the `CLIM` pose position is exactly `0x300` or `0xB00` (`0x4117C8`–`0x4117F9`, `0x411848`–`0x41189C`) | 0 | [V] |
+| Entry puff, timer 120 (`entry.py`) | `0x2F` `TDOREXPL` | `0x42B31C` in `0x42B2D0` (§2.20.c) | self | [V] |
+| Entry drop, timer 0 (`entry.py`) | `0x45` `TDOROPEN` | `0x42B1AF` | self | [V] |
+| Entry landing / respawn lock end (`entry.py`) | `0x1A` `LETSGO` | `0x42B238` (landing) / `0x42B120` (respawn, E = 0) | self / 0 | [V] |
+| `Lorock` touch puff (`lorock.py`) | `0x2F` `TDOREXPL` | `0x42B2D0` called at `0x433AB4` (§2.18) | the hat | [V] |
+| `Lorock` leaves (`lorock.py`) | `0x1B` `LOROKZIP` (rate 300) | `0x433D77` (`0x433D47`–`0x433DAA`, §2.18.d) | self | [V] |
+| `Revive` first touch (`state.py`) | `0x21` `OK` | `0x4278AF` (`0x427837`–`0x4278AF`) | self | [V] |
+| `Exit` / level complete (`state.py`) | none | no request in the `Exit` handler `0x427670`–`0x42775F` [V by scan]. `FANFARE` is the helmet pickup and `YIPPEE` the freed lemming, not level-end sounds. The only jingle request is `0x40D860(2)` (`WORLDEND`) in the kind-6 banner (`0x427BF9`) | — | [V] |
+| Weapon wheel open / close / cycle (not modelled) | `0x17` `ICONIN` / `0x18` `ICONOUT` / `0x41` `ICONSLCT` | `0x430C4A` / `0x430D05` / `0x430E07` (§2.14.f) | E = the wheel / 0 / 0 | [V] |
+| Run steps | **none** | `GRSTEP02` (`0x10`), `SNDSTEP1` (`0x29`) and `WOODSTP2` (`0x38`) are never requested; `SNDSTEP2` (`0x2A`) only by the handler `0x41F700`. The hero has no footstep sound [V by scan of all 132 call sites] | — | [V] |
+
+Other hero sounds the engine does not model yet [V call sites; triggers by clip tag]: `EDGE` teeter
+`0x35` lock 40 (`0x411DCB`), `DIZZ` `0x07` lock 60 at pose 3 (`0x411E30`), `BRAK` skid `0x34`
+lock 9 (`0x411F6C`), `PUSH` `0x25` every 32 ticks of `0x52C564` (`0x411D20`), the `HELI` clip's
+`0x42` loop (started at `0x41208C`, stopped at `0x4120A0` when the clip changes; channel
+`0x4645CC`), water `0x15`/`0x08` (`0x4116A3`, `0x4116C1`), weapon-4 throw `0x31` (`0x4108F2`),
+`DIG1` `0x06` lock 20 (`0x41032C`). `0x4166CD` plays `0x1A` when a key combination in the input
+builder sets the debug flag `0x4645B8` (§2.10.a, the F1/F2/F3 keys) [V write; the keys H].
+
+**Never requested** (ids): `0x00`, `0x0F`, `0x23`, `0x24`, `0x28` (all `BOUNCE1`), `0x10`, `0x26`,
+`0x29`, `0x38`, `0x3A`, `0x3B`, `0x4E` — so `BOUNCE1`, `GRSTEP02`, `SNDSTEP1`, `WOODSTP2`, `ZAP1`
+and `ZAP2` are loaded and never played [V by scan: 132 call sites, the 4 jump-in blocks
+followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
+
+#### §2.21.f Jingles and ambience (context; not effects)
+
+- **Jingles** [V]: table at `0x4624C8`, same record shape: `GAMEOVER`, `LEVELEND`, `WORLDEND`
+  (vol 255), file `JINGLES\%s.WAV` (`0x4634DC`), loaded **on demand** by `0x40D8E0`: `GAMEOVER` at
+  start-up (`0x403631`), and per map the selector frees 1 and 2 and loads `WORLDEND` (map-table
+  byte `0x466458` bit 1) or `LEVELEND` (bit 0) (`0x417D8A`–`0x417DBB`). Played only by
+  `0x40D860`, whose single caller requests index 2 (`0x427BF9`); it sets `0x52C594` (1 or `0x20`)
+  which ducks the CD-music volume while it counts down (`0x40F530`). That `LEVELEND` and
+  `GAMEOVER` are loaded but never requested is [V by scan]; why is Q68.
+- **Ambience** [V]: table `0x462508`, six stems `MEDIEV`, `VILLAG`, `HAUNTD`, `CANYON`, `EDWORL`,
+  `AMAZON`, files `AMBIENT\%s_L.WAV` / `_R.WAV`, started by `0x40D9A0` as two looped voices panned
+  0 and 30 (`0x40DA4D`–`0x40DA85`), gated by `UseAmbient` `0x461CF0`, faded by `0x40DAF0` each
+  tick. Out of scope here; for a later card.
+
+#### §2.21.g Builder list: the engine's audio layer [design; nothing here is built]
+
+1. **Library**: `pyproject.toml` has `dependencies = []` and `play` uses ctypes + SDL2
+   (`sdl_window.py`); there is no `pygame`. Use **SDL2_mixer through ctypes** the same way
+   (`ctypes.util.find_library("SDL2_mixer")`; present as `libSDL2_mixer-2.0.so.0` in the dev
+   container [M]): `Mix_OpenAudio(22050, AUDIO_S16LSB, 2, 512)`, `Mix_AllocateChannels(8)`
+   (the default limit; 4 with a `--4channels` switch, §2.21.d), `Mix_LoadWAV_RW` per file,
+   `Mix_PlayChannel(-1, chunk, 0 or -1)`, `Mix_Volume`, `Mix_SetPanning`, `Mix_HaltChannel`.
+   No library → one warning line and silent play, never an exit (the game is playable mute).
+   Rate ≠ 256: resample once at load (linear, stdlib only) into a per-id chunk, cached.
+2. **Data**: a new `engine/sound.py` (pure, no I/O): the 99-row table (id, stem or alias
+   target, volume, rate, loop) as constants — names and numbers from §2.21.a only; and
+   `sound_volume_pan(entity_xy, plane_depth, scroll, hero_x, id, fade)` implementing §2.21.c.3–7
+   exactly with integer truncation (a known-answer test per branch: depth 76/77/176/177, dx 12/13,
+   dx 27, dy 22, id `0x20`, fade ±32, master 100 with v < 10 dropped).
+3. **Events, not audio, in the tick**: `GameState.sounds: list[SoundEvent]` with
+   `SoundEvent(tick, id, x, y, plane, channel_key)` appended by the rules; cleared by the
+   caller after reading, **not** part of `Snapshot` or the `solve` dedupe key (it is output, like
+   a log). The lock of `0x40D570` **is** state (it changes which later requests play): keep it in
+   `GameState` as a per-id counter dict, decremented once per tick, and include it in
+   `Snapshot`. Move `entry.sounds` onto this queue.
+4. **Emit sites** = the rows of §2.21.e that the engine models: jump `0x16`, landing `0x0C`,
+   duck `0x09`, tumble `0x33`/30, SPIN `0x2B`/30, helmet throw (`0x13` loop start + `0x30`),
+   helmet caught (stop + `0x37`), hurt `0x22`/`0x20`, pit `0x20`, death burst `0x43`, stomp
+   `0x02`, `Henchlemming` `0x19`/`0x0D`, defeat `0x43`+`0x39`, `Pots` `0x11`/`0x1C`, coin bounce
+   `0x04`, coin pickup `0x05`/10, `UP` `0x03`, `HELM` `0x14`, `Moneybag` landing `0x4A`,
+   `Jumppad` `0x3F` and `0x35`/40, rope climb `0x27`, entry `0x2F`/`0x45`/`0x1A`, `Lorock`
+   `0x2F`/`0x1B`, `Revive` `0x21`. Loops: a `start_loop(key)`/`stop_loop(key)` pair with keys
+   `"helmet"` and `"heli"` instead of channel numbers.
+5. **Runtime only**: `play` resolves `$LOMAX_GAME_DIR/SFX` (or the `SFX` beside the resolved
+   `LOMAX.EXE`), opens files read-only, lazily on the first request of each file, and caches the
+   decoded chunk; it validates the same header fields as `0x4382D0` with the stdlib `wave`
+   module and skips a bad file with one warning. Never write, copy or hash a WAV; tests use
+   synthetic WAVs generated in `tmp_path` (silence or a counter pattern).
+6. **Headless**: `slice` prints one line per event, `sound: tick N id 0xNN FILE` (FILE = the
+   stem or the alias target's stem), in tick order, and opens no audio device. `play` sets
+   nothing by default; CI and tests run `play` with `SDL_AUDIODRIVER=dummy` (and
+   `SDL_VIDEODRIVER=dummy`), and the audio tests must pass with no SDL2_mixer at all (skip the
+   device test, keep the event tests).
+7. **Known-answer tests per event class** on synthetic levels (no game data): a jump on flat
+   floor → exactly `0x16` at the launch tick and `0x0C` at the touchdown tick; SPIN held for 64
+   ticks → `0x2B` at most every 30 ticks; a coin landing → `0x04`, a pickup → `0x05` and a second
+   pickup within 10 ticks → no event; a `Jumppad` touch then launch → `0x3F` then `0x35`; a helmet
+   throw and catch → loop start, `0x30`, loop stop, `0x37`; a `Henchlemming` stomp → `0x02`; the
+   entry → `0x2F` at 120, `0x45` at 240, `0x1A` at the landing; an object on a depth-64 plane →
+   no event played (filtered by the volume rule, still logged as dropped).
+
 ## 3. `SFX/*.WAV` **[V]**
 
 All 82 audio files (`SFX` 67, `AMBIENT` 12, `JINGLES` 3) are RIFF/WAVE, PCM
 mono, 22,050 Hz, 16-bit, with a plain 44-byte header — exactly the format the
 loader documents for replacements `[S2]`. Durations: 31.4 s, 56.2 s, 11.4 s.
+
+The executable's loader checks exactly these fields at fixed header offsets and drops a file
+that differs (§2.21.b) [V]. The 67 `SFX` names match the sound table one for one; the id →
+file map, the request rules and the event map are §2.21.
 
 ## 4. `MUSIC/*.DAT` — a trap **[D]**
 
@@ -5291,6 +5579,11 @@ lower-case glyphs (§2.18.e).
 `Extra` subkeys used by the existing loader for its own options `[S3]`. Window
 size is stored as `WinW`/`WinH` `[S3]`. There are no save files: progress is a
 password `[S1]` `[S2]`.
+
+Sound values read and written by `LOMAX.EXE` under `System` [V, §2.21]: `UseEffects`
+(`0x461CEC`), `Effects-Volume` (`0x464578`, 0–100), `UseAmbient` (`0x461CF0`),
+`Ambient-Volume`, `UseCD`, `CD-Volume` (`0x464574`) and `4Channels` (`0x461CF8`: 4 mixed
+voices instead of 8) (`0x402F49`–`0x40300A`).
 
 ## 8. Password format **[D]**
 

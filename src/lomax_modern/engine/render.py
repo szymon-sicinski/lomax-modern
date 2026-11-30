@@ -45,7 +45,7 @@ from .backdrop_geom import (
 )
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
-from .entry import apply_fade, draw_banner, draw_puff, draw_trapdoor
+from .entry import _blit_layers, apply_fade, draw_banner, draw_puff, draw_trapdoor
 from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
 from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
@@ -323,6 +323,21 @@ def draw_enemies(
             e.x + dx - cam_x,
             e.y + pose.dy - cam_y,
         )
+
+
+def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) -> None:
+    """Blit each live ``Pots`` as ``Krug`` ``CLAY`` pose 0 at its placement origin (§2.14.h).
+
+    Opened pots (state 1/2) stay at pose 0; the lid fly-off, stretch/squash hop, ROCK and
+    BOOM debris are not drawn [H].  Nothing is drawn without the clip or once shattered.
+    """
+    clip = level.pot_clip
+    if clip is None or not clip.poses:
+        return
+    for pot in state.entities.pots:
+        if not pot.exists or pot.state == 3:  # hits.POT_SHATTERED
+            continue
+        _blit_layers(fb, clip.poses[0], palette, pot.x - cam_x, pot.y - cam_y)
 
 
 def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: int) -> None:
@@ -781,6 +796,7 @@ def render_tiles(
         skip_henc=bool(level.enemy_clips),
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
+    draw_pots(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_moneybag_markers(fb, state, cam_x, cam_y)
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)

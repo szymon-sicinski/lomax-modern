@@ -14,6 +14,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
   `level complete: press Esc to quit` line), Ctrl-C exits cleanly with code 0 and the final
   `play:` line. `run_slice` gains `stop_on_end` (default `True`) and accepts `max_ticks=None`.
 
+### Fixed
+
+- HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
+  parts; maintainer direction, not original draw order).
+
 ### Added
 
 - **The hero's death sequence (FL32), docs only.** New `docs/file-formats.md` §2.22 (Q69),
@@ -22,6 +27,15 @@ Versioning: [Semantic Versioning](https://semver.org/).
   `0x43`; the per-particle model, the death kinds that get it (not water), the recordings
   checked (no original death found), a builder list and known-answer tests for the engine
   fix. §2.10.d's "death clip [H]" is withdrawn; §2.6.2.a row 9 is updated.
+- **Sound effects in the original (FL31), docs only.** New `docs/file-formats.md` §2.21 reads
+  the effect path of `LOMAX.EXE`: the 99-record id → `SFX/*.WAV` table at `0x461D08` (volume,
+  rate, loop flag, aliases), start-up loading with the header checks, the request routine's
+  gates and its distance, depth, pan and fade rules, the per-id retrigger lock, the 16-voice
+  mixer (8 mixed, 4 with `4Channels`, no stealing), the two looped effects, and an event →
+  sound table with call sites for every event the engine models (jump `HUP`, landing
+  `FALL1`, SPIN `SPIN02`, helmet, coins, pads, rope, entry, `Lorock`, defeats). It ends with a
+  builder list for an SDL2_mixer (ctypes) audio layer fed by a sound-event queue. File names
+  and ids only; no audio data. Q68 added.
 - **Level entry: the `Start` trapdoor drop, the `LET'S GO!` banner, the respawn lock (FL30).**
   New `engine/entry.py` builds `docs/file-formats.md` §2.20: the hero is frozen and hidden in
   the trapdoor for 240 ticks (puff at 120, trapdoor from 104), drops with vy +4.0, lands, and
@@ -58,6 +72,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`Pots` were invisible in `play`/`slice`.** `Level.pot_clip` (`Krug` `CLAY` from
+  `MAIN.WLD`, `load_pot_clip`) is now drawn by `render.draw_pots` for every existing,
+  unshattered pot at its placement origin (pose 0; hop, lid, ROCK and BOOM not drawn [H]).
+  No gameplay change.
 - **Horizontal movement table (FL27, FL22 cause 2).** `step_player` replaces the instant
   `vx = +-2.0` with the original's table at VA `0x464450` (`docs/file-formats.md` §2.17.d):
   per-tick acceleration 0.125 toward a maximum of 3.0 (4.0 while run is held, new
