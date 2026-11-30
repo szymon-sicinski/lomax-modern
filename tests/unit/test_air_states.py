@@ -147,6 +147,11 @@ def test_moving_jump_lands_with_no_lnd1(tmp_path) -> None:
             break
     assert player.on_ground
     assert select_clip(player)[0] != LAND
+    for _ in range(40):  # the landing speed decays at 0.09375/tick (§2.17.d row 1)
+        step_player(level, player, Input())
+        if player.vx == 0.0:
+            break
+    assert player.vx == 0.0
     for _ in range(12):
         step_player(level, player, Input())
         assert select_clip(player)[0] == STAND

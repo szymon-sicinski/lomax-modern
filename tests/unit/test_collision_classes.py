@@ -118,7 +118,8 @@ def test_floor_does_not_block_sideways(tmp_path) -> None:
 
 def _rising_right(level, feet_bottom, vy_after_gravity):
     """A player at column 1 (feet_x 20 -> 22) moving right with a given vy."""
-    player = Player(x=14.0, y=feet_bottom - 14.0, vy=vy_after_gravity - 0.375)
+    # vx 1.875 + the air row's 0.125 accel (§2.17.d) = the 2.0 the geometry assumes.
+    player = Player(x=14.0, y=feet_bottom - 14.0, vx=1.875, vy=vy_after_gravity - 0.375)
     _run(level, player, Input(right=True))
     return player
 

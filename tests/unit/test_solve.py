@@ -10,6 +10,7 @@ import pytest
 
 from lomax_modern.cli import main
 from lomax_modern.engine import Input, load_level, new_game_state, run_slice
+from lomax_modern.engine import solve as solve_module
 from lomax_modern.engine.run import parse_input_script
 from lomax_modern.engine.solve import (
     _SETTLE,
@@ -271,10 +272,11 @@ def test_a_prefix_is_played_first_and_kept_in_the_witness(tmp_path: Path) -> Non
 
 # --- FL20: Rope, Jumppad and the coin goal --------------------------------------
 
-# An upper tier (row 5) that a plain jump cannot reach: measured on this engine, the
-# highest plain jump rises 62 px, the tier surface is 80 px above the lower floor.
-TIER = (5, 13)
-TIER_FLOOR_Y = 5 * 16
+# An upper tier (row 4) that a plain jump cannot reach: the highest plain jump rises
+# 81.5 px (FL26; with the FL27 momentum a row-5 tier, 80 px up, became a plain moving
+# jump), the row-4 tier surface is 96 px above the lower floor.
+TIER = (4, 13)
+TIER_FLOOR_Y = 4 * 16
 UPPER_EXIT = (EXIT, W * 16 - 8, TIER_FLOOR_Y, 0, (1,), None)
 ROPE_X = 208
 ROPE_ENTRY = (ROPE, ROPE_X, 50, 0x100, (3,), None)  # grab span: feet y 70..166
@@ -357,7 +359,11 @@ def _walk(level, inputs):
 
 def test_rope_is_the_only_link_solve_finds_it_and_slice_replays(tmp_path: Path) -> None:
     level, path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
-    result = solve(level, enemies=False, node_limit=20_000, time_limit=120)
+    # SMALL_PLANS, not the default set: with the FL27 movement table the default plans
+    # cost ~0.1 s per landing state here (89 s of the 90 s pre-check budget), a clock race.
+    result = solve(
+        level, enemies=False, plans=SMALL_PLANS, node_limit=20_000, time_limit=120
+    )
     assert result.found, result.cause
     state, seen = _walk(level, result.inputs)
     assert seen["rope"] and state.complete
@@ -381,8 +387,12 @@ def test_a_jumppad_is_the_only_link_solve_finds_it_and_slice_replays(
 
 
 def test_cli_solve_finds_the_rope_route(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The CLI has no plan switch: swap the default plan set for the small one (see above).
+    monkeypatch.setattr(solve_module, "default_plans", lambda: SMALL_PLANS)
     for name, entries, tier in (("rope", ROPE_LEVEL, TIER),):  # pad: see the solve test
         sub = tmp_path / name
         game = _game(sub, entries, tier=tier)
@@ -452,10 +462,11 @@ def test_macro_release_left_and_right(tmp_path: Path) -> None:
         assert log[0] == [] and log[1] == [side, "jump"]  # idle first, then a NEW press
         ends[side].append(state.player.centre_x)
     assert max(ends["left"]) < ROPE_X < min(ends["right"])
-    # the release alone (no direction kept) re-grabs the rope after its 10-tick delay
+    # the release alone no longer re-grabs (FL27, §2.17.d): the -2.0 release speed decays
+    # at only 0.03125/tick in the air, so the hero drifts off the rope instead of dropping
     bare = ([(Input(), 1), (Input(left=True, jump=True), 1)], 70)
     state, _log = _run_plan(blob, level, bare, LIVES, mode="hang")
-    assert state.player.on_rope
+    assert not state.player.on_rope
 
 
 def test_macro_step_off_at_the_top(tmp_path: Path) -> None:
@@ -538,7 +549,7 @@ def test_mutation_pads_off_the_pad_level_is_exhausted(tmp_path: Path) -> None:
 
 def test_reach_reports_what_was_tried(tmp_path: Path) -> None:
     level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
-    r = reach(level, node_limit=20_000, time_limit=120)
+    r = reach(level, plans=SMALL_PLANS, node_limit=20_000, time_limit=120)
     assert r.found and r.rope_tried > 0 and r.rope_hangs > 0
     level, _path = _level(tmp_path / "p", PAD_LEVEL, tier=PAD_TIER)
     r = reach(level, plans=SMALL_PLANS, node_limit=20_000, time_limit=120)

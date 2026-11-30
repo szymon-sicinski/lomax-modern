@@ -18,6 +18,7 @@ from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
 from .attack import attack_report
 from .contact import contact_report
+from .critters import critters_report
 from .enemies import enemies_report
 from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .entry import entry_report, fast_forward_entry
@@ -182,6 +183,8 @@ class SliceReport:
     ropes: str = ""
     #: The ``jumppads:`` block (:func:`lomax_modern.engine.jumppad.jumppads_report`, FL18).
     jumppads: str = ""
+    #: FL29: the ``critters:`` line and its rules line (:mod:`lomax_modern.engine.critters`).
+    critters: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
     lorock: str = ""
     #: FL30: the ``entry:``/``respawn:`` lines (:func:`lomax_modern.engine.entry.entry_report`)
@@ -313,6 +316,8 @@ class SliceReport:
             lines.append(self.jumppads)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
+        if self.critters:
+            lines.append(self.critters)
         if self.lorock:
             lines.append(self.lorock)
         if self.player_anim:
@@ -535,6 +540,7 @@ def run_slice(
         hits=hits_report(state),
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
+        critters=critters_report(state),
         lorock=lorocks_report(state),
         entry=entry_report(state),
         witness_note=witness_note,

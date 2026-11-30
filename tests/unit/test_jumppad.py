@@ -366,7 +366,8 @@ def test_horizontal_control_unchanged_in_the_air(tmp_path: Path) -> None:
     x0 = state.player.x
     for _ in range(5):
         state.tick(Input(right=True))
-    assert state.player.x == x0 + 10.0
+    # vx ramps 0.125/tick from rest in the air (§2.17.d row 0): 0.125 * (1+2+3+4+5)
+    assert state.player.x == x0 + 1.875
 
 
 @pytest.mark.parametrize("tick,spins", [(1, False), (2, False), (3, False), (4, True)])

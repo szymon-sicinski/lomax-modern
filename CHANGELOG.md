@@ -34,9 +34,25 @@ Versioning: [Semantic Versioning](https://semver.org/).
   and a `lorock rules` line naming every `[H]` (box offsets per Q65, language 0, random source,
   window reuse, `PUFF` only). Snapshots carry the Lorock state. No game text is stored or
   printed.
+- **Ambient critters (FL29, `engine/critters.py`, file-formats §2.19).** The two `Birds` cross
+  the sky behind plane 11 (re-seed windows, six-call re-seed, flap rates), the `Ufos` spawner
+  sends a bug up every p0 ticks (depth 147/148 behind the hero, 152/154 in front, cap 61), and
+  the 19 `Beestjes` walk, pause, turn and fly off on life end, ledge or hero touch. Own MSVC
+  `rand` stream (never `GameState.rand`), read-only on gameplay, `Snapshot.critters` round-trips
+  exactly (old saves load fresh), slice prints `critters: ...` plus the `[H]` list; the backdrop
+  report no longer claims Birds are not drawn. `ScrollMap` geometry moved to `backdrop_geom.py`.
 
 ### Fixed
 
+- **Horizontal movement table (FL27, FL22 cause 2).** `step_player` replaces the instant
+  `vx = +-2.0` with the original's table at VA `0x464450` (`docs/file-formats.md` §2.17.d):
+  per-tick acceleration 0.125 toward a maximum of 3.0 (4.0 while run is held, new
+  `Input.run`, Right Ctrl in the default keymap), air momentum that decays 0.03125/tick with no
+  key held, and a 0.09375/tick ground deceleration. Rows 0, 1, 4 and 5 are modelled
+  (`MOVE_ROW_*` in `entities.py`); slope and push rows are not. The facing follows the held
+  key. Every replay changes: synthetic-level tests were re-measured, and the real-L1 `solve`
+  result is reported on the PR. `WALK_SPEED` stays for the Tonn barrel and the solver's cost
+  estimate only.
 - **Level-triggered jump (FL26, FL22 cause 1).** `Keymap.update` now maps `jump` to the held
   key and `step_player` launches only with the hold counter released (`jump_hold < 0`);
   the counter is written `-1` on every tick the button is not held and the touchdown reset is

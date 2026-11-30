@@ -13,6 +13,13 @@ from dataclasses import dataclass, field
 from random import Random
 
 from .contact import end_hurt_tick, step_contact, step_dying, step_hurt
+from .critters import (
+    Critters,
+    capture_critters,
+    new_critters,
+    restore_critters,
+    step_critters,
+)
 from .enemies import apply_tuple, enemy_to_tuple, new_enemies, step_enemies
 from .entities import (
     AIR_POSE2_MAX_VY_MOVING,
@@ -47,6 +54,10 @@ from .entities import (
     LANDING_TICKS,
     MAX_FALL,
     MAX_LIVES,
+    MOVE_ROW_AIR,
+    MOVE_ROW_AIR_RUN,
+    MOVE_ROW_FLAT,
+    MOVE_ROW_FLAT_RUN,
     REVIVE_SLACK_BELOW_PX,
     ROPE_HOP_VY,
     ROPE_RELEASE_VX,
@@ -61,12 +72,12 @@ from .entities import (
     STA2_RATE,
     START_FEET_OFFSET_Y,
     STARTING_LIVES,
-    WALK_SPEED,
     Entities,
     Exit,
     Input,
     Player,
     Revive,
+    approach,
 )
 from .entry import (
     EntryState,
@@ -677,6 +688,7 @@ def step_player(
     if rope_hop:
         player.on_ground = True  # [V] the rope's release cleared state bit 0x1
         can_throw = False  # the release returns before the rope's own throw test
+    grounded_at_start = player.on_ground  # the movement-table row (§2.17.d)
     spin_was_active = player.spin_active
     throw_was_active = player.throw_active
     player.throw_started = player.throw_release_now = False
@@ -706,26 +718,47 @@ def step_player(
             player.jump_hold = 0
             player.jump_lockout = 0
             player.jump_straight = False
+    key_dir = 0
     if inp.down and player.on_ground:
         # [H] Holding Down on the ground suppresses horizontal input, so the
         # crouch always starts from rest; airborne input is unaffected.
         player.vx = 0.0
-    elif inp.left and not inp.right:
-        player.vx = -WALK_SPEED
-    elif inp.right and not inp.left:
-        player.vx = WALK_SPEED
     else:
-        player.vx = 0.0
+        # §2.17.d: accel / approach on the table row chosen from the grounded state at
+        # the start of the tick (``grounded_at_start``, before any throw hop).
+        row = (
+            (MOVE_ROW_FLAT_RUN if inp.run else MOVE_ROW_FLAT)
+            if grounded_at_start
+            else (MOVE_ROW_AIR_RUN if inp.run else MOVE_ROW_AIR)
+        )
+        vx = player.vx
+        if inp.left and not inp.right:
+            key_dir = -1
+            if vx < row.max_left:
+                vx = approach(vx, 0.0, row.over_speed_decay)
+            else:
+                vx = max(vx - row.accel, row.max_left)
+        elif inp.right and not inp.left:
+            key_dir = 1
+            if vx > row.max_right:
+                vx = approach(vx, 0.0, row.over_speed_decay)
+            else:
+                vx = min(vx + row.accel, row.max_right)
+        else:
+            vx = approach(vx, 0.0, row.no_key_decay)
+        player.vx = vx
     if rope_hop:
         player.vx = ROPE_RELEASE_VX * player.facing  # [V] 0x42A06E-0x42A0C9
+        key_dir = 0
 
     # Moving-animation bookkeeping: the pose advances at the original's rate
-    # (``pose_rate_px256``).  The facing is the sign of the current velocity and
-    # is kept when the player stops, so a standing player still faces where they
-    # were going; the pose resets when they stop.
+    # (``pose_rate_px256``).  The facing follows the held direction key, else the
+    # sign of the current velocity, and is kept when the player stops, so a standing
+    # player still faces where they were going; the pose resets when they stop.
+    if (player.vx != 0.0 or key_dir) and not player.spin_active:
+        # facing is frozen while spinning [V] §2.14.c
+        player.facing = key_dir or (1 if player.vx > 0 else -1)
     if player.vx != 0.0:
-        if not player.spin_active:  # facing is frozen while spinning [V] §2.14.c
-            player.facing = 1 if player.vx > 0 else -1
         advance_pose(player, pose_rate_px256(player.vx))
     else:
         player.anim_phase = 0
@@ -933,9 +966,14 @@ class GameState:
     #: FL30 (§2.20): the level-entry state; ``None`` = no entry (legacy behaviour).
     entry: EntryState | None = None
 
+    #: FL29: ambient critters (own object, own random stream); built from the level when ``None``.
+    critters: Critters | None = None
+
     def __post_init__(self) -> None:
         if self.camera is None:
             self.camera = CameraRig.snap(self.level, self.player)
+        if self.critters is None:
+            self.critters = new_critters(self.level)
 
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
@@ -948,6 +986,7 @@ class GameState:
             step_pots(self)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
+            step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
             step_lorocks(self)  # so does the wizard's hat (FL28)
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
@@ -1288,6 +1327,8 @@ class Snapshot:
     moneybags: tuple[tuple, ...] = ()
     coins_live: tuple[tuple[int, ...], ...] = ()
     coin_sources: dict = field(default_factory=dict)
+    #: FL29: the ambient critters (:func:`critters.capture_critters`); empty loads as fresh.
+    critters: dict = field(default_factory=dict)
     #: FL28: per Lorock the flat tuple of :func:`lorock.capture_lorocks`.  Defaults let old saves load.
     lorocks: tuple[tuple, ...] = ()
     #: FL30: the :class:`~lomax_modern.engine.entry.EntryState` fields (``None`` = no entry).
@@ -1358,6 +1399,7 @@ class Snapshot:
             "pad_platform": self.pad_platform,
             "jumppads": [list(p) for p in self.jumppads],
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
+            "critters": self.critters,
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
             "lorocks": [list(lorock) for lorock in self.lorocks],
@@ -1431,6 +1473,7 @@ class Snapshot:
             pad_platform=data.get("pad_platform", -1),
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
+            critters=data.get("critters", {}),
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
@@ -1499,6 +1542,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_ropes(state),
         **capture_jumppads(state),
         **capture_moneybags(state),
+        **capture_critters(state),
         **capture_lorocks(state),
         **capture_entry(state),
     )
@@ -1576,5 +1620,6 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
     restore_moneybags(state, snapshot)
+    restore_critters(state, snapshot)
     restore_lorocks(state, snapshot)
     restore_entry(state, snapshot)
