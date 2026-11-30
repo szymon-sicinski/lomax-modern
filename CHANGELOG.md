@@ -16,6 +16,12 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The hero's death sequence (FL32), docs only.** New `docs/file-formats.md` §2.22 (Q69),
+  read from `LOMAX.EXE`: `OHNO` loops for the 49 ticks before death timer 250, then the hero
+  is hidden and `0x42FFB0` spawns the `PLOP` burst and 96 `Confetti` particles with sound
+  `0x43`; the per-particle model, the death kinds that get it (not water), the recordings
+  checked (no original death found), a builder list and known-answer tests for the engine
+  fix. §2.10.d's "death clip [H]" is withdrawn; §2.6.2.a row 9 is updated.
 - **Level entry: the `Start` trapdoor drop, the `LET'S GO!` banner, the respawn lock (FL30).**
   New `engine/entry.py` builds `docs/file-formats.md` §2.20: the hero is frozen and hidden in
   the trapdoor for 240 ticks (puff at 120, trapdoor from 104), drops with vy +4.0, lands, and
