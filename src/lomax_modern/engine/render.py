@@ -39,6 +39,7 @@ from ..renderer import Framebuffer, head_palette565
 from .entities import Player
 from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
+from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
 from .state import CameraRig, GameState, select_clip
 
@@ -802,7 +803,9 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        bag_draw_sprites(pad_draw_sprites(level, state), state),
+        bag_draw_sprites(
+            lorock_draw_sprites(level, state, pad_draw_sprites(level, state)), state
+        ),
         sprite_palette,
         cam_x,
         cam_y,
@@ -810,6 +813,7 @@ def render_tiles(
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_moneybag_markers(fb, state, cam_x, cam_y)
+    draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
 
     # Clip choice is data: the pure selector names a (tag, pose index) pair, the
@@ -851,6 +855,9 @@ def render_tiles(
         sx = int(state.player.x) - cam_x
         sy = int(state.player.y) - cam_y
         fb.fill_rect(sx, sy, state.player.width, state.player.height, COLOUR_PLAYER)
+
+    # FL28: the wizard's text box, in screen space, before the HUD.
+    draw_text_boxes(fb, level, state, sprite_palette)
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:

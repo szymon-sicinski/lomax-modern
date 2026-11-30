@@ -6,6 +6,19 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Lorock: the wizard's hat, the wizard and the text box (FL28).** New
+  `engine/lorock.py` builds `docs/file-formats.md` §2.18: the bobbing hat with four `STAR`
+  particles, the touch (hero box vs the `HAT` box), the `APPE` hop with the engine's floor
+  probe, `LAND`, the talk loop with its random clip/timer choices, the 100/80 px leave test,
+  `DISA` (60 ticks), re-arm, and a screen-space text box read at run time from the user's own
+  `GAME.TXT` (§2.18.f grammar) in the `MAIN` `Cset` font. The hero is never written. `slice`
+  prints `lorock: touched at tick N, box at tick M, left at tick K`, a counts-only detail line
+  and a `lorock rules` line naming every `[H]` (box offsets per Q65, language 0, random source,
+  window reuse, `PUFF` only). Snapshots carry the Lorock state. No game text is stored or
+  printed.
+
 ### Fixed
 
 - **Horizontal movement table (FL27, FL22 cause 2).** `step_player` replaces the instant
@@ -26,6 +39,15 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **How the hero enters a level (FL25), docs only.** New `docs/file-formats.md` §2.20 reads the
+  original's level start from the executable and checks it against two recordings. The "box"
+  is the `Start` placement drawn with `MAIN`'s `Trapdoor`. The hero waits inside it, frozen and
+  hidden, for 240 ticks. The trapdoor appears in a puff at tick 120 and drops him at vy +4.0.
+  He lands about 20 ticks later, when the `LET'S GO!` banner appears and control starts.
+  The section covers the input lock, the camera, the fade, the draw order, a builder list with
+  known answers, and how an entry hold shifts `solve`/`slice --input` witnesses. It corrects
+  §2.10.b: the drop plays once per level load, and a later life starts standing under the open
+  trapdoor after a 60-tick lock. Open question Q67 is added.
 - **Ambient birds and ladybugs (FL24), docs only.** New `docs/file-formats.md` §2.19 reads
   the three L1 objects behind the original's flying birds and ladybugs from the executable
   and checks them against the maintainer's recording: the two `Birds` in plane 12, the

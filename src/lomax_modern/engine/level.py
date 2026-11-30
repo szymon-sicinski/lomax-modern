@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .. import art, wld
 from .. import anim_clip
-from .hud import Hud, load_hud
+from .hud import Hud, HudSprite, load_hud
 from ..anim_nmy import (
     AnimDecode,
     AnimPixels,
@@ -616,6 +616,121 @@ def resolve_pad_poses(
 
 
 @dataclass(frozen=True)
+class SpriteClip:
+    """A resolved clip for a screen/placement object: its 8.8 ``rate`` and its poses.
+
+    Each pose is the tuple of :class:`~lomax_modern.engine.hud.HudSprite` layers drawn
+    together at ``origin + (dx, dy)`` (FL28, ``Lorock``, §2.18).
+    """
+
+    rate: int
+    poses: tuple[tuple[HudSprite, ...], ...]
+
+
+def _sprite_clip(anim, sprites, *, per_keyframe: bool) -> SpriteClip | None:
+    """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
+
+    The pose count of a clip is its number of keyframes flagged ``0x80``; unflagged
+    keyframes are extra layers of the pose closed by the next flagged one (trailing
+    unflagged ones form a final group).  Layers are sorted big first.
+    """
+    if anim is None or not anim.frames:
+        return None
+    groups: list[list] = []
+    if per_keyframe:
+        groups = [[kf] for kf in anim.frames]
+    else:
+        run: list = []
+        for kf in anim.frames:
+            run.append(kf)
+            if kf[4] & 0x80:
+                groups.append(run)
+                run = []
+        if run:
+            groups.append(run)
+    poses = []
+    for kfs in groups:
+        layers = [_keyframe_layer(sprites, kf) for kf in kfs]
+        if any(layer is None for layer in layers):
+            return None
+        layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+        poses.append(
+            tuple(
+                HudSprite(dx, dy, px.width, px.height, tuple(px.indices))
+                for dx, dy, px in layers
+            )
+        )
+    return SpriteClip(anim.rate, tuple(poses))
+
+
+def _records_by_name(world: wld.World) -> dict:
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    out: dict = {}
+    for record in decoded[0] if decoded else ():
+        out.setdefault(record.name, record)
+    return out
+
+
+def _clip_of(record, tag: str):
+    if record is None:
+        return None
+    return next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
+
+
+#: ``Lorock`` clips drawn by FL28 (§2.18); ``STAR`` is one pose per keyframe.
+LOROCK_CLIP_TAGS = ("HAT", "STAR", "APPE", "LAND", "EXHA", "TALK", "STAY", "BLAH", "DISA")
+
+
+def resolve_lorock_clips(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, dict[str, SpriteClip]]:
+    """Per ``Lorock`` placement index: the clips of its ``NMY`` record that resolve.
+
+    Absent clips are left out (the renderer skips them silently, never invents pixels).
+    """
+    records = _records_by_name(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, dict[str, SpriteClip]] = {}
+    for index, entry in enumerate(entries):
+        if (entry.name or "")[:4] != "Loro":
+            continue
+        record = records.get(entry.name)
+        clips: dict[str, SpriteClip] = {}
+        for tag in LOROCK_CLIP_TAGS:
+            clip = _sprite_clip(
+                _clip_of(record, tag), sprites, per_keyframe=tag == "STAR"
+            )
+            if clip is not None:
+                clips[tag] = clip
+        if clips:
+            out[index] = clips
+    return out
+
+
+def load_text_box_clips(
+    main_world_path: str | Path,
+) -> tuple[SpriteClip | None, SpriteClip | None]:
+    """``(Cset.CSET font, Trapdoor.PUFF)`` from ``MAIN.WLD``; ``None`` where absent."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None, None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None, None
+    records = _records_by_name(world)
+    sprites = anim_clip.sprite_map(world)
+    font = _sprite_clip(
+        _clip_of(records.get("Cset"), "CSET"), sprites, per_keyframe=True
+    )
+    puff = _sprite_clip(
+        _clip_of(records.get("Trapdoor"), "PUFF"), sprites, per_keyframe=False
+    )
+    return font, puff
+
+
+@dataclass(frozen=True)
 class EnemyClip:
     """One Henchlemming clip, resolved once at load (§2.13.b).
 
@@ -707,6 +822,11 @@ class Level:
     enemy_clips: dict[str, EnemyClip] = field(default_factory=dict)
     #: ``Helmet`` ``EINS`` from ``MAIN.WLD`` (FL15c); ``None`` when it does not resolve.
     helmet_clip: EnemyClip | None = None
+    #: FL28 (§2.18): per ``Lorock`` placement index, its resolved clips; the 8 px ``Cset``
+    #: font (``CSET``, one pose per glyph) and the ``Trapdoor`` ``PUFF`` from ``MAIN.WLD``.
+    lorock_clips: dict[int, dict[str, SpriteClip]] = field(default_factory=dict)
+    cset_font: SpriteClip | None = None
+    puff_clip: SpriteClip | None = None
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -997,6 +1117,7 @@ def load_level(
     placed, placement_report = resolve_placed_sprites(world, gnmy)
     pad_poses = resolve_pad_poses(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
+    cset_font, puff_clip = load_text_box_clips(source.parent / "MAIN.WLD")
     stand_poses = clips.get(PLAYER_STAND_ANIM, ())
 
     return Level(
@@ -1017,4 +1138,7 @@ def load_level(
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),
         helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),
+        lorock_clips=resolve_lorock_clips(world, gnmy),
+        cset_font=cset_font,
+        puff_clip=puff_clip,
     )
