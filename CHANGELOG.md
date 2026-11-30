@@ -6,6 +6,14 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `play` runs until Esc or window close instead of auto-exiting after 60 s or at game over /
+  level complete: `--seconds N` is now an optional cap (default none), the window stays open
+  after game over or level complete (one `game over: press Esc to quit` /
+  `level complete: press Esc to quit` line), Ctrl-C exits cleanly with code 0 and the final
+  `play:` line. `run_slice` gains `stop_on_end` (default `True`) and accepts `max_ticks=None`.
+
 ### Added
 
 - **Level entry: the `Start` trapdoor drop, the `LET'S GO!` banner, the respawn lock (FL30).**

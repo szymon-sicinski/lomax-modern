@@ -1114,8 +1114,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
     :class:`lomax_modern.input.Keymap` over ``Window.poll_input`` instead of
     ``default_script``: once per tick it polls the keyboard (held keys plus the
     press edge) and folds them into one ``Input`` fed to the tick, so a human
-    moves and jumps live.  Esc or window-close quits; ``--seconds N`` bounds
-    the run so ``SDL_VIDEODRIVER=dummy`` exits cleanly headless.
+    moves and jumps live.  The run is uncapped: it ends only on Esc, window-close or
+    Ctrl-C (exit 0), and keeps the window open past game over / level complete
+    (one ``press Esc to quit`` line each).  ``--seconds N`` is an optional cap so
+    ``SDL_VIDEODRIVER=dummy`` exits cleanly headless.
     """
     usage = _check_selection_args(args)
     if usage is not None:
@@ -1171,6 +1173,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     frame_count = 0
     started: float | None = None
     last_hud: float | None = None
+    announced: set[str] = set()
 
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
@@ -1188,6 +1191,14 @@ def _cmd_play(args: argparse.Namespace) -> int:
         if poll_cell["quit"]:
             raise _WindowQuit()
         frame_count += 1
+        live = state_cell[0]
+        if live is not None:
+            if live.game_over and "game over" not in announced:
+                announced.add("game over")
+                print("game over: press Esc to quit")
+            if live.complete and "level complete" not in announced:
+                announced.add("level complete")
+                print("level complete: press Esc to quit")
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
             state = state_cell[0]
             if state is not None:
@@ -1227,7 +1238,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             manifest.root,
             worlds=(world_path.stem,),
             world_path=world_path,
-            max_ticks=args.seconds * 60,
+            max_ticks=None if args.seconds is None else args.seconds * 60,
+            stop_on_end=False,
             playfield=playfield,
             backdrop_planes=backdrop,
             script=keyboard_script,
@@ -1235,7 +1247,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             entry=True,
             skip_entry=bool(getattr(args, "skip_entry", False)),
         )
-    except _WindowQuit:
+    except (_WindowQuit, KeyboardInterrupt):
         pass
     except WLDError as exc:
         print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
@@ -1906,9 +1918,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_play.add_argument(
         "--seconds",
         type=_positive_int,
-        default=60,
+        default=None,
         metavar="N",
-        help="wall-clock seconds to run before auto-exit (default: 60 = 3600 ticks at 60 Hz)",
+        help=(
+            "optional cap: stop after N wall-clock seconds (N*60 ticks at 60 Hz); "
+            "default: run until the window is closed or Esc is pressed "
+            "(the cap is for headless/fps measurement)"
+        ),
     )
     p_play.add_argument(
         "--playfield",
