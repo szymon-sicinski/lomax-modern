@@ -3032,6 +3032,36 @@ Everything here describes **our engine**, not the retail game; every assumption 
   `--prefix FILE` plays a scripted segment (same format, e.g. the §2.14.i-bis helmet/attack
   segment) first; the search starts after it and the witness includes it (R11 scripted witness).
 
+#### §2.14.i-quater Witness on the extended engine (FL21) [M, engine run]
+
+Engine measurement on the real L1 (section 0 sub-level 0 = MEDIEVAL, playfield plane 0) with
+the FL17-FL20 engine (Rope, Jumppad, Moneybag, rope/pad-aware `solve`), 2026-11-30. Only
+numbers and verdicts are recorded; the witness JSON and frames are kept outside Git.
+
+| Run | Command (after `solve GAME_DIR --section 0 --sublevel 0`) | Verdict |
+|---|---|---|
+| enemies off | `--enemies off` | `route found: 2049 ticks (nodes expanded 2335, 73.6 s)`; the solver's own replay from a fresh state completes at that tick |
+| enemies on | (default) | `no route: route exists without enemies (2049 ticks); with enemies the search stopped: time limit 226 s reached after 19055 nodes; furthest grounded x 1443 px at tick 680` |
+| enemies on, scripted prefix | `--prefix` = the 537-tick §2.14.i-bis segment | `no route: route exists without enemies (1994 ticks); ... time limit 226 s reached after 17073 nodes; furthest grounded x 1449 px at tick 683` |
+
+- **Rope and Jumppad are now used [M].** The 2049-tick route grabs 5 ropes (jump releases at
+  ticks 579, 711, 737, 1055, 1187). The 1994-tick route (with prefix) grabs a rope at (1161, 293).
+  The 3 Jumppads see 0 touches in the first route.
+- **Replay with enemies (R9) [M].** `slice --input` of the enemies-off route prints
+  `life lost at tick 1293 ... respawn (89, 367)` then `result: life lost at tick 1598:
+  henchlemming 0`; the prefixed enemies-off route prints `result: life lost at tick 1371:
+  henchlemming 4` (contact at (1397, 432)). `slice` has no enemies-off switch, so the
+  `level complete` line for the enemies-off route is the solver's internal replay only.
+- **Coins [M].** Both replays print `coins: 0` (no pot or bag reached; the prefix route
+  `coins: 2`, both from Henchlemmings). The Pots at (1238, 464) and the 2 Moneybags are not hit.
+- **Status.** AC8 on real data: pass for geometry (route exists, 2049 >= 1,495 ticks, enemies
+  off). AC12 (a route that completes with enemies on): **fail** - neither the full search nor
+  R9 nor R11 (scripted attack segments + search) produced a completing witness. The
+  enemies-on A* ends at the time limit with the furthest grounded x about 1443-1449 px, so the
+  cause is search capacity (an unexplored enemy-state space), not a proven absence of a route.
+  The maintainer's fallback is playing L1 by hand; a next card could add enemy-aware pruning or
+  scripted attacks at the Henchlemmings met around x 1397 (the contact above).
+
 #### §2.14.j Constants for FL15b–FL15e (D5)
 
 | Name | Value | VA | Grade |

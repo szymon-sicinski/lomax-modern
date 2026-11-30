@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Witness on the extended engine (FL21), docs only.** Real L1 `solve`: enemies off finds a
+  2049-tick route (5 ropes used); enemies on (with and without the §2.14.i-bis prefix) hits the
+  time limit with no route; replays with enemies lose a life to a Henchlemming. Verdicts and
+  numbers in `docs/file-formats.md` §2.14.i-quater; the witnesses are not committed.
 - **Solver uses Rope and Jumppad; collect = the engine's coin counter (FL20).** `solve`/`reach`
   gain rope-hang edges (board by a jump into the grab window, climb up/down, release left/right
   by a new jump press, step off at the top), pad edges (wait for the launch, steer in flight) and
