@@ -10,9 +10,11 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__
-from . import anim_clip
-from . import gif, png
+from . import __version__, anim_clip, gif, png
+from . import art as _art_mod
+from . import wld as _wld_mod
+from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
+from .anim_nmy import probe_anim_nmy as probe_recovered_framings
 from .art import (
     SPRITE_PALETTE_SLOT,
     ArtError,
@@ -30,33 +32,32 @@ from .config import (
     resolve_settings,
     write_config,
 )
-from .anim_nmy import format_anim_nmy_report
-from .anim_nmy import format_gnmy_report
-from .anim_nmy import probe_anim_nmy as probe_recovered_framings
-from .anim_nmy import probe_gnmy
 from .doctor import find_world_files, format_report, inventory
 from .engine.entities import Input
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
-from .engine.run import default_script, parse_input_script, parse_input_ticks, run_slice
-from .input import DEFAULT_KEYMAP
-from . import art as _art_mod
-from . import wld as _wld_mod
+from .engine.run import (
+    default_script,
+    parse_input_script,
+    parse_input_ticks,
+    parse_witness,
+    run_slice,
+)
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
+from .input import DEFAULT_KEYMAP
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
-from .probe_anim_nmy import format_report as format_probe_report
-from .probe_anim_nmy import probe_anim_nmy
-from .probe_tiles import format_report as format_tiles_report
-from .probe_tiles import probe_tiles
-
 from .presenter import (
     PresentationError,
     plan_presentation,
     present_frame,
-    write_presented_png,
     write_presentation_png,
+    write_presented_png,
 )
+from .probe_anim_nmy import format_report as format_probe_report
+from .probe_anim_nmy import probe_anim_nmy
+from .probe_tiles import format_report as format_tiles_report
+from .probe_tiles import probe_tiles
 from .scaler import Filter
 from .sdl_window import SDL2Error, SDL2MissingError, Window
 from .wld import WLDError, parse_file
@@ -399,12 +400,15 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             return 2
     script = None
     script_len: int | None = None
+    script_mode: str | None = None
     input_file = getattr(args, "input", None)
     if input_file:
         try:
             text = Path(input_file).read_text(encoding="utf-8")
-            script_len = len(parse_input_ticks(text))
+            witness_mode, witness_ticks = parse_witness(text)
+            script_len = len(witness_ticks)
             script = parse_input_script(text)
+            script_mode = "legacy" if witness_mode is None else witness_mode
         except (OSError, ValueError) as exc:
             print(f"error: --input {input_file}: {exc}", file=sys.stderr)
             return 2
@@ -412,6 +416,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     max_ticks = args.frames
     if max_ticks is None:
         max_ticks = args.ticks
+    from_script = max_ticks is None and script_len is not None
     if max_ticks is None:
         max_ticks = script_len if script_len is not None else 300
     resolved: ResolvedLevel | None = None
@@ -461,6 +466,10 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             start_helmet=bool(getattr(args, "helmet", False)),
             script=script,
             stop_on_life_lost=script is not None,
+            entry=True,
+            skip_entry=bool(getattr(args, "skip_entry", False)),
+            script_mode=script_mode,
+            max_ticks_from_script=from_script,
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -528,7 +537,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         try:
             text = Path(args.prefix).read_text(encoding="utf-8")
             parse_input_ticks(text)  # validates the format (ValueError)
-            prefix = json.loads(text)
+            loaded = json.loads(text)
+            prefix = loaded["ticks"] if isinstance(loaded, dict) else loaded
         except (OSError, ValueError) as exc:
             print(f"error: --prefix {args.prefix}: {exc}", file=sys.stderr)
             return 2
@@ -558,10 +568,18 @@ def _cmd_solve(args: argparse.Namespace) -> int:
     enemies = args.enemies == "on"
     collect = args.collect
     collect_text = f"on (coins >= {args.coins})" if collect else "off"
+    skip_entry = bool(args.skip_entry)
     print(
         f"mode: enemies {'on' if enemies else 'off'}, collect {collect_text}, "
         f"node limit {args.node_limit}, time limit {args.time_limit:g} s"
     )
+    if skip_entry:
+        print("entry: skipped (witness tick 0 = control; replay with `slice --input`)")
+    else:
+        print(
+            "entry: run in full; the witness is prefixed with the idle entry ticks "
+            "(mode entry; replay with `slice --input`)"
+        )
     result = solve(
         level,
         enemies=enemies,
@@ -570,6 +588,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         node_limit=args.node_limit,
         time_limit=args.time_limit,
         prefix=prefix,
+        entry=True,
+        skip_entry=skip_entry,
     )
     if not result.found:
         print(f"no route: {result.cause} (nodes expanded {result.nodes}, {result.seconds:.1f} s)")
@@ -591,7 +611,8 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         )
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(result.inputs, separators=(",", ":")) + "\n", encoding="utf-8")
+        witness = {"mode": "skip-entry" if skip_entry else "entry", "ticks": result.inputs}
+        out.write_text(json.dumps(witness, separators=(",", ":")) + "\n", encoding="utf-8")
     except OSError as exc:
         print(f"error: cannot write witness: {exc}", file=sys.stderr)
         return 1
@@ -1211,6 +1232,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             backdrop_planes=backdrop,
             script=keyboard_script,
             on_frame=on_frame,
+            entry=True,
+            skip_entry=bool(getattr(args, "skip_entry", False)),
         )
     except _WindowQuit:
         pass
@@ -1577,6 +1600,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="give the hero the helmet at the start (QA hook until FL15d's Pots)",
     )
+    p_slice.add_argument(
+        "--skip-entry",
+        action="store_true",
+        help="start at the first controlled tick instead of running the level entry "
+        "(trapdoor hold + drop, ~260 ticks, file-formats §2.20); a witness replays unchanged",
+    )
     p_slice.set_defaults(func=_cmd_slice)
 
     p_solve = sub.add_parser(
@@ -1604,8 +1633,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--out",
         metavar="FILE",
         required=True,
-        help="where to write the witness (JSON list of key-name lists, one per tick, "
-        "read by `slice --input`); refused inside the game folder or the repository",
+        help="where to write the witness ({\"mode\": ..., \"ticks\": a JSON list of key-name "
+        "lists, one per tick}, read by `slice --input`); refused inside the game folder or "
+        "the repository",
+    )
+    p_solve.add_argument(
+        "--skip-entry",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="search from the first controlled tick (default); --no-skip-entry runs the "
+        "level entry and prefixes the witness with its idle ticks",
     )
     p_solve.add_argument(
         "--enemies",
@@ -1895,6 +1932,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_const",
         const=False,
         help="authentic profile: native 320x240 at 1x",
+    )
+    p_play.add_argument(
+        "--skip-entry",
+        action="store_true",
+        help="QA: skip the level entry (trapdoor hold + drop, fade, banner) and start in control",
     )
     p_play.set_defaults(func=_cmd_play)
 

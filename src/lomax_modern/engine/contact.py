@@ -129,6 +129,8 @@ def step_contact(state: GameState) -> None:
 
     if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over or state.complete:
         return
+    if state.entry is not None and state.entry.holding:
+        return  # [V] 0x42B24A-0x42B279: contact timer held at -1 until the landing (§2.20.c)
     if state.spin_seen_by_targets or state.tumb_seen_by_targets:
         return  # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop; TUMB the same (§2.14.g)
     player = state.player

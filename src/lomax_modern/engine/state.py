@@ -68,6 +68,14 @@ from .entities import (
     Player,
     Revive,
 )
+from .entry import (
+    EntryState,
+    capture_entry,
+    init_entry,
+    respawn_standing,
+    restore_entry,
+    step_entry,
+)
 from .helmet import (
     THROW_HOP_VY,
     THROW_POSES,
@@ -922,6 +930,8 @@ class GameState:
     coin_sources: dict[str, int] = field(
         default_factory=lambda: {"bags": 0, "pots": 0, "enemies": 0}
     )
+    #: FL30 (§2.20): the level-entry state; ``None`` = no entry (legacy behaviour).
+    entry: EntryState | None = None
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -939,10 +949,13 @@ class GameState:
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
             step_lorocks(self)  # so does the wizard's hat (FL28)
+            inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
-            if self.death_timer > 0:
+            if self.entry is not None and self.entry.frozen:
+                pass  # the hero is held inside the trapdoor (§2.20.c)
+            elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
                 step_hurt(self)
@@ -974,7 +987,9 @@ class GameState:
             self._check_fail()
             if was_hurt:
                 end_hurt_tick(self)
-            if not self.game_over:
+            if not self.game_over and not (self.entry is not None and self.entry.frozen):
+                # FL30: the view holds still while the hero is frozen in the trapdoor
+                # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(self.level, self.player)
         self.tick_count += 1
 
@@ -1026,6 +1041,10 @@ class GameState:
     def _respawn_player(self) -> tuple[Player, tuple[int, int]]:
         """A fresh player at the respawn point, and its integer feet origin."""
         idx = self.entities.touched_revive
+        if idx is None and self.entry is not None and self.entry.respawn_point is not None:
+            # §2.20.e: no drop; standing on the floor under the open trapdoor.
+            rx, ry = self.entry.respawn_point
+            return Player(x=rx - Player.width / 2, y=float(ry - Player.height)), (rx, ry)
         if idx is not None:
             revive = self.entities.revives[idx]
             player = Player(x=revive.x - Player.width / 2, y=float(revive.y - Player.height))
@@ -1058,6 +1077,8 @@ class GameState:
     def respawn(self) -> None:
         """Put a fresh hero at the respawn point and clear all hurt/death state."""
         self.player, _feet_origin = self._respawn_player()
+        if self.entry is not None:
+            respawn_standing(self, self.player)
         self._return_helmet()
         self.camera = CameraRig.snap(self.level, self.player)
         self.hurt_timer = self.death_timer = 0
@@ -1077,6 +1098,8 @@ class GameState:
             self.events.append(f"game over at tick {self.tick_count}")
         else:
             self.player = player
+            if self.entry is not None:
+                respawn_standing(self, player)
             self._return_helmet()
             self.camera = CameraRig.snap(self.level, player)
 
@@ -1089,6 +1112,7 @@ def new_game_state(
     exits: list[Exit] | None = None,
     revives: list[Revive] | None = None,
     seed: int = IDLE_DEFAULT_SEED,
+    entry: bool = False,
 ) -> GameState:
     """Build a fresh state from the level's ``GNMY`` placements (Q32 **[V]**).
 
@@ -1101,6 +1125,9 @@ def new_game_state(
     ``Moneybag``/``Exit`` placements yields empty entity lists, so a synthetic
     level with no ``NMY``/``GNMY`` data still runs.  Any of the four may be
     overridden explicitly by the caller.
+
+    ``entry`` builds the FL30 level-entry state (§2.20) when the level has a ``Start``: the hero
+    is frozen in the trapdoor and drops after 240 ticks.  The default keeps the legacy start.
     """
     fresh_entry = False
     if spawn_x is None or spawn_y is None:
@@ -1130,7 +1157,7 @@ def new_game_state(
         ]
     if revives is None:
         revives = [Revive(px_x, px_y) for px_x, px_y in level.revives]
-    return GameState(
+    state = GameState(
         level=level,
         player=player,
         entities=Entities(
@@ -1148,6 +1175,9 @@ def new_game_state(
         initial_jump_straight=player.jump_straight,
         rand=default_random_bits(seed),
     )
+    if entry and fresh_entry and level.spawn is not None:
+        init_entry(state)
+    return state
 
 
 def first_passable_cell(level: Level) -> tuple[int, int]:
@@ -1260,6 +1290,8 @@ class Snapshot:
     coin_sources: dict = field(default_factory=dict)
     #: FL28: per Lorock the flat tuple of :func:`lorock.capture_lorocks`.  Defaults let old saves load.
     lorocks: tuple[tuple, ...] = ()
+    #: FL30: the :class:`~lomax_modern.engine.entry.EntryState` fields (``None`` = no entry).
+    entry: dict | None = None
 
     def to_dict(self) -> dict:
         return {
@@ -1329,6 +1361,7 @@ class Snapshot:
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
             "lorocks": [list(lorock) for lorock in self.lorocks],
+            "entry": self.entry,
         }
 
     @classmethod
@@ -1401,6 +1434,7 @@ class Snapshot:
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
+            entry=data.get("entry"),
         )
 
 
@@ -1466,6 +1500,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_jumppads(state),
         **capture_moneybags(state),
         **capture_lorocks(state),
+        **capture_entry(state),
     )
 
 
@@ -1542,3 +1577,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_jumppads(state, snapshot)
     restore_moneybags(state, snapshot)
     restore_lorocks(state, snapshot)
+    restore_entry(state, snapshot)

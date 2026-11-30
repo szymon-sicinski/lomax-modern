@@ -20,6 +20,7 @@ from .attack import attack_report
 from .contact import contact_report
 from .enemies import enemies_report
 from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
+from .entry import entry_report, fast_forward_entry
 from .helmet import helmet_report
 from .hits import hits_report
 from .hud import hud_report
@@ -45,20 +46,32 @@ InputScript = Callable[[int, GameState], Input]
 FrameSink = Callable[[int, Frame], None]
 
 
-def parse_input_ticks(text: str) -> list[Input]:
-    """Parse a ``slice --input`` witness: one :class:`Input` per tick.
+WITNESS_MODES = ("skip-entry", "entry")
 
-    A JSON list; element ``i`` is the list of :class:`Input` field names held on tick
-    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``, ``up``) -- exactly what
-    ``solve --out`` writes.  Raises :class:`ValueError` on anything else.
+
+def parse_witness(text: str) -> tuple[str | None, list[Input]]:
+    """Parse a witness file into ``(mode, ticks)``.
+
+    Two forms: the legacy bare JSON list (``mode`` is ``None``: recorded with the entry
+    skipped), and ``{"mode": "skip-entry" | "entry", "ticks": [...]}`` (FL30, §2.20.g.8).
+    Element ``i`` of the tick list is the list of :class:`Input` field names held on tick
+    ``i`` (``left``, ``right``, ``jump``, ``down``, ``throw``, ``up``).  Raises
+    :class:`ValueError` on anything else.
     """
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ValueError(f"input script is not valid JSON: {exc}") from exc
+    mode: str | None = None
+    if isinstance(data, dict):
+        mode = data.get("mode")
+        if mode not in WITNESS_MODES:
+            raise ValueError(f"input script mode must be one of {list(WITNESS_MODES)}, got {mode!r}")
+        data = data.get("ticks")
     if not isinstance(data, list):
         raise ValueError(  # noqa: TRY004 - the documented error type is ValueError
-            "input script must be a JSON list (one list of held keys per tick)"
+            "input script must be a JSON list (one list of held keys per tick) "
+            'or {"mode": ..., "ticks": [...]}'
         )
     allowed = {f.name for f in fields(Input)}
     ticks: list[Input] = []
@@ -71,7 +84,12 @@ def parse_input_ticks(text: str) -> list[Input]:
                 f"input script tick {i}: unknown key(s) {unknown}; allowed {sorted(allowed)}"
             )
         ticks.append(Input(**dict.fromkeys(held, True)))
-    return ticks
+    return mode, ticks
+
+
+def parse_input_ticks(text: str) -> list[Input]:
+    """The ticks of :func:`parse_witness` (either form)."""
+    return parse_witness(text)[1]
 
 
 def parse_input_script(text: str) -> InputScript:
@@ -166,6 +184,10 @@ class SliceReport:
     jumppads: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
     lorock: str = ""
+    #: FL30: the ``entry:``/``respawn:`` lines (:func:`lomax_modern.engine.entry.entry_report`)
+    #: and the ``witness:`` note of a replayed ``--input`` file; empty without the entry.
+    entry: str = ""
+    witness_note: str = ""
     #: FL19: the ``coins: N (from bags A, pots B, enemies C)`` line and the ``moneybags:`` block
     #: (:mod:`lomax_modern.engine.moneybag`).
     coins_report: str = ""
@@ -192,13 +214,21 @@ class SliceReport:
                 exit_line += f" (+{len(self.exits) - 1} more Exit placement(s))"
         else:
             exit_line = "exit: none (no Exit placement)"
-        if self.spawn_name is not None:
+        if self.spawn_name is not None and self.entry:
             fx, fy = int(self.spawn[0]), int(self.spawn[1]) - START_FEET_OFFSET_Y
             start_line = (
                 f"start: feet ({fx}, {fy}) = Start ({fx}, {fy + START_FEET_OFFSET_Y}) "
                 f"- {START_FEET_OFFSET_Y} [V]; facing +x [V]; jump kind straight "
                 "(state bit 0x2) [V]; box 12x14 centred on the feet [H]; entry hold "
-                "240 ticks + vy +4.0 drop not modelled [H]"
+                "240 ticks + vy +4.0 drop modelled (§2.20, FL30) [V]"
+            )
+        elif self.spawn_name is not None:
+            fx, fy = int(self.spawn[0]), int(self.spawn[1]) - START_FEET_OFFSET_Y
+            start_line = (
+                f"start: feet ({fx}, {fy}) = Start ({fx}, {fy + START_FEET_OFFSET_Y}) "
+                f"- {START_FEET_OFFSET_Y} [V]; facing +x [V]; jump kind straight "
+                "(state bit 0x2) [V]; box 12x14 centred on the feet [H]; entry "
+                "sequence not run (legacy start, no hold or drop)"
             )
         else:
             start_line = "start: no Start placement; fallback cell, jump kind straight [H]"
@@ -224,6 +254,8 @@ class SliceReport:
             ),
             spawn_line,
             start_line,
+            *([self.entry] if self.entry else []),
+            *([self.witness_note] if self.witness_note else []),
             self.coins_report or f"coins: {self.coins} (from bags 0, pots 0, enemies 0)",
             *self.events,
             (
@@ -291,6 +323,42 @@ class SliceReport:
         return "\n".join(lines)
 
 
+LEGACY_ENTRY_PREFIX_TICKS = 233  # §2.20.g.8: 260 (entry) - 27 (the old witness's own fall)
+RESPAWN_NOTE = "each life lost adds 60 locked ticks (§2.20.e)"
+
+
+def _prefix_script(
+    level: Level,
+    script: InputScript,
+    max_ticks: int,
+    mode: str,
+    extend: bool,
+) -> tuple[InputScript, int, str]:
+    """Delay a witness by the idle entry ticks it was recorded without (see ``run_slice``)."""
+    if mode == "entry":
+        return script, max_ticks, "witness: mode entry; no prefix"
+    if mode == "legacy":
+        prefix = LEGACY_ENTRY_PREFIX_TICKS
+        note = (
+            "witness: no mode field (legacy, skip-entry); prefixing "
+            f"{prefix} idle entry ticks (§2.20.g.8); {RESPAWN_NOTE}"
+        )
+    elif mode == "skip-entry":
+        probe = new_game_state(level, entry=True)
+        prefix = fast_forward_entry(probe)
+        note = (
+            f"witness: mode skip-entry; prefixing {prefix} idle entry ticks "
+            f"(the control tick rounded up to the 12-tick schedule, tick-exact); {RESPAWN_NOTE}"
+        )
+    else:
+        raise ValueError(f"unknown witness mode {mode!r}")
+
+    def delayed(tick: int, state: GameState) -> Input:
+        return Input() if tick < prefix else script(tick - prefix, state)
+
+    return delayed, max_ticks + prefix if extend else max_ticks, note
+
+
 def run_slice(
     game_dir: str | Path,
     *,
@@ -303,6 +371,10 @@ def run_slice(
     on_frame: FrameSink | None = None,
     start_helmet: bool = False,
     stop_on_life_lost: bool = False,
+    entry: bool = False,
+    skip_entry: bool = False,
+    script_mode: str | None = None,
+    max_ticks_from_script: bool = False,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -325,6 +397,13 @@ def run_slice(
     ``result: life lost at tick N: henchlemming i`` (the ``--input`` replay); the default
     keeps playing on, as the FL15 callers expect.
 
+    ``entry`` runs the FL30 level entry (§2.20): the hero is held in the trapdoor and drops after
+    ``240`` ticks, ``skip_entry`` fast-forwards it so tick 0 is the first controlled tick.
+    ``script_mode`` says how ``script`` was recorded (``"entry"``, ``"skip-entry"`` or
+    ``"legacy"`` = a bare list, skip-entry): without ``skip_entry`` a skip-entry witness is
+    prefixed with idle ticks (``233`` for legacy, §2.20.g.8; the measured control tick for
+    ``skip-entry``); ``max_ticks_from_script`` adds that prefix to ``max_ticks``.
+
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
     """
@@ -340,7 +419,19 @@ def run_slice(
         raise FileNotFoundError(f"no world file at {resolved}")
 
     level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
-    state = new_game_state(level)
+    state = new_game_state(level, entry=entry)
+    witness_note = ""
+    if state.entry is not None and skip_entry:
+        if script_mode == "entry":
+            raise ValueError(
+                "the witness was recorded with the entry (mode entry); replay it without "
+                "--skip-entry"
+            )
+        fast_forward_entry(state)
+    elif state.entry is not None and script is not None and script_mode is not None:
+        script, max_ticks, witness_note = _prefix_script(
+            level, script, max_ticks, script_mode, max_ticks_from_script
+        )
     state.helmet = start_helmet
     spawn_pos = (
         (float(level.spawn[0]), float(level.spawn[1]))
@@ -445,6 +536,8 @@ def run_slice(
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
         lorock=lorocks_report(state),
+        entry=entry_report(state),
+        witness_note=witness_note,
         life_lost=life_lost,
     )
     return report, final_frame

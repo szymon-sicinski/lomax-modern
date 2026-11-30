@@ -37,6 +37,7 @@ from ..anim_nmy import placement_role
 from ..art import DEFAULT_PALETTE_SLOT, PALETTE_SLOT_COUNT, SPRITE_PALETTE_SLOT
 from ..renderer import Framebuffer, head_palette565
 from .entities import Player
+from .entry import apply_fade, draw_banner, draw_puff, draw_trapdoor
 from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
 from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
@@ -814,6 +815,7 @@ def render_tiles(
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_moneybag_markers(fb, state, cam_x, cam_y)
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
+    draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
 
     # Clip choice is data: the pure selector names a (tag, pose index) pair, the
@@ -822,6 +824,18 @@ def render_tiles(
     # selector, not this function.
     tag, pose_index = select_clip(state.player)
     pose = level.clip_pose(tag, pose_index)
+    # FL30 (§2.20.b): the hero's top clip, a world y line; rows above it are not drawn.
+    clip_top = state.entry.hero_clip_top if state.entry is not None else None
+    clip_line = None if clip_top is None else clip_top - cam_y
+
+    def blit_hero(indices, width: int, height: int, x: int, y: int) -> None:
+        if clip_line is not None and y < clip_line:
+            cut = min(clip_line - y, height)
+            if cut >= height:
+                return
+            indices, height, y = indices[cut * width :], height - cut, y + cut
+        fb.blit_sprite(indices, width, height, sprite_palette, x, y)
+
     if pose is not None:
         # One whole-body sprite per pose (anim_clip.resolve_body_poses).  The
         # clip stores a single facing (+x), so left is a horizontal flip of the
@@ -836,7 +850,7 @@ def render_tiles(
         sx, sy = pose_top_left(state.player, pose)
         sx -= cam_x
         sy -= cam_y
-        fb.blit_sprite(pixels.indices, pixels.width, pixels.height, sprite_palette, sx, sy)
+        blit_hero(pixels.indices, pixels.width, pixels.height, sx, sy)
     elif (sprite := level.player_sprite) is not None:
         # The clip table has no pose for the chosen tag (a world whose MAIN.WLD
         # lacks the clip): reuse the standing sprite rather than inventing art.
@@ -848,20 +862,26 @@ def render_tiles(
             sprite = anim_clip.mirrored(sprite)
         sx = int(state.player.centre_x - sprite.width / 2) - cam_x
         sy = int(state.player.y + state.player.height - sprite.height) - cam_y
-        fb.blit_sprite(sprite.indices, sprite.width, sprite.height, sprite_palette, sx, sy)
+        blit_hero(sprite.indices, sprite.width, sprite.height, sx, sy)
     else:
         # No global bank (synthetic world): fall back to the player marker so
         # camera-follow stays visible without a sprite.
         sx = int(state.player.x) - cam_x
         sy = int(state.player.y) - cam_y
-        fb.fill_rect(sx, sy, state.player.width, state.player.height, COLOUR_PLAYER)
+        top = sy if clip_line is None else max(sy, clip_line)
+        if top < sy + state.player.height:
+            fb.fill_rect(sx, top, state.player.width, sy + state.player.height - top, COLOUR_PLAYER)
+
+    draw_puff(fb, state, sprite_palette, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
 
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, sprite_palette)
+    draw_banner(fb, state, sprite_palette)  # LET'S GO!, screen space (FL30)
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:
         level.hud.draw(fb, state, sprite_palette)
+    apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
 
     frame = Frame(vw, vh)
     frame.pixels = fb.pixels

@@ -394,8 +394,10 @@ def test_cli_solve_finds_the_rope_route(
         text = capsys.readouterr().out
         assert code == 0, text
         assert "collect off" in text and "coins: 0 reached" in text
-        ticks = len(json.loads(out.read_text()))
-        code = main(["slice", str(game), "--world", "TEST", "--input", str(out)])
+        ticks = len(json.loads(out.read_text())["ticks"])  # FL30: object form
+        code = main(
+            ["slice", str(game), "--world", "TEST", "--input", str(out), "--skip-entry"]
+        )
         text = capsys.readouterr().out
         assert code == 0
         assert f"result: level complete at tick {ticks}" in text
@@ -607,8 +609,8 @@ def test_cli_solve_writes_the_witness_and_slice_replays_it(
     assert code == 0, text
     assert "route found:" in text and f"witness written: {out}" in text
     assert "shorter than 1495 ticks" in text  # a short route is noted, never padded
-    ticks = len(json.loads(out.read_text()))
-    code = main(["slice", str(game), "--world", "TEST", "--input", str(out)])
+    ticks = len(json.loads(out.read_text())["ticks"])  # FL30: object form
+    code = main(["slice", str(game), "--world", "TEST", "--input", str(out), "--skip-entry"])
     text = capsys.readouterr().out
     assert code == 0
     assert f"result: level complete at tick {ticks}" in text
@@ -634,7 +636,8 @@ def test_cli_slice_input_defaults_the_ticks_to_the_script_length(
     game = _game(tmp_path, [START_ENTRY, EXIT_ENTRY])
     script = tmp_path / "short.json"
     script.write_text(json.dumps([["right"]] * 100))
-    assert main(["slice", str(game), "--world", "TEST", "--input", str(script)]) == 0
+    argv = ["slice", str(game), "--world", "TEST", "--input", str(script), "--skip-entry"]
+    assert main(argv) == 0
     assert "did not reach exit after 100 ticks" in capsys.readouterr().out
 
 
