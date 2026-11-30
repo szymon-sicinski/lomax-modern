@@ -723,7 +723,10 @@ def step_player(
         player.vx = player.knockback_vx
 
     was_grounded = player.on_ground  # capture first, before the jump
-    launched = bool(inp.jump and player.on_ground and not pad_standing)
+    # Level launch [V] §2.17.e: the held button, counter released (< 0), not on a pad.
+    launched = bool(
+        inp.jump and player.on_ground and player.jump_hold < 0 and not pad_standing
+    )
     start_bottom = player.y + player.height
     # Physics gate (0x410B19, 0x410BED, 0x410D4A): while the original's lockout
     # 0x59E764 != 0 there is no gravity, no vertical integration and no ground
@@ -744,7 +747,7 @@ def step_player(
         elif player.jump_hold > 0:
             player.jump_hold -= JUMP_HOLD_STEP
             player.vy -= player.jump_hold * JUMP_HOLD_SCALE
-    elif not was_grounded and not inp.jump:
+    elif not inp.jump and not player.on_pad:  # row 1, grounded ticks included
         player.jump_hold = JUMP_HOLD_RELEASED
     if not frozen:
         player.vy = min(player.vy + GRAVITY, MAX_FALL)
@@ -771,8 +774,7 @@ def step_player(
             player.vy = 0.0
             player.on_ground = True
         if player.on_ground:
-            # [H] the original's landing reset of the counter is not traced.
-            player.jump_hold = JUMP_HOLD_RELEASED
+            # [V] no touchdown reset of the counter: the original has none (§2.17.e).
             player.knockback_vx = 0.0
             player.on_pad = False  # a touchdown clears 0x400 (§2.15.g)
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)

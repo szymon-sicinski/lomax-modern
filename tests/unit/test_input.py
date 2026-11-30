@@ -2,8 +2,8 @@
 
 No display and no pad are needed: the ``Keymap`` consumes keycodes, so every
 case below is a plain function call over two sets.  The acceptance cases are
-left/right exclusivity (both held ⇒ neutral), jump edge-triggering (held
-without a fresh press ⇒ no jump) and the no-keys neutral ``Input``.
+left/right exclusivity (both held ⇒ neutral), jump level-triggering (held
+without a fresh press ⇒ jump; pressed but not held ⇒ no jump) and the no-keys neutral ``Input``.
 """
 
 from __future__ import annotations
@@ -79,23 +79,19 @@ def test_opposite_sides_mixed_inputs_are_neutral() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_jump_fires_on_press_edge() -> None:
+def test_jump_fires_when_held_and_pressed() -> None:
     # The key is both held and freshly pressed this tick: jump is set.
     assert _default().update({SDLK_SPACE}, {SDLK_SPACE}) == Input(jump=True)
 
 
-def test_jump_held_without_press_is_not_jump() -> None:
-    # Held from a previous tick but no fresh press: no jump.
-    assert _default().update({SDLK_SPACE}, ()) == Input()
+def test_jump_held_without_press_is_jump() -> None:
+    # Level contract (original 0x464434): held from a previous tick is still jump.
+    assert _default().update({SDLK_SPACE}, ()) == Input(jump=True)
 
 
-def test_jump_pressed_only_is_jump() -> None:
-    # A press edge even when the key is already back up is still a press.
-    assert _default().update((), {SDLK_SPACE}) == Input(jump=True)
-
-
-def test_every_jump_key_edge_triggers() -> None:
-    assert _default().update({SDLK_SPACE}, {SDLK_SPACE}) == Input(jump=True)
+def test_jump_pressed_but_not_held_is_not_jump() -> None:
+    # A press that is already back up this tick is not a held button.
+    assert _default().update((), {SDLK_SPACE}) == Input()
 
 
 def test_up_keys_are_level_triggered_and_do_not_jump() -> None:
@@ -107,9 +103,9 @@ def test_up_keys_are_level_triggered_and_do_not_jump() -> None:
         assert _default().update((), {key}) == Input()
 
 
-def test_non_jump_key_press_does_not_jump() -> None:
-    # Holding jump while pressing a movement key: no jump edge.
-    assert _default().update({SDLK_SPACE}, {SDLK_a}) == Input()
+def test_non_jump_key_press_keeps_held_jump() -> None:
+    # Holding jump while pressing a movement key: jump stays held, key pressed is movement.
+    assert _default().update({SDLK_SPACE, SDLK_a}, {SDLK_a}) == Input(left=True, jump=True)
 
 
 # ---------------------------------------------------------------------------
@@ -118,11 +114,11 @@ def test_non_jump_key_press_does_not_jump() -> None:
 
 
 def test_left_and_jump_together() -> None:
-    assert _default().update({SDLK_LEFT}, {SDLK_SPACE}) == Input(left=True, jump=True)
+    assert _default().update({SDLK_LEFT, SDLK_SPACE}, {SDLK_SPACE}) == Input(left=True, jump=True)
 
 
 def test_right_held_with_jump_pressed() -> None:
-    assert _default().update({SDLK_RIGHT}, {SDLK_SPACE}) == Input(right=True, jump=True)
+    assert _default().update({SDLK_RIGHT, SDLK_SPACE}, {SDLK_SPACE}) == Input(right=True, jump=True)
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +130,8 @@ def test_custom_bindings() -> None:
     keymap = Keymap(left={1}, right={2}, jump={3})
     assert keymap.update({1}, ()) == Input(left=True)
     assert keymap.update({2}, ()) == Input(right=True)
-    assert keymap.update((), {3}) == Input(jump=True)
+    assert keymap.update({3}, ()) == Input(jump=True)
+    assert keymap.update((), {3}) == Input()
 
 
 def test_bindings_are_coerced_to_frozenset() -> None:
@@ -159,7 +156,7 @@ def test_update_accepts_any_iterable() -> None:
     # Lists, tuples, generators and sets all work for both arguments.
     keymap = _default()
     assert keymap.update([SDLK_LEFT], iter(())) == Input(left=True)
-    assert keymap.update((SDLK_LEFT,), (SDLK_SPACE,)) == Input(left=True, jump=True)
+    assert keymap.update((SDLK_LEFT, SDLK_SPACE), (SDLK_SPACE,)) == Input(left=True, jump=True)
 
 
 def test_default_keymap_returns_neutral_for_empty_every_time() -> None:

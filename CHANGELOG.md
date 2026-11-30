@@ -6,6 +6,15 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Level-triggered jump (FL26, FL22 cause 1).** `Keymap.update` now maps `jump` to the held
+  key and `step_player` launches only with the hold counter released (`jump_hold < 0`);
+  the counter is written `-1` on every tick the button is not held and the touchdown reset is
+  removed (`docs/file-formats.md` §2.17.e). A full-hold jump now reaches the original's 81.469 px
+  apex (was 19.375 px); a held key still does not relaunch on landing. Horizontal momentum
+  (cause 2) is unchanged.
+
 ### Added
 
 - **Witness on the extended engine (FL21), docs only.** Real L1 `solve`: enemies off finds a

@@ -3933,6 +3933,10 @@ engine's 2.0 with an instant stop.
 5. Constants: none change (`JUMP_SPEED`, `GRAVITY`, `MAX_FALL`, `JUMP_HOLD_START`,
    `JUMP_HOLD_STEP`, `JUMP_LOCKOUT_*` are already the original's).
 
+**FL26 fixed (Cause 1).** Items 1–3 are implemented (`Keymap.update` level jump; launch gated on
+`jump_hold < 0`; counter written −1 on every non-held tick; touchdown reset removed). Cause 2 is
+not. Tests: `tests/unit/test_jump_input.py` (KA1–KA5).
+
 Known-answer tests, on the synthetic flat level of `tests/unit/test_jump_physics.py`:
 
 - **KA1, play path.** `DEFAULT_KEYMAP.update({SPACE}, {SPACE})` on tick 1, then

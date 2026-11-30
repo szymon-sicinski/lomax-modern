@@ -186,8 +186,9 @@ The default mapping (arrow keys and WASD):
 | Duck (crouch) | ↓ or `S` |
 
 - **Left/right are level-triggered** — hold to move, and holding both sides at
-  once is neutral. **Jump is edge-triggered** — a fresh press jumps once; a
-  held jump key does not re-jump on landing. **Down is level-triggered** too:
+  once is neutral. **Jump is level-triggered** — it is the held button: the
+  longer it is held the higher the jump (up to the apex cap), and a held key does
+  not re-jump on landing; release and press again to jump again. **Down is level-triggered** too:
   a grounded player holding it draws `DUCK` (a one-shot 6-pose clip that holds
   its last pose, §2.6.2 a row 23) and releasing it stands back up; in the air
   the down key has no effect.

@@ -242,9 +242,11 @@ JPAD_POSES = 21
 class Input:
     """One tick of player intent.
 
-    ``jump`` is edge-triggered by the caller: the simulation reacts only when
-    the player is grounded, so a held ``jump`` re-jumps on landing.  ``down`` is
-    level-triggered: ``True`` while the down key is held.
+    ``jump`` is the *held* jump button (the original's ``0x464434``), a level.  A
+    grounded launch needs the hold counter released, so a held ``jump`` does not
+    re-jump on landing; SPIN and the throw take their own press edge from
+    ``prev_jump``/``prev_throw``.  ``down`` is level-triggered: ``True`` while the
+    down key is held.
     """
 
     left: bool = False

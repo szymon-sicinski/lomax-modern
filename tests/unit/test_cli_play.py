@@ -150,7 +150,7 @@ def test_play_script_maps_keyboard_to_input(tmp_path, monkeypatch) -> None:
 
     class PlayWindow(_FakeWindow):
         def poll_input(self):
-            return frozenset({SDLK_RIGHT}), frozenset({SDLK_SPACE}), False
+            return frozenset({SDLK_RIGHT, SDLK_SPACE}), frozenset({SDLK_SPACE}), False
 
     monkeypatch.setattr(cli, "Window", PlayWindow)
 
