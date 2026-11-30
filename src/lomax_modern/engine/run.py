@@ -32,6 +32,7 @@ from .level import (
     Level,
     load_level,
 )
+from .lorock import lorocks_report
 from .moneybag import coins_line, moneybags_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
@@ -163,6 +164,8 @@ class SliceReport:
     ropes: str = ""
     #: The ``jumppads:`` block (:func:`lomax_modern.engine.jumppad.jumppads_report`, FL18).
     jumppads: str = ""
+    #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
+    lorock: str = ""
     #: FL19: the ``coins: N (from bags A, pots B, enemies C)`` line and the ``moneybags:`` block
     #: (:mod:`lomax_modern.engine.moneybag`).
     coins_report: str = ""
@@ -278,6 +281,8 @@ class SliceReport:
             lines.append(self.jumppads)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
+        if self.lorock:
+            lines.append(self.lorock)
         if self.player_anim:
             lines.append(self.player_anim)
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
@@ -439,6 +444,7 @@ def run_slice(
         hits=hits_report(state),
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
+        lorock=lorocks_report(state),
         life_lost=life_lost,
     )
     return report, final_frame

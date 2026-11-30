@@ -6,6 +6,19 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Lorock: the wizard's hat, the wizard and the text box (FL28).** New
+  `engine/lorock.py` builds `docs/file-formats.md` §2.18: the bobbing hat with four `STAR`
+  particles, the touch (hero box vs the `HAT` box), the `APPE` hop with the engine's floor
+  probe, `LAND`, the talk loop with its random clip/timer choices, the 100/80 px leave test,
+  `DISA` (60 ticks), re-arm, and a screen-space text box read at run time from the user's own
+  `GAME.TXT` (§2.18.f grammar) in the `MAIN` `Cset` font. The hero is never written. `slice`
+  prints `lorock: touched at tick N, box at tick M, left at tick K`, a counts-only detail line
+  and a `lorock rules` line naming every `[H]` (box offsets per Q65, language 0, random source,
+  window reuse, `PUFF` only). Snapshots carry the Lorock state. No game text is stored or
+  printed.
+
 ### Fixed
 
 - **Level-triggered jump (FL26, FL22 cause 1).** `Keymap.update` now maps `jump` to the held

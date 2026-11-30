@@ -112,6 +112,12 @@ from .level import (
     PLAYER_WALK_ANIM,
     Level,
 )
+from .lorock import (
+    capture_lorocks,
+    new_lorocks,
+    restore_lorocks,
+    step_lorocks,
+)
 from .moneybag import (
     capture_moneybags,
     new_moneybags,
@@ -932,6 +938,7 @@ class GameState:
             step_pots(self)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
+            step_lorocks(self)  # so does the wizard's hat (FL28)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
@@ -1135,6 +1142,7 @@ def new_game_state(
             ropes=new_ropes(level),
             jumppads=new_jumppads(level),
             moneybags=new_moneybags(level),
+            lorocks=new_lorocks(level),
         ),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
@@ -1250,6 +1258,8 @@ class Snapshot:
     moneybags: tuple[tuple, ...] = ()
     coins_live: tuple[tuple[int, ...], ...] = ()
     coin_sources: dict = field(default_factory=dict)
+    #: FL28: per Lorock the flat tuple of :func:`lorock.capture_lorocks`.  Defaults let old saves load.
+    lorocks: tuple[tuple, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1318,6 +1328,7 @@ class Snapshot:
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
+            "lorocks": [list(lorock) for lorock in self.lorocks],
         }
 
     @classmethod
@@ -1389,7 +1400,15 @@ class Snapshot:
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
+            lorocks=_freeze_tuple(data.get("lorocks", ())),
         )
+
+
+def _freeze_tuple(value):
+    """JSON lists back to nested tuples (snapshots of nested fields)."""
+    if isinstance(value, (list, tuple)):
+        return tuple(_freeze_tuple(v) for v in value)
+    return value
 
 
 def capture(state: GameState) -> Snapshot:
@@ -1446,6 +1465,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_ropes(state),
         **capture_jumppads(state),
         **capture_moneybags(state),
+        **capture_lorocks(state),
     )
 
 
@@ -1521,3 +1541,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
     restore_moneybags(state, snapshot)
+    restore_lorocks(state, snapshot)
