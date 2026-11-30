@@ -2991,7 +2991,7 @@ Everything here describes **our engine**, not the retail game; every assumption 
   and `GameState.hurt_by`; exit 0), or on the existing `did not reach exit` / `game over` line.
   Without `--input` a hit does not stop the run (FL15 behaviour).
 - **`solve` [M].** `solve GAME_DIR --section S --sublevel L --out FILE [--enemies on|off]
-  [--node-limit N] [--time-limit SECONDS] [--no-collect] [--prefix FILE]` is a weighted A*
+  [--node-limit N] [--time-limit SECONDS] [--collect] [--coins N] [--prefix FILE]` is a weighted A*
   (weight 3, heuristic = remaining x distance through the waypoints / 2.0 px per tick plus a
   quarter of the y distance) over the engine's own `GameState.tick`. Nodes are pickled copies of
   the state (the `Level` is shared); the dedupe key is the player state, the collected set and
@@ -3019,8 +3019,11 @@ Everything here describes **our engine**, not the retail game; every assumption 
   right, moving left, Moneybags collected)`. The first `complete` state (every Moneybag when
   collect is on) ends it and its witness is replay-verified; an **emptied queue** is the verdict
   `no route: the reachable space is exhausted (N landing states); furthest grounded x X at y Y
-  (tick T); <Rope/Jumppad placements within 200 px beyond that point or above it>; the engine has
-  no Jumppad or Rope behaviour (R1)`. Exhausted means exhausted *for this plan set*, not a proof
+  (tick T); <Rope/Jumppad placements within 200 px beyond that point or above it>; rope hang
+  edges: A tried, B hangs reached; pad launches: C` (or `the engine has no X behaviour for N
+  placement(s)` when the engine built fewer entities than the level places, or `rope edges
+  disabled` / `pad edges disabled` when `reach(..., ropes=False / pads=False)` switched an edge
+  kind off). Exhausted means exhausted *for this plan set*, not a proof
   about the retail game. With enemies on, the same exhaustion is reported as `without enemies
   already: ...` and the enemy A* is skipped; if a route exists the A* runs and its failure keeps
   `route exists without enemies (N ticks)` in the cause. A limit stop falls back to the A*.

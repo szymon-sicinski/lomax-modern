@@ -8,6 +8,16 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Solver uses Rope and Jumppad; collect = the engine's coin counter (FL20).** `solve`/`reach`
+  gain rope-hang edges (board by a jump into the grab window, climb up/down, release left/right
+  by a new jump press, step off at the top), pad edges (wait for the launch, steer in flight) and
+  `ropes=`/`pads=` switches; the A* gains `Up` holds; node keys include rope/pad state. The
+  "no route" cause is derived from the engine (placements vs built entities, edges tried)
+  instead of the fixed "no Jumppad or Rope behaviour (R1)" sentence. **Changed:** `--no-collect`
+  is removed; `--collect` requires the coin counter (counter + 100 per life) to reach `--coins N`
+  (default 5) before the Exit counts, the Moneybag waypoints are gone, `SolveResult.collected`
+  is now `coins`. Old FL16 witnesses still replay.
+
 - **Moneybag and coin (FL19).** New `engine/moneybag.py` (file-formats §2.16): a `Moneybag`
   per placement hangs and swings (`HANG`, angle/velocity/target of §2.16.b, drawn unrotated),
   is knocked down by a `SPIN`, `TUMB` or the thrown helmet **only while it hangs** (`hits.py`;

@@ -11,7 +11,17 @@ import pytest
 from lomax_modern.cli import main
 from lomax_modern.engine import Input, load_level, new_game_state, run_slice
 from lomax_modern.engine.run import parse_input_script
-from lomax_modern.engine.solve import reach, solve
+from lomax_modern.engine.solve import (
+    _SETTLE,
+    PAD_WAIT,
+    _dump,
+    _run_plan,
+    fresh_state,
+    hang_plans,
+    pad_plans,
+    reach,
+    solve,
+)
 from tests.fixtures.synth import (
     build_container,
     cell_payload,
@@ -24,15 +34,15 @@ from tests.fixtures.synth import (
 
 W, H, FLOOR_ROW = 40, 15, 10
 FLOOR_Y = FLOOR_ROW * 16
-NAMES = ("Start", "Exit", "Moneybag", "Henchlemming", "Rope")
-START, EXIT, MONEYBAG, HENCH, ROPE = range(5)
+NAMES = ("Start", "Exit", "Moneybag", "Henchlemming", "Rope", "Jumppad")
+START, EXIT, MONEYBAG, HENCH, ROPE, PAD = range(6)
 START_ENTRY = (START, 64, FLOOR_Y - 24 + 40, 0x4000, (1,), None)
 EXIT_ENTRY = (EXIT, W * 16 - 8, FLOOR_Y, 0, (1,), None)
 
 
-def _world(entries, *, gap=(), wall=(), lid=(), roof=()) -> bytes:
-    """A floor on row 10; optional gap columns, full-height walls, a lid on row 6 and a
-    tunnel roof (16 px of headroom) on row 8."""
+def _world(entries, *, gap=(), wall=(), lid=(), roof=(), tier=None) -> bytes:
+    """A floor on row 10; optional gap columns, full-height walls, a lid on row 6, a
+    tunnel roof (16 px of headroom) on row 8 and an upper tier ``(row, first column)``."""
     cells = []
     for row in range(H):
         for col in range(W):
@@ -41,7 +51,9 @@ def _world(entries, *, gap=(), wall=(), lid=(), roof=()) -> bytes:
                 or (row == FLOOR_ROW - 4 and col in lid)
                 or (row == FLOOR_ROW - 2 and col in roof)
             )
-            floor = row == FLOOR_ROW and col not in gap
+            floor = (row == FLOOR_ROW and col not in gap) or (
+                tier is not None and row == tier[0] and col >= tier[1]
+            )
             cells.append((0, 1 if walled else (0xC0 if floor else 0)))
     chunks = [
         ("WRLD", b"PS-X" + b"\0" * 4),
@@ -110,21 +122,8 @@ def test_witness_format_is_a_list_of_key_name_lists(tmp_path: Path) -> None:
         "jump",
         "down",
         "throw",
+        "up",
     }
-
-
-def test_moneybag_is_collected_before_the_exit(tmp_path: Path) -> None:
-    # The Moneybag sits behind the Start, off the walk-right path.
-    bag = (MONEYBAG, 40, FLOOR_Y - 4, 0, (1,), None)
-    level, path = _level(tmp_path, [START_ENTRY, EXIT_ENTRY, bag])
-    plain = solve(level, enemies=False, collect=False, node_limit=5_000, time_limit=30)
-    assert plain.found and plain.collected == ()
-    result = solve(level, enemies=False, collect=True, node_limit=20_000, time_limit=60)
-    assert result.found, result.cause
-    assert result.collected == (0,)
-    report = _replay(path, result.inputs)
-    assert report.complete
-    assert result.ticks > plain.ticks
 
 
 SEALED = {"wall": (2, 6), "lid": (3, 4, 5)}
@@ -159,7 +158,8 @@ def test_a_sealed_level_exhausts_with_a_furthest_x(tmp_path: Path) -> None:
     assert not result.found and result.exhausted
     assert "the reachable space is exhausted (" in result.cause
     assert "landing states); furthest grounded x " in result.cause
-    assert "(R1)" in result.cause
+    assert "rope hang edges: 0 tried, 0 hangs reached; pad launches: 0" in result.cause
+    assert "(R1)" not in result.cause
     assert result.landing_states > 0
     assert result.furthest_x < 6 * 16  # never past the wall
 
@@ -182,6 +182,11 @@ def test_the_cause_names_a_rope_placement(tmp_path: Path) -> None:
     assert result.exhausted
     assert f"Rope at (100,{FLOOR_Y - 90})" in result.cause
     assert "(900," not in result.cause  # too far to matter
+    assert "(R1)" not in result.cause
+    assert (
+        "rope hang edges: " in result.cause
+    )  # the engine builds the Rope: what was tried
+    assert "no Rope behaviour" not in result.cause
 
 
 def test_a_route_with_enemies_off_is_kept_as_the_named_fallback(tmp_path: Path) -> None:
@@ -264,6 +269,311 @@ def test_a_prefix_is_played_first_and_kept_in_the_witness(tmp_path: Path) -> Non
     assert _replay(path, result.inputs).ticks == result.ticks
 
 
+# --- FL20: Rope, Jumppad and the coin goal --------------------------------------
+
+# An upper tier (row 5) that a plain jump cannot reach: measured on this engine, the
+# highest plain jump rises 62 px, the tier surface is 80 px above the lower floor.
+TIER = (5, 13)
+TIER_FLOOR_Y = 5 * 16
+UPPER_EXIT = (EXIT, W * 16 - 8, TIER_FLOOR_Y, 0, (1,), None)
+ROPE_X = 208
+ROPE_ENTRY = (ROPE, ROPE_X, 50, 0x100, (3,), None)  # grab span: feet y 70..166
+# The pad's raised pose (surface 17 px up) plus a plain jump reaches row 5, so the pad level's
+# tier is higher (row 3, 112 px up); the launch (apex ~140 px up) still clears it.
+PAD_TIER = (3, 13)
+PAD_X = 128
+PAD_ENTRY = (PAD, PAD_X, FLOOR_Y, 0, (0,), None)
+ROPE_LEVEL = [START_ENTRY, UPPER_EXIT, ROPE_ENTRY]
+PAD_LEVEL = [
+    START_ENTRY,
+    (EXIT, W * 16 - 8, PAD_TIER[0] * 16, 0, (1,), None),
+    PAD_ENTRY,
+]
+LIVES = 3
+
+
+#: A small ground plan set: the mutation tests exhaust the whole space, which the default
+#: set makes slow (~1 minute per level); the positive control uses the same set.
+SMALL_PLANS = [
+    ([(Input(right=True), 8)], 0),
+    ([(Input(left=True), 8)], 0),
+    ([(Input(right=True, jump=True), 14), (Input(right=True), 25)], 70),
+    ([(Input(right=True, jump=True), 6), (Input(right=True), 10)], 70),
+    ([(Input(left=True, jump=True), 14), (Input(left=True), 25)], 70),
+    ([(Input(jump=True), 14)], 70),
+]
+
+
+def _feet_y(state) -> int:
+    p = state.player
+    return int(p.y + p.height)
+
+
+def _rope_state(level, *, feet_y: int | None = None):
+    """A fresh state with the hero standing at the rope's x (or hanging at ``feet_y``)."""
+    state = fresh_state(level, enemies=False)
+    state.player.x = ROPE_X - state.player.width / 2.0
+    if feet_y is not None:
+        state.player.y = float(feet_y - state.player.height)
+        state.player.on_ground = False
+        state.tick(Input())  # the rope update sees the hero and grabs
+    return state
+
+
+def _hanging(level, feet_y: int = 120):
+    state = _rope_state(level, feet_y=feet_y)
+    assert state.player.on_rope
+    return state
+
+
+def _plan(plans, pred):
+    return next(p for p in plans if pred(p))
+
+
+def test_the_tier_is_out_of_reach_of_a_plain_jump(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    base, lowest = 0, 10_000
+    for hold in range(1, 40):
+        s = fresh_state(level, enemies=False)
+        s.player.x = 600.0  # away from the rope
+        for _ in range(10):
+            s.tick(Input())
+        base = _feet_y(s)
+        for t in range(120):
+            s.tick(Input(jump=True) if t < hold else Input())
+            lowest = min(lowest, _feet_y(s))
+    assert base - lowest < base - TIER_FLOOR_Y  # cannot reach the tier's surface
+
+
+def _walk(level, inputs):
+    state = fresh_state(level, enemies=False)
+    seen = {"rope": False, "pad": False}
+    for names in inputs:
+        state.tick(Input(**dict.fromkeys(names, True)))
+        seen["rope"] = seen["rope"] or state.player.on_rope
+        seen["pad"] = seen["pad"] or state.player.on_pad
+    return state, seen
+
+
+def test_rope_is_the_only_link_solve_finds_it_and_slice_replays(tmp_path: Path) -> None:
+    level, path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    result = solve(level, enemies=False, node_limit=20_000, time_limit=120)
+    assert result.found, result.cause
+    state, seen = _walk(level, result.inputs)
+    assert seen["rope"] and state.complete
+    report = _replay(path, result.inputs)
+    assert report.complete and report.ticks == result.ticks
+    assert "ropes: 1 placements, " in report.format()
+
+
+def test_a_jumppad_is_the_only_link_solve_finds_it_and_slice_replays(
+    tmp_path: Path,
+) -> None:
+    level, path = _level(tmp_path, PAD_LEVEL, tier=PAD_TIER)
+    result = solve(
+        level, enemies=False, plans=SMALL_PLANS, node_limit=20_000, time_limit=120
+    )
+    assert result.found, result.cause
+    state, seen = _walk(level, result.inputs)
+    assert seen["pad"] and state.complete
+    report = _replay(path, result.inputs)
+    assert report.complete and report.ticks == result.ticks
+
+
+def test_cli_solve_finds_the_rope_route(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, entries, tier in (("rope", ROPE_LEVEL, TIER),):  # pad: see the solve test
+        sub = tmp_path / name
+        game = _game(sub, entries, tier=tier)
+        out = sub / "witness" / "w.json"
+        argv = ["solve", str(game), "--world", "TEST", "--enemies", "off"]
+        code = main(
+            [*argv, "--node-limit", "20000", "--time-limit", "120", "--out", str(out)]
+        )
+        text = capsys.readouterr().out
+        assert code == 0, text
+        assert "collect off" in text and "coins: 0 reached" in text
+        ticks = len(json.loads(out.read_text()))
+        code = main(["slice", str(game), "--world", "TEST", "--input", str(out)])
+        text = capsys.readouterr().out
+        assert code == 0
+        assert f"result: level complete at tick {ticks}" in text
+
+
+def test_macro_rope_board_inside_the_grab_window(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    blob = _dump(_rope_state(level))
+    jump = ([(Input(jump=True), 3)], _SETTLE)
+    state, log = _run_plan(blob, level, jump, LIVES)
+    assert state.player.on_rope and state.player.rope == 0
+    assert len(log) == 1  # the plan stops on the tick that boarded the rope
+    # outside the window (the hero is 40 px to the left) nothing is grabbed: it lands
+    far = _rope_state(level)
+    far.player.x -= 40
+    state, _log = _run_plan(_dump(far), level, jump, LIVES)
+    assert state.player.on_ground and not state.player.on_rope
+    # ropes switched off: the same plan is dropped
+    assert _run_plan(blob, level, jump, LIVES, ropes=False) is None
+
+
+def test_macro_climb_up_and_down_and_the_top_stop(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    blob = _dump(_hanging(level, 120))
+    plans = hang_plans()
+    up16 = _plan(plans, lambda p: p[0] == [(Input(up=True), 16)])
+    down16 = _plan(plans, lambda p: p[0] == [(Input(down=True), 16)])
+    state, log = _run_plan(blob, level, up16, LIVES, mode="hang")
+    assert state.player.on_rope and _feet_y(state) == 120 - 16 and len(log) == 16
+    state, _log = _run_plan(blob, level, down16, LIVES, mode="hang")
+    assert state.player.on_rope and _feet_y(state) == 120 + 16
+    # Up stops itself at the top of the span (rope y + 20)
+    top = _plan(plans, lambda p: p[0] == [(Input(up=True), 64)])
+    state, _log = _run_plan(blob, level, top, LIVES, mode="hang")
+    assert state.player.on_rope and _feet_y(state) == 70
+    # Down past the bottom drops the hero off the rope; it lands on the floor
+    deep = _dump(_hanging(level, 160))
+    state, _log = _run_plan(deep, level, down16, LIVES, mode="hang")
+    assert not state.player.on_rope and state.player.on_ground
+
+
+def test_macro_release_left_and_right(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    blob = _dump(_hanging(level, 120))
+    releases = [p for p in hang_plans() if p[0][0][0] == Input()]
+    assert len(releases) == 4  # left/right x two steer lengths
+    ends: dict[str, list[float]] = {"left": [], "right": []}
+    for plan in releases:
+        side = "left" if plan[0][1][0].left else "right"
+        state, log = _run_plan(blob, level, plan, LIVES, mode="hang")
+        assert state.player.on_ground and not state.player.on_rope
+        assert log[0] == [] and log[1] == [side, "jump"]  # idle first, then a NEW press
+        ends[side].append(state.player.centre_x)
+    assert max(ends["left"]) < ROPE_X < min(ends["right"])
+    # the release alone (no direction kept) re-grabs the rope after its 10-tick delay
+    bare = ([(Input(), 1), (Input(left=True, jump=True), 1)], 70)
+    state, _log = _run_plan(blob, level, bare, LIVES, mode="hang")
+    assert state.player.on_rope
+
+
+def test_macro_step_off_at_the_top(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    blob = _dump(_hanging(level, 150))
+    tops = [p for p in hang_plans() if p[0][0] == (Input(up=True), 200)]
+    assert len(tops) == 2
+    right = next(p for p in tops if p[0][3][0].right)
+    state, _log = _run_plan(blob, level, right, LIVES, mode="hang")
+    assert state.player.on_ground and not state.player.on_rope
+    assert _feet_y(state) < 100  # standing on the upper tier
+
+
+def _pad_state(level):
+    state = fresh_state(level, enemies=False)
+    state.player.x = PAD_X - state.player.width / 2.0
+    for _ in range(12):
+        if state.player.pad_platform >= 0 and state.player.on_ground:
+            break
+        state.tick(Input())
+    assert state.player.pad_platform == 0 and state.player.on_ground
+    return state
+
+
+def test_macro_pad_wait_for_the_launch_and_steer_in_flight(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, PAD_LEVEL, tier=PAD_TIER)
+    blob = _dump(_pad_state(level))
+    plans = pad_plans()
+    wait_only = plans[0]
+    state, log = _run_plan(blob, level, wait_only, LIVES, mode="pad")
+    assert 0 < len(log) < 100
+    assert state.player.on_ground and not state.player.on_pad
+    assert state.entities.jumppads[0].launches == 1  # the engine launched the hero
+    steered = _plan(plans, lambda p: p[0] == [(Input(right=True), 25)])
+    state2, log2 = _run_plan(blob, level, steered, LIVES, mode="pad")
+    assert state2.player.on_ground and state2.player.x > state.player.x + 20
+    assert log2[0] == [] and ["right"] in log2
+    # not on a pad: nothing to wait for within PAD_WAIT ticks
+    cold = fresh_state(level, enemies=False)
+    assert _run_plan(_dump(cold), level, wait_only, LIVES, mode="pad") is None
+    assert PAD_WAIT == 20
+    # pads off: a launch drops the plan, ordinary or pad
+    assert _run_plan(blob, level, wait_only, LIVES, pads=False, mode="pad") is None
+    ordinary = ([(Input(), 15)], 70)  # idles on the pad past touch + 10
+    assert _run_plan(blob, level, ordinary, LIVES, pads=False) is None
+    assert _run_plan(blob, level, ordinary, LIVES) is not None
+
+
+def test_mutation_ropes_off_the_rope_level_is_exhausted(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    kw = {
+        "enemies": False,
+        "plans": SMALL_PLANS,
+        "node_limit": 20_000,
+        "time_limit": 120,
+    }
+    assert solve(level, **kw).found  # control: the same plans do use the rope
+    result = solve(level, ropes=False, **kw)
+    assert not result.found and result.exhausted
+    assert "rope edges disabled" in result.cause
+    assert "(R1)" not in result.cause and "no Rope behaviour" not in result.cause
+    assert "pad launches: 0" in result.cause
+
+
+def test_mutation_pads_off_the_pad_level_is_exhausted(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, PAD_LEVEL, tier=PAD_TIER)
+    kw = {
+        "enemies": False,
+        "plans": SMALL_PLANS,
+        "node_limit": 20_000,
+        "time_limit": 120,
+    }
+    assert solve(level, **kw).found  # control: the same plans do use the pad
+    result = solve(level, pads=False, **kw)
+    assert not result.found and result.exhausted
+    assert "pad edges disabled" in result.cause
+    assert "(R1)" not in result.cause and "no Jumppad behaviour" not in result.cause
+    assert "rope hang edges: 0 tried, 0 hangs reached" in result.cause
+
+
+def test_reach_reports_what_was_tried(tmp_path: Path) -> None:
+    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    r = reach(level, node_limit=20_000, time_limit=120)
+    assert r.found and r.rope_tried > 0 and r.rope_hangs > 0
+    level, _path = _level(tmp_path / "p", PAD_LEVEL, tier=PAD_TIER)
+    r = reach(level, plans=SMALL_PLANS, node_limit=20_000, time_limit=120)
+    assert r.found and r.pad_launches > 0
+
+
+def test_coin_goal_without_a_coin_source_is_not_reached(tmp_path: Path) -> None:
+    # No Moneybag or Pots on this level: nothing can raise the counter (the predicate test).
+    level, _path = _level(tmp_path, [START_ENTRY, EXIT_ENTRY])
+    plain = solve(level, enemies=False, collect=False, node_limit=5_000, time_limit=30)
+    assert plain.found and plain.coins == 0
+    kw = {
+        "enemies": False,
+        "plans": SMALL_PLANS[:2],
+        "node_limit": 5_000,
+        "time_limit": 60,
+    }
+    goal = solve(level, collect=True, coins=5, **kw)
+    assert not goal.found and goal.exhausted
+    assert "coin goal 5 not reached" in goal.cause
+    assert goal.coins == 0
+    assert solve(level, collect=True, coins=0, **kw).found  # a goal of 0 is met
+
+
+def test_old_witness_files_still_replay(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    game = _game(tmp_path, [START_ENTRY, EXIT_ENTRY])
+    old = tmp_path / "old.json"  # FL16: left/right/jump/down/throw only
+    old.write_text(
+        json.dumps([["right"]] * 40 + [["right", "jump"]] * 3 + [["right"]] * 400)
+    )
+    code = main(["slice", str(game), "--world", "TEST", "--input", str(old)])
+    assert code == 0
+    assert "result: level complete at tick " in capsys.readouterr().out
+
+
 # --- CLI ---------------------------------------------------------------------
 
 
@@ -285,7 +595,6 @@ def test_cli_solve_writes_the_witness_and_slice_replays_it(
             "TEST",
             "--enemies",
             "off",
-            "--no-collect",
             "--node-limit",
             "20000",
             "--time-limit",
@@ -365,7 +674,6 @@ def test_cli_solve_no_route_exits_one(
             "TEST",
             "--enemies",
             "off",
-            "--no-collect",
             "--out",
             str(out),
         ]
@@ -399,6 +707,46 @@ def test_cli_solve_usage_errors_exit_two(
         ]
     )
     assert code == 2
+
+
+def test_cli_solve_collect_and_coins_options(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    game = _game(tmp_path, [START_ENTRY, EXIT_ENTRY], wall=(2, 6), lid=(3, 4, 5))
+    out = tmp_path / "w.json"
+    argv = [
+        "solve",
+        str(game),
+        "--world",
+        "TEST",
+        "--enemies",
+        "off",
+        "--out",
+        str(out),
+    ]
+    code = main([*argv, "--collect", "--coins", "7"])
+    text = capsys.readouterr().out
+    assert code == 1
+    assert "mode: enemies off, collect on (coins >= 7)" in text
+    assert "coin goal 7 not reached" in text
+    code = main(argv)  # --coins is accepted but ignored without --collect
+    assert "collect off" in capsys.readouterr().out and code == 1
+    code = main([*argv, "--coins", "3"])
+    assert "collect off" in capsys.readouterr().out and code == 1
+
+
+def test_cli_solve_option_errors_and_help(capsys: pytest.CaptureFixture[str]) -> None:
+    for bad in (["--coins", "0"], ["--no-collect"]):
+        with pytest.raises(SystemExit) as exc:
+            main(["solve", "--out", "w.json", *bad])
+        assert exc.value.code == 2
+        capsys.readouterr()
+    with pytest.raises(SystemExit) as exc:
+        main(["solve", "--help"])
+    assert exc.value.code == 0
+    text = capsys.readouterr().out
+    assert "--collect" in text and "--coins" in text and "--no-collect" not in text
+    assert "ignored unless --collect" in text
 
 
 @pytest.mark.realgame
