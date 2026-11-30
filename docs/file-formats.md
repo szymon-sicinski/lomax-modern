@@ -1742,12 +1742,13 @@ different type.)
   (`0x431189`–`0x43119F`); vx = `0xA000` + (rand & 15) · `0x800` = 0.625…1.094
   px/tick (`0x4311AE`–`0x4311BE`) [V, derived range]; entering from the left at
   x = plane.x − (20 + rand & 31), or (when rand & 4) from the right at x =
-  plane.x + 320 + (20 + rand & 31) with vx negated and flag `0x8` set (mirrored
-  is the reading [H]) (`0x4311C1`–`0x431227`); y = plane.y + 70 + (rand & 63)
+  plane.x + 320 + (20 + rand & 31) with vx negated and flag `0x8` (mirrored,
+  §2.12.a) set (`0x4311C1`–`0x431227`); y = plane.y + 70 + (rand & 63)
   (`0x43122A`–`0x43124F`); vy = −(rand & 31) · 256 = 0…−0.121 px/tick
   (`0x431251`–`0x43126B`) [derived range]; then it integrates x/y
-  (`0x431277`–`0x431298`). `0x43AAD0` is the random source (that it is the C
-  runtime `rand` is [H]).
+  (`0x431277`–`0x431298`). `0x43AAD0` is the random source; it is the MSVC
+  runtime LCG (FL24, §2.19.f) [V].
+- The full per-tick rule, the sprites and the video check are in §2.19.b (FL24).
 - L1: two `Birds` placements in plane 12 [M] → two birds at depth 35 in
   plane-12 coordinates, so they scroll with plane 12 [derived]; clips
   `EINS`/`ZWEI` = sprite bytes 21/22 (ANIM 20/21, 8 frames each, palette field
@@ -1988,7 +1989,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 
 | Name (count) | Index → handler | Role | Idle clip | At contact | Drawn? | Grade |
 |---|---|---|---|---|---|---|
-| `Beestjes` (19) | 52 → `0x4270A0` | ambient critter (a bug is the reading [H]) | `EINS` or `DREI`, by bit 0 of `0x43AAD0` (`0x4270B2`–`0x4270C8`) | walks at ±0.125 px/tick (`0x2000`, `0x4270D5`–`0x4270E0`) and turns on random timers (`0x42724F`–`0x42726D`); when the hero touches it (`0x414390`, `0x4271D5`) it switches to `ZWEI` (from `EINS`) or `VIER` (from `DREI`) and flies off at vy −1.0…0 px/tick (`0x42728B`–`0x4272F6`; flight `0x427176`–`0x4271AC`). No `0x20`/`0x10000`: harmless | yes, default draw | [V] |
+| `Beestjes` (19) | 52 → `0x4270A0` | ambient critter (a bug is the reading [H]) | `EINS` or `DREI`, by bit 0 of `0x43AAD0` (`0x4270B2`–`0x4270C8`) | walks at ±0.125 px/tick (`0x2000`, `0x4270D5`–`0x4270E0`) and turns on random timers (`0x42724F`–`0x42726D`); when the hero touches it (`0x414390`, `0x4271D5`) it switches to `ZWEI` (from `EINS`) or `VIER` (from `DREI`) and flies off at vy −1.0…−0.758 px/tick (`(rand & 31) << 9` − 1.0; corrected by FL24, §2.19.c) (`0x42728B`–`0x4272F6`; flight `0x427176`–`0x4271AC`). No `0x20`/`0x10000`: harmless | yes, default draw | [V] |
 | `Henchlemming` (8) | 84 → `0x42DD70` | **enemy** | `STAY` (`0x42DD82`); mirrored when x & `0x10` (`0x42DDA8`–`0x42DDAF`) | `+0x58` gets `0x20` (hurts the hero, §2.10.d) and `0x10000` (can be hit; stomp per §2.10.d) (`0x42DD7F`–`0x42DD90`); behaviour, contact and defeat: §2.13. The placement at (1018, 320) has flag `0x2000` and is spawned only by the `Generator` at (1231, 336) [M] | yes | role [V]; behaviour §2.13 |
 | `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`) | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58` (no reader) and are the spawn/despawn class 1/2 (`+0x62`, §2.15.e) [V]; hero side: §2.15 | yes | [V] |
 | `Generator` (4) | 86 → `0x42D0D0` | **invisible spawn trigger** | none (no clips) | `+0x58` \|= `0x4` (`0x42D0E0`); target = the placement's resolved extra word (`0x42D0DA`–`0x42D0E3`), none → removed (`0x42D0F7`); height = p1, or 64 when p1 = 0 (`0x42D10A`–`0x42D11E`); repeat = placement flag bit 0 (`0x42D128`–`0x42D145`). When the hero (same plane) has the generator's x inside its box's x-span and its box's y-span overlaps [y − height, y] (`0x42D18F`–`0x42D1DA`), it spawns the target and then each placement the target's own extra word names, skipping those already spawned (`0x42D228`–`0x42D25E`); a one-shot generator then removes itself (`0x42D287`–`0x42D292`). L1: all four flags `0x8000`, p1 0 → 64 px, one-shot [M/derived]; chains: (424, 560) → `Pots` (521, 560); (1231, 336) → `Henchlemming` (1018, 320); (1129, 544) → `Pots` (1238, 464); (1934, 272) → `Pots` (2032, 240) [M, `gen_chain.py`] | **hidden by design** | [V] |
@@ -2002,7 +2003,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Revive` (1) | 3 → `0x427760` | checkpoint (§2.10.b) | `EINS`; `ZWEI` once touched | §2.10.b | yes | [V] |
 | `Start` (1) | 0 → `0x42A780` | hero entry point (§2.10.c) | record replaced by `MAIN`'s `Trapdoor` (`0x42A780`–`0x42A791`); fresh entry forces `EINS` and sets `+0x58` \|= `0x4` (`0x42AC46`–`0x42AC62`), timer 240; at 120 it calls `0x42B2D0(4)` (`0x42B163`–`0x42B16B`; four `Trapdoor` `STA1`/`STA2` star bursts, a `PUFF` and sound `0x2F`, §2.18.c), at 104 it clears `0x4` (`0x42B179`–`0x42B184`) | the shared init also **creates the HUD** (`0x42A862` → `0x42A2F0`) unless the demo flag `0x52C6D0` is set (`0x42A859`) | **hidden for the first 136 ticks** of a fresh entry [derived: 240 − 104], then `Trapdoor` `EINS`; also hidden on the after-`Exit` walk-in (`0x42AA1A`–`0x42AA20`) and on a `Revive` respawn when the node's bit 0 is set (`0x42AB57`–`0x42AB5D`) | [V] |
 | `Thief` (1) | 44 → `0x4249D0` | **coin thief** | `STAY` (`0x4249D1`) | `+0x58` \|= `0x90000` (`0x4249F9`: `0x10000` hittable, `0x80000` [H]); no `0x20`: no damage. Hit → knocked away vx ±2.5, vy −4.0, 20 ticks, `0x10000` cleared (`0x424BE8`–`0x424C18`). With `+0x8C` set and \|thief x − hero x\| ≤ 4, \|thief y − hero y + 10\| ≤ 8 it **grabs** the hero: clip `GRAB`, update `0x424A30`, draw `0x424B40` at the hero's position, up to 10 coins (`0x424CDB`–`0x424D68`); every 16 ticks one coin leaves `0x498F2C` and flies out as a collectable coin (`0x424AB7`–`0x424AFD`); it lets go when the hero has no coins after a 30-tick hold, or is hurt/dying (`0x424A50`–`0x424AB1`), with vy −4.0, vx ±3.0 (`0x424B0C`–`0x424B34`). It moves with `WALK`/`JUMP` (`0x424D77`–`0x424E60`); what sets `+0x8C` and the pursuit rule are [H] | yes | [V] |
-| `Ufos` (1) | 53 → `0x427300` | **ambient spawner** (rising objects; "UFOs/bubbles" [H]) | none for the spawner; children take a random clip of its record (L1: record 41, `EINS`, `ZWEI`, `DREI` [M]) (`0x42739F`–`0x4273BD`, `0x42741F`–`0x427435`) | spawner `+0x58` \|= `0x4` (`0x427320`–`0x427326`); every p1 ticks (`0x4273DE`–`0x427406`) a child appears at the view's edge: from below (x = cam.x + random · 4/3 − 10, y = cam.y + 240 + 10) when \|p3\| > \|p2\| (`0x427494`–`0x4274EB`), else from the left or right edge (`0x427521`–`0x427590`); velocities p2 · 650, p3 · 650 in 16.16 (`0x427329`–`0x427361`); the child update `0x4275F0` only integrates velocity (no contact test). L1: p (10, 0, −200) → a child every 10 ticks rising from the bottom at −2.30…−0.33 px/tick [derived] | spawner **hidden by design**, children drawn | [V] |
+| `Ufos` (1) | 53 → `0x427300` | **ambient spawner** (rising objects; "UFOs/bubbles" [H]) | none for the spawner; children take a random clip of its record (L1: record 41, `EINS`, `ZWEI`, `DREI` [M]) (`0x42739F`–`0x4273BD`, `0x42741F`–`0x427435`) | spawner `+0x58` \|= `0x4` (`0x427320`–`0x427326`); every p1 ticks (`0x4273DE`–`0x427406`) a child appears at the view's edge: from below (x = cam.x + random · 4/3 − 10, y = cam.y + 240 + 10) when \|p3\| > \|p2\| (`0x427494`–`0x4274EB`), else from the left or right edge (`0x427521`–`0x427590`); velocities p2 · 655, p3 · 655 in 16.16 (`0x427329`–`0x427361`; 650 before FL24, §2.19.d); the child update `0x4275F0` only integrates velocity (no contact test). L1: p (10, 0, −200) → a child every 10 ticks rising from the bottom at −2.31…−0.34 px/tick [derived] | spawner **hidden by design**, children drawn | [V] |
 
 - **Hidden by design (AC6) [V]:** `Generator` (4), `Music` (1), the `Ufos`
   spawner (1; its children are drawn); `Start` for its first 136 ticks;
@@ -4357,6 +4358,342 @@ env PYTHONPATH=src python3 fl23_probe.py "$LOMAX_GAME_DIR"   # placements, keyfr
 env PYTHONPATH=src python3 wiz_sim.py "$LOMAX_GAME_DIR"      # the hop on the real floor
 ffprobe -show_entries frame=pts_time video_C.webm; ffmpeg ... crop=400:2:600:236 -> edgetime.py
 python3 -I textrows.py / rowext.py / scan.py C_4.5.rgb ...    # box rows, row ends, frame edges
+```
+
+### 2.19 Ambient birds and ladybugs (`Birds`, `Ufos`, `Beestjes`, 2026-11-30, FL24)
+
+The maintainer's L1 recording of the original (`video_C`, Lomax+ loader, 3.70 screen px per
+game px, a view about 431 game px wide, §2.17) shows small birds crossing the sky and red
+ladybugs drifting over the screen, some in front of the playfield. Our engine draws none of
+them that move. This section reads the three objects responsible from `LOMAX.EXE`
+(read-only `objdump` pass) and the user's own `MEDIEVAL.WLD`, then checks them against the
+recording. §2.11.d (`Birds`) and the `Beestjes`/`Ufos` rows of §2.12.b were already [V]; this
+pass adds what a builder needs (sprites, timers, draw depth, despawn, RNG, video) and fixes
+two numbers in those rows.
+
+Grades: **[V]** read in the listing, nothing executed; **[M]** measured by the named command
+on the user's own files or recording; **[M-maint]** the maintainer's statement; **[H]** a
+guess; **[derived]** arithmetic on [V]/[M] inputs. Ticks are 1/60 s; velocities in game px
+per tick; 16.16 values written as decimals. Entity fields as in §2.12.a. No sprite, frame or
+game byte is reproduced; sprites are named by bank, record, clip and size only.
+
+#### §2.19.a Verdict
+
+1. **No global ambient system [V].** All three are ordinary `GNMY` placements whose handlers
+   are reached only through the names table `0x4647B8` (index 52 → `0x4270A0` `Beestjes`, 53
+   → `0x427300` `Ufos`, 83 → `0x431110` `Birds` [M, `bytes.py`]); no code stores any of their
+   update pointers (`0x427150`, `0x4273D0`, `0x4275F0`, `0x431140`) outside these inits [V by
+   scan]. They are created per level by the normal spawn passes (level build `0x4123A0` for
+   flag `0x4000`, the window spawn `0x412450` otherwise, §2.12.a).
+2. **L1 has three kinds [M, `fl24_probe.py`]:**
+
+   | What the video shows | Placement(s) in L1 | Record (MEDIEVAL `NMY`) | Plane, depth |
+   |---|---|---|---|
+   | small dark-blue birds crossing the sky | `Birds` × 2 at (75, 122), (97, 105), flags `0x4000` | 6 `Birds` | plane 12, depth 35 |
+   | red (and pink) bugs rising from the bottom of the view | `Ufos` × 1 at (260, 487), flags `0x0`, params (10, 0, −200) | 41 `Ufos` | plane 0, depth 147/148/152/154 |
+   | red ladybugs walking on the ground, flying off when touched or after a while | `Beestjes` × 19, flags `0x0`, x 371–1434 and 2604–2942 | 42 `Beestjes` | plane 0, depth 152 |
+
+   So the "ladybugs flying across the screen" are mostly `Ufos` children, the "birds in the
+   background" are the two `Birds`, and the ground ladybugs are `Beestjes`.
+3. **Purely cosmetic [V by scan].** No handler calls a sound routine, a counter or a hero
+   write; `Birds` and `Ufos` children call no contact test at all, and `Beestjes` call only
+   `0x414390` (touch → fly off) and the floor probe. None sets `+0x58` bits `0x20` (hurts) or
+   `0x10000` (hittable): `Birds` and `Ufos` children store `+0x58` := 0 (`0x4311A4`, and the
+   clone `0x4129B0` at `0x412AD8`); `Beestjes` keep the placement's `flags & 0xFF00` = 0 in L1
+   [M]. No coins, no score, no damage.
+4. **Depth against the hero and the playfield [V rule, derived values].** The hero's depth
+   index is 6 (`0x40F90A` stores `0x59F260` := 6) → 144 + 6 = **150**. The birds (35) are
+   behind plane 11 (64) and plane 0 (144). Every bug is in front of plane 0's tiles; `Ufos`
+   children with depth index 0/1 (147/148) pass **behind the hero**, with 2/3 (152/154) **in
+   front of him**, and `Beestjes` (152) are in front of him. Plane 0's own `Parallax` is also at
+   154 (§2.11.a); the order inside one depth bucket was not read [H]. This is the
+   maintainer's "some in front" [M-maint]; that some pass behind the hero was not checked on
+   the video.
+5. **Video against code [M, `track2.py`, frames 141–255 where the camera is still]:** birds
+   (2 tracks): vx +0.93 and +1.03, vy −0.016 and −0.073 — inside the code's 0.625…1.094 and
+   0…−0.121. Rising bugs: 17–20 entries at the bottom edge in 201 ticks (code: one per 10
+   ticks → 20); vy median −1.31 (code: uniform over 64 steps from −2.311 to −0.343, median
+   −1.33 [derived]); fastest −2.20 (code ≥ −2.311). Details and the disagreements: §2.19.g.
+
+#### §2.19.b `Birds` (init `0x431110`, update `0x431140`) [V unless marked]
+
+- **Init.** `0x412B50` re-creates the entity in a dynamic slot (`0x4129B0(e, 0)` copies
+  record, x, y, plane `+0x5E`, depth `+0x60`, class `+0x62`, `+0x74`, and the placement link
+  `+0x4`; then the original is removed, `0x412C50`) (`0x431115`). Then update := `0x431140`,
+  `+0x62` := 3 (never despawned by the window, §2.13.f), x := −1000 (`0x43111D`–`0x431132`).
+  No draw pointer → the default draw (`0x40C270(e, 1000, 0, 0)`).
+- **Each tick, in order:**
+  1. **Re-seed test** against the bird's own plane record (plane 12 in L1, whose x/y the
+     `ScrollMap` draw sets to cam · 25 % and cam · 5 % + 24, §2.11.b): re-seed when
+     x − plane.x > 420, x − plane.x < −100, or y − plane.y < −20 (`0x431147`–`0x431183`).
+     Spawn x = −1000 makes the first tick re-seed.
+  2. **Re-seed** (six `0x43AAD0` calls in this order):
+     r1: clip `EINS` when r1 & 4, else `ZWEI` (`0x431189`–`0x43119F`); `+0x58` := 0
+     (`0x4311A4`).
+     r2: vx = 0.625 + (r2 & 15) · 0.03125 (`0xA000` + (r2 & 15) · `0x800`,
+     `0x4311AE`–`0x4311BE`).
+     r3: d = 20 + (r3 & 31) (`0x4311C1`–`0x4311CC`).
+     r4: when r4 & 4, x = plane.x + 320 + d, `+0x58` |= `0x8` (mirrored), vx := −vx
+     (`0x4311CF`–`0x43120B`); else x = plane.x − d (`0x43120D`–`0x431227`).
+     r5: y = plane.y + 70 + (r5 & 63) (`0x43122A`–`0x43124F`).
+     r6: vy = −(r6 & 31) · 256/65536 = 0 … −0.121 (`0x431251`–`0x43126B`).
+     Only the integer words of x/y (`+0x46`, `+0x4A`) are written; the fraction words keep
+     their old values (`0x43125C`, `0x431267`).
+  3. **Animate** `0x4161B0` (`0x43126F`): `EINS` 8 poses at rate 70, `ZWEI` 8 poses at rate 73
+     [M] → one flap cycle per 29.3 and 28.1 ticks [derived].
+  4. **Move**: x += vx, y += vy in 16.16 (`0x431277`–`0x431298`).
+- **Life of one bird [derived].** With the camera still it crosses 441–472 plane px (enter
+  at −20…−51, leave past +420; or the mirror) at 0.625–1.094 px/tick, i.e. 403–755 ticks. It
+  starts 90–153 px above the top re-seed line and rises at most 0.121 px/tick (at most 91 px
+  in 755 ticks), so it almost always leaves by the side. Only two exist in L1, ever [V + M],
+  each re-entering at once at a random side.
+- **Draw [V].** Default draw: screen = (x − plane.x, y − plane.y) of the bird's own plane
+  (`0x40C591`–`0x40C5B5`), culled outside [−200, 520] × [−200, 440] (`0x40C5BE`–`0x40C5ED`),
+  depth = plane depth + `0x464B48[+0x60]` = 32 + 3 = 35 (`+0x60` = (`0x4000` >> 10) & 7 = 0)
+  [V rule, M flags]. The birds' parallax factor is plane 12's: 25 % in x, 5 % in y (+24).
+- **Sprites [M].** MEDIEVAL `ANIM` type_index 20 (8 frames, 12–16 × 5–10, `EINS`) and 21 (8
+  frames, 8–12 × 4–7, `ZWEI`), palette field 7; under `HEAD` 0 slot 7 their mean opaque
+  colour is about RGB (33, 41, 107) — dark blue. Keyframe offsets dx −6…−2, dy −8…−3.
+- **Widescreen note [derived].** The 420/−100 window and the 20–51 px entry margin assume a
+  320 px view. In a 431 px view centred on the same camera (55.5 px more on each side, §2.18.h
+  item 3 uses the same shift), a bird would enter 4–36 px inside the visible area and could be
+  seen to pop in. Neither bird track in the video starts at an entry (both are first seen
+  mid-sky, one leaves through the right edge), so whether Lomax+ widens these windows is
+  unknown (Q66).
+
+#### §2.19.c `Beestjes` (init `0x4270A0`, update `0x427150`) [V unless marked]
+
+- **Init** (no slot move; the placement entity itself): `+0x60` := 2 (depth index → 144 + 8 =
+  152) (`0x4270A5`); update `0x427150`; then five `0x43AAD0` calls:
+  r1: clip `EINS` when r1 & 1, else `DREI` (`0x4270B2`–`0x4270C8`).
+  r2: vx = +0.125 when r2 & 1, else −0.125 (`0x4270D5`–`0x4270E0`).
+  r3: life `+0x80` = 60 · (r3 & 7) + 240 = 240…660 ticks (`0x4270E7`–`0x4270FC`).
+  r4: walk `+0x84` = 10 · (r4 & 31) + 30 = 30…340 (`0x427102`–`0x427110`).
+  r5: pause `+0x88` = 10 · (r5 & 15) + 30 = 30…180 (`0x427116`–`0x427124`).
+  r6: turn `+0x8C` = 20 · (r6 & 31) + 30 = 30…650 (`0x42712A`–`0x42713B`).
+- **Each tick:**
+  1. `+0x58` bit `0x8` (mirrored) := vx > 0 (`0x427157`–`0x427169`), so the sprites face left
+     unmirrored [derived].
+  2. **Flying** (`+0x80` < 0): animate, x += vx, y += vy, then vx += ax (`+0x90`)
+     (`0x427176`–`0x4271AC`). Nothing else: no floor, no contact, no removal of its own.
+  3. **On the ground:** `+0x80` −= 1 when > 0 (`0x4271B2`–`0x4271B5`). Take off (item 4) when
+     it reaches 0 — **every `Beestje` flies off by itself 240–660 ticks after it spawns** —
+     or when the floor follow `0x414450` fails — with vy = 0, as on the ground, that is when
+     the floor probe `0x413B90(plane, x, y, 4)` returns no floor (20000) (`0x4271C4`,
+     `0x414466`–`0x414497`; the 8 px test at `0x4144A0`–`0x4144AC` applies only when vy ≠ 0) —
+     so a bug that walks off a ledge takes off; or when the hero's box touches it
+     (`0x414390`, `0x4271D5`). Otherwise `0x414450` has set y to the floor.
+     Walk: while `+0x84` > 0 it counts down and the bug animates and moves x += vx
+     (`0x4271E5`–`0x427210`); at 0 the pause `+0x88` counts down with the pose frozen; when
+     the pause reaches 0 both reload (r: walk 30…340, pause 30…180) (`0x427212`–`0x427249`).
+     The turn timer `+0x8C` counts down every ground tick; at 0 vx := −vx and it reloads
+     30…650 (`0x42724F`–`0x427282`).
+  4. **Take-off** (`0x42728B`–`0x4272F6`): clip `ZWEI` if the current clip is `EINS`, else
+     `VIER`; `+0x80` := −1; vy = (r & 31) · 512/65536 − 1.0 = **−1.0 … −0.758** (−1.5 …
+     −1.258 while `0x46441C` ≠ 0, Q55); ax `+0x90` = ((r & 31) · 64 − 1024)/65536 =
+     −0.0156 … +0.0146 px/tick².
+- **Despawn and respawn [V rule, derived consequence].** Class `+0x62` = placement bits 8–9
+  = 0 → released outside the plane-0 window with margin 80 × 80 (§2.13.f); the release clears
+  the placement's spawned bit, so the bug walks again at its placement the next time the
+  window spawn reaches it. After the level's opening (`0x59F1DC`) that happens only while the
+  spot is outside the inner box [cam x − 40, cam x + 360] × [cam y − 30, cam y + 270], i.e. as
+  the camera brings it back in from off-screen. A player who stands still sees each
+  `Beestje` near him leave once and not come back.
+- **Sprites [M].** MEDIEVAL `ANIM` type_index 61, 10 frames, palette field 8, mean opaque
+  colour red (91–126, 15–38, 24–40). Clips: `EINS` (walk, big) 4 keyframes / 4 poses, rate
+  46, 16 × 9; `ZWEI` (fly, big) 2 / 2, rate 76, 16 × 15 and 20 × 12; `DREI` (walk, small) 4 /
+  4, rate 55, 12 × 5 … 8 × 6; `VIER` (fly, small) 2 / 2, rate 73, 12 × 10 and 12 × 8.
+
+#### §2.19.d `Ufos` (spawner init `0x427300`, update `0x4273D0`; child update `0x4275F0`) [V unless marked]
+
+- **Spawner init.** `0x412B50` (dynamic slot, as for `Birds`); update `0x4273D0`; `+0x58` |=
+  `0x4` (not drawn) (`0x427320`–`0x427326`); interval `+0x80` = `+0x84` = p0 (the first
+  parameter word, `[node+0x1A]`); vx₀ `+0x88` = p1 · 655; vy₀ `+0x8C` = p2 · 655
+  (`(p << 6) + p`, · 2 + p, · 5 = 655 p; `0x427329`–`0x427361`) — §2.12.b said 650. While
+  `0x46441C` ≠ 0 both are · 5/4 (`0x427367`–`0x427399`; Q55). Then it copies the record's clip
+  list (L1 record 41: `EINS`, `ZWEI`, `DREI` [M]) to `+0xA8` and its count to `+0xA4`
+  (`0x42739F`–`0x4273BD`). L1 p = (10, 0, −200) [M] → vx₀ = 0, vy₀ = −131,000/65,536 =
+  −1.9989 [derived]. (The params tuple is 1-based in §2.12.b's prose — "every p1 ticks";
+  it is the same first word.)
+- **Spawner tick.** `+0x84` −= 1 when > 0; at 0 it reloads to the interval and spawns one
+  child (`0x4273DE`–`0x427412`), so L1 spawns **one child every 10 ticks**, the first 10 ticks
+  after the spawner appears. If `0x4129B0` finds no free dynamic slot (32 in the bank at
+  `0x59F1F8`, ids `0x42`–`0x61`, then 29 in `0x59E768`, ids `0x21`–`0x3D` — 61 in all,
+  `0x4129B3`–`0x412A5E`), the spawn is skipped silently (`0x427410`–`0x427412`).
+- **A child** (`0x4129B0(spawner, 0)`: same record, plane and x/y as the spawner, `+0x58` :=
+  0) gets update `0x4275F0`, `+0x62` := 0 (window class 0), and five `0x43AAD0` calls:
+  r1: clip = list[(r1 & 255) mod count] (`0x42741F`–`0x427435`). The list is the record's
+  in-memory clip chain in walk order (`0x4273A7`–`0x4273BA`); that this is the file order
+  `EINS`, `ZWEI`, `DREI` is [H] (the loader's link order was not read). With that order: `EINS`
+  86/256, `ZWEI` 85/256, `DREI` 85/256 [derived].
+  r2: depth index `+0x60` = r2 & 3 → +3, +4, +8, +10 → 147, 148, 152, 154 in plane 0
+  (`0x427443`–`0x42744C`).
+  r3: vy = vy₀ + (r3 & 63) · 2048/65536 − 0.3125 (`0x427459`–`0x427471`); L1 −2.311 …
+  −0.343 [derived]. vx = vx₀ (`0x427450`–`0x427456`).
+  Then, when |vy₀| > |vx₀| (**from below**, L1's case, `0x427474`–`0x42748E`):
+  r4: x = plane.x + (r4 & 255) · 4 / 3 − 10 (integer division; plane.x − 10 … + 330), y =
+  plane.y + 240 + 10 (`0x464424` = 240 [M]) (`0x427494`–`0x4274EB`);
+  r5: ay `+0x80` := 0; ax `+0x84` = ((r5 & 31) · 32 − 512)/65536 = −0.0078 … +0.0073
+  px/tick², and `+0x58` |= `0x8` (mirrored) when ax < 0 (`0x4274ED`–`0x42751C`).
+  Otherwise (**from a side**, not in L1): vx = |vx| + (r & 31) · 4096/65536 − 1.0; from the
+  left at x = plane.x − 10 when vx₀ > 0, else vx negated and x = plane.x + 330; y = plane.y +
+  (r & 255); ay = ((r & 31) · 64 + 256)/65536, ax = 0 (`0x427521`–`0x4275CD`).
+- **Child tick** (`0x4275F0`): animate; vy −= ay; vx += ax; x += vx; y += vy (all 16.16). No
+  contact test, no removal of its own: it lives until the class-0 window releases it
+  (outside [cam x − 80, cam x + 400] × [cam y − 80, cam y + 320], §2.13.f).
+- **Life of one L1 child [derived].** From y = cam y + 250 to the top release at cam y − 80
+  takes 330/|vy| = 143…962 ticks (mean about 320 over the 64 vy steps); for |ax| ≥ 0.002 the
+  sideways drift ½ · ax · t² passes 100 px within 320 ticks, so many leave by the side
+  first. With one spawn per 10 ticks that is at most about 32 alive and about 24 on screen
+  (240/|vy| visible ticks), below the 61-slot pool.
+- **Where they appear [derived].** The spawner placement (260, 487), class 0, exists only
+  while it is inside the class-0 window: cam x ∈ [−140, 340] and cam y ∈ [167, 567] (L1
+  cam y ∈ [16, 400], §2.11.f). So the rising bugs belong to the first ~740 px of L1; past cam
+  x 340 the spawner is released, its living children finish their flight, and it spawns again
+  (after the opening, only from off-screen) when the camera returns.
+- **Sprites [M].** MEDIEVAL `ANIM` type_index 62, 9 frames, palette field 8. `EINS` 4
+  keyframes / 4 poses, rate 60, frames 16 × 13, 20 × 6, 16 × 14, 20 × 6 (a big flapping
+  ladybug, red, mean ≈ (100–123, 10–14, 21–25)); `ZWEI` rate 55, 12 × 7 / 12 × 4 (mauve, mean
+  ≈ (100–106, 52–54, 86–91)); `DREI` rate 56, 12 × 7 / 12 × 4 (small red). Keyframe offsets dx
+  −12…−3, dy −8…−2.
+
+#### §2.19.e Draw order in L1, back to front [V rule, derived values]
+
+plane 13 tiles (16) → sky `Parallax` (19) → plane 12 tiles (32) → **`Birds` (35)** → plane
+11 tiles (64) → plane 0 tiles (144) → `Ufos` children index 0/1 (147, 148) → hero (150) →
+`Beestjes` and `Ufos` children index 2 (152) → `Ufos` children index 3 and plane 0's
+`Parallax` (154). The order inside a bucket (several entities at one depth) was not read [H].
+
+#### §2.19.f The random source `0x43AAD0` [V]
+
+`0x43AAD0` fetches the per-thread CRT block (`0x43CE60`) and runs the MSVC `rand`
+recurrence on its `+0x14` word: s := s · 214013 + 2531011 (the `lea`/`shl` chain at
+`0x43AAD5`–`0x43AAEA` computes 214013 · s; `0x269EC3` = 2531011), return (s >> 16) & `0x7FFF`
+(`0x43AAF6`–`0x43AAFB`). It has 220 call sites [M, `grep -c`], so the sequence a bird sees
+depends on everything else that ran; where the seed is set was not traced [H]. A builder
+should use the engine's own seeded RNG and keep only the ranges and the call order per
+object (§2.19.h); the original's exact sequence cannot be reproduced without the whole game.
+
+#### §2.19.g What the recording shows next to the code [M]
+
+`video_C` (7.74 s, 255 frames, variable frame rate; tick = pts × 60). The plane-0 camera is
+still from frame 141 to 255 (`camtrack.py` on the ground region: constant (−51, −131) screen
+px [M]), so velocities there are world velocities. A grey text box covers part of the view
+in those frames; blobs inside it were ignored. Masks: red (R ≥ 140, R ≥ 2G, R ≥ 1.6B),
+mauve, and dark blue against light sky.
+
+| Quantity | Video [M] | Code [V/derived] | Agree? |
+|---|---|---|---|
+| bird speed, 2 tracks | vx +0.929, +1.025; vy −0.016, −0.073 | 0.625…1.094; 0…−0.121 | yes |
+| bird size (dark core) | 7.0 × 4.5, 6.6 × 4.6 game px | frames 8–16 × 4–10 | yes |
+| bird colour | dark blue against the sky | (33, 41, 107) under slot 7 | yes |
+| rising bugs entering at the bottom edge | 17–20 in 201 ticks (some may be one bug split by its wings) | 20 (one per 10 ticks) | yes |
+| their vy | median −1.31; fastest −2.20; slowest well-tracked −0.44 | uniform −2.311…−0.343, median −1.33 | yes |
+| their ax (long tracks) | −0.0074 … +0.0084, fit RMS ≈ 1 px | −0.0078 … +0.0073 | yes, within fit noise |
+| start x of bottom entries | 21 … 387 game px from the view's left edge (a 366 px spread) | a 340 px band, plane.x − 10 … + 330 | **partly**: the spread is wider by 26 px; the bugs drift ½·ax·t² while still below the view, and the loader's view offset is unknown (Q66) |
+| moving red blobs per frame | ≈ 15 (20 median minus ≈ 5 static ones: ground `Beestjes`, flowers) | ≤ ≈ 24 on screen | consistent (an upper bound) |
+| ground ladybugs | red blobs on the platform, speed 0–0.06 | walk ±0.125 with pauses | consistent |
+| a `Beestje` take-off | not isolated in this recording | vy −1.0…−0.758 | not measured |
+| bugs behind / in front of the hero | not measured | index 0/1 behind, 2/3 in front | not measured |
+
+Disagreements reported, not resolved: the start-x spread (above) and the widescreen entry
+band (§2.19.b note); neither changes a rule.
+
+#### §2.19.h Builder list (FL24 build card) with `[H]` fallbacks
+
+Scope note: plan 47 AC4 lists "Birds not drawn" as [H]; this list adds `Ufos` children and
+moving `Beestjes`. Whether all three go into the milestone is the maintainer's call; this
+pass does not edit the plan.
+
+1. **Entities and fields.** `Bird`: plane, x/y 16.16, vx/vy 16.16, clip (`EINS`/`ZWEI`),
+   pose 8.8, mirrored. `UfoSpawner`: interval, countdown, vx₀/vy₀, clip list. `UfoBug`: plane,
+   x/y, vx/vy, ax/ay (16.16), clip, depth index 0–3, mirrored. `Beestje`: x/y, vx, vy, ax,
+   clip, timers life/walk/pause/turn, flying flag, mirrored.
+2. **Creation.** `Birds` (flag `0x4000`) at level load, one bird per placement, first tick
+   re-seeds. `Ufos` and `Beestjes` through the window spawn/despawn of §2.13.f with class 0
+   (margin 80 × 80), re-arming on release. `UfoBug`s are not placements: release them by the
+   class-0 window; cap the live count at 61 dynamic slots shared with other spawned children
+   [H fallback: a per-spawner cap of 61].
+3. **Per tick** (entity updates before the hero, §2.13.f): `Bird` per §2.19.b (test,
+   re-seed, animate, move); `UfoSpawner` per §2.19.d (countdown, spawn); `UfoBug` (animate,
+   vy −= ay, vx += ax, move); `Beestje` per §2.19.c (mirror, fly or ground: life, floor,
+   touch, walk/pause, turn).
+4. **Draw.** Default sprite draw in the entity's plane coordinates at the depth of §2.19.e;
+   mirrored when the flag is set. Birds use plane 12's scroll (25 % / 5 % + 24). [H]: order
+   inside a depth bucket = creation order.
+5. **Widescreen [H fallback].** Keep the 320-px windows (bird re-seed 420/−100, entry 20–51;
+   bug band −10…330) relative to the 320-px camera origin, i.e. as in the original, until Q66
+   settles what Lomax+ does; an engine with a wider view may instead widen them by
+   (view width − 320)/2 to avoid visible pop-in.
+6. **RNG.** The engine's seeded RNG returning 15 bits (0…32767), called in the per-object
+   order of §2.19.b–d; [H] that the order matters only for reproducing a recorded run.
+7. **Constants (VA):**
+
+   | Constant | Value | VA |
+   |---|---|---|
+   | bird re-seed window | x − plane.x > 420 or < −100; y − plane.y < −20 | `0x431168`, `0x43116F`, `0x431180` |
+   | bird vx | 0.625 + (r & 15) · 0.03125 | `0x4311B3`–`0x4311B9` |
+   | bird entry margin | 20 + (r & 31); right side + 320 | `0x4311C6`–`0x4311C9`, `0x4311F3` |
+   | bird y | plane.y + 70 + (r & 63) | `0x431247`–`0x43124C` |
+   | bird vy | −(r & 31) · 256 / 65536 | `0x431256`–`0x431265` |
+   | bird clips / rates | `EINS` 70, `ZWEI` 73, 8 poses each [M] | `0x431192`, `0x431199` |
+   | bird class | 3 (never despawned) | `0x431129` |
+   | `Beestje` depth index | 2 (→ +8) | `0x4270A5` |
+   | `Beestje` walk speed | ±0.125 | `0x4270D5`, `0x4270E0` |
+   | `Beestje` life | 60 · (r & 7) + 240 | `0x4270EC`–`0x4270F9` |
+   | `Beestje` walk / pause / turn | 10 (r & 31) + 30 / 10 (r & 15) + 30 / 20 (r & 31) + 30 | `0x427107`–`0x427138`, `0x42722C`–`0x427246`, `0x427275`–`0x42727F` |
+   | `Beestje` take-off vy / ax | (r & 31) · 512 − 65536; (r & 31) · 64 − 1024 (16.16) | `0x4272D8`–`0x4272DE`, `0x4272EB`–`0x4272F1` |
+   | `Beestje` floor probe | `0x413B90` range 4; no floor = 20000 | `0x414466`, `0x41448E` |
+   | `Ufos` velocity scale | 655 per unit | `0x42733F`–`0x427347` |
+   | `Ufos` child vy jitter | + (r & 63) · 2048 − 0x5000 | `0x42745E`–`0x42746C` |
+   | `Ufos` child x / y (from below) | plane.x + (r & 255) · 4/3 − 10; plane.y + 240 + 10 | `0x4274A1`–`0x4274C6`, `0x4274E6`–`0x4274E8` |
+   | `Ufos` child ax | (r & 31) · 32 − 512 (16.16) | `0x4274FC`–`0x427502` |
+   | `Ufos` child depth index | r & 3 | `0x427448` |
+   | dynamic slots | 32 + 29 = 61 | `0x4129E5`, `0x412A34` |
+   | depth offsets | 3 4 8 10 12 14 6 2 [M] | `0x464B48` |
+   | hero depth index | 6 → 150 | `0x40F90A` |
+   | RNG | s · 214013 + 2531011; (s >> 16) & 0x7FFF | `0x43AAD5`–`0x43AAFB` |
+8. **Known-answer tests** (feed the rand values directly):
+   - (a) `Bird` re-seed, plane (100, 24), r = (4, 7, 10, 0, 33, 16), fraction words 0 →
+     `EINS`, vx +0.84375, x 70, not mirrored, y 127, vy −0.0625; after the same tick's move
+     x = 70.84375 (int 70), y = 126.9375 (int 126). With r4 = 4 instead: x 450, vx −0.84375,
+     mirrored.
+   - (b) `Bird` window, plane.x 100: x 520 stays, 521 re-seeds; x 0 stays, −1 re-seeds; with
+     plane.y 24, y 4 stays, y 3 re-seeds.
+   - (c) `UfoBug` from below, L1 spawner (vx₀ 0, vy₀ −131000/65536), plane (0, 336),
+     r = (200, 6, 63, 255, 0) → list index 2 (200 mod 3; `DREI` under the [H] file order),
+     depth 152, vy −22456/65536
+     (−0.34265), x 330, y 586, ax −512/65536, mirrored. With r3 = 0: vy −151480/65536
+     (−2.3114).
+   - (d) `Beestje` take-off from `EINS`, r = (0, 16) → `ZWEI`, vy −1.0, ax 0; r = (31, 0) →
+     vy −49664/65536 (−0.7578), ax −1024/65536.
+   - (e) RNG: seed 1 → first outputs 41, 18467, 6334 (the MSVC sequence; a check of the
+     recurrence, not of the original's seed).
+   - (f) Real install (`realgame`, numbers only): L1 has 2 `Birds` (plane 12), 1 `Ufos` and
+     19 `Beestjes` (plane 0); records 6/41/42 have 2/3/4 clips; `Birds` `EINS` 8 poses rate
+     70; ANIM 20/21/61/62 have 8/8/10/9 frames.
+9. **Fallbacks [H]:** order inside a depth bucket = creation order; the 61-slot cap
+   per spawner; the original's seed and sequence not reproduced.
+
+#### §2.19.i What stays open
+
+Q66: what Lomax+ (or any widescreen build) does with the 320-px spawn and re-seed windows;
+the order inside a depth bucket; who seeds `0x43AAD0`; a recording that isolates a
+`Beestje` take-off and one that shows a bug passing behind the hero.
+
+**Reproduce.** Scratch files under `/tmp/fl24/`, not committed; frames stay outside Git:
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl24/lomax.asm
+awk '$1=="4270a0:"{p=1} $1=="427670:"{exit} p' /tmp/fl24/lomax.asm        # Beestjes + Ufos
+awk '$1=="431110:"{p=1} $1=="4312a0:"{exit} p' /tmp/fl24/lomax.asm        # Birds
+awk '$1=="4129b0:"{p=1} $1=="412b80:"{exit} p' /tmp/fl24/lomax.asm        # dynamic slots, clone
+python3 -I bytes.py "$LOMAX_GAME_DIR/LOMAX.EXE" 4647b8 89 hex             # index 52/53/83 handlers
+python3 -I bytes.py "$LOMAX_GAME_DIR/LOMAX.EXE" 464b48 8 s16              # 3 4 8 10 12 14 6 2
+env PYTHONPATH=src python3 fl24_probe.py "$LOMAX_GAME_DIR"   # placements, clips, rates, sizes, colours
+ffmpeg -i video_C.webm -vsync 0 fr/%04d.png; ffprobe -show_entries frame=pts_time video_C.webm
+python3 camtrack.py fr 100 640 420 880 24 camC.csv           # camera still from frame 141
+python3 track2.py                                            # bird and bug tracks, frames 141-255
 ```
 
 ## 3. `SFX/*.WAV` **[V]**
