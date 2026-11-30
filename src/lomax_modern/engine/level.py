@@ -394,7 +394,8 @@ GENERATOR_SPAWNED_FLAG = 0x2000
 GENERATOR_SPAWNED_REASON = "does not exist until its Generator fires [M]"
 #: ``Henchlemming`` is mirrored when ``x & 0x10`` (``0x42DDA8``) [V].
 MIRROR_X_BIT = 0x10
-#: ``Rope`` stacks keyframe 0 ``p1`` times, ``y`` stepping by 32 (``0x42A280``) [V].
+#: ``Rope`` stacks keyframe 0 ``p1`` times, ``y`` stepping by 32; the tip (keyframe 1)
+#: is drawn after ``y -= 0x20`` (``0x42A280``) [V].
 ROPE_STEP_PX = 32
 
 
@@ -460,8 +461,9 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
     if not frames:
         return None
     if entry.name[:4] == "Rope":
-        # [H] One layer per keyframe drawn (kf 0 repeated p1 times, then kf 1),
-        # not a whole pose each; kf 1 sits below the last repeat.
+        # [V] One layer per keyframe drawn (kf 0 repeated p1 times, then kf 1),
+        # not a whole pose each; kf 1 is drawn after ``y -= 0x20``, so it sits at
+        # +32 * (p1 - 1) (``0x42A280``).
         p1 = entry.params[0] if entry.params else 0
         first = _keyframe_layer(sprites, frames[0])
         if first is None:
@@ -471,7 +473,7 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
             last = _keyframe_layer(sprites, frames[1])
             if last is None:
                 return None
-            out.append((*last, ROPE_STEP_PX * p1))
+            out.append((*last, ROPE_STEP_PX * (p1 - 1)))
         return out
     # Pose 0: every keyframe sharing the first keyframe's step, base layer first.
     layers = []

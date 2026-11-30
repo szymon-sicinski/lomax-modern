@@ -61,6 +61,9 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Rope tip drawn one step too low.** The `Rope` tip piece (keyframe 1) was placed at +32·p1
+  instead of +32·(p1 − 1) (the original steps `y -= 0x20` before drawing it, `0x42A280`), leaving a
+  32 px gap under the stack. The grab window (p1 · 32) is unchanged.
 - **Horizontal movement table (FL27, FL22 cause 2).** `step_player` replaces the instant
   `vx = +-2.0` with the original's table at VA `0x464450` (`docs/file-formats.md` §2.17.d):
   per-tick acceleration 0.125 toward a maximum of 3.0 (4.0 while run is held, new
