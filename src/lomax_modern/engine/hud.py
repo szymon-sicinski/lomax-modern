@@ -5,6 +5,12 @@ owns :class:`HudPart` s (one draw call of §2.12.d each).  Parts are drawn in
 the original's call order (``HudPart.order``, 1..9), in **screen** coordinates
 of the 320 x 240 view, after everything else.
 
+Deliberate deviation: all ``digits`` parts are drawn in a second pass, after
+every sprite part (each pass in ``order``), so counter digits sit on top of
+their icons and the frame.  The per-part ``order`` values still record the
+original's call order [V]; the digit pass is maintainer direction from the
+2026-11-30 playtest, not original behaviour.
+
 Sprites are decoded at runtime from the user's own ``MAIN.WLD`` (``Display`` and
 ``Icons`` ``NMY`` records, through the ``ANIM`` bank, the same keyframe-layer
 path as placements).  Nothing here embeds game bytes.
@@ -302,11 +308,13 @@ class Hud:
         #: when the bonus flag is set"); L1 = False.
         self.bonus_level = bonus_level
         self.elements = elements
-        # Parts in the original's draw order (stable within equal order).
+        # Sprite parts in the original's draw order, then every counter's digits
+        # (each group stable within equal order): digits draw on top of icons and
+        # frame [maintainer direction, playtest 2026-11-30; not [V] original].
         self.parts = tuple(
             sorted(
                 (p for el in elements for p in el.parts),
-                key=lambda p: p.order,
+                key=lambda p: (p.kind == "digits", p.order),
             )
         )
         self._spans: dict[tuple, tuple[_Span, ...]] = {}

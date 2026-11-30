@@ -14,6 +14,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
   `level complete: press Esc to quit` line), Ctrl-C exits cleanly with code 0 and the final
   `play:` line. `run_slice` gains `stop_on_end` (default `True`) and accepts `max_ticks=None`.
 
+### Fixed
+
+- HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
+  parts; maintainer direction, not original draw order).
+
 ### Added
 
 - **Sound effects in the original (FL31), docs only.** New `docs/file-formats.md` §2.21 reads
@@ -64,6 +69,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 - **Rope tip drawn one step too low.** The `Rope` tip piece (keyframe 1) was placed at +32·p1
   instead of +32·(p1 − 1) (the original steps `y -= 0x20` before drawing it, `0x42A280`), leaving a
   32 px gap under the stack. The grab window (p1 · 32) is unchanged.
+- **`Pots` were invisible in `play`/`slice`.** `Level.pot_clip` (`Krug` `CLAY` from
+  `MAIN.WLD`, `load_pot_clip`) is now drawn by `render.draw_pots` for every existing,
+  unshattered pot at its placement origin (pose 0; hop, lid, ROCK and BOOM not drawn [H]).
+  No gameplay change.
 - **Horizontal movement table (FL27, FL22 cause 2).** `step_player` replaces the instant
   `vx = +-2.0` with the original's table at VA `0x464450` (`docs/file-formats.md` §2.17.d):
   per-tick acceleration 0.125 toward a maximum of 3.0 (4.0 while run is held, new

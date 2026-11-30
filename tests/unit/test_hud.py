@@ -410,3 +410,63 @@ def test_report_lines_weapon_and_spare(tmp_path: Path) -> None:
     assert "hud: weapon ZWEI, count 13" in lines
     assert "hud: spare helmet 1" in lines
     assert lines[-1].startswith("  digit -> pose")
+
+
+# -- digits draw on top of icons/frame (maintainer direction, 2026-11-30) ------
+
+
+def _overlap_hud(element: str) -> tuple[Hud, tuple[int, int], int]:
+    """The real element's digits part with a 3x1 icon covering its units digit.
+
+    Returns the HUD, the units-digit pixel and the digit's expected word.
+    """
+    el = next(e for e in HUD_ELEMENTS if e.name == element)
+    digit = next(p for p in el.parts if p.kind == "digits")
+    icon = next(p for p in el.parts if p.kind == "sprite")
+    ox, oy = digit.origin
+    cover = HudSprite(0, 0, 3, 1, (50, 50, 50))  # tag 50 around the digit pixel
+    icon_part = dataclasses.replace(
+        icon,
+        origin=(ox - 1, oy),
+        clip="Display.COVER",
+        clip_of=None,
+        dim_of=None,
+        dim=False,
+        stacked=False,
+        when=None,
+        optional=False,
+        optional_clips=(),
+    )
+    base = GROS_BASE if digit.clip == "Display.GROS" else KLEI_BASE
+    clips = {
+        digit.clip: HudClip(
+            "Display",
+            digit.clip.split(".")[1],
+            tuple((HudSprite(0, 0, 1, 1, (base + d,)),) for d in range(10)),
+        ),
+        "Display.COVER": HudClip("Display", "COVER", ((cover,),)),
+    }
+    # Digits listed first (as in the weapon element); the sprite must not win.
+    hud = Hud(clips, (HudElement(element, True, (digit, icon_part), el.value),))
+    return hud, (ox, oy), 0x1000 + base
+
+
+def test_digits_draw_over_overlapping_icon_for_every_element(tmp_path: Path) -> None:
+    state = new_game_state(_level(tmp_path))
+    state.lives, state.coins = 0, 0
+    state.weapon_select, state.weapon_counts = 3, [0, 0, 0, 0, 0, 0]
+    for name in ("weapon", "lemmings", "coins", "lives"):
+        hud, (x, y), word = _overlap_hud(name)
+        fb = _draw(hud, state)
+        assert _px(fb, x, y) == word, name  # digit "0" wins, not icon tag 50
+        assert _px(fb, x - 1, y) == 0x1000 + 50, name  # icon still drawn around it
+        assert _px(fb, x + 1, y) == 0x1000 + 50, name
+
+
+def test_digit_parts_sort_after_all_sprite_parts_in_order() -> None:
+    hud = Hud({})
+    kinds = [p.kind == "digits" for p in hud.parts]
+    assert kinds == sorted(kinds)  # all sprites first, then all digits
+    assert [p.order for p in hud.parts if p.kind == "digits"] == [1, 2, 3, 9]
+    sprites = [p.order for p in hud.parts if p.kind != "digits"]
+    assert sprites == sorted(sprites)
