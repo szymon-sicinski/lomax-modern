@@ -14,6 +14,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
   `level complete: press Esc to quit` line), Ctrl-C exits cleanly with code 0 and the final
   `play:` line. `run_slice` gains `stop_on_end` (default `True`) and accepts `max_ticks=None`.
 
+### Fixed
+
+- HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
+  parts; maintainer direction, not original draw order).
+
 ### Added
 
 - **Sound effects in the original (FL31), docs only.** New `docs/file-formats.md` §2.21 reads
