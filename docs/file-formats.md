@@ -1465,7 +1465,7 @@ handler 42 → `0x424500`.
   `0x40`, plays sound `0x1A` and raises banner kind 1 (clip `ZWEI` of the
   banner object) (`0x42B1ED`–`0x42B242`). That the hero waits inside the
   entry object (`MAIN` `Trapdoor`), hidden by a top clip line, and drops out of
-  it is now [V + M] (FL25, §2.20).
+  it is now [V + M] (FL25, §2.20) and built in FL30.
 - **Initial facing: +x (right) [V].** Facing is bit `0x8` of the hero's entity
   flags `0x59F258` (set by Left input `0x8000`, cleared by Right `0x2000`,
   `0x410A8C`–`0x410ABA`; `0x8000` subtracts and `0x2000` adds vx,
@@ -1481,7 +1481,9 @@ handler 42 → `0x424500`.
   (`engine/entities.py`, FL8) now matches; a bare `Player(...)` keeps the
   state-0 kind. `new_game_state` also places a Start-derived spawn so the feet
   are at `(sx, sy − 40)` (`START_FEET_OFFSET_Y`); the 240-tick entry hold and
-  the vy +4.0 drop are not modelled (read in full in §2.20; builder list §2.20.g).
+  the vy +4.0 drop are modelled by `engine/entry.py` (FL30; `new_game_state(entry=True)`,
+  the default of `slice`/`play`; the `[H]` parts are listed in §2.20.g "Built (FL30)").
+  A state built without `entry=True` keeps the legacy start (no hold, no drop).
 - **Collision box [V]+[M].** The hero's box for objects is the **current
   clip's** four signed words at animation-node `+0x10..+0x16` (the 2nd–5th of
   the nine `NMY` animation parameters, stored by the `NMY` reader at
@@ -2011,7 +2013,8 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Ufos` (1) | 53 → `0x427300` | **ambient spawner** (rising objects; "UFOs/bubbles" [H]) | none for the spawner; children take a random clip of its record (L1: record 41, `EINS`, `ZWEI`, `DREI` [M]) (`0x42739F`–`0x4273BD`, `0x42741F`–`0x427435`) | spawner `+0x58` \|= `0x4` (`0x427320`–`0x427326`); every p1 ticks (`0x4273DE`–`0x427406`) a child appears at the view's edge: from below (x = cam.x + random · 4/3 − 10, y = cam.y + 240 + 10) when \|p3\| > \|p2\| (`0x427494`–`0x4274EB`), else from the left or right edge (`0x427521`–`0x427590`); velocities p2 · 655, p3 · 655 in 16.16 (`0x427329`–`0x427361`; 650 before FL24, §2.19.d); the child update `0x4275F0` only integrates velocity (no contact test). L1: p (10, 0, −200) → a child every 10 ticks rising from the bottom at −2.31…−0.34 px/tick [derived] | spawner **hidden by design**, children drawn | [V] |
 
 - **Hidden by design (AC6) [V]:** `Generator` (4), `Music` (1), the `Ufos`
-  spawner (1; its children are drawn); `Start` for its first 136 ticks;
+  spawner (1; its children are drawn); `Start` for its first 136 ticks (its trapdoor is
+  drawn by the FL30 entry sequence from then on, §2.20);
   `Parallax` is drawn, but as a layer. The three `Pots` and the `Henchlemming`
   at (1018, 320) do not exist until their `Generator` fires. So of 52
   placements, 6 are never drawn as a sprite at their placement (4 + 1 + 1) and
@@ -4959,6 +4962,37 @@ Engine scope: a fresh L1 start and a respawn. No engine code is in this card.
    Without either, every recorded input before the landing is discarded and the route
    desynchronises. Witness lengths and `level complete at tick N` grow by 233 (fresh start)
    and by 60 per respawn. Pick one and state it in the build card.
+**Built (FL30, `engine/entry.py`).** `GameState.entry` (`None` = legacy, no entry) and the
+`Snapshot`/`solve`-key fields of item 1; `new_game_state(entry=True)` is the §2.20.b init;
+`step_entry` runs steps 1–5 before the hero update; the Start's `respawn_point` (probe 100 px)
+is used for every respawn without a touched `Revive`. `slice` and `play` run the entry by
+default; `--skip-entry` (and `solve`'s default) fast-forwards it so tick 0 is the first
+controlled tick (`entry.skipped_ticks` = the measured control tick, ≈ 260 on a 20-tick fall).
+Witness files are `{"mode": "skip-entry" | "entry", "ticks": [...]}` (a bare list = legacy
+skip-entry); `slice --input` without `--skip-entry` prefixes a legacy list with 233 idle ticks
+(item 8) and a `skip-entry` object with the measured control tick (tick-exact); each life
+lost adds 60 locked ticks inside the sim. **[V]-implemented:** the table of §2.20.b, timer
+240 → 0 → −100 → −200, lock 60, puff at 120, trapdoor from 104, release vy +4.0, `EINS`
+32 ticks then `ZWEI` (rate 72), landing → banner (120 ticks, the pulse and wobble counters),
+top-clip line cut in the blit (world y, follows the bob), box behind the hero and the puff in
+front, contact off until the landing, respawn standing under the open trapdoor with a 60-tick
+lock. **[H] choices:** a uniform 64-tick fade as a brightness multiplier on the finished
+frame (the original is a random dissolve); the banner drawn unscaled and unrotated (the
+counters `c`/`a8`/`ac`/`b0` are computed and in the snapshot; the wobble's integration is
+a reading of `0x427C92`–`0x427CF4`); the `PUFF` alone at (sx, Start y) with no star bursts
+(fallback 24 ticks without a clip); control begins on the tick **after** the landing
+tick (the hero/entity order inside a tick is untraced, §2.20.c "Input lock"); the input is
+ignored, never buffered, while locked; the camera starts at the respawn y − 160 and is held
+still while the hero is frozen (the recording shows no motion; the per-tick camera rule
+would ease toward the hero, which stays unreconciled [H]) and follows him from the release;
+sounds are only an event log `(tick, id)` (`0x2F`, `0x45`, `0x1A`), no audio; the banner
+clip is `Inserts` `ZWEI` read from the user's `MAIN.WLD` at run time (nothing stored).
+**Measured on the real L1 (FL30) [M]:** the engine's floor probe under the `Start` returns
+y = 496 (§2.10.c item 7), not the 480 of the synthetic level, so the drop is 129 px and
+`slice` prints `entry: control at tick 263` (inside the video's 260–267, §2.20.f); a respawn
+without a `Revive` stands at (89, 496). `--skip-entry` runs 264 ticks (the next multiple of
+12) so the spawn schedules keep their phase; the same witness then gives the same
+`life lost at tick` with and without the flag (the latter 264 later).
 9. **Known answers (tests, synthetic level with Start (89, 407), floor 480):** hero
    invisible and frozen at (89, 367) for ticks 0–239; `box_visible` false at tick 135,
    true at 136; effect spawned at tick 120; vy = +4.0 on tick 240; landing on tick 259/260

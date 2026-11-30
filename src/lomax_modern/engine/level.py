@@ -17,9 +17,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .. import art, wld
-from .. import anim_clip
-from .hud import Hud, HudSprite, load_hud
+from .. import anim_clip, art, wld
 from ..anim_nmy import (
     AnimDecode,
     AnimPixels,
@@ -30,6 +28,7 @@ from ..anim_nmy import (
     decode_nmy,
     placement_role,
 )
+from .hud import Hud, HudSprite, load_hud
 
 #: A ``MAP`` cell is a 16x16-pixel block (``docs/file-formats.md`` §2.4).
 CELL_PX = 16
@@ -384,8 +383,8 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Gene": "invisible spawn trigger [V]",
     "Musi": "music cue [V]",
     "Ufos": "ambient spawner, its children are not placements [V]",
-    "Star": "hero entry point, hidden for its first 136 ticks; Trapdoor record "
-    "lives in MAIN, not drawn in this slice [H]",
+    "Star": "hero entry point; its Trapdoor record (MAIN) is drawn by the entry sequence "
+    "(FL30, §2.20) from tick 136 [V]",
     "Para": "drawn as a layer, not a sprite; playfield Parallax not drawn yet [H]",
 }
 
@@ -730,6 +729,31 @@ def load_text_box_clips(
     return font, puff
 
 
+def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
+    """``Trapdoor`` ``EINS``/``ZWEI`` and ``Inserts`` ``ZWEI`` (key ``BANNER``, the ``LET'S GO!``
+    banner) from ``MAIN.WLD`` (§2.20); a missing file or clip is simply absent."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return {}
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return {}
+    records = _records_by_name(world)
+    sprites = anim_clip.sprite_map(world)
+    wanted = (
+        ("EINS", "Trapdoor", "EINS"),
+        ("ZWEI", "Trapdoor", "ZWEI"),
+        ("BANNER", "Inserts", "ZWEI"),
+    )
+    out: dict[str, SpriteClip] = {}
+    for key, record, tag in wanted:
+        clip = _sprite_clip(_clip_of(records.get(record), tag), sprites, per_keyframe=False)
+        if clip is not None:
+            out[key] = clip
+    return out
+
+
 @dataclass(frozen=True)
 class EnemyClip:
     """One Henchlemming clip, resolved once at load (§2.13.b).
@@ -830,6 +854,9 @@ class Level:
     lorock_clips: dict[int, dict[str, SpriteClip]] = field(default_factory=dict)
     cset_font: SpriteClip | None = None
     puff_clip: SpriteClip | None = None
+    #: FL30 (§2.20): ``EINS``/``ZWEI`` (``Trapdoor``) and ``BANNER`` (``Inserts`` ``ZWEI``) from
+    #: ``MAIN.WLD``; empty when absent.  Loaded at run time from the user's copy only.
+    entry_clips: dict[str, SpriteClip] = field(default_factory=dict)
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -1190,4 +1217,5 @@ def load_level(
         lorock_clips=resolve_lorock_clips(world, gnmy),
         cset_font=cset_font,
         puff_clip=puff_clip,
+        entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
     )

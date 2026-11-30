@@ -8,6 +8,22 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Level entry: the `Start` trapdoor drop, the `LET'S GO!` banner, the respawn lock (FL30).**
+  New `engine/entry.py` builds `docs/file-formats.md` §2.20: the hero is frozen and hidden in
+  the trapdoor for 240 ticks (puff at 120, trapdoor from 104), drops with vy +4.0, lands, and
+  the banner runs 120 ticks; input is ignored (not buffered) until the tick after the landing.
+  A respawn stands the hero under the open trapdoor with 60 locked ticks and no drop.
+  `GameState.entry` (`None` = the old behaviour) is in `Snapshot` and the `solve` dedupe key.
+  `slice` and `play` run it by default and print `entry: control at tick N` /
+  `respawn: control at tick M`; `--skip-entry` starts at control (tick 0). `solve` skips the
+  entry by default (`--no-skip-entry` prefixes the witness with the idle ticks) and writes
+  `{"mode": ..., "ticks": [...]}` witnesses; `slice --input` still reads a bare list (legacy
+  skip-entry: prefixed with 233 idle ticks, §2.20.g.8, unless `--skip-entry`). `[H]`: uniform
+  fade, unscaled banner, puff only (no star bursts), control = landing tick + 1, no audio
+  (sounds are an event log); the camera is held still while the hero is frozen (the recording
+  shows no motion). The skip runs on to a multiple of 12 ticks (L1: control 263, skip 264) so
+  the enemy and bag spawn schedules keep their phase and a skip-entry replay equals an
+  idle-prefixed one tick for tick. Trapdoor and banner art come from the user's own `MAIN.WLD`.
 - **Lorock: the wizard's hat, the wizard and the text box (FL28).** New
   `engine/lorock.py` builds `docs/file-formats.md` §2.18: the bobbing hat with four `STAR`
   particles, the touch (hero box vs the `HAT` box), the `APPE` hop with the engine's floor

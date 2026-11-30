@@ -28,6 +28,7 @@ from random import Random
 from ..anim_nmy import placement_role
 from .enemies import enemy_to_tuple
 from .entities import COINS_PER_LIFE, EXIT_ZONE_PX, WALK_SPEED, Input
+from .entry import entry_key, fast_forward_entry
 from .level import Level
 from .state import IDLE_DEFAULT_SEED, GameState, new_game_state
 
@@ -108,12 +109,20 @@ _THROWS = [
 ]
 
 
-def fresh_state(level: Level, *, enemies: bool) -> GameState:
-    """The start state the solver and the replay both use."""
-    state = new_game_state(level)
+def fresh_state(
+    level: Level, *, enemies: bool, entry: bool = False, skip_entry: bool = True
+) -> GameState:
+    """The start state the solver and the replay both use.
+
+    ``entry`` builds the FL30 level entry (§2.20); ``skip_entry`` fast-forwards it so tick 0 is
+    the first controlled tick (``tick_count`` 0).
+    """
+    state = new_game_state(level, entry=entry)
     state.rand = _IdleRand()
     if not enemies:
         state.entities.enemies = []
+    if entry and skip_entry:
+        fast_forward_entry(state)
     return state
 
 
@@ -183,6 +192,7 @@ def _key(state: GameState, enemies: bool, goal: int | None, lives0: int) -> tupl
         None if goal is None else min(coin_total(state, lives0), goal),
         tuple((q.state, q.exists) for q in state.entities.pots),
         _fx_key(state),
+        entry_key(state),  # FL30: only while the entry still runs
     )
     if enemies:
         cam = state.camera
@@ -592,8 +602,14 @@ def solve(
     weight: float = DEFAULT_WEIGHT,
     reach_limit: int = DEFAULT_REACH_LIMIT,
     plans: list[Plan] | None = None,
+    entry: bool = False,
+    skip_entry: bool = True,
 ) -> SolveResult:
     """Search for an input list that takes the hero from Start to the Exit.
+
+    ``entry`` runs the FL30 level entry (§2.20).  The search always starts at the first
+    controlled tick; with ``skip_entry`` that is witness tick 0, without it the witness is
+    prefixed with the idle entry ticks and replayed through the whole entry.
 
     With ``collect`` the Exit only counts once the coin total (counter + 100 per life gained)
     is at least ``coins``; ``SolveResult.coins`` is the witness's total either way.
@@ -607,7 +623,8 @@ def solve(
             enemies=enemies, collect=collect, seconds=time.monotonic() - started, **kw
         )
 
-    root = fresh_state(level, enemies=enemies)
+    root = fresh_state(level, enemies=enemies, entry=entry)
+    lead = [[] for _ in range(root.entry.skipped_ticks)] if entry and not skip_entry else []
     if not root.entities.exits:
         return result(
             found=False, inputs=[], nodes=0, cause="no Exit placement in this level"
@@ -626,14 +643,14 @@ def solve(
     if root.complete and (not collect or coin_total(root, lives0) >= coins):
         return result(
             found=True,
-            inputs=[list(n) for n in prefix],
+            inputs=lead + [list(n) for n in prefix],
             nodes=0,
             coins=coin_total(root, lives0),
         )
 
     # Landing-graph pre-check (enemies off): decisive when it finds a route or exhausts.
     pre_note = ""
-    off = fresh_state(level, enemies=False)
+    off = fresh_state(level, enemies=False, entry=entry)
     for names in prefix:
         off.tick(names_to_input(names))
     if not _lost(off, lives0):
@@ -654,8 +671,10 @@ def solve(
             "furthest_tick": rr.furthest_tick,
         }
         if rr.found:
-            inputs = [list(n) for n in prefix] + rr.inputs
-            ok, done_at, got = _verify(level, inputs, False, collect, coins)
+            inputs = lead + [list(n) for n in prefix] + rr.inputs
+            ok, done_at, got = _verify(
+                level, inputs, False, collect, coins, entry=entry, skip_entry=skip_entry
+            )
             if not ok:
                 return result(
                     found=False, inputs=[], nodes=rr.states,
@@ -686,8 +705,10 @@ def solve(
         node_limit, time_limit - (time.monotonic() - started), weight, lives0,
     )  # fmt: skip
     if found is not None:
-        inputs = [list(n) for n in prefix] + found
-        ok, done_at, got = _verify(level, inputs, enemies, collect, coins)
+        inputs = lead + [list(n) for n in prefix] + found
+        ok, done_at, got = _verify(
+            level, inputs, enemies, collect, coins, entry=entry, skip_entry=skip_entry
+        )
         if not ok:
             return result(
                 found=False,
@@ -817,10 +838,17 @@ def _search(
 
 
 def _verify(
-    level: Level, inputs: list[list[str]], enemies: bool, collect: bool, coins: int
+    level: Level,
+    inputs: list[list[str]],
+    enemies: bool,
+    collect: bool,
+    coins: int,
+    *,
+    entry: bool = False,
+    skip_entry: bool = True,
 ) -> tuple[bool, int, int]:
     """Replay ``inputs`` on a fresh state; ``(completed with the goal met, tick, coin total)``."""
-    state = fresh_state(level, enemies=enemies)
+    state = fresh_state(level, enemies=enemies, entry=entry, skip_entry=skip_entry)
     lives0 = state.lives
     for names in inputs:
         state.tick(names_to_input(names))
