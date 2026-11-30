@@ -44,6 +44,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`Pots` were invisible in `play`/`slice`.** `Level.pot_clip` (`Krug` `CLAY` from
+  `MAIN.WLD`, `load_pot_clip`) is now drawn by `render.draw_pots` for every existing,
+  unshattered pot at its placement origin (pose 0; hop, lid, ROCK and BOOM not drawn [H]).
+  No gameplay change.
 - **Horizontal movement table (FL27, FL22 cause 2).** `step_player` replaces the instant
   `vx = +-2.0` with the original's table at VA `0x464450` (`docs/file-formats.md` §2.17.d):
   per-tick acceleration 0.125 toward a maximum of 3.0 (4.0 while run is held, new
