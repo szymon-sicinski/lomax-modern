@@ -10,6 +10,7 @@ import pytest
 
 from lomax_modern.cli import main
 from lomax_modern.engine import Input, load_level, new_game_state, run_slice
+from lomax_modern.engine import solve as solve_module
 from lomax_modern.engine.run import parse_input_script
 from lomax_modern.engine.solve import (
     _SETTLE,
@@ -358,7 +359,11 @@ def _walk(level, inputs):
 
 def test_rope_is_the_only_link_solve_finds_it_and_slice_replays(tmp_path: Path) -> None:
     level, path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
-    result = solve(level, enemies=False, node_limit=20_000, time_limit=120)
+    # SMALL_PLANS, not the default set: with the FL27 movement table the default plans
+    # cost ~0.1 s per landing state here (89 s of the 90 s pre-check budget), a clock race.
+    result = solve(
+        level, enemies=False, plans=SMALL_PLANS, node_limit=20_000, time_limit=120
+    )
     assert result.found, result.cause
     state, seen = _walk(level, result.inputs)
     assert seen["rope"] and state.complete
@@ -382,8 +387,12 @@ def test_a_jumppad_is_the_only_link_solve_finds_it_and_slice_replays(
 
 
 def test_cli_solve_finds_the_rope_route(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The CLI has no plan switch: swap the default plan set for the small one (see above).
+    monkeypatch.setattr(solve_module, "default_plans", lambda: SMALL_PLANS)
     for name, entries, tier in (("rope", ROPE_LEVEL, TIER),):  # pad: see the solve test
         sub = tmp_path / name
         game = _game(sub, entries, tier=tier)
@@ -538,7 +547,7 @@ def test_mutation_pads_off_the_pad_level_is_exhausted(tmp_path: Path) -> None:
 
 def test_reach_reports_what_was_tried(tmp_path: Path) -> None:
     level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
-    r = reach(level, node_limit=20_000, time_limit=120)
+    r = reach(level, plans=SMALL_PLANS, node_limit=20_000, time_limit=120)
     assert r.found and r.rope_tried > 0 and r.rope_hangs > 0
     level, _path = _level(tmp_path / "p", PAD_LEVEL, tier=PAD_TIER)
     r = reach(level, plans=SMALL_PLANS, node_limit=20_000, time_limit=120)
