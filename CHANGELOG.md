@@ -21,6 +21,12 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The hero's death sequence (FL32), docs only.** New `docs/file-formats.md` §2.22 (Q69),
+  read from `LOMAX.EXE`: `OHNO` loops for the 49 ticks before death timer 250, then the hero
+  is hidden and `0x42FFB0` spawns the `PLOP` burst and 96 `Confetti` particles with sound
+  `0x43`; the per-particle model, the death kinds that get it (not water), the recordings
+  checked (no original death found), a builder list and known-answer tests for the engine
+  fix. §2.10.d's "death clip [H]" is withdrawn; §2.6.2.a row 9 is updated.
 - **Sound effects in the original (FL31), docs only.** New `docs/file-formats.md` §2.21 reads
   the effect path of `LOMAX.EXE`: the 99-record id → `SFX/*.WAV` table at `0x461D08` (volume,
   rate, loop flag, aliases), start-up loading with the header checks, the request routine's
