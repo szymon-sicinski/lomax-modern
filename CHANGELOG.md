@@ -26,6 +26,15 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Ambient birds and ladybugs (FL24), docs only.** New `docs/file-formats.md` §2.19 reads
+  the three L1 objects behind the original's flying birds and ladybugs from the executable
+  and checks them against the maintainer's recording: the two `Birds` in plane 12, the
+  `Ufos` spawner whose children rise from the bottom of the view, and the 19 walking
+  `Beestjes`. It covers spawn, motion, take-off, despawn and respawn, draw depth against the
+  hero, sprites, the random source (MSVC `rand`), a builder list with constants and VAs, and
+  known answers. It corrects §2.12.b's `Ufos` velocity scale (655) and `Beestjes` take-off
+  speed (−1.0…−0.758 px/tick). New open question Q66.
+
 - **The wizard's hat, the wizard and the text box (FL23), docs only.** New
   `docs/file-formats.md` §2.18 reads L1's `Lorock` from the executable and checks it
   against the maintainer's recordings. It covers:
