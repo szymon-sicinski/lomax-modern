@@ -195,7 +195,8 @@ def test_walking_continues_in_the_ground_phase(tmp_path: Path) -> None:
     state.player.spin_ground = 15
     x = state.player.x
     state.tick(Input(right=True))
-    assert state.player.x == x + 2.0 and _clip(state) == "SPIN"
+    # first accel step from rest (§2.17.d), not the old instant 2.0
+    assert state.player.x == x + 0.125 and _clip(state) == "SPIN"
 
 
 # --- cancel -----------------------------------------------------------------

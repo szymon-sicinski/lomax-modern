@@ -59,10 +59,12 @@ def test_ka1_ka2_apex_and_landing(tmp_path, n, right, expected) -> None:
     assert (round(rise, 3), apex, land) == expected
 
 
-def test_ka2_moving_full_hold_travels_102_px(tmp_path) -> None:
+def test_ka2_moving_full_hold_travels_118_5_px(tmp_path) -> None:
+    # Synthetic level.  Standing jump with Right held from rest: vx ramps 0.125/tick
+    # (§2.17.d, FL27), so Δx is 118.5 px, up from the instant-2.0 model's 102.
     _, log = _hold(_flat(tmp_path), 60, right=True)
     _, _, land = _measure(log)
-    assert log[land - 1][0] - 16.0 == pytest.approx(102.0)
+    assert log[land - 1][0] - 16.0 == pytest.approx(118.5)
 
 
 @pytest.mark.parametrize(

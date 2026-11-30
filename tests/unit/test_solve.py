@@ -271,10 +271,11 @@ def test_a_prefix_is_played_first_and_kept_in_the_witness(tmp_path: Path) -> Non
 
 # --- FL20: Rope, Jumppad and the coin goal --------------------------------------
 
-# An upper tier (row 5) that a plain jump cannot reach: measured on this engine, the
-# highest plain jump rises 62 px, the tier surface is 80 px above the lower floor.
-TIER = (5, 13)
-TIER_FLOOR_Y = 5 * 16
+# An upper tier (row 4) that a plain jump cannot reach: the highest plain jump rises
+# 81.5 px (FL26; with the FL27 momentum a row-5 tier, 80 px up, became a plain moving
+# jump), the row-4 tier surface is 96 px above the lower floor.
+TIER = (4, 13)
+TIER_FLOOR_Y = 4 * 16
 UPPER_EXIT = (EXIT, W * 16 - 8, TIER_FLOOR_Y, 0, (1,), None)
 ROPE_X = 208
 ROPE_ENTRY = (ROPE, ROPE_X, 50, 0x100, (3,), None)  # grab span: feet y 70..166
@@ -450,10 +451,11 @@ def test_macro_release_left_and_right(tmp_path: Path) -> None:
         assert log[0] == [] and log[1] == [side, "jump"]  # idle first, then a NEW press
         ends[side].append(state.player.centre_x)
     assert max(ends["left"]) < ROPE_X < min(ends["right"])
-    # the release alone (no direction kept) re-grabs the rope after its 10-tick delay
+    # the release alone no longer re-grabs (FL27, §2.17.d): the -2.0 release speed decays
+    # at only 0.03125/tick in the air, so the hero drifts off the rope instead of dropping
     bare = ([(Input(), 1), (Input(left=True, jump=True), 1)], 70)
     state, _log = _run_plan(blob, level, bare, LIVES, mode="hang")
-    assert state.player.on_rope
+    assert not state.player.on_rope
 
 
 def test_macro_step_off_at_the_top(tmp_path: Path) -> None:

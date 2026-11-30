@@ -191,6 +191,8 @@ def test_moving_resets_the_idle_cycle(tmp_path) -> None:
     _raise_counter(level, player)
     step_player(level, player, Input(right=True), rand=_bit(0))
     assert player.idle_counter == 0
+    # release: 0.125 -> 0.03125 -> 0 (ground no-key decay 0.09375, §2.17.d); idle on the 2nd
+    step_player(level, player, Input(), rand=_bit(0))
     step_player(level, player, Input(), rand=_bit(0))
     assert select_clip(player) == STA1 and player.idle_counter == 1
 
@@ -240,7 +242,8 @@ def test_interrupted_play_returns_to_sta1_and_keeps_threshold(tmp_path) -> None:
     step_player(level, player, Input(right=True), rand=_bit(1))
     assert player.idle_clip_tag == "" and player.idle_counter == 0
     assert player.idle_threshold == IDLE_START_THRESHOLD
-    step_player(level, player, Input(), rand=_bit(1))
+    step_player(level, player, Input(), rand=_bit(1))  # 0.125 -> 0.03125, still moving
+    step_player(level, player, Input(), rand=_bit(1))  # -> 0
     assert select_clip(player) == STA1
 
 

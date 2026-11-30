@@ -79,7 +79,8 @@ def test_moving_jump_hangs_five_ticks_then_moves_on_the_sixth(tmp_path) -> None:
     for tick in range(5):
         x, y, vy, on_ground, _ = log[tick]
         assert (y, vy, on_ground) == (float(FLOOR_Y), JUMP_SPEED, False), tick
-        assert x == 16.0 + 2.0 * (tick + 1)  # x keeps moving while hanging
+        # x keeps moving while hanging: vx ramps 0.125/tick from rest (§2.17.d)
+        assert x == 16.0 + 0.125 * (tick + 1) * (tick + 2) / 2
     assert log[5][1] != float(FLOOR_Y)
     assert log[5][2] == JUMP_SPEED + GRAVITY  # tapped: no hold assist
 

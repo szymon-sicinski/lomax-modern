@@ -162,7 +162,7 @@ def test_player_walks_right_on_floor(tmp_path) -> None:
         step_player(level, player, Input())
     y = player.y
     step_player(level, player, Input(right=True))
-    assert player.x == pytest.approx(2.0)
+    assert player.x == pytest.approx(0.125)  # first accel step from rest, §2.17.d
     assert player.y == pytest.approx(y)  # stays on the floor
 
 

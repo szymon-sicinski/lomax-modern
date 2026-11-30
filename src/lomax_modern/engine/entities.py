@@ -19,12 +19,44 @@ TICK_RATE = 60
 #: One tick in seconds.
 TICK_SECONDS = 1.0 / float(TICK_RATE)
 
-#: Horizontal walk speed, pixels per tick (120 px/s at 60 Hz).
+#: The ``Tonn`` barrel's flat-floor speed, pixels per tick (120 px/s at 60 Hz).
 #: Measured: ``mov ebp, 0x20000`` (2.0 in 16.16 fixed point) at VA ``0x426E28``,
 #: the terrain-0 max speed stored to the max-speed global ``0x49C4B4``
 #: (``docs/file-formats.md`` §2.9). Terrain type 1 (cell bits 0x30 >> 4 == 1)
-#: swaps it for a directional 1.5/2.5 instead.
+#: swaps it for a directional 1.5/2.5 instead.  It is **not** the hero's speed
+#: (FL27): the hero uses ``MOVE_ROWS`` below.  Kept for the Tonn override, the
+#: pose-rate display and the solver's cost estimate.
 WALK_SPEED = 2.0
+
+
+@dataclass(frozen=True)
+class MoveRow:
+    """One row of the hero's horizontal-movement table (16.16 values as px/tick)."""
+
+    max_left: float  # table field 0 (negative)
+    max_right: float  # table field 8
+    accel: float  # +0xC
+    over_speed_decay: float  # +0x10: |vx| beyond the maximum approaches the rest target
+    no_key_decay: float  # +0x14: neither direction held
+
+
+#: The hero's movement table at VA ``0x464450`` (9 rows of six ``s32``, stride 24,
+#: ``docs/file-formats.md`` §2.17.d), only the rows this engine can select.  The
+#: rest target (+4) is 0 in all four.  Row index: air 0 / flat floor 1, plus 4 when
+#: the run button (held mask ``0x000A``, ``0x40FC65``) is down.  NOT modelled: rows
+#: 2, 3, 6, 7 (slopes; the engine hero has no slope state) and row 8 (pushing an
+#: object; no push state).
+MOVE_ROW_AIR = MoveRow(-3.0, 3.0, 0.125, 0.03125, 0.03125)  # row 0
+MOVE_ROW_FLAT = MoveRow(-3.0, 3.0, 0.125, 0.0078125, 0.09375)  # row 1
+MOVE_ROW_AIR_RUN = MoveRow(-3.0, 3.0, 0.125, 0.0625, 0.0625)  # row 4
+MOVE_ROW_FLAT_RUN = MoveRow(-4.0, 4.0, 0.125, 0.0078125, 0.125)  # row 5
+
+
+def approach(a: float, b: float, c: float) -> float:
+    """Move ``a`` toward ``b`` by ``c`` without overshooting (``0x413A80``)."""
+    if a < b:
+        return min(a + c, b)
+    return max(a - c, b)
 
 #: Gravity, pixels per tick squared (1350 px/s^2 at 60 Hz).
 #: Measured: ``add eax, 0x6000`` (0.375 in 16.16 fixed point) added to ``vy``
@@ -259,6 +291,9 @@ class Input:
     #: Level-triggered like ``down``: the original's held mask ``0x1000`` (FL17,
     #: §2.15.i).  Climbs a rope; no other effect.
     up: bool = False
+    #: Level-triggered: the original's held mask ``0x000A`` (Right Ctrl by default,
+    #: §2.17.d); selects the run rows of the movement table.  The name is [H].
+    run: bool = False
 
 
 @dataclass

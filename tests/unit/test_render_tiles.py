@@ -43,6 +43,7 @@ from lomax_modern.engine.render import (
     pose_origin,
     pose_top_left,
 )
+from lomax_modern.engine.state import pose_rate_px256
 from tests.fixtures.synth import (
     anim_frames_payload,
     anim_payload,
@@ -570,13 +571,19 @@ def test_moving_player_advances_at_the_measured_rate_and_idles_identically(
         sx, sy = pose_top_left(state.player, pose)
         return render_tiles(level, state).pixel(sx, sy)
 
-    # Moving: rate 73/256 -> holds of 3, 4, 3, 4 ticks, then wraps.
+    # Moving: vx ramps 0.125/tick from rest (§2.17.d), so the rate ramps too: each tick adds
+    # ``pose_rate_px256(0.125 * n)`` 1/256 poses; a pose changes whenever 256 is crossed.
     state = new_game_state(level, spawn_x=48.0, spawn_y=2.0)
     colours = []
     for _ in range(14):
         state.tick(Input(right=True))
         colours.append(corner_colour(state))
-    assert colours == [GREEN565] * 3 + [BLUE565] * 4 + [GREEN565] * 3 + [BLUE565] * 4
+    phase, expected = 0, []
+    for n in range(1, 15):
+        phase += pose_rate_px256(0.125 * n)
+        expected.append(GREEN565 if (phase // 256) % 2 == 0 else BLUE565)
+    assert colours == expected
+    assert BLUE565 in colours and GREEN565 in colours  # the pose does advance
 
     # Standing still: the standing sprite, and a frame that never changes.
     idle = new_game_state(level, spawn_x=48.0, spawn_y=2.0)

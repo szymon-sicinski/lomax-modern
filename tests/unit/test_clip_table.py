@@ -401,11 +401,13 @@ def test_slice_report_names_the_clips_it_drew_and_counts_every_tick(
     assert sum(counts.values()) == report.ticks  # nothing drawn outside a clip
     assert set(counts) == {*PLAYER_CLIP_TAGS}
     assert counts == {
-        PLAYER_STAND_ANIM: 4,
+        # FL27: the released hero still slides at the 0.09375/tick ground decay
+        # (§2.17.d), so ticks 3-7 draw WALK instead of standing.
+        PLAYER_STAND_ANIM: 0,
         PLAYER_IDLE_ANIM: 0,
         # Fresh entry is the straight kind (Q40a [V]): JMP1, and the touchdown
         # tick draws LND1 (a held right cuts it to that one tick).
-        PLAYER_WALK_ANIM: 1,
+        PLAYER_WALK_ANIM: 5,
         PLAYER_RUN_ANIM: 0,
         PLAYER_DUCK_ANIM: 0,
         PLAYER_LAND_ANIM: 1,
@@ -430,7 +432,7 @@ def test_slice_report_names_the_clips_it_drew_and_counts_every_tick(
         line for line in report.format().splitlines() if line.startswith("clips: ")
     )
     # Table order (``PLAYER_CLIP_TAGS``), zero counts omitted.
-    assert line == "clips: STA1 4, WALK 1, LND1 1, JMP1 2"
+    assert line == "clips: WALK 5, LND1 1, JMP1 2"
     assert "RUN 0" not in line
 
 

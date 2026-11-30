@@ -45,12 +45,14 @@ SDLK_UP = 0x40000052  # 1073741906
 SDLK_DOWN = 0x40000051  # 1073741905
 SDLK_LEFT = 0x40000050  # 1073741904
 SDLK_RIGHT = 0x4000004F  # 1073741903
+SDLK_RCTRL = 0x400000E4  # 1073742052; the original's held bit 0x0008 (§2.17.d)
 
 __all__ = [
     "DEFAULT_KEYMAP",
     "Keymap",
     "SDLK_DOWN",
     "SDLK_LEFT",
+    "SDLK_RCTRL",
     "SDLK_RIGHT",
     "SDLK_SPACE",
     "SDLK_UP",
@@ -76,9 +78,10 @@ class Keymap:
     jump: frozenset[int] = field(default_factory=frozenset)
     down: frozenset[int] = field(default_factory=frozenset)
     up: frozenset[int] = field(default_factory=frozenset)
+    run: frozenset[int] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        for name in ("left", "right", "jump", "down", "up"):
+        for name in ("left", "right", "jump", "down", "up", "run"):
             binding = getattr(self, name)
             if not isinstance(binding, frozenset):
                 object.__setattr__(self, name, frozenset(binding))
@@ -88,7 +91,7 @@ class Keymap:
         """Arrow keys and WASD: Space jumps, Up / W climb a rope, Down / S duck or descend.
 
         Up / W are the original's held ``Up`` (a rope climb, FL17 §2.15.i), not jump: a jump
-        press on a rope releases it.
+        press on a rope releases it.  Right Ctrl is the run button (§2.17.d; the name is [H]).
         """
         return cls(
             left=(SDLK_LEFT, SDLK_a),
@@ -96,6 +99,7 @@ class Keymap:
             jump=(SDLK_SPACE,),
             down=(SDLK_DOWN, SDLK_s),
             up=(SDLK_UP, SDLK_w),
+            run=(SDLK_RCTRL,),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -103,7 +107,7 @@ class Keymap:
 
         ``held`` is every keycode currently down; ``pressed`` is the subset
         whose press landed this tick.  ``left``/``right`` are set when only
-        one side is held (both ⇒ neutral); ``jump``, ``down`` and ``up``
+        one side is held (both ⇒ neutral); ``jump``, ``down``, ``up`` and ``run``
         are level-triggered: set while any such key is in ``held``.  ``pressed`` is
         accepted but unused.
         """
@@ -116,6 +120,7 @@ class Keymap:
             jump=bool(self.jump & held_keys),
             down=bool(self.down & held_keys),
             up=bool(self.up & held_keys),
+            run=bool(self.run & held_keys),
         )
 
 
