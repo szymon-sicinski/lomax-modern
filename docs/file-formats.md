@@ -28,7 +28,7 @@ A `SETUP.EXE` install writes 110 files, ~12 MB `[S3]` `[V: measured]`:
 
 ```
 LOMAX.EXE        the game (PE32, MFC 4.2, DirectDraw 7, Direct3D 3)
-GAME.TXT         localised text, @ # & markers                        [D]
+GAME.TXT         localised text, @ # & markers (grammar §2.18.f)      [V]
 LOMAX.HLP/.CNT/.GID   Windows help
 WORLDS/          *.WLD world files (levels, tiles, sprites)
 SFX/             sound effects (WAV)
@@ -1996,11 +1996,11 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [H]. **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
 | `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings, turning at ±400 (`0x428226`–`0x428280`; from the first tick, amplitude ±805…±1025, period 168–186 ticks, §2.16.b) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h); in L1 that is after 4–5 landings, when it drops into a pit (§2.16.c). Only a `SPIN`/`TUMB` overlap or the helmet's mark starts the fall, and only while it hangs (Q63, §2.16.a) | yes | [V] |
 | `Exit` (1) | 2 → `0x427670` | level end (§2.10.b) | `EXIT` | §2.10.b: the last 50 px of the plane at its height | yes | [V] |
-| `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally or 80 px vertically → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`). **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
+| `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally, or \|wizard y − hero y − 20\| > 80 → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`); the removal re-arms the placement. Full behaviour, the text box and the builder list: §2.18. **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
 | `Music` (1) | 37 → `0x423A60` | **music cue** | none | at spawn: p1 > 0 → `0x40E0B0(p1)` (`0x423A65`–`0x423A6E`; "plays track p1" [H]); flag bit 0 with K ≥ 1 → `0x59F170` := 1, else 0 (`0x423A76`–`0x423A92`) — the `Exit` copies it to `0x59E75C` (`0x42774E`); then removes itself (`0x423AA1`). L1: p1 1, flags `0x4001` (spawned at load) | **hidden by design** | [V] |
 | `Parallax` (1) | 88 → `0x42D460` | foreground backdrop layer (§2.11.c) | `PARA`, own draw `0x42D6B0`, screen-space flag `0x40` (`0x42D490`) | none | drawn as a tiled layer (§2.11.c), not as a sprite at its placement | [V] |
 | `Revive` (1) | 3 → `0x427760` | checkpoint (§2.10.b) | `EINS`; `ZWEI` once touched | §2.10.b | yes | [V] |
-| `Start` (1) | 0 → `0x42A780` | hero entry point (§2.10.c) | record replaced by `MAIN`'s `Trapdoor` (`0x42A780`–`0x42A791`); fresh entry forces `EINS` and sets `+0x58` \|= `0x4` (`0x42AC46`–`0x42AC62`), timer 240; at 120 it calls `0x42B2D0(4)` (`0x42B163`–`0x42B16B`, effect [H]), at 104 it clears `0x4` (`0x42B179`–`0x42B184`) | the shared init also **creates the HUD** (`0x42A862` → `0x42A2F0`) unless the demo flag `0x52C6D0` is set (`0x42A859`) | **hidden for the first 136 ticks** of a fresh entry [derived: 240 − 104], then `Trapdoor` `EINS`; also hidden on the after-`Exit` walk-in (`0x42AA1A`–`0x42AA20`) and on a `Revive` respawn when the node's bit 0 is set (`0x42AB57`–`0x42AB5D`) | [V] |
+| `Start` (1) | 0 → `0x42A780` | hero entry point (§2.10.c) | record replaced by `MAIN`'s `Trapdoor` (`0x42A780`–`0x42A791`); fresh entry forces `EINS` and sets `+0x58` \|= `0x4` (`0x42AC46`–`0x42AC62`), timer 240; at 120 it calls `0x42B2D0(4)` (`0x42B163`–`0x42B16B`; four `Trapdoor` `STA1`/`STA2` star bursts, a `PUFF` and sound `0x2F`, §2.18.c), at 104 it clears `0x4` (`0x42B179`–`0x42B184`) | the shared init also **creates the HUD** (`0x42A862` → `0x42A2F0`) unless the demo flag `0x52C6D0` is set (`0x42A859`) | **hidden for the first 136 ticks** of a fresh entry [derived: 240 − 104], then `Trapdoor` `EINS`; also hidden on the after-`Exit` walk-in (`0x42AA1A`–`0x42AA20`) and on a `Revive` respawn when the node's bit 0 is set (`0x42AB57`–`0x42AB5D`) | [V] |
 | `Thief` (1) | 44 → `0x4249D0` | **coin thief** | `STAY` (`0x4249D1`) | `+0x58` \|= `0x90000` (`0x4249F9`: `0x10000` hittable, `0x80000` [H]); no `0x20`: no damage. Hit → knocked away vx ±2.5, vy −4.0, 20 ticks, `0x10000` cleared (`0x424BE8`–`0x424C18`). With `+0x8C` set and \|thief x − hero x\| ≤ 4, \|thief y − hero y + 10\| ≤ 8 it **grabs** the hero: clip `GRAB`, update `0x424A30`, draw `0x424B40` at the hero's position, up to 10 coins (`0x424CDB`–`0x424D68`); every 16 ticks one coin leaves `0x498F2C` and flies out as a collectable coin (`0x424AB7`–`0x424AFD`); it lets go when the hero has no coins after a 30-tick hold, or is hurt/dying (`0x424A50`–`0x424AB1`), with vy −4.0, vx ±3.0 (`0x424B0C`–`0x424B34`). It moves with `WALK`/`JUMP` (`0x424D77`–`0x424E60`); what sets `+0x8C` and the pursuit rule are [H] | yes | [V] |
 | `Ufos` (1) | 53 → `0x427300` | **ambient spawner** (rising objects; "UFOs/bubbles" [H]) | none for the spawner; children take a random clip of its record (L1: record 41, `EINS`, `ZWEI`, `DREI` [M]) (`0x42739F`–`0x4273BD`, `0x42741F`–`0x427435`) | spawner `+0x58` \|= `0x4` (`0x427320`–`0x427326`); every p1 ticks (`0x4273DE`–`0x427406`) a child appears at the view's edge: from below (x = cam.x + random · 4/3 − 10, y = cam.y + 240 + 10) when \|p3\| > \|p2\| (`0x427494`–`0x4274EB`), else from the left or right edge (`0x427521`–`0x427590`); velocities p2 · 650, p3 · 650 in 16.16 (`0x427329`–`0x427361`); the child update `0x4275F0` only integrates velocity (no contact test). L1: p (10, 0, −200) → a child every 10 ticks rising from the bottom at −2.30…−0.33 px/tick [derived] | spawner **hidden by design**, children drawn | [V] |
 
@@ -2133,7 +2133,8 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 Q54 (the `Moneybag`/`Pots` need a hit; plan 47 rev 3 brought the attacks in,
 §2.14), Q55 (`0x46441C`); Q56 (bursts per `Moneybag`) is answered in §2.14.h;
 [H]: entity `+0x70`, `+0x74`, `0x80000`, placement
-flags `0x100`/`0x200`, the `Thief`'s pursuit, what `0x42B2D0(4)` shows.
+flags `0x100`/`0x200`, the `Thief`'s pursuit. (What `0x42B2D0(4)` shows is answered in
+§2.18.c.)
 Builders: FL6 takes the role column, FL10 the idle clips and the hidden list,
 FL11 the coin/lives rules, FL13 the HUD table.
 
@@ -3988,6 +3989,372 @@ python3 scale.py fB/0001.png 400 150 1300 700 fA/0150.png 3.2 4.4 0.1   # A's sc
 python3 aligned.py fA camA.csv 460 620 90 170 3.0 3 59 61 1 4 zA_apex.png  # zooms read by eye
 ```
 
+### 2.18 The wizard's hat, the wizard and the text box (`Lorock`, 2026-11-30, FL23)
+
+The maintainer played L1 in the original and in our engine. In the original a purple
+wizard's hat with blue sparkles hangs near the start; touching it brings out a wizard
+and a grey text box, and both go away when the hero walks off. Our engine shows none
+of this. This section reads the object from `LOMAX.EXE` (read-only `objdump` pass) and the
+user's own `MEDIEVAL.WLD`, `MAIN.WLD` and `GAME.TXT`, and checks it against the
+maintainer's recordings `video_C` (the touch and the box) and `video_D` (the idle hat).
+Both recordings show the retail binary run through the Lomax+ loader. The title bar says
+"Lomax+" and the view is about 432 × 240 game pixels at a scale of 3.69 (§2.17 measured
+the same).
+
+Grades: **[V]** read in the listing, nothing executed; **[M]** measured by the named
+command on the user's own files or recordings; **[M-maint]** the maintainer's statement;
+**[H]** a guess; **[derived]** computed from [V]/[M] inputs. Ticks are 1/60 s. Entity
+fields as in §2.12.a. Game text is not reproduced here: strings are named by language
+block, message index and line count only.
+
+#### §2.18.a Verdict
+
+1. **The hat is the `Lorock` placement (index 69 → init `0x4339B0`), one in L1 at (301,
+   451), flags `0x0`, p1 0 [M, `fl23_probe.py`; V handler].** It is not in the "hidden
+   by design" list: §2.12.b already lists it as drawn (the talking NPC). It sits 212 px right
+   of the `Start` at (89, 407) and 44 px lower.
+2. **Three states and one screen-space child [V].** The idle hat bobs and drips four
+   sparkle particles. A touch replaces the hat with the wizard: a smoke puff and star burst,
+   a hop, a landing, and then a talk loop. When the wizard has landed it creates the text
+   box. The text box is a separate entity drawn at the fixed screen point (64, 60). It shows
+   message p1 of the current language from `GAME.TXT`, in the `MAIN` `Cset` font, inside a
+   9-slice window 192 px wide. The wizard leaves (`DISA`) when the hero is more than 100 px
+   away in x or more than 80 px away in y (with a 20 px bias). The text box is removed on
+   the same tick.
+3. **The hero is never touched [V by scan].** `0x4339B0`–`0x433ECF` writes no global. It
+   reads only hero x/y (`0x59F23C`/`0x59F240`), the language `0x464570` and the text tables.
+   The hero keeps full control, as in video C, where he walks while the box is up [M].
+4. **Re-armed per touch [V mechanism, derived consequence].** When `DISA` ends the wizard
+   is released with `0x412B80`. That clears the placement's spawned bit, so the window spawn
+   (§2.13.f) makes a fresh hat again later, with the same message. It is not one-shot per
+   level life. The new hat can appear only once the spot has left the inner view box,
+   because the spawn skips placements inside that box after the opening (`0x59F1DC`).
+5. **Video against code.** The idle hat and sparkles, the puff, the hop and landing, and
+   the box (9 rows, translucent grey with a dark frame, upper middle of the view, hero free)
+   all agree [M]. The row lengths of the box match message 0 of language block 0 [M]. Touch
+   → box takes 77–83 ticks in the video and 83–85 ticks in the code [derived]. The two
+   ranges meet at 83 ticks, which is the recording's resolution (frames 2 ticks apart,
+   §2.18.g). The disappearance is not in either recording. It is [V] in the code and
+   [M-maint] from the maintainer.
+
+#### §2.18.b Idle: the hat and its sparkles (init `0x4339B0`, update `0x433A70`, draw `0x433DC0`) [V unless marked]
+
+- **Init.** Update `0x433A70`, draw `0x433DC0` (`0x4339BC`–`0x4339C3`). Four particle
+  velocities are fixed once at `+0x80`…`+0x9C`, as pairs (vx, vy) in 16.16:
+  vx = (rand & 31)·1024 − 15360 (−0.234…+0.250 px/tick), vy = (rand & 15)·4096 + `0x18000`
+  (+1.5…+2.44 px/tick, **downwards**) (`0x4339D0`–`0x4339FD`). Then the init forces clip
+  `STAR`, builds a 4-particle emitter at `+0xA8` from it (`0x42B910`, `0x433A0D`–`0x433A17`),
+  and forces `HAT` (`0x433A1F`). Bob counter `+0x11C` := 0, child link `+0x118` := 0.
+  Message index `+0x114` := placement p1 (`movsx [node+0x1A]`) when the word at
+  `[node+8]+0x18` is ≥ 1, else 0 (`0x433A3B`–`0x433A57`). That word is read as the
+  parameter count [H]. In L1 p1 = 0, so the index is 0 either way.
+- **Emitter `0x42B910(e, buf, 4)`.** It stores K = the `STAR` keyframe count (6 [M]) and
+  K frame pointers. Particle i starts with age −1 − i·(4K/4): −1, −7, −13, −19, so the
+  four start staggered (`0x42B96B`–`0x42B999`).
+- **Each idle tick, in order:**
+  1. Advance the `HAT` pose (`0x4161B0`). `HAT` has 6 poses at rate 64, so 4 ticks a pose
+     and a 24-tick loop [M].
+  2. Particles (`0x42B9B0(e, buf, 1, 3)`): age += 1. At age 0 or age ≥ 4K (24) the particle
+     respawns at x = hat x + (rand & 3) − 9, y = hat y + (rand & 3) − 11, age 0
+     (`0x42B9DE`–`0x42BA49`).
+  3. Move each particle by its fixed velocity (`0x42BA80`). One life is 24 ticks, so a
+     particle falls 36–59 px [derived]. That is the "column dripping below the hat" of video D
+     [M].
+  4. **Touch test** `0x414390` (the hero's box overlaps the hat's box, same plane, no death
+     in progress; §2.12.a). The `HAT` box is (−20, −20, 20, 10) [M, `clips.py`]. On a
+     touch → §2.18.c, and the bob is skipped on that tick.
+  5. **Bob:** `+0x11C` += 1. vy := −0.25 when bit 5 of the counter is set, else +0.25. Then
+     y += vy (`0x433AFE`–`0x433B2F`). The hat goes down 8 px over 32 ticks and back up over
+     the next 32 (a 64-tick period, y ∈ [451, 459] in L1) [derived].
+- **Draw `0x433DC0`:** the default draw of `HAT` (`0x40C270(e, 1000, 0, 0)`), then the
+  particles (`0x42BAD0`). Frame = age >> 2 of the K `STAR` frames
+  (`and eax,0xFFFFFFFD; sar eax,1` indexes 8-byte pairs, `0x42BB71`–`0x42BB82`). The
+  particles are drawn camera-relative and culled when the hat is outside the camera
+  window [−200, 520] × [−200, 440] (`0x42BB23`–`0x42BB45`). `STAR` shrinks from 16 × 16 to
+  8 × 6 over its 6 frames [M].
+- **Spawn/despawn of the hat:** placement flags `0x0`, so class 0, margin 80 × 80
+  (§2.13.f). The hat exists only while the camera is near.
+
+#### §2.18.c The touch and the hop (`0x433AB1`–`0x433AFD`, update `0x433B40`) [V unless marked]
+
+- **On the touch tick:** `0x42B2D0(e, 4)`, then update := `0x433B40`, draw := 0 (the
+  default draw; the particles are no longer drawn), clip `APPE`, vy := −3.5
+  (`0xFFFC8000`), `+0x62` := 2 (despawn class 2, margin 340 × 140), `+0x58` |= `0x1`
+  (meaning [H]), y += 30 (`0x433AB1`–`0x433AF9`).
+- **`0x42B2D0(e, n)` (also the `Start`'s call at timer 120, §2.12.b):** it calls `0x42B330`
+  n times, and each call spawns one star-burst child from `MAIN` `Trapdoor` clips
+  `STA1`/`STA2` (`0x42B39D`, `0x42B3E0`). It then spawns a `Trapdoor` `PUFF` (update
+  `0x42FD20`, `+0x60` := 3) and plays sound `0x2F` (`0x42B2EA`–`0x42B31C`). Video C shows a
+  grey smoke cloud with blue stars at the touch, from 2.444–2.479 s [M].
+- **Hop, each tick (`0x433B40`):** advance the pose. While the clip is not `LAND`:
+  vy += 0.125 (`0x2000`), y += vy, then the floor probe `0x413B90(plane, x, y, 4)`
+  (§2.9.a). When vy ≥ 0, a floor was found (≠ 20000), and 0 ≤ y − floor < 8: y := floor,
+  vy := 0, clip `LAND` (`0x433BEB`–`0x433C61`). `APPE` (12 poses, 48 ticks) loops if the
+  hop lasts longer.
+- **L1 numbers [M, `wiz_sim.py` with the engine's port of `0x413B90`]:** the hop starts at
+  y 481–489 (the hat's bob phase + 30), peaks at 433–441, and lands on the floor at y 534
+  after 66–68 ticks. Video C shows the wizard rise and fall onto the platform [M].
+- **On the tick `LAND` wraps** (3 poses × 4 = 12 ticks): update := `0x433C70`, clip `EXHA`,
+  timer `+0x80` := 120, and the text-box child is created (§2.18.e) (`0x433B60`–`0x433BEA`).
+  The timer `+0x80` is the old particle-0 vx slot, which is reused.
+
+#### §2.18.d Talking and leaving (update `0x433C70`) [V unless marked]
+
+Each tick, in order:
+
+1. Advance the pose. If the clip is `DISA`: when it wraps, release the entity
+   (`0x412B80`) and stop. `DISA` has 15 poses [M], so 60 ticks (`0x433C84`–`0x433C9E`).
+2. If the pose wrapped and the clip is `STAY` → `BLAH` (`0x433C9F`–`0x433CB6`).
+3. Timer `+0x80`: decrement while > 0. When it reaches 0, r = rand & 3:
+   - 0 → `TALK`, timer 120 + (rand & 63);
+   - 1 → `EXHA`, timer 60 + (rand & 63);
+   - 2 or 3 → `STAY` (only if the clip is not `BLAH`), timer 120 + (rand & 63)
+
+   (`0x433CB9`–`0x433D3A`). This is the idle chatter. The text does not change.
+4. **Leave test**, skipped when `+0x62` = 3: no write of 3 in this handler, so [H] it is
+   for another caller. The test is
+   |x − hero x| > **100** or |y − hero y − **20**| > **80**, with x, y the wizard's feet and
+   the hero's feet origin (`0x433D47`–`0x433D72`). When it fires: sound `0x1B`, clip
+   `DISA`, `+0x58` |= `0x1`, the text box's `+0x80` := 1 (it removes itself at its next
+   draw), and `+0x118` := 0 (`0x433D74`–`0x433DAA`).
+   - L1 known answers [derived]: wizard at (301, 534). Leave when hero x < 201 or > 401, or
+     hero y < 434 or > 594.
+   - There is no hysteresis and no timer. The test runs every tick from the first talking
+     tick. The hop phase has no leave test, so a hero who runs off during the hop gets a
+     wizard that lands, leaves on its first talking tick, and kills the box before its first
+     visible draw (5-draw delay, §2.18.e) [derived].
+5. **What follows the release [V].** `0x412B80` clears the placement node's spawned bit
+   (`and word [node+0x14], 0x7FFF`, `0x412C2E`). The window spawn `0x412450` skips only
+   nodes with that bit set (`test byte [node+0x15], 0x80`, `0x4125AA`). So the `Lorock`
+   spawns again: as a hat, with fresh particles and the same message, when the placement is
+   inside the class-0 margin and, after the opening, outside [cam x − 40, cam x + 360] ×
+   [cam y − 30, cam y + 270] (§2.13.f). In practice the hero must walk far enough for the
+   spot to leave the view, then come back [derived]. A released `Henchlemming` is re-armed
+   the same way (§2.13.f).
+
+#### §2.18.e The text box: entity, source, layout (`0x433B87`–`0x433BEA`, draw `0x433DF0`) [V unless marked]
+
+- **Entity.** `0x412800(0, "Cset")` creates a parentless entity whose record is `MAIN`'s
+  `Cset` (`0x4162D0`; `0x4668C0` = "Cset"). It gets draw `0x433DF0`, `+0x58` |= `0x2` (never
+  updated), `+0x60` := −1, `+0x62` := 3 (never despawned), x := 64, y := 60, kill flag
+  `+0x80` := 0, message `+0x84` := the wizard's `+0x114`, delay `+0x88` := 5.
+  `MAIN` `Cset` holds `CSET` (46 keyframes), `WIN1` (9) and `WIN2` (8) [M].
+- **Screen space.** The text is drawn with `0x40A7B0(kf, flags, x, y)` at the constant
+  (64, 60) plus offsets, with no camera term. `0x40A7B0` adds the keyframe's `+0x10`/`+0x12`
+  offsets and queues the sprite (`0x40A7EF`–`0x40A81C`). So the box sits at the same screen
+  place wherever the hero is. Video C agrees: the upper middle of the view [M].
+- **Draw, each rendered frame (`0x433DF0`):**
+  1. If the kill flag is set, release it (`0x412B80`) and stop (`0x433E33`–`0x433E47`).
+  2. Delay: `+0x88` −= 1 while > 0, and nothing is drawn until it reaches 0. The text
+     appears on the **5th draw** and is then drawn every frame (`0x433E48`–`0x433E5B`).
+     There is no typewriter: all lines appear at once.
+  3. Entry e = message + 90 · language (`0x464570`, 0–4, set by the five Language menu
+     items `0x800F`–`0x8013`, `0x40E1B6`–`0x40E276`). The words at `0x4770B8 + 4e`
+     (offset) and `0x4770BA + 4e` (line count n) locate the lines in the text block
+     `0x4777C8` (`0x433DF3`–`0x433E2F`).
+  4. When n is even, y += 4 while the lines are drawn. Line i (0-based) is drawn by
+     `0x41F030(box, 64, y + 8i, line)`, and the pointer then skips past the line's NUL
+     (`0x433E5D`–`0x433EA5`).
+  5. The window: `0x41EC10(box, 12, n / 2)` (n / 2 truncated). That is an interior of
+     12 · 16 = **192** × 16 · ⌊n/2⌋ px at (64, 60) (`0x433EA9`–`0x433EB6`).
+- **Font `0x41F030(e, x, y, s)` [V].** It sets clip `CSET` and draws one glyph per
+  character at an 8 px advance. The glyph is the keyframe `CSET[k]` at (x + 8j, y − 4)
+  (`0x41F046`–`0x41F111`). The glyph index k is:
+
+  | k | character(s) |
+  |---|---|
+  | 0–25 | `A`–`Z` |
+  | 26–35 | `0`–`9` |
+  | 36 | `.` |
+  | 37 | `,` |
+  | 38 | `!` |
+  | 39 | `?` |
+  | 40 | `+` |
+  | 41 | `-` |
+  | 42 | `'` |
+  | 43 | `(` |
+  | 44 | `)` |
+  | 45 | `/` |
+
+  The mapping is built by the switch at `0x41F124` on the byte table `0x41F154`. A space,
+  any lower-case letter and every other byte draw nothing but still advance 8 px. The
+  highest index, 45, is consistent with `CSET`'s 46 keyframes [M]. Glyphs are 12 × 8
+  (26 of them) or 8 × 8 and smaller [M]. `GAME.TXT` holds 70 lower-case bytes, and these
+  would draw as blank cells [M].
+- **Window `0x41EC10(e, cols, rows)` [V for the calls, H for the piece offsets].** The
+  interior is w = 16·cols, h = 16·rows at (X, Y) = the box's x/y.
+  - **`WIN1` pass (only when `0x469A00` ≠ 0).** Fill keyframe 8 is tiled over the
+    interior every 16 px. Then corners 0/1/2/3 and edges 4 (top), 5 (right), 6 (bottom) and
+    7 (left) are drawn at X − 16 / X + w and Y − 16 / Y + h, all with flags | `0x820000`
+    (`0x41EC61`–`0x41EE6A`).
+  - **`WIN2` pass (always).** The same eight border pieces (keyframes 0–7) are drawn
+    without that flag (`0x41EE6D`–`0x41EFD8`).
+  - **`0x469A00`.** Set to 1 only at `0x406E6E`, after a capability test on device tables
+    `0x46A1B8`/`0x469EE8`. "The Direct3D path is active" is the reading [H]. Bits 16–23 of
+    the flags (`0x82`) select a blended draw in `0x40A7B0` (`0x40A82D`–`0x40A8C6`), so
+    "translucent fill" is [H].
+  - **Video C [M].** It shows a translucent grey fill (the background shows through) inside
+    a dark frame.
+  - **Piece offsets.** The keyframe offsets form a nine-slice around one 16 px cell:
+    - `WIN1`: corner/side dx ∈ {−8, 0, 16}, sizes 12/20/12;
+    - `WIN2`: corner/side offsets ∈ {−11, 0, 16/24}, border 4 px;
+
+    [M]. How these combine with the X − 16 / X + w positions is not settled, so it is
+    Q65. Build against the measured geometry below.
+- **Measured geometry (video C, 9 lines; game px, x relative to the text start, y
+  absolute) [M, `textrows.py`, `rowext.py`, `scan.py`]:**
+  - Line pitch: **8.0**.
+  - Text rows: y **55.5–126.8** (9 rows).
+  - Grey area: **208 × 80** = the 192 × 64 interior + **8** on every side.
+  - Frame: a further **3–4 px** beyond the grey (brown, then a 1 px black line).
+  - Horizontal centre: 216 of the about 432-px Lomax+ view, which is 64 + 96 + 56. The
+    whole box is shifted by (432 − 320)/2 = 56, so the loader centres screen-space draws
+    [M]. In a 320 view the box is centred at x 160 [derived].
+- **Draw order [H].** `0x40A7B0` pushes each sprite onto the head of its layer list
+  (`0x40A929`–`0x40A92D`). The text is queued before the window, so the window comes first
+  in the list. The text over the box in video C fits "lists are painted head first", but
+  that is [H] until the list walker is read.
+
+#### §2.18.f `GAME.TXT`: the loader and the message used in L1 [V loader, M counts]
+
+- **Loader `0x416BA0`** (one caller, `0x407FEB`; "once at startup" is §6's `[S2]`) reads `GAME.TXT`
+  (`0x464CF8`) into the buffer `0x52C708`. It then copies the kept bytes to the heap and
+  sets the base `0x4777C8` (`0x416C83`–`0x416CA9`). The grammar, read byte by byte:
+  - Capturing starts **on** at byte 0.
+  - `&` ends the file.
+  - `@` starts the next language block: entry base += 90, index := 0, offset := here,
+    capture off.
+  - `#` ends a message: entry[base + index] := (offset, line count), index += 1,
+    offset := here, count := 0, capture off.
+  - CR while capturing stores a NUL and counts a line.
+  - LF turns capture on.
+  - Any other byte is stored while capturing.
+
+  So the text before each `#` is one message. The rest of the `#`/`@` line is skipped,
+  and lines are NUL-terminated strings packed back to back (`0x416BE8`–`0x416C7E`).
+- **The user's file [M, `fl23_probe.py`]:** 5 language blocks (4 `@`), 84 messages each
+  (420 `#`). Line counts: 345 one-line messages, the rest 3–12 lines. 70 lower-case bytes
+  and no bytes ≥ `0x80`.
+- **L1's message** is p1 0, so entry 0 in language 0. It has **9 lines** of lengths
+  24, 24, 24, 22, 23, 22, 22, 22, 24, and the longest equals the 24-cell interior.
+  - Video C, read with Lomax+'s language setting: the box has 9 rows. Rows 2–8 end at
+    right edges that match lengths 24, 24, 22, 23, 22, 22, 22 exactly at 29.5 px (8 game px)
+    a cell. Rows 1 and 9 touch the rounded corners and are not measurable [M,
+    `rowext.py`].
+  - Before the grammar was read, a loader model that started with capture off dropped the
+    first line and gave 8. The video's 9 rows are what caught it.
+- **Language 0 is the language the recording shows** [M by the row match]. Which language
+  0–4 is which name is not established here.
+
+#### §2.18.g What the recordings show next to the code
+
+| What | Video (C: touch/box, D: idle) | Code | Agree? |
+|---|---|---|---|
+| Idle hat in the air, bobbing, sparkles falling under it | D: from the first frame after the fade-in; C: first frames [M] | bob ±0.25 px/tick, 64-tick period; 4 particles falling 1.5–2.4 px/tick for 24 ticks [V] | yes (period and amplitude not measured) |
+| Touch | C: hero jumps into the hat; puff and stars at 2.444–2.479 s [M] | box overlap `0x414390`, no hero-state condition beyond "not dying, same plane" [V] | yes |
+| Wizard appears | C: rises out of the puff, falls onto the platform [M] | `APPE` hop, vy −3.5, g 0.125, lands at y 534 after 66–68 ticks [V + M] | yes |
+| Box | C: first frame 3.791 s (previous 3.763 s), present to the end (3.93 s) [M, `edgetime.py`] | `LAND` 12 ticks + 5 draws after landing; touch → box 83–85 ticks [derived] | 77–83 ticks measured [derived from pts]; the ranges meet at 83 (frames 2 ticks apart, VFR capture) |
+| Box content and size | 9 rows, 208 × 80 grey + frame, translucent [M] | entry 0: 9 lines → interior 192 × 64; fill only on the `0x469A00` path [V + M] | yes (piece offsets: Q65) |
+| Hero while the box is up | C: walks freely [M] | no write to any global [V by scan] | yes |
+| Box goes away when the hero walks off | not recorded; [M-maint] | 100 / 80 px leave test, `DISA` 60 ticks, box killed at once [V] | not checked by video |
+| The two-word caption sprite at the start | C: shown until ≈ 2.5 s [M] | not drawn by `Lorock` (no such call in `0x4339B0`–`0x433ECF`) [V] | not this object (the `Start`, FL25) |
+
+#### §2.18.h Builder list (FL23 build card) with `[H]` fallbacks
+
+Scope note: plan 47's out-of-scope list names "`Lorock`'s speech"
+([`../roadmap/47-first-level-plan.md`](../roadmap/47-first-level-plan.md), the scope
+table). Building this list is the maintainer's decision, and this pass does not edit the
+plan. Plan 47's reading of the object as a "small hatted creature … trail of blue dots
+[H]" is the idle hat and its particles (§2.18.b).
+
+1. **Placement → entity.** `Lorock` with fields: state ∈ {`HAT`, `HOP`, `TALK`, `DISA`};
+   x; y (16.16); vy (16.16); bob counter; timer; message = p1 (0 without params); the four
+   particle (x, y, age) with fixed (vx, vy) chosen at spawn; and a link to the text box.
+   Spawn/despawn: class from the placement (0 in L1). When `DISA` ends, re-arm the
+   placement (clear its spawned flag) as §2.13.f does for released entities.
+2. **Per tick** (entity updates run before the hero's tick, §2.13.f):
+   - `HAT` per §2.18.b: pose, particles, move, touch, bob, in that order.
+   - On touch: the `0x42B2D0(4)` effect (four `Trapdoor` `STA1`/`STA2` bursts, a `PUFF`,
+     sound `0x2F`; the burst motion is outside this card, so [H] fallback: draw `PUFF` once
+     at the hat), then y += 30, vy = −3.5, `APPE`.
+   - `HOP` per §2.18.c.
+   - `TALK` per §2.18.d, in the listed order. Use the engine's RNG for the three random
+     choices.
+3. **Text box.** A screen-space overlay entity at (64, 60), shifted by (view width − 320)/2
+   in a wider view. It is created on the `LAND` wrap and drawn from its 5th draw. Draw the
+   window, then the text on top [H order]. Window: grey translucent fill [H] over
+   [X − 8, X + 200) × [Y − 8, Y + 16⌊n/2⌋ + 8) and a 3–4 px frame outside it, taken from
+   `WIN1`/`WIN2` by the nine-slice offsets once Q65 settles them. Until then use the
+   measured geometry. Text: n lines, line i at y = 60 + 8i (+4 when n is even), 8 px cells
+   from x 64, glyph `CSET[k]` by the table in §2.18.e drawn at (x + 8j, y − 4) plus its
+   offsets. Kill it on the wizard's leave tick.
+4. **Text source.** Port the `0x416BA0` grammar (§2.18.f) as a reader of the user's
+   `GAME.TXT`, with the language index from config (default 0). Never ship or log the text.
+5. **Constants (VA):**
+
+   | Constant | Value | VA |
+   |---|---|---|
+   | bob speed | 0.25 | `0x433B12`/`0x433B1A` |
+   | bob half-period (bit 5) | 32 | `0x433B0B` |
+   | particle count | 4 | `0x4339B7`, `0x433A13` |
+   | particle spread / offset | & 3, −9 / −11 | `0x42BA0C`–`0x42BA40` |
+   | particle velocity | vx (r & 31)·1024 − 15360, vy (r & 15)·4096 + `0x18000` | `0x4339D8`–`0x4339F4` |
+   | particle life | 4 · K = 24 | `0x42B9F3` |
+   | hop start | y + 30 | `0x433AF2` |
+   | hop vy | −3.5 | `0x433ADB` |
+   | hop gravity | 0.125 | `0x433BF1` |
+   | landing window | 0 ≤ y − floor < 8 | `0x433C43` |
+   | talk timers | 120 + r & 63 (`TALK`, `STAY`), 60 + r & 63 (`EXHA`) | `0x433CF9`–`0x433D37` |
+   | first timer | 120 | `0x433B7D` |
+   | leave dx / dy bias / dy | 100 / 20 / 80 | `0x433D57`, `0x433D67`, `0x433D6F` |
+   | sounds | touch `0x2F`, leave `0x1B` | `0x42B319`, `0x433D74` |
+   | box origin | (64, 60) | `0x433BB5`, `0x433BBC` |
+   | box columns | 12 | `0x433EB3` |
+   | box draw delay | 5 | `0x433BE0` |
+   | line pitch | 8 | `0x433E97` |
+   | even-n shift | +4 | `0x433E6A` |
+   | glyph advance | 8 | `0x41F10B` |
+   | glyph y | −4 | `0x41F081` |
+   | entries per language | 90 | `0x416C03` |
+6. **Known-answer tests:**
+   - (a) Synthetic `GAME.TXT`: `"AB\r\nCD\r\n#\r\nEF\r\n#\r\n@\r\nGH\r\n#\r\n&"` → entry 0 =
+     2 lines (`AB`, `CD`), entry 1 = 1 line (`EF`), entry 90 = 1 line (`GH`), and nothing
+     else.
+   - (b) The glyph table at its ends: `A` → 0, `Z` → 25, `0` → 26, `9` → 35, `/` → 45,
+     space or `a` → no glyph but an 8 px advance.
+   - (c) n = 9 → interior 192 × 64, text rows at y 56 + 8i before glyph offsets; n = 8 →
+     192 × 64 with +4.
+   - (d) Leave test with the wizard at (301, 534): hero (401, 534) stays, (402, 534) leaves;
+     (301, 434) stays, (301, 433) leaves.
+   - (e) Hop from y 481: lands at 534 on tick 68; from 489: tick 66 (real L1, `realgame`).
+   - (f) Real install (`realgame`): entry 0 of language 0 has 9 lines with lengths 24, 24,
+     24, 22, 23, 22, 22, 22, 24 (numbers only); `CSET`/`WIN1`/`WIN2` have 46/9/8 keyframes.
+7. **Fallbacks [H]:** draw order window-then-text; translucent fill always on (the
+   recording's look); `+0x58` bit `0x1` ignored; the `+0x62` = 3 skip ignored.
+
+#### §2.18.i What stays open
+
+Q65: the per-piece offsets of `WIN1`/`WIN2` (how keyframe `+0x10`/`+0x12` relate to the
+file dx/dy for this record), the meaning of `0x469A00` and of the `0x82` blend byte, the
+draw-list order, which caller sets a talking wizard's `+0x62` to 3, the language names of
+blocks 0–4, and a recording of the walk-away (the leave and the re-arm).
+
+**Reproduce.** Scratch files under `/tmp/fl23/`, not committed. Frames stay in the
+maintainer's `artifacts/jump-compare/` folder, outside Git:
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl23/lomax.asm
+awk '$1=="4339b0:"{p=1} $1=="433ed0:"{exit} p' /tmp/fl23/lomax.asm         # the whole handler
+python3 -I bytes.py "$LOMAX_GAME_DIR/LOMAX.EXE" 4668c0 1 cstr                 # -> Cset
+python3 -I bytes.py "$LOMAX_GAME_DIR/LOMAX.EXE" 41f154 32 u8                  # glyph switch bytes
+env PYTHONPATH=src python3 clips.py "$LOMAX_GAME_DIR" MEDIEVAL Lorock         # 9 clips, poses, boxes
+env PYTHONPATH=src python3 clips.py "$LOMAX_GAME_DIR" MAIN Cset               # CSET 46, WIN1 9, WIN2 8
+env PYTHONPATH=src python3 fl23_probe.py "$LOMAX_GAME_DIR"   # placements, keyframe sizes, GAME.TXT counts
+env PYTHONPATH=src python3 wiz_sim.py "$LOMAX_GAME_DIR"      # the hop on the real floor
+ffprobe -show_entries frame=pts_time video_C.webm; ffmpeg ... crop=400:2:600:236 -> edgetime.py
+python3 -I textrows.py / rowext.py / scan.py C_4.5.rgb ...    # box rows, row ends, frame edges
+```
+
 ## 3. `SFX/*.WAV` **[V]**
 
 All 82 audio files (`SFX` 67, `AMBIENT` 12, `JINGLES` 3) are RIFF/WAVE, PCM
@@ -4011,13 +4378,21 @@ sub-level (`DEMO%02dN%d.DAT`) `[S2]`. Measured: 14 files, fixed sizes of
 which is a useful regression handle. The record layout is still unknown (Q6),
 and any render-layer change must keep these replaying tick-for-tick.
 
-## 6. `GAME.TXT` **[V shape, D markers]**
+## 6. `GAME.TXT` **[V shape, V markers]**
 
 Localised strings with `@`, `#` and `&` markers, loaded once at startup `[S2]`.
 Measured: 19,532 bytes, 1,321 lines, **0 non-ASCII bytes** (single-byte
 encoding, consistent with latin-1/latin-2 for the Polish retail release),
-longest line 53 characters, marker counts `#` 420, `@` 4, `&` 1 — so nearly all
-strings are `#`-prefixed and the other two markers are rare.
+longest line 53 characters, marker counts `#` 420, `@` 4, `&` 1.
+
+The markers' meaning is read from the loader `0x416BA0` (§2.18.f) [V]:
+- `#` **ends** a message. The text lines before it are the message.
+- `@` starts the next of 5 language blocks of 90 entries.
+- `&` ends the file.
+
+The user's file has 84 messages per block [M]. The earlier reading "nearly all strings are
+`#`-prefixed" is withdrawn: `#` is a terminator, not a prefix. The in-game font has no
+lower-case glyphs (§2.18.e).
 
 ## 7. Registry **[D]**
 

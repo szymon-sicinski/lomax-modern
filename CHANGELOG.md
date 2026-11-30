@@ -8,6 +8,19 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **The wizard's hat, the wizard and the text box (FL23), docs only.** New
+  `docs/file-formats.md` §2.18 reads L1's `Lorock` from the executable and checks it
+  against the maintainer's recordings. It covers:
+  - the idle hat and its four sparkle particles;
+  - the touch, the puff and the hop;
+  - the talk loop, and the 100/80 px leave test with no hysteresis;
+  - the re-arm on release;
+  - the screen-space text box: `GAME.TXT` loader grammar, `CSET` glyph table, a nine-slice
+    window 192 px wide, and the 5-draw delay.
+
+  It ends with a builder list, constants with their VAs, and known answers. §6 now gives the
+  `GAME.TXT` markers' meaning (`#` ends a message). Q65 is added, with the window piece
+  offsets left open.
 - **Witness on the extended engine (FL21), docs only.** Real L1 `solve`: enemies off finds a
   2049-tick route (5 ropes used); enemies on (with and without the §2.14.i-bis prefix) hits the
   time limit with no route; replays with enemies lose a life to a Henchlemming. Verdicts and
