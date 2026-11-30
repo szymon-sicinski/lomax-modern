@@ -2904,6 +2904,11 @@ Update `0x42F660` per tick [V]:
 
 #### §2.14.h What a hit does [V unless marked]
 
+Drawing [H]: a live `Pots` (not shattered) is drawn as `Krug` `CLAY` pose 0 at the
+placement origin in `play`/`slice`. The non-art contact keyframe (sprite 169, step 0)
+is dropped, so pose 0 is the first art keyframe (step 3, 36x28), the rest pose. The hop/squash, the LID fly-off, ROCK and the BOOM
+debris are not drawn.
+
 - **`Henchlemming`** (`0x42DDE7`): defeat `0x42CD00` then `0x430320`, y − 10
   (§2.13.g). `0x42CD00`: a `MAIN` `Classic` lemming (string `0x466984`) in
   `CLA1`, update `0x42CE30`, y − 2, vy −4.0, **vx = hero vx / 2** (the hero's

@@ -754,6 +754,32 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     return out
 
 
+def _art_frames(anim, sprites):
+    """``anim`` without the keyframes that do not resolve to art (contact/box keyframes)."""
+    if anim is None:
+        return None
+    kept = tuple(kf for kf in anim.frames if _keyframe_layer(sprites, kf) is not None)
+    return replace(anim, frames=kept)
+
+
+def load_pot_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Krug`` ``CLAY`` (the helmet/coin pot, §2.12.b ``Pots``, §2.14.h) or ``None``.
+
+    The non-art contact keyframe (sprite 169, step 0) is dropped, so pose 0 is the
+    first art keyframe (step 3, 36x28), the rest pose.
+    """
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    anim = _art_frames(_clip_of(_records_by_name(world).get("Krug"), "CLAY"), sprites)
+    return _sprite_clip(anim, sprites, per_keyframe=False)
+
+
 @dataclass(frozen=True)
 class EnemyClip:
     """One Henchlemming clip, resolved once at load (§2.13.b).
@@ -857,6 +883,8 @@ class Level:
     #: FL30 (§2.20): ``EINS``/``ZWEI`` (``Trapdoor``) and ``BANNER`` (``Inserts`` ``ZWEI``) from
     #: ``MAIN.WLD``; empty when absent.  Loaded at run time from the user's copy only.
     entry_clips: dict[str, SpriteClip] = field(default_factory=dict)
+    #: ``Krug`` ``CLAY`` from ``MAIN.WLD`` (§2.14.h): a live ``Pots`` is drawn as its pose 0.
+    pot_clip: SpriteClip | None = None
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -1218,4 +1246,5 @@ def load_level(
         cset_font=cset_font,
         puff_clip=puff_clip,
         entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
+        pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
     )
