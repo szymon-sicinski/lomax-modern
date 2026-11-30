@@ -4680,6 +4680,8 @@ pass does not edit the plan.
 9. **Fallbacks [H]:** order inside a depth bucket = creation order; the 61-slot cap
    per spawner; the original's seed and sequence not reproduced.
 
+Implemented in `engine/critters.py` (FL29); its `[H]` choices are the `RULES_LINE` the slice report prints.
+
 #### §2.19.i What stays open
 
 Q66: what Lomax+ (or any widescreen build) does with the 320-px spawn and re-seed windows;

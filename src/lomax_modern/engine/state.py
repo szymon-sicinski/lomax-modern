@@ -13,6 +13,13 @@ from dataclasses import dataclass, field
 from random import Random
 
 from .contact import end_hurt_tick, step_contact, step_dying, step_hurt
+from .critters import (
+    Critters,
+    capture_critters,
+    new_critters,
+    restore_critters,
+    step_critters,
+)
 from .enemies import apply_tuple, enemy_to_tuple, new_enemies, step_enemies
 from .entities import (
     AIR_POSE2_MAX_VY_MOVING,
@@ -917,9 +924,14 @@ class GameState:
         default_factory=lambda: {"bags": 0, "pots": 0, "enemies": 0}
     )
 
+    #: FL29: ambient critters (own object, own random stream); built from the level when ``None``.
+    critters: Critters | None = None
+
     def __post_init__(self) -> None:
         if self.camera is None:
             self.camera = CameraRig.snap(self.level, self.player)
+        if self.critters is None:
+            self.critters = new_critters(self.level)
 
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
@@ -932,6 +944,7 @@ class GameState:
             step_pots(self)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
+            step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
@@ -1250,6 +1263,8 @@ class Snapshot:
     moneybags: tuple[tuple, ...] = ()
     coins_live: tuple[tuple[int, ...], ...] = ()
     coin_sources: dict = field(default_factory=dict)
+    #: FL29: the ambient critters (:func:`critters.capture_critters`); empty loads as fresh.
+    critters: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -1316,6 +1331,7 @@ class Snapshot:
             "pad_platform": self.pad_platform,
             "jumppads": [list(p) for p in self.jumppads],
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
+            "critters": self.critters,
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
         }
@@ -1387,6 +1403,7 @@ class Snapshot:
             pad_platform=data.get("pad_platform", -1),
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
+            critters=data.get("critters", {}),
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
         )
@@ -1446,6 +1463,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_ropes(state),
         **capture_jumppads(state),
         **capture_moneybags(state),
+        **capture_critters(state),
     )
 
 
@@ -1521,3 +1539,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
     restore_moneybags(state, snapshot)
+    restore_critters(state, snapshot)

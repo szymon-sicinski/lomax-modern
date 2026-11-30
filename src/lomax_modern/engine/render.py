@@ -36,6 +36,14 @@ from .. import anim_clip
 from ..anim_nmy import placement_role
 from ..art import DEFAULT_PALETTE_SLOT, PALETTE_SLOT_COUNT, SPRITE_PALETTE_SLOT
 from ..renderer import Framebuffer, head_palette565
+from .backdrop_geom import (
+    DRIFT_16_16,
+    _params,
+    backdrop_plane_origin,
+    scroll_map_params,
+    trunc_div,
+)
+from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
 from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
@@ -368,65 +376,8 @@ def pose_top_left(player: Player, pose: anim_clip.BodyPose) -> tuple[int, int]:
     return ox + dx, oy + pose.dy
 
 
-#: ``ScrollMap``/``Parallax`` drift parameters are hundredths of a pixel per
-#: tick, stored as ``p * 655`` in 16.16 fixed point (VA ``0x42B727``-``0x42B768``,
-#: ``0x42D531``-``0x42D57B``; ``docs/file-formats.md`` §2.11.b/c [V]).
-DRIFT_16_16 = 655
-
 #: Marks a transparent pixel in a pre-rendered backdrop bitmap (not a colour word).
 _CLEAR = -1
-
-
-def trunc_div(a: int, b: int) -> int:
-    """Integer ``a / b`` truncating toward zero, like x86 ``idiv`` (§2.11.b).
-
-    Python's ``//`` floors, which differs for a negative quotient.
-    """
-    q = abs(a) // abs(b)
-    return q if (a < 0) == (b < 0) else -q
-
-
-def _s16(word: int) -> int:
-    return word - 0x10000 if word & 0x8000 else word
-
-
-def _params(entry, count: int = 7) -> tuple[int, ...]:
-    """A placement's params as signed words, zero-padded to ``count``."""
-    values = [_s16(p) for p in entry.params]
-    return tuple(values + [0] * (count - len(values)))
-
-
-def scroll_map_params(plane) -> tuple[int, ...] | None:
-    """The default ``ScrollMap`` placement's params, or ``None`` (fixed plane).
-
-    [H] The variant-key rule (§2.11.b: sub-level + 10 * section + 11 against
-    p6) is NOT implemented.  Placements with flags bit 0 are the keyed
-    variants (L1's planes 11/12 carry three each), so the first placement
-    *without* bit 0 is used (the default, which L1 uses); a plane whose
-    placements all carry bit 0 falls back to the first one.
-    """
-    found = [e for e in plane.scroll if e.name == "ScrollMap"]
-    if not found:
-        return None
-    default = next((e for e in found if not e.flags & 1), found[0])
-    return _params(default)
-
-
-def backdrop_plane_origin(plane, cam_x: int, cam_y: int, ticks: int) -> tuple[int, int]:
-    """``plane.x/y`` of a backdrop plane (``ScrollMap`` draw ``0x42B7E0``, [V]).
-
-    ``plane.x = cam.x * p1 / 100 + offset_x`` and ``plane.y = cam.y * p3 / 100 +
-    offset_y`` with truncating division; the offsets start at ``p4``/``p5`` and
-    drift by ``p0``/``p2`` * 655 in 16.16 per tick (integer part = ``acc >> 16``).
-    [H] A plane with no ``ScrollMap`` placement stays at (0, 0): nothing in the
-    code writes its scroll.
-    """
-    p = scroll_map_params(plane)
-    if p is None:
-        return 0, 0
-    off_x = ((p[4] << 16) - ticks * p[0] * DRIFT_16_16) >> 16
-    off_y = ((p[5] << 16) - ticks * p[2] * DRIFT_16_16) >> 16
-    return trunc_div(cam_x * p[1], 100) + off_x, trunc_div(cam_y * p[3], 100) + off_y
 
 
 class _Bitmap:
@@ -619,17 +570,30 @@ class BackdropCache:
                 if not sky.empty:
                     self.layers.append(("sky", plane, sprite, sky))
 
-    def draw(self, fb: Framebuffer, cam_x: int, cam_y: int, ticks: int) -> None:
+    def draw(
+        self, fb: Framebuffer, cam_x: int, cam_y: int, ticks: int, birds=None
+    ) -> None:
+        """Composite the layers back to front.
+
+        ``birds`` (FL29, ``critters.birds_drawer``) is called as ``birds(plane, px, py)`` after
+        the last layer of each plane, i.e. a plane's birds sit just above its tiles and sky
+        (plane 12: depth 35, §2.19.e).  A plane with no drawn layer gets no birds.
+        """
         pix, vw, vh = fb.pixels, fb.width, fb.height
-        for layer in self.layers:
+        layers = self.layers
+        for i, layer in enumerate(layers):
             plane = layer[1]
             px, py = backdrop_plane_origin(plane, cam_x, cam_y, ticks)
             if layer[0] == "tiles":
                 _composite(pix, vw, vh, layer[2], px, py, True, True)
-                continue
-            sprite, bm = layer[2], layer[3]
-            ox, oy = _sky_offsets(sprite, px, py, ticks)
-            _composite(pix, vw, vh, bm, ox, oy, _periodic(sprite, 0), _periodic(sprite, 1))
+            else:
+                sprite, bm = layer[2], layer[3]
+                ox, oy = _sky_offsets(sprite, px, py, ticks)
+                _composite(pix, vw, vh, bm, ox, oy, _periodic(sprite, 0), _periodic(sprite, 1))
+            if birds is not None and (
+                i + 1 == len(layers) or layers[i + 1][1].plane != plane.plane
+            ):
+                birds(plane.plane, px, py)
 
 
 def _periodic(sprite, axis: int) -> bool:
@@ -732,7 +696,7 @@ def backdrop_report(level: Level) -> str:
         "backdrop: palette set = playfield HEAD (original's mask A not threaded "
         "through; equals it in L1) [H]"
     )
-    lines.append("backdrop: not drawn: playfield Parallax, Birds [H]")
+    lines.append("backdrop: not drawn: playfield Parallax [H]")
     return "\n".join(lines)
 
 
@@ -781,7 +745,8 @@ def render_tiles(
     fb = Framebuffer(vw, vh, fill=COLOUR_SKY)
     if level.backdrops:
         # Backdrop planes (and their sky) go under the playfield, back to front.
-        backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count)
+        birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
+        backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
     cx0 = max(0, cam_x // CELL_PX)
     cy0 = max(0, cam_y // CELL_PX)
     cx1 = min(plane.width_cells - 1, (cam_x + vw - 1) // CELL_PX)
@@ -802,7 +767,7 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        bag_draw_sprites(pad_draw_sprites(level, state), state),
+        beestje_draw_sprites(bag_draw_sprites(pad_draw_sprites(level, state), state), state),
         sprite_palette,
         cam_x,
         cam_y,
@@ -811,6 +776,8 @@ def render_tiles(
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_moneybag_markers(fb, state, cam_x, cam_y)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
+    # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
+    draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
 
     # Clip choice is data: the pure selector names a (tag, pose index) pair, the
     # level's clip table resolves it to a whole-body pose.  No branch per clip
@@ -851,6 +818,8 @@ def render_tiles(
         sx = int(state.player.x) - cam_x
         sy = int(state.player.y) - cam_y
         fb.fill_rect(sx, sy, state.player.width, state.player.height, COLOUR_PLAYER)
+
+    draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:
