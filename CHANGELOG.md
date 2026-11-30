@@ -18,6 +18,13 @@ Versioning: [Semantic Versioning](https://semver.org/).
   and a `lorock rules` line naming every `[H]` (box offsets per Q65, language 0, random source,
   window reuse, `PUFF` only). Snapshots carry the Lorock state. No game text is stored or
   printed.
+- **Ambient critters (FL29, `engine/critters.py`, file-formats §2.19).** The two `Birds` cross
+  the sky behind plane 11 (re-seed windows, six-call re-seed, flap rates), the `Ufos` spawner
+  sends a bug up every p0 ticks (depth 147/148 behind the hero, 152/154 in front, cap 61), and
+  the 19 `Beestjes` walk, pause, turn and fly off on life end, ledge or hero touch. Own MSVC
+  `rand` stream (never `GameState.rand`), read-only on gameplay, `Snapshot.critters` round-trips
+  exactly (old saves load fresh), slice prints `critters: ...` plus the `[H]` list; the backdrop
+  report no longer claims Birds are not drawn. `ScrollMap` geometry moved to `backdrop_geom.py`.
 
 ### Fixed
 

@@ -822,6 +822,9 @@ class Level:
     enemy_clips: dict[str, EnemyClip] = field(default_factory=dict)
     #: ``Helmet`` ``EINS`` from ``MAIN.WLD`` (FL15c); ``None`` when it does not resolve.
     helmet_clip: EnemyClip | None = None
+    #: FL29: record name (``Birds``/``Ufos``/``Beestjes``) -> clip tag -> :class:`CritterClip`,
+    #: clips in the record's file order; empty when nothing resolves (synthetic worlds).
+    critter_clips: dict[str, dict[str, CritterClip]] = field(default_factory=dict)
     #: FL28 (§2.18): per ``Lorock`` placement index, its resolved clips; the 8 px ``Cset``
     #: font (``CSET``, one pose per glyph) and the ``Trapdoor`` ``PUFF`` from ``MAIN.WLD``.
     lorock_clips: dict[int, dict[str, SpriteClip]] = field(default_factory=dict)
@@ -948,6 +951,51 @@ class Level:
             for entry in self.gnmy
             if placement_role(entry.name) == "revive"
         )
+
+
+#: Records whose clips the ambient critters draw (§2.19).
+CRITTER_RECORDS = ("Birds", "Ufos", "Beestjes")
+
+
+@dataclass(frozen=True)
+class CritterClip:
+    """One ambient-critter clip resolved at load (§2.19): rate, poses and the ``ANIM`` palette slot.
+
+    ``palette_slot`` is the sprite chunk's ``flags & 0x7FFF`` (§2.11.e; 7 birds, 8 bugs [M]).
+    """
+
+    rate: int
+    poses: tuple[anim_clip.BodyPose, ...]
+    mirrored: tuple[AnimPixels, ...]
+    palette_slot: int
+
+
+def resolve_critter_clips(world: wld.World) -> dict[str, dict[str, CritterClip]]:
+    """Every resolvable clip of the :data:`CRITTER_RECORDS`, in file order, per record."""
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    if not decoded:
+        return {}
+    sprites = anim_clip.sprite_map(world)
+    out: dict[str, dict[str, CritterClip]] = {}
+    for record in decoded[0]:
+        if record.name not in CRITTER_RECORDS or record.name in out:
+            continue
+        clips: dict[str, CritterClip] = {}
+        for anim in record.anims:
+            tag = anim_tag_name(anim.tag).strip()
+            poses = anim_clip.resolve_body_poses(world, record_name=record.name, clip_tag=tag)
+            if not poses or not anim.frames:
+                continue
+            chunk = anim_clip.sprite_for(sprites, anim.frames[0][0])
+            slot = chunk.flags & 0x7FFF if chunk else art.SPRITE_PALETTE_SLOT
+            if slot >= art.PALETTE_SLOT_COUNT:
+                slot = art.SPRITE_PALETTE_SLOT
+            clips[tag] = CritterClip(
+                anim.rate, poses, tuple(anim_clip.mirrored(p.pixels) for p in poses), slot
+            )
+        out[record.name] = clips
+    return out
 
 
 def resolve_enemy_clips(
@@ -1138,6 +1186,7 @@ def load_level(
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),
         helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),
+        critter_clips=resolve_critter_clips(world),
         lorock_clips=resolve_lorock_clips(world, gnmy),
         cset_font=cset_font,
         puff_clip=puff_clip,
