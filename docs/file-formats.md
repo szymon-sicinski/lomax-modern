@@ -987,7 +987,7 @@ so "per tick" is "per 1/60 s". The four rates, which the engine carries as
 
 | Constant | Value (px/tick) | Fixed-point | VA (file offset) | Evidence |
 |---|---|---|---|---|
-| `WALK_SPEED` | **2.0** | `0x20000` | `0x426E28` (`0x26228`) | `mov ebp, 0x20000` — the flat-floor (slope kind 0) speed of the `Tonn` state function `0x426D20`, stored to the hero's max-speed override `0x49C4B4` (`0x426E78`) [V]; whether 2.0 is also the hero's own on-foot maximum is Q51 [H] |
+| `WALK_SPEED` | **2.0** | `0x20000` | `0x426E28` (`0x26228`) | `mov ebp, 0x20000` — the flat-floor (slope kind 0) speed of the `Tonn` state function `0x426D20`, stored to the hero's max-speed override `0x49C4B4` (`0x426E78`) [V]; it is **not** the hero's own maximum, which is ±3.0 with acceleration from the row table `0x464450` (§2.17.d, Q51) [V] |
 | `GRAVITY` | **0.375** | `0x6000`/tick | `0x410BB8` (`0xFFB8`) | `add eax, 0x6000` added to `vy` every airborne tick |
 | `JUMP_SPEED` | **−4.0** | `0xFFFC0000` | `0x41083C` (`0xFC3C`) | `mov ds:0x59F250, 0xFFFC0000` (also `0x4108B7`, `0x410929`, `0x4109D1`, `0x412DAB`, `0x412EC2`) |
 | `MAX_FALL` | **6.0** | `0x60000` | `0x410BC2` (`0xFFC2`) | `cmp vy, 0x60000; jle` … `mov vy, 0x60000` terminal-velocity clamp |
@@ -1016,9 +1016,12 @@ not yet reproduce, recorded here so they are not silently dropped:
   counter > 0 and the lockout clear → `new = counter − 0x800`, `vy −= new`,
   counter = new (`0x4105D4`–`0x4105E7`), before the tick's gravity add. The
   normal launch sets `0x9800` (`0x410667`); `0xA800` (`0x41065B`) and `0xB000`
-  (`0x4106A5`) are other launch kinds, **not modelled**. The landing reset is
-  not traced [H]. A held slide/down input instead uses a **0.125** fall
-  (`0x2000` at `0x410B9A`) clamped to **1.0** (not modelled).
+  (`0x4106A5`) are other launch kinds, **not modelled**. There is **no** landing
+  reset: none of the 27 writes to `0x59E94C` is in the landing code, and a launch
+  needs the counter < 0, i.e. a release since the last jump (FL22, §2.17.b) [V].
+  **`play` never reaches this rule**, because its keymap delivers the jump for one tick
+  only (§2.17.a) [M]. A held weapon key under the weapon-1 condition instead uses a
+  **0.125** fall (`0x2000` at `0x410B9A`) clamped to **1.0** (not modelled; §2.14.f).
 - **A speed override depends on the slope kind `[V]`.** `0x426DEC`–`0x426E28`
   lie in the `Tonn` state function `0x426D20` (installed by the `Tonn` handler,
   name index 50, `0x426A10`: `mov [esi+0x18], 0x426D20` at `0x426A1B`), an
@@ -3714,6 +3717,276 @@ The rotation unit and pivot of the hanging draw; the clip-line effect as seen; w
 `CameraRig` easing keeps a bag-0 hit from feet 309–339 inside the window; which of the
 airborne routes past a bag (ramp drop, rope jump-off, helmet arc) L1 actually allows — a
 witness for FL16; the coin pickup share. All [H] (Q63).
+
+### 2.17 The hero's jump: hold-to-rise, the jump input, and air control (2026-11-30, FL22)
+
+The maintainer played `play` on L1 and reported that the original's jump is much taller,
+and that ours is so low he cannot cross a small gap. His clarification on the card: in our
+engine the jump is always the small one, matching a **tap** in the original, and holding the
+button changes nothing. In the original, holding gives a much taller jump. This section reads
+the original's jump and horizontal movement from `LOMAX.EXE` (read-only `objdump` pass),
+measures the maintainer's two recordings, and runs the engine's tick on the same inputs (Q64).
+
+Grades: **[V]** read in the listing, nothing executed; **[M]** measured by the named
+command on the user's own files or recordings; **[M-maint]** the maintainer's statement;
+**[H]** a guess; **[derived]** computed from [V]/[M] inputs. Entity fields as in §2.9 (hero
+`vy` `0x59F250`, `vx` `0x59F24C`, state `0x49C4C4`, lockout `0x59E764`, hold counter
+`0x59E94C`). Units are game pixels of the 320 × 240 view, ticks are 1/60 s.
+
+#### §2.17.a Verdict
+
+1. **The height defect is in the input layer, not the physics [M].** The engine's
+   `step_player` already carries the original's jump: launch −4.0, a 10/5-tick lockout,
+   hold counter `0x9800` −`0x800` a tick, gravity 0.375, cap 6.0 (§2.9, FL8). Fed a
+   level-triggered `Input.jump`, it gives a **19.375 px** tap and an **81.469 px** full hold,
+   on a synthetic floor and on the real L1. `play` builds `Input` with `Keymap.update`
+   (`src/lomax_modern/input.py`), which sets `jump` only on the tick a key's press arrives
+   (`jump=bool(self.jump & pressed_keys)`). So `step_player` sees the button for one tick,
+   the next tick's "not held" branch sets the counter to −1, and every jump is the tap. Through
+   the `play` keymap the apex is 19.375 px **whatever the hold length** (1 to 60 ticks, table
+   in §2.17.c) [M].
+2. **The recording of the original matches the engine's physics with the hold applied
+   [M + derived].** The lowest drawn pixel of the hero rises **99.5 px** in video A against
+   **100 px** for the engine's full-hold render. The body origin rises 81.469 px; the
+   `JMP1` air poses tuck the legs about 18 px above the feet origin. Timing agrees within the
+   recordings' ±2–3-tick jitter: press → apex ≈ 33–36 ticks (engine 34), press → landing
+   ≈ 52–54 (engine 56). The disassembly and the video **do not disagree**. The difference
+   between the two raw numbers (81.5 against ≈ 100) is the pose tuck, not a physics constant.
+3. **Horizontal movement is a second, independent gap [V + M].** The original accelerates
+   to **±3.0 px/tick** (not 2.0), keeps its momentum in the air (decay 0.03125 px/tick² with no
+   key held), and skids to a stop on the ground (0.09375 px/tick²). The engine sets ±2.0 at
+   once and drops to 0 on release, so it has no air momentum. This does not change the jump's
+   height. It does change how far a jump carries: about 153 px against 102 px for a full-hold
+   moving jump [derived, §2.17.d]. Q51 is answered here.
+
+#### §2.17.b The original's jump, by VA [V unless marked]
+
+**Inputs.** `0x464434` is the **held** word and `0x464438` the newly-pressed word
+(§2.14.b). The jump bit is the control-scheme mask `0x4777CC` (row 0: `0x0040`, default
+DirectInput code 17). The jump section `0x410590`–`0x410723` of the hero tick `0x40FB70`
+reads the **held** word only. The pressed word is used by `SPIN` (`0x410726`) and the throw,
+not by the jump.
+
+Each tick, in this order:
+
+| # | Condition | Effect | VA |
+|---|---|---|---|
+| 1 | jump **not held** and state bit `0x400` (pad) clear | counter := −1; skip to the SPIN test | `0x41059E`–`0x4105B7` |
+| 2 | held, counter > 0, lockout ≠ 0 | nothing (the counter does not run during the lockout) | `0x4105BC`–`0x4105CE` |
+| 3 | held, counter > 0, lockout = 0 | counter −= `0x800`; `vy` −= counter (new value) | `0x4105D4`–`0x4105E7` |
+| 4 | held, counter = 0 | nothing | `0x4105F2` (`jge`) |
+| 5 | held, counter < 0, airborne (bit `0x1`) | launches only if state bit `0x200` and `0x59E95C` ≠ 0 (the `0xB000` kind), else nothing | `0x4105F8`–`0x410614` |
+| 6 | held, counter < 0, grounded | **launch**: state `|= 1`; counter := `0x9800` (`0xA800` under the weapon condition of `0x410633`–`0x410659`); `vy` := −4.0 (−2.0 off a `Rope`, state `0x1000`); lockout := 5 if `vx` ≠ 0, else 10 and state `|= 2`; sound `0x16` | `0x41061A`–`0x410723` |
+
+Later in the same tick, gravity (`0x410B0A`–`0x410BCF`) adds `0x6000` (0.375) to `vy` and
+clamps it at `0x60000` (6.0), while airborne with the lockout clear. The death and
+weapon-glide variants add `0x2000` (§2.9). The lockout also skips the vertical move and the
+floor probe (§2.9).
+
+**What follows [derived from the branches above]:**
+
+- **The launch edge is the counter, not the pressed word.** A launch needs the counter
+  below 0, and only "not held" (row 1) writes −1. Holding the button through a landing
+  therefore does **not** relaunch: the counter is 0 or positive. All 29 references to
+  `0x59E94C` (27 writes, 2 reads) were listed (`grep 0x59e94c` over the listing). None lies in the landing code
+  `0x410D3D`–`0x410E4E`, so the original **does not reset the counter on landing** [V].
+  The engine does (`jump_hold = JUMP_HOLD_RELEASED` on touchdown, marked [H] since FL8).
+- **A tap is a release before the lockout ends.** Rows 1–2: release during the 10 (5) lockout
+  ticks and the counter is −1 before it ever runs, so the rise is the bare −4.0 launch.
+- **A press in mid-air held until touchdown launches on the first grounded tick** (row 5
+  leaves the counter at −1; row 6 fires on the next grounded tick). This is a buffered jump.
+  The branch is [V]; that players see it is [H].
+- **The counter is not gated on being airborne.** Landing while the counter is still positive
+  and the button held applies row 3 on the ground. The effect is [H] (not run).
+- **The full hold.** After the lockout the counter adds 0.5625, 0.53125 … 0.03125 to the
+  upward speed over 18 ticks, 5.34 px/tick in total. Holding for 10 + 19 = 29 ticks (straight
+  jump) or 5 + 19 = 24 ticks (moving jump) gives the full height; shorter holds give
+  intermediate heights (§2.17.c table).
+
+#### §2.17.c Measurements
+
+**Engine, unit level [M].** `step_player` on the FL8 synthetic flat level
+(`tests/unit/test_jump_physics.py::_flat`), standing start, jump held on ticks 1…N.
+"apex" = launch y − minimum y of the body (feet origin), "land" = first grounded tick:
+
+| N (ticks held) | straight: apex px / apex tick / land tick | moving (Right held): apex / apex tick / land / Δx |
+|---|---|---|
+| 1 (tap), 5 | 19.375 / 20 / 31 | 19.375 / 15 / 26 / 52 |
+| 10 | 19.375 / 20 / 31 | 48.438 / 22 / 38 / 76 |
+| 11 | 25.500 / 22 / 34 (real L1) | — |
+| 15 | 48.438 / 27 / 43 | 69.562 / 26 / 47 / 94 |
+| 20 | 69.562 / 31 / 52 | 79.906 / 29 / 51 / 102 |
+| 25 | 79.906 / 34 / 56 | 81.469 / 29 / 51 / 102 |
+| ≥ 30 | **81.469 / 34 / 56** | **81.469 / 29 / 51 / 102** |
+| **any N through the `play` keymap** (`DEFAULT_KEYMAP.update`, Space held N ticks, pressed on tick 1) | **19.375 / 20 / 31** | **19.375 / 15 / 26 / 52** |
+
+The same driver on the real `MEDIEVAL` plane 0 (feet at y 496 after the spawn fall) gives
+identical numbers for N = 1, 10, 11, 20, 30, 60 and for the keymap path [M].
+
+**Engine, drawn sprite [M].** The same real-L1 run, with the pose placement of
+`engine/render.py` (`pose_top_left`, §2.6.2 c). The lowest opaque row of the drawn pose is
+y 494 standing (`STA2`). At a full hold it reaches **394** (`JMP1` pose 5, ticks 34–37), a
+**100 px** rise. On a tap it reaches **456** (ticks 20–23), **38 px**. The body rises 81.469
+and 19.375. The tuck is pose geometry in the clip data, not physics.
+
+**The recordings [M].** Both are variable-frame-rate WebM (A: 212 frames in 6.57 s; B: 136
+in 3.82 s; about 32 fps). Times come from each frame's `pts` × 60, so every tick figure
+carries ±2–3 ticks.
+
+- **Which is which.** A is the original under the Lomax+ loader: window title "Lomax+", a
+  File/Display/Sound/Language/Help menu, a 16:9 view of 1594 × 886 px inside 1706 × 933.
+  B is our `play`: title `fps=60.0 plane=MEDIEVAL tiles=7920 camera=(0,336) collect 0/2`,
+  a 1280 × 960 4:3 view, pillarboxed. Both show a HUD (Lomax+ draws the original's), so the
+  title bars decide, not the HUD. The card's assignment (A = original, B = ours) stands.
+- **Scale.** B: 1280 / 320 = **4.00** screen px per game px. A: **3.70 ± 0.02**. This comes
+  from normalised cross-correlation of two B patches (scene at the L1 spawn), resized over
+  scales 3.2–4.4 and matched in A frames 150/200 (peaks 3.70 and 3.72). It agrees with
+  886 / 240 = 3.69.
+- **Camera.** Frame-to-frame shift of a plane-0 region, by minimum absolute difference:
+  the tree at x 100–400 (A), cross-checked on the ground at x 100–420 / y 640–880. The two
+  agree within 3 screen px over the jumps. A's camera moves up to 229 screen px (62 game px)
+  per jump; B's 44 (11).
+- **A, jump 1 (held).** The crouch is first seen at t ≈ 77 (standing at t 75). The apex
+  plateau runs t 109–112. The first landed frame is at t ≈ 130. The lowest drawn pixel (the
+  cape) goes from screen-world y 506 to 138: **368 / 3.70 = 99.5 px** (read by eye on 3×
+  zooms with 4-px ticks, about ±1 game px). The tunic median, a pose-sensitive
+  cross-check, rises 452 → 80: 100.5 px. **A, jump 2 (held):** apex t 175–178, landing
+  t ≈ 196, tunic rise 104 px from the post-landing baseline.
+- **B (three identical jumps).** The lowest drawn pixel goes from 720 to 568: **152 / 4 =
+  38 px**, the engine's tap exactly. Crouch to standing again takes about 25 ticks.
+- **A tap was not recorded.** Both of A's jumps are held. The original's tap height rests
+  on the maintainer's statement that it equals ours [M-maint] and on rows 1–2 above [V].
+  Settle it with a recording of a tap in the original. The prediction is a 38 px drawn rise
+  and a landing about 31 ticks after the press.
+
+| | body rise (px) | drawn rise (px) | press → apex (ticks) | press → land (ticks) |
+|---|---|---|---|---|
+| original, held (video A) | — | **99.5** (jump 2: ≈ 104 tunic) | ≈ 33–36 | ≈ 52–54 |
+| engine physics, held ≥ 30 ticks | 81.469 | **100** | 34 | 56 |
+| engine via `play` keymap, any hold (video B) | 19.375 | **38** (B: 38) | 20 | 31 (B: ≈ 25) |
+| original, tap | 19.375 predicted [derived] | not recorded | 20 predicted | 31 predicted |
+
+#### §2.17.d Horizontal movement and air control [V unless marked] (Q51)
+
+At the start of the tick (`0x40FC2D`–`0x40FC8D`) the hero picks one row of a table at
+**`0x464450`**: 9 rows of six `s32` in 16.16. `0x40FC86` is the table's only reference
+(`lea edx,[eax*8+0x464450]`, stride 24); no store to it was found. Row index: 8 when
+`0x59F1FC` ≠ 0 (an object being pushed, the `PUSH` clip, §2.6.2); else 0 when airborne;
+else floor kind (`0x52C574`) + 1. Add 4 when held bits `0x000A` are set (`0x40FC65`). Bit
+`0x0008` is DirectInput 157, Right Ctrl, by default (§2.11.f) [M]. That this is "run" is
+[H].
+
+| row | when | field 0 / 8: max left / right | +4: rest target | +0xC: accel | +0x10: over-speed decay | +0x14: no-key decay |
+|---|---|---|---|---|---|---|
+| 0 | air | −3.0 / +3.0 | 0 | 0.125 | 0.03125 | **0.03125** |
+| 1 | flat floor | −3.0 / +3.0 | 0 | 0.125 | 0.0078125 | 0.09375 |
+| 2 | shallow slope | −2.0 / +3.5 | 0 | 0.125 | 0.0078125 | 0.09375 |
+| 3 | steep slope | +4.0 / +4.0 | +4.0 | 0.125 | 0.0625 | 0.09375 |
+| 4 | air, run | −3.0 / +3.0 | 0 | 0.125 | 0.0625 | 0.0625 |
+| 5, 6 | flat / shallow, run | −4.0 / +4.0 | 0 | 0.125 | 0.0078125 | 0.125 |
+| 7 | steep, run | +5.0 / +5.0 | +5.0 | 0.125 | 0.0625 | 0.125 |
+| 8 | pushing | −1.0 / +1.0 | 0 | 0.125 | 0.0625 | 0.09375 |
+
+Update (`0x410356`–`0x4104AB`). The fields are negated, and left and right swapped, when the
+floor mirror `0x52C5B0` is set. A non-zero override `0x49C4B4` replaces the maximum (§2.9).
+
+- **Left held** (`0x8000`), not state `0x4`: if `vx` is already beyond the left maximum,
+  `vx` = approach(`vx`, `+4`, `+0x10`). Otherwise `vx` −= `+0xC`, clamped at the maximum.
+- **Right held** (`0x2000`): the mirror case with field 8.
+- **Neither:** `vx` = approach(`vx`, `+4`, `+0x14`).
+
+`approach(a, b, c)` (`0x413A80`) moves `a` toward `b` by `c` and does not overshoot.
+
+**Consequences [derived]:** from rest on flat ground the hero reaches 3.0 px/tick in 24
+ticks. With no key held, a ground stop from 3.0 takes 32 ticks (≈ 48 px of skid). In the air,
+holding a direction accelerates 0.125/tick toward ±3.0. Holding nothing keeps the speed: from
+3.0 it loses only 0.03125/tick, so 1.6 px/tick over a full 51-tick moving jump. A full-hold
+moving jump at 3.0 carries about **153 px** (≈ 9.5 cells); the engine's 2.0 carries 102. The
+"slope kind 2 forces ±1.5" of §2.9 belongs to the `Tonn` barrel, not to the hero; the hero's
+steep row slides at +4.0 (mirrored by `0x52C5B0`).
+
+**Video A [M, ±10 %].** Before the jumps the hero walks left at about **3.2 px/tick**
+(screen x 877 → 688 over t 0–16, at 3.70; camera x fixed at the level's left edge). He then
+slows to a stop over t 16–65, covering about 49 px. Row 1 predicts 48 px from 3.0, but over
+32 ticks; the recording's stop takes about 49. The key-release tick is not visible, so the
+duration is not a test. The speed above 2.0 and a gradual stop both contradict the
+engine's 2.0 with an instant stop.
+
+#### §2.17.e Builder list (two causes, two cards)
+
+**Cause 1, the jump input. This is the reported defect and it alone restores the height.**
+
+1. `src/lomax_modern/input.py` `Keymap.update`: `jump=bool(self.jump & held_keys)`, a level.
+   Update the module docstring and `Input`'s docstring (`engine/entities.py`): `jump` is the
+   **held** button, the original's `0x464434`.
+2. `engine/state.py` `step_player`, launch rule: launch when `inp.jump and on_ground and
+   player.jump_hold < 0` (rows 5–6), instead of `inp.jump and on_ground`. Write
+   `jump_hold = JUMP_HOLD_RELEASED` on **every** tick on which the button is not held,
+   grounded ticks included (row 1). **Remove** the touchdown reset `jump_hold =
+   JUMP_HOLD_RELEASED`; the original has none [V].
+3. Keep `SPIN` and the throw on the press edge (`prev_jump`/`prev_throw`), as they are.
+   Check the `Rope` jump-off (`rope_hop`) and the `Jumppad` (`pad_standing` sets the counter
+   to 0, §2.15.g) still gate correctly under a level jump.
+4. Scripted inputs (`slice --input`, `solve`) are already level-triggered. With rule 2 a
+   held jump no longer relaunches on landing, so re-run `solve` and the FL21 witness and
+   regenerate any witness that relied on that.
+5. Constants: none change (`JUMP_SPEED`, `GRAVITY`, `MAX_FALL`, `JUMP_HOLD_START`,
+   `JUMP_HOLD_STEP`, `JUMP_LOCKOUT_*` are already the original's).
+
+Known-answer tests, on the synthetic flat level of `tests/unit/test_jump_physics.py`:
+
+- **KA1, play path.** `DEFAULT_KEYMAP.update({SPACE}, {SPACE})` on tick 1, then
+  `({SPACE}, ∅)` up to tick N, then `(∅, ∅)`. With N = 60, straight: apex **81.469 px**,
+  apex tick **34**, land tick **56**. With N = 1: **19.375 / 20 / 31**. Today both give
+  19.375 / 20 / 31, so the test fails before the fix.
+- **KA2, moving** (Right held as well): N = 60 → **81.469 / 29 / 51**, Δx 102 at 2.0;
+  N = 1 → **19.375 / 15 / 26**.
+- **KA3, hold length** (straight, through the keymap): N = 10 → 19.375; 11 → 25.5;
+  15 → 48.438; 20 → 69.562; 25 → 79.906; 30 → 81.469.
+- **KA4, no relaunch while held.** N = 80 straight: the hero lands on tick 56 and stays on the
+  floor through tick 80. A release then a press launches again.
+- **KA5, buffered jump.** Tap and land. Press again 10 ticks before touchdown and hold: the
+  launch happens on the first grounded tick (`vy` = −4.0 on the tick after touchdown). The
+  mid-air press also starts `SPIN` (counter −1 < `0x9000`, §2.14.c), as today.
+- **KA6, real data** (`realgame` marker). L1 standing at feet y 496, N = 60: the drawn
+  pose's lowest opaque row reaches y 394 (a 100 px rise); N = 1 reaches 456 (38 px).
+
+**Cause 2, horizontal momentum. It changes how far a jump carries, not its height. It
+deserves its own card; it re-routes `solve`.**
+
+1. `engine/entities.py`: replace `WALK_SPEED` with the 9-row table above (16.16 values) and
+   the row-index rule. `0x49C4B4` (`Tonn`) remains an override of the maximum.
+2. `engine/state.py`: replace the instant `vx = ±WALK_SPEED / 0` with the accel / approach
+   update of §2.17.d, on the row chosen at the start of the tick. The existing selector then
+   draws `RUN` above 2.0, as it already does.
+3. Known answers: from rest, Right held on the flat → `vx` = min(0.125·n, 3.0); 3.0 at
+   n = 24. Release on the ground → −0.09375 a tick (32 ticks from 3.0). Release in the air →
+   −0.03125 a tick. Full-hold moving jump from 3.0 → Δx = 153 ± 2 px.
+4. Fallback [H] if the run row's key stays unread: rows 0–3 and 8 only (no run).
+
+#### §2.17.f What stays open
+
+The `0xB000` mid-air relaunch kind (state `0x200`, `0x59E95C`) and the `0xA800` weapon launch
+are named, not traced. The effect of a positive counter on the ground is [H]. The default
+binding of held bit `0x0002` and the name "run" are [H]. The tap height of the original is
+predicted, not recorded. The recordings' timing is ±2–3 ticks; a constant-60 fps capture
+would tighten it. All in Q64.
+
+**Reproduce.** Scratch files under `/tmp/fl22/`, not committed. Frames and derived crops
+are in the maintainer's `artifacts/jump-compare/` folder, outside Git:
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl22/lomax.asm
+grep -n '0x59e94c' /tmp/fl22/lomax.asm                    # the 29 writes/reads of the counter
+python3 -I movtab.py "$LOMAX_GAME_DIR/LOMAX.EXE"           # the 9 x 6 table at 0x464450
+python3 engine_apex.py <repo>                              # §2.17.c table (synthetic level, physics vs keymap)
+python3 real_apex.py <repo> "$LOMAX_GAME_DIR"              # the same on MEDIEVAL plane 0
+python3 real_sprite.py <repo> "$LOMAX_GAME_DIR" 60         # drawn-pose rows per tick (1 = tap)
+ffmpeg -i video_X.webm -vsync 0 fX/%04d.png; ffprobe -show_entries frame=pts_time ...
+python3 camtrack.py fA 100 150 400 850 40 camA.csv         # camera shift (plane 0)
+python3 scale.py fB/0001.png 400 150 1300 700 fA/0150.png 3.2 4.4 0.1   # A's scale
+python3 aligned.py fA camA.csv 460 620 90 170 3.0 3 59 61 1 4 zA_apex.png  # zooms read by eye
+```
 
 ## 3. `SFX/*.WAV` **[V]**
 
