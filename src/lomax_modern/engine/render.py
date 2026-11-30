@@ -47,6 +47,7 @@ from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
 from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
+from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
 from .state import CameraRig, GameState, select_clip
 
@@ -767,7 +768,12 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        beestje_draw_sprites(bag_draw_sprites(pad_draw_sprites(level, state), state), state),
+        beestje_draw_sprites(
+            bag_draw_sprites(
+                lorock_draw_sprites(level, state, pad_draw_sprites(level, state)), state
+            ),
+            state,
+        ),
         sprite_palette,
         cam_x,
         cam_y,
@@ -775,6 +781,7 @@ def render_tiles(
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_moneybag_markers(fb, state, cam_x, cam_y)
+    draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
@@ -820,6 +827,8 @@ def render_tiles(
         fb.fill_rect(sx, sy, state.player.width, state.player.height, COLOUR_PLAYER)
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
+    # FL28: the wizard's text box, in screen space, before the HUD.
+    draw_text_boxes(fb, level, state, sprite_palette)
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:

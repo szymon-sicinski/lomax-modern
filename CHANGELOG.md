@@ -8,6 +8,16 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Lorock: the wizard's hat, the wizard and the text box (FL28).** New
+  `engine/lorock.py` builds `docs/file-formats.md` §2.18: the bobbing hat with four `STAR`
+  particles, the touch (hero box vs the `HAT` box), the `APPE` hop with the engine's floor
+  probe, `LAND`, the talk loop with its random clip/timer choices, the 100/80 px leave test,
+  `DISA` (60 ticks), re-arm, and a screen-space text box read at run time from the user's own
+  `GAME.TXT` (§2.18.f grammar) in the `MAIN` `Cset` font. The hero is never written. `slice`
+  prints `lorock: touched at tick N, box at tick M, left at tick K`, a counts-only detail line
+  and a `lorock rules` line naming every `[H]` (box offsets per Q65, language 0, random source,
+  window reuse, `PUFF` only). Snapshots carry the Lorock state. No game text is stored or
+  printed.
 - **Ambient critters (FL29, `engine/critters.py`, file-formats §2.19).** The two `Birds` cross
   the sky behind plane 11 (re-seed windows, six-call re-seed, flap rates), the `Ufos` spawner
   sends a bug up every p0 ticks (depth 147/148 behind the hero, 152/154 in front, cap 61), and
