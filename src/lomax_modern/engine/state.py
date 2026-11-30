@@ -47,6 +47,10 @@ from .entities import (
     LANDING_TICKS,
     MAX_FALL,
     MAX_LIVES,
+    MOVE_ROW_AIR,
+    MOVE_ROW_AIR_RUN,
+    MOVE_ROW_FLAT,
+    MOVE_ROW_FLAT_RUN,
     REVIVE_SLACK_BELOW_PX,
     ROPE_HOP_VY,
     ROPE_RELEASE_VX,
@@ -61,12 +65,12 @@ from .entities import (
     STA2_RATE,
     START_FEET_OFFSET_Y,
     STARTING_LIVES,
-    WALK_SPEED,
     Entities,
     Exit,
     Input,
     Player,
     Revive,
+    approach,
 )
 from .helmet import (
     THROW_HOP_VY,
@@ -669,6 +673,7 @@ def step_player(
     if rope_hop:
         player.on_ground = True  # [V] the rope's release cleared state bit 0x1
         can_throw = False  # the release returns before the rope's own throw test
+    grounded_at_start = player.on_ground  # the movement-table row (§2.17.d)
     spin_was_active = player.spin_active
     throw_was_active = player.throw_active
     player.throw_started = player.throw_release_now = False
@@ -698,26 +703,47 @@ def step_player(
             player.jump_hold = 0
             player.jump_lockout = 0
             player.jump_straight = False
+    key_dir = 0
     if inp.down and player.on_ground:
         # [H] Holding Down on the ground suppresses horizontal input, so the
         # crouch always starts from rest; airborne input is unaffected.
         player.vx = 0.0
-    elif inp.left and not inp.right:
-        player.vx = -WALK_SPEED
-    elif inp.right and not inp.left:
-        player.vx = WALK_SPEED
     else:
-        player.vx = 0.0
+        # §2.17.d: accel / approach on the table row chosen from the grounded state at
+        # the start of the tick (``grounded_at_start``, before any throw hop).
+        row = (
+            (MOVE_ROW_FLAT_RUN if inp.run else MOVE_ROW_FLAT)
+            if grounded_at_start
+            else (MOVE_ROW_AIR_RUN if inp.run else MOVE_ROW_AIR)
+        )
+        vx = player.vx
+        if inp.left and not inp.right:
+            key_dir = -1
+            if vx < row.max_left:
+                vx = approach(vx, 0.0, row.over_speed_decay)
+            else:
+                vx = max(vx - row.accel, row.max_left)
+        elif inp.right and not inp.left:
+            key_dir = 1
+            if vx > row.max_right:
+                vx = approach(vx, 0.0, row.over_speed_decay)
+            else:
+                vx = min(vx + row.accel, row.max_right)
+        else:
+            vx = approach(vx, 0.0, row.no_key_decay)
+        player.vx = vx
     if rope_hop:
         player.vx = ROPE_RELEASE_VX * player.facing  # [V] 0x42A06E-0x42A0C9
+        key_dir = 0
 
     # Moving-animation bookkeeping: the pose advances at the original's rate
-    # (``pose_rate_px256``).  The facing is the sign of the current velocity and
-    # is kept when the player stops, so a standing player still faces where they
-    # were going; the pose resets when they stop.
+    # (``pose_rate_px256``).  The facing follows the held direction key, else the
+    # sign of the current velocity, and is kept when the player stops, so a standing
+    # player still faces where they were going; the pose resets when they stop.
+    if (player.vx != 0.0 or key_dir) and not player.spin_active:
+        # facing is frozen while spinning [V] §2.14.c
+        player.facing = key_dir or (1 if player.vx > 0 else -1)
     if player.vx != 0.0:
-        if not player.spin_active:  # facing is frozen while spinning [V] §2.14.c
-            player.facing = 1 if player.vx > 0 else -1
         advance_pose(player, pose_rate_px256(player.vx))
     else:
         player.anim_phase = 0

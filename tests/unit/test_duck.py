@@ -8,7 +8,7 @@ held) is [H].  Every level is synthetic; the player is driven with real ticks.
 from __future__ import annotations
 
 from lomax_modern.engine import Input, Player, load_level, select_clip, step_player
-from lomax_modern.engine.entities import DUCK_POSES, DUCK_RATE, WALK_SPEED
+from lomax_modern.engine.entities import DUCK_POSES, DUCK_RATE
 from lomax_modern.input import (
     DEFAULT_KEYMAP,
     SDLK_DOWN,
@@ -180,7 +180,7 @@ def test_down_suppresses_horizontal_input_only_on_the_ground(tmp_path) -> None:
 
     air = Player(x=0.0, y=0.0, on_ground=False)
     (clip,) = _run(level, air, [Input(right=True, down=True)])
-    assert air.vx == WALK_SPEED
+    assert air.vx == 0.125  # air row 0: one accel step from rest (§2.17.d)
     assert clip[0] in AIR_TAGS
 
 

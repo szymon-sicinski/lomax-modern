@@ -217,7 +217,8 @@ def test_spawn_at_pose_4_with_numbers(tmp_path: Path) -> None:
 def test_walking_throw_adds_three_quarters_of_hero_vx(tmp_path: Path) -> None:
     state = _armed(tmp_path)
     _spawn_tick(state, RIGHT_THROW, RIGHT_THROW)
-    assert state.projectile.vx == 6.5  # 5.0 + 0.75 * 2.0
+    # 5.0 + 0.75 * 1.5; the hero's vx is 1.5 after 12 ticks of Right (0.125/tick, §2.17.d)
+    assert state.projectile.vx == 6.125
 
 
 def test_facing_left_mirrors_offset_and_velocity(tmp_path: Path) -> None:
