@@ -4987,6 +4987,12 @@ still while the hero is frozen (the recording shows no motion; the per-tick came
 would ease toward the hero, which stays unreconciled [H]) and follows him from the release;
 sounds are only an event log `(tick, id)` (`0x2F`, `0x45`, `0x1A`), no audio; the banner
 clip is `Inserts` `ZWEI` read from the user's `MAIN.WLD` at run time (nothing stored).
+**Measured on the real L1 (FL30) [M]:** the engine's floor probe under the `Start` returns
+y = 496 (§2.10.c item 7), not the 480 of the synthetic level, so the drop is 129 px and
+`slice` prints `entry: control at tick 263` (inside the video's 260–267, §2.20.f); a respawn
+without a `Revive` stands at (89, 496). `--skip-entry` runs 264 ticks (the next multiple of
+12) so the spawn schedules keep their phase; the same witness then gives the same
+`life lost at tick` with and without the flag (the latter 264 later).
 9. **Known answers (tests, synthetic level with Start (89, 407), floor 480):** hero
    invisible and frozen at (89, 367) for ticks 0–239; `box_visible` false at tick 135,
    true at 136; effect spawned at tick 120; vy = +4.0 on tick 240; landing on tick 259/260
