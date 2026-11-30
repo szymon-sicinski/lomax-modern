@@ -49,4 +49,4 @@ def test_real_main_resolves_every_hud_sprite() -> None:
             for layer in pose:
                 assert layer.width > 0 and layer.height > 0
                 assert len(layer.indices) == layer.width * layer.height
-    assert len(hud.elements) == 4 and sum(e.live for e in hud.elements) == 2
+    assert len(hud.elements) == 4 and sum(e.live for e in hud.elements) == 3  # live: lives, coins, weapon (FL15e)
