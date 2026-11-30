@@ -9,6 +9,7 @@ lands in the input and presenter cards.
 from __future__ import annotations
 
 import collections
+import itertools
 import json
 from dataclasses import dataclass, fields
 from pathlib import Path
@@ -369,7 +370,7 @@ def run_slice(
     *,
     worlds: tuple[str, ...] = ("VILLAGE",),
     world_path: str | Path | None = None,
-    max_ticks: int = 300,
+    max_ticks: int | None = 300,
     playfield: int = 0,
     backdrop_planes: tuple[int, ...] = (),
     script: InputScript | None = None,
@@ -380,6 +381,7 @@ def run_slice(
     skip_entry: bool = False,
     script_mode: str | None = None,
     max_ticks_from_script: bool = False,
+    stop_on_end: bool = True,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -409,6 +411,9 @@ def run_slice(
     prefixed with idle ticks (``233`` for legacy, §2.20.g.8; the measured control tick for
     ``skip-entry``); ``max_ticks_from_script`` adds that prefix to ``max_ticks``.
 
+    ``max_ticks=None`` runs unbounded (live play).  ``stop_on_end=False`` keeps ticking after the
+    level completes or the game is over instead of breaking (``play`` runs until the user quits).
+
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
     """
@@ -433,7 +438,12 @@ def run_slice(
                 "--skip-entry"
             )
         fast_forward_entry(state)
-    elif state.entry is not None and script is not None and script_mode is not None:
+    elif (
+        state.entry is not None
+        and script is not None
+        and script_mode is not None
+        and max_ticks is not None
+    ):
         script, max_ticks, witness_note = _prefix_script(
             level, script, max_ticks, script_mode, max_ticks_from_script
         )
@@ -452,7 +462,7 @@ def run_slice(
     # One counter per clip in the table, in table order, so the ``clips:`` line is
     # stable across runs and diffs read as data ("which clip, how many ticks").
     clip_ticks = {tag: 0 for tag in level.clips}
-    for tick in range(max_ticks):
+    for tick in range(max_ticks) if max_ticks is not None else itertools.count():
         state.tick(script(tick, state))
         ticks += 1
         tag, _pose_index = select_clip(state.player)
@@ -461,7 +471,7 @@ def run_slice(
         if on_frame is not None:
             captured = render_tiles(level, state)
             on_frame(ticks - 1, captured)
-        if state.complete or state.game_over:
+        if stop_on_end and (state.complete or state.game_over):
             break
         if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:
             life_lost = (tick, state.hurt_by)
