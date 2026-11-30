@@ -4269,7 +4269,10 @@ Each tick, in order:
 Scope note: plan 47's out-of-scope list names "`Lorock`'s speech"
 ([`../roadmap/47-first-level-plan.md`](../roadmap/47-first-level-plan.md), the scope
 table). Building this list is the maintainer's decision, and this pass does not edit the
-plan. Plan 47's reading of the object as a "small hatted creature … trail of blue dots
+plan. **FL28 builds it** (`src/lomax_modern/engine/lorock.py`; box offsets [H] per Q65: the
+measured grey fill + 4 px frame as plain rectangles, language 0, spawn/despawn reusing the
+`Henchlemming` window, `PUFF` only for the touch effect; all labelled in the slice's
+`lorock rules` line). Plan 47's reading of the object as a "small hatted creature … trail of blue dots
 [H]" is the idle hat and its particles (§2.18.b).
 
 1. **Placement → entity.** `Lorock` with fields: state ∈ {`HAT`, `HOP`, `TALK`, `DISA`};
