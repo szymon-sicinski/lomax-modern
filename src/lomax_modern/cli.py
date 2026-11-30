@@ -556,15 +556,17 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     enemies = args.enemies == "on"
-    collect = not args.no_collect
+    collect = args.collect
+    collect_text = f"on (coins >= {args.coins})" if collect else "off"
     print(
-        f"mode: enemies {'on' if enemies else 'off'}, collect {'on' if collect else 'off'}, "
+        f"mode: enemies {'on' if enemies else 'off'}, collect {collect_text}, "
         f"node limit {args.node_limit}, time limit {args.time_limit:g} s"
     )
     result = solve(
         level,
         enemies=enemies,
         collect=collect,
+        coins=args.coins,
         node_limit=args.node_limit,
         time_limit=args.time_limit,
         prefix=prefix,
@@ -581,11 +583,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         f"route found: {result.ticks} ticks (nodes expanded {result.nodes}, "
         f"{result.seconds:.1f} s)"
     )
-    total = len(level.collectables)
-    print(
-        f"collected: {len(result.collected)} of {total} Moneybag(s)"
-        + (f" (indices {', '.join(map(str, result.collected))})" if result.collected else "")
-    )
+    print(f"coins: {result.coins} reached")
     if result.ticks < REFERENCE_TICKS:
         print(
             f"note: the route is shorter than {REFERENCE_TICKS} ticks; it is the engine's "
@@ -1631,9 +1629,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="wall-clock limit of the search (default: 300)",
     )
     p_solve.add_argument(
-        "--no-collect",
+        "--collect",
         action="store_true",
-        help="do not route through the Moneybags before the Exit",
+        help="require the engine's coin counter to reach --coins before the Exit counts "
+        "(default: off, Start -> Exit)",
+    )
+    p_solve.add_argument(
+        "--coins",
+        type=_positive_int,
+        default=5,
+        metavar="N",
+        help="coin goal of --collect: counter + 100 per life gained (default: 5, the Pots at "
+        "(1238, 464)); accepted always, ignored unless --collect",
     )
     p_solve.add_argument(
         "--prefix",
