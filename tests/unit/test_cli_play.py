@@ -87,7 +87,7 @@ def test_play_is_registered() -> None:
     assert args.command == "play"
     assert args.game_dir == "/tmp/game"
     assert args.world == "VILLAGE"
-    assert args.seconds == 60
+    assert args.seconds is None
     assert args.modern is None  # no toggle flag -> modern default in _cmd_play
     assert args.func is _cmd_play
 

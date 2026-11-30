@@ -170,7 +170,9 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 
 **Controls.** `lomax-modern play "<install>"` opens the same window as `window`
 and reads the keyboard every tick: arrows or WASD to move, Space / ↑ / `W` to
-jump, ↓ / `S` to duck, Esc to quit (see the runbook, §5). `present`, `slice` and
+jump, ↓ / `S` to duck. It runs until you press Esc or close the window (it stays
+open after game over or level complete, printing `press Esc to quit`);
+`--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
 `window` stay scripted — they run the engine's built-in walk-right input and
 never read the keyboard. Gamepad support and rebinding remain M5; the engine's
 actions are left, right, jump and down.
@@ -269,7 +271,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, Esc to quit). |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |
 | `anim-nmy <dir>` | Decode the recovered `ANIM`/`NMY` framings; report per-world counts. |
