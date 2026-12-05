@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 for path in (str(ROOT), str(SRC)):
@@ -13,3 +15,9 @@ for path in (str(ROOT), str(SRC)):
 
 #: Test package needs to be importable as ``tests.fixtures.synth``.
 (ROOT / "tests" / "__init__.py").touch(exist_ok=True)
+
+
+@pytest.fixture(autouse=True)
+def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``play`` opens SDL2_mixer when installed; tests never touch a real sound card."""
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")

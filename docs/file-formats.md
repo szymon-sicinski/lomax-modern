@@ -5260,7 +5260,26 @@ followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
   0 and 30 (`0x40DA4D`–`0x40DA85`), gated by `UseAmbient` `0x461CF0`, faded by `0x40DAF0` each
   tick. Out of scope here; for a later card.
 
-#### §2.21.g Builder list: the engine's audio layer [design; nothing here is built]
+#### §2.21.g Builder list: the engine's audio layer [implemented (FL34)]
+
+**Built (FL34)**: items 2–4 and 6 (`engine/sound.py`, `GameState.sounds`, `slice` lines), and
+items 1 and 5 in `src/lomax_modern/audio.py`, wired into `play` via `run_slice(sound=…)`.
+SDL2_mixer through ctypes opens at 22,050 Hz S16LSB stereo with a 512-sample buffer. All
+**16** channels are allocated (`Mix_AllocateChannels(16)`, one per voice slot of §2.21.d).
+The 8/4 mixed-voice limit (`--4channels`) is applied in software, which differs from item 1's
+`Mix_AllocateChannels(8)`. A one-shot takes the first free channel, and when all 16 are busy
+the new sound is dropped. Loops are only `0x13`/`0x42` (keys `helmet`/`heli`): they are
+gated by §2.21.c at the start, then play at the table volume × master / 100, centred. The
+rate is resampled once per id at load (linear, clamped 16–1024). Each stem is loaded lazily
+and cached, and checked with `wave` like `0x4382D0`: a failed file gives one warning and is
+then silent. `--no-sound` turns sound off. A missing library, device or `SFX` folder prints
+one `sound: disabled (…)` line.
+**Still [H]**: the pan law (linear: left = 255·(30 − p)/15, right = 255·p/15, each clipped to
+255), the volume curve (linear 0..255 → 0..128), and the voices beyond the mixed-voice limit
+(they keep playing muted; only the oldest N active ones are audible). The plane depth of an
+event comes from §2.11.a's table in load order, with no zoom [derived]. The fade uses the
+entry counter, because the level-end fade is not modelled. The looped voices' per-tick mute
+states (`0x40DAF0`, §2.21.d) are not modelled.
 
 1. **Library**: `pyproject.toml` has `dependencies = []` and `play` uses ctypes + SDL2
    (`sdl_window.py`); there is no `pygame`. Use **SDL2_mixer through ctypes** the same way

@@ -6,6 +6,14 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `play` sound effects (FL34, §2.21.g): the engine's sound events are played through SDL2_mixer
+  (ctypes, no new dependency) from the install's `SFX/*.WAV`, read-only and loaded on first use,
+  with the §2.21.c volume/pan rule, 16 voices and no stealing, the two loops, and the rate
+  resampled at load. New switches `--no-sound` and `--4channels`. A missing library, device or
+  `SFX` folder prints one `sound: disabled (...)` line and play continues silently.
+
 ### Changed
 
 - `play` runs until Esc or window close instead of auto-exiting after 60 s or at game over /

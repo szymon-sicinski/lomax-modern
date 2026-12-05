@@ -179,7 +179,32 @@ actions are left, right, jump and down.
 
 **There is no music track.** The PC soundtrack was CD audio and a disc-less
 install has none: ambience, jingles and SFX only. Nothing is bundled, downloaded
-or extracted, and this build's presenter is silent until the audio layer (M6).
+or extracted. `play` plays the sound effects (see **Sound** below); every other
+command is silent.
+
+### Sound
+
+`play` plays the game's **sound effects** from *your* install's `SFX/*.WAV`
+through SDL2_mixer (a system library loaded with ctypes, like SDL2; no Python
+dependency). Each file is opened read-only the first time its sound is needed,
+then kept in memory. No WAV is bundled, copied or written anywhere.
+
+- **What plays:** the effects the engine models (jump, landing, duck, tumble,
+  spin, helmet throw/catch and its hum, hurt, death, stomp, enemy hops and
+  defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
+  the level entry, the wizard, checkpoints), with the original's volume, distance
+  falloff and pan rules (`docs/file-formats.md` §2.21).
+- **What does not:** no music (CD audio), no ambience, no jingles. There are no
+  footsteps and no level-end sound: the original requests none.
+- `--no-sound` plays silently. `--4channels` mixes at most 4 voices instead of 8
+  (the original's `4Channels` option).
+- Unverified parts, marked `[H]` in `play --help`: the pan law and the volume
+  curve (both linear), and what happens to voices beyond the 8/4 limit (here
+  they play muted).
+- If SDL2_mixer is missing, the audio device cannot open or there is no `SFX`
+  folder, `play` prints one `sound: disabled (...)` line and carries on silently.
+  A file that is not mono 22,050 Hz 16-bit PCM is skipped with one warning.
+- Headless/CI: `SDL_AUDIODRIVER=dummy` (with `SDL_VIDEODRIVER=dummy`).
 
 **The three-minute demo.** [`docs/demo.md`](docs/demo.md) is the alpha's whole
 capability in seven commands with the output they really printed, and

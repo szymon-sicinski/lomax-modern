@@ -13,7 +13,7 @@ import itertools
 import json
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Protocol
 
 from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
@@ -46,6 +46,12 @@ InputScript = Callable[[int, GameState], Input]
 
 #: A frame sink receives ``(tick_index, frame)`` after each engine tick.
 FrameSink = Callable[[int, Frame], None]
+
+
+class SoundSink(Protocol):
+    """Plays a tick's ``state.sounds`` (``lomax_modern.audio.SoundMixer``)."""
+
+    def update(self, state: GameState) -> None: ...
 
 
 WITNESS_MODES = ("skip-entry", "entry")
@@ -386,6 +392,7 @@ def run_slice(
     script_mode: str | None = None,
     max_ticks_from_script: bool = False,
     stop_on_end: bool = True,
+    sound: SoundSink | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -417,6 +424,10 @@ def run_slice(
 
     ``max_ticks=None`` runs unbounded (live play).  ``stop_on_end=False`` keeps ticking after the
     level completes or the game is over instead of breaking (``play`` runs until the user quits).
+
+    ``sound`` (``play``'s :class:`lomax_modern.audio.SoundMixer`) gets ``update(state)`` once per
+    tick, after the ``sound:`` lines are taken and before ``state.sounds`` is cleared;
+    ``None`` (the default) keeps the engine silent.
 
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
@@ -471,6 +482,8 @@ def run_slice(
         state.tick(script(tick, state))
         ticks += 1
         sound_lines.extend(event.line() for event in state.sounds)
+        if sound is not None:
+            sound.update(state)
         state.sounds.clear()
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks:
