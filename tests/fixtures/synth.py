@@ -195,15 +195,17 @@ def anim_frames_payload(
     *,
     width: int = 4,
     height: int = 4,
+    flags: int = 0,
 ) -> bytes:
     """An ``ANIM`` payload whose frames carry *different* pixels, in order.
 
     :func:`anim_payload` repeats one pixel buffer across ``frame_count`` frames,
     which cannot show which frame a selector picked.  Here each entry of
     ``frames`` is one raw (unpacked) frame's pixel run, so a test can assert
-    "step 2 selected frame 1" by the pixel values themselves.
+    "step 2 selected frame 1" by the pixel values themselves.  ``flags`` is the
+    header flag word (low 15 bits = the palette slot, §2.11.e).
     """
-    out = bytearray(struct.pack("<6H", 1, 2, len(frames), 0, type_index, 0))
+    out = bytearray(struct.pack("<6H", 1, 2, len(frames), flags, type_index, 0))
     pixel_bytes = (width * height + 3) & ~3
     for pixels in frames:
         out += struct.pack("<hhHH", width, height, 0, 0)
