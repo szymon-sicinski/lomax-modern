@@ -2913,7 +2913,9 @@ Update `0x42F660` per tick [V]:
 
 Drawing [H]: a live `Pots` (not shattered) is drawn as `Krug` `CLAY` pose 0 at the
 placement origin in `play`/`slice`. The non-art contact keyframe (sprite 169, step 0)
-is dropped, so pose 0 is the first art keyframe (step 3, 36x28), the rest pose. The hop/squash, the LID fly-off, ROCK and the BOOM
+is dropped, so pose 0 is the first art keyframe (step 3, 36x28). **Superseded by §2.24.a:** that
+frame is the open, lid-less pot; the original never leaves it static (the hop of `0x42C060`), and
+the lid is baked into the other `CLAY` poses. The hop/squash, the LID fly-off, ROCK and the BOOM
 debris are not drawn.
 
 - **`Henchlemming`** (`0x42DDE7`): defeat `0x42CD00` then `0x430320`, y − 10
@@ -5895,6 +5897,135 @@ whether a child created during the entity update is first updated on the same ti
 timeline above assumes the next); the meaning of `+0x58` bit `0x80000`; what the bonus section
 21 is and how the `Bonus` `PART` lift plays; the `rand()` seed (Q66); the palette slot of
 `MAIN` actor art (Q53).
+
+### 2.24 The `Pots` lid and hop, and the palette slot of every clip the engine draws (2026-12-05, FL37)
+
+Two open points from FIX-F (PR #127). Grades: **[V]** read from `LOMAX.EXE` at the cited VAs;
+**[M]** measured from the user's install with a read-only scratch probe (names, integers and
+my own viewing of the sprites; no pixel, frame or hash is in this repository); **[derived]**
+arithmetic from [V]/[M] (an exact fixed-point re-implementation of the two handlers, scratch);
+**[H]** a hypothesis. The reference screenshot is the maintainer's, outside Git.
+
+**Reproduce** (scratch, outside the repository): `objdump -d -M intel --no-show-raw-insn
+"$LOMAX_GAME_DIR/LOMAX.EXE" > lomax.asm`; `awk '$1=="42c060:"{p=1} $1=="42c2e0:"{exit} p'`
+(pot update) and `awk '$1=="42c5f0:"{p=1} $1=="42c660:"{exit} p'` (lid); a read-only probe over
+`wld.parse_file` + `anim_nmy.decode_nmy` printing every clip's keyframes and the slot of the
+`ANIM` chunk each resolves to. It reproduced five known answers first (§2.11.e: sky 4, birds 7,
+hero 0) [M].
+
+#### §2.24.a The lid is not an entity at rest: it is baked into `CLAY`'s poses [V + M]
+
+- **The `LID` clip is created once, at the hit.** The string `"LID "` (`0x4C494420`) is pushed
+  at exactly one place in the executable, `0x42C0E5` (the child spawned by the hit,
+  `0x42C0C9`–`0x42C132`, §2.14.h) [V by scan]. Nothing creates it for an unopened pot, the pot's
+  init (`0x42BEE0`–`0x42C047`) attaches only `ROCK` (flag `0x2000`), and the pot never sets the
+  per-layer callback slot `+0x1C`. Every `CLAY` keyframe has flags `0x0680` (layer 0, last of its
+  pose): no second layer exists [M]. **So the original draws no separate lid on a resting pot.**
+- **The lid you see is part of `CLAY`'s art [M].** `Krug` (`MAIN`, bank `0x100`) has 4 clips,
+  all in palette slot 6: `CLAY` 12 keyframes (rate 111), `LID` 16 (rate 96), `BOOM` 7 (rate 64),
+  `ROCK` 4 (rate 64). `CLAY` keyframe 0 is the non-art contact point (sprite byte 169, step 0,
+  flags `0x0002`; unresolved in the bank). The rest: kf1 and kf8 are the **open pot** (same
+  sprite, step 3, 36×28, offset (−15, −27)); kf2/kf7 (32×40, (−14, −39)), kf3/kf6 (28×49,
+  (−11, −48)), kf4/kf5 (20×65, (−9, −64)) are the pot **with a domed lid and knob**, stretched
+  taller; kf9/kf11 (44×27, (−19, −26)) the same squashed; kf10 (60×17, (−27, −17)) flat.
+  Offsets are (dx, dy) of the top-left from the origin (§2.6.2 c). Compositing `LID` kf0 (28×14,
+  (−13, −18)) over kf1 lands the lid in the middle of the body, which is wrong — the `LID` clip
+  is only for the flying lid. FIX-A's "pose 0 = kf1 = the rest pose" (§2.14.h) draws the one
+  frame **without** a lid; that is why the playtest saw a pot "with a lid" and the engine none.
+- **The pot is never at rest [V code, H visible].** The pre-hit update `0x42C060` runs the hop
+  every tick (the hit test `0x413E40` first, `0x42C067`): y ≥ the placement y (`+0x7C`) adds
+  gravity `0x4000` (0.25), else none (`0x42C184`–`0x42C18D`); `vy` starts at −4.0 (`0x42C03C`);
+  the pose is chosen from `vy` (`0x42C1A4`–`0x42C1C5`): `vy` < −3.0 → pose 2, < 0 → 3, < 2.0 →
+  5, else 6; on landing (`vy` > 0 and y ≥ rest, `0x42C1CD`–`0x42C1F3`) y := rest, `vy` := −5.0,
+  timer `+0x80` := 24, sound `0x3E`; while the timer runs there is no motion and the pose follows
+  the timer (`0x42C13C`–`0x42C1C8`, table `0x42C224`, jump table `0x42C208`): timer 24 → pose
+  7, 20 → 8, 16 → 9, 12 → 10, 8 → 0 (the contact keyframe: nothing drawn), 4 → 1, other values
+  keep the pose. With flag `0x2000` (all three L1 pots) the pot starts 40 px low (`0x42C00C`–
+  `0x42C020`) and rises at −4.0 with no gravity until it reaches its y. [derived] (`pot_sim.py`,
+  rest y = 100): **no `ROCK`**: bounces at ticks 31, 94, 157, …; first hop apex −30 px, later
+  hops −48 px; one steady cycle 63 ticks with poses {0: 4, 1: 4, 2: 7, 3: 12, 5: 8, 6: 12, 7: 4,
+  8: 4, 9: 4, 10: 4} ticks. **`ROCK`**: bounces at 41, 104, 167, … (same cycle). Whether the
+  retail pot visibly hops forever on L1 is the one thing no recording here shows: the code has no
+  guard, but a recording is the falsifier (**Q71**).
+- **Depth [V].** Pot: depth index `+0x60` := 0 (`0x42C032`) → plane depth + 3; despawn class
+  `+0x62` := 3 at init, 2 after the hit (`0x42BFE0`, `0x42C0A0`). The lid child: depth index 1 →
+  plane depth + 4 (`0x42C118`, table `0x464B48` §2.11.a), i.e. **in front of the pot** and not
+  behind the hero (150).
+
+#### §2.24.b The lid's flight when the pot is hit [V unless marked]
+
+- **Spawn** (`0x42C0C9`–`0x42C132`): `0x412800(pot, 0)` copies the pot's record (so the clips are
+  `Krug`'s) and position; clip `LID` via `0x416140`; update `0x42C5F0`; `+0x62` := 0 (despawn
+  class 0, margin 80 × 80, §2.13.f); `+0x58` |= `0x80000`; **y := pot y − 8**; **vy := −6.0**
+  (`0xFFFA0000`); depth index 1; **vx := +2.0** when the hero's vx `0x59F24C` ≥ 0, else −2.0.
+  No sound at the spawn (the hit's `0x11` is the pot's, §2.21).
+- **Per tick** (`0x42C5F0`): `0x4161B0` advances the clip (looping, flag `0x1` clear); vx
+  approaches 0 by `0x200` (1/128 px/tick; `0x413A80`, `0x42C602`–`0x42C612`); vy += `0x3800`
+  (0.21875; `0x4800` only if `0x46441C` ≠ 0, which is 0 in the file, §2.12.b); x += vx, y += vy
+  (`0x42C631`–`0x42C651`). **No timer and no removal** (no `0x412B80`/`0x412C50` in
+  `0x42C5F0`–`0x42C65F` [V by scan]): it lives until the class-0 window releases it.
+- **Spin** [derived + H]: `LID` has 16 poses (one keyframe each, 28 wide; heights 14, 16, 22, 24,
+  22, 16, 14, 10, 14, 17, 22, 24, 22, 17, 14, 10 [M]: face-on, edge-on, underside, edge-on). The
+  clip counter `+0x6A`/`+0x6B` gains `+0x68` per tick (`0x4161BB`–`0x4161C3`); if `+0x68` is the
+  clip rate 96 [H], the lid shows pose (96·n >> 8) mod 16 at tick n: 0.375 pose/tick, one turn per
+  42.7 ticks.
+- **Trajectory** [derived] (spawn at pot y − 8, `0x4800` flag off): after tick 1 dy −6, dx +1.99;
+  apex **80 px above the spawn at tick 26**; back at the spawn height at tick 54; 40 px below it
+  at tick 60; vx 1.53 at tick 60, 0 at tick 256.
+- **Second hit (shatter)** is §2.14.h (sound `0x1C`, `BOOM`). New [M]: `BOOM` is **one pose of 7
+  pieces**, all slot 6; (sprite step, dx, dy, w×h): (12, −2, −14, 16×11), (11, −12, −17, 16×12),
+  (9, 1, −27, 20×24), (8, −14, −16, 20×15), (7, −16, −27, 20×22), (10, −15, −13, 20×14), (13, −4,
+  −11, 20×12, last). The pieces' motion is `0x430840`, not read here (Q71).
+
+#### §2.24.c Palette slot per clip: measured vs the engine [M]
+
+Slot = the `ANIM` chunk's `flags & 0x7FFF` of every sprite a clip references (§2.11.e); engine
+= `main` + PR #127 (sprites in their chunk's own slot for the placed objects, slot 0 for the
+rest). `MAIN` = `MAIN.WLD`, `MED` = `MEDIEVAL.WLD`.
+
+| Clip(s) the engine draws on L1 | Measured slot | Engine | |
+|---|---|---|---|
+| `MAIN Hero` every clip the engine selects (`STA1` … `FLO2`, `TUMB`, `SPIN`, `OUCH`, `OHNO`, …) | 0 | 0 | ok |
+| `MED Henchlemming` `STAY`, `JUMP` | 0 | 0 | ok |
+| `MAIN Helmet` `EINS`–`VIER`; `MAIN Items` `HELM`, `COIN` | 0 | 0 / own | ok |
+| `MED Lorock` `HAT`, `APPE`, `LAND`, `EXHA`, `TALK`, `STAY`, `BLAH`, `DISA` | 0 | 0 | ok |
+| `MED Lorock` `STAR` | 9 | own (9) | ok |
+| `MAIN Trapdoor` `EINS`, `ZWEI` | 0 | 0 | ok |
+| `MAIN Display` (`EINS`–`VIER`, `HELM`, `KLEI`, `GROS`), `MAIN Icons` | 0 | 0 | ok |
+| `MAIN Krug` `CLAY`, `LID`, `BOOM`, `ROCK`; `MED Jumppad`, `Rope`, `Moneybag` | 6 | own (6) | ok |
+| `MED Birds` 7; `MED Ufos` 8; `MED Beestjes` 8 | 7 / 8 | own | ok |
+| **`MAIN Trapdoor` `PUFF`** (the entry puff) | **7** | 0 | **mismatch** |
+| **`MAIN Inserts` `ZWEI`** (the `LET'S GO!` banner) | **6** | 0 | **mismatch** |
+| **`MAIN Cset` `CSET`** (the text-box font) | **6** | 0 | **mismatch** |
+
+Not drawn by the engine yet, slots for the builders: `MAIN Classic` `CLA1`–`CLA5` 7, **`CLA6`
+7 and 8 (two sprites, two slots in one clip)**; `MAIN Hero` `PLOP`, `PLO2` 7, `BOOM` 6, `BUI2` 6;
+`MAIN Lemming` `PLOP` 7, `EINS`–`DREI` 9; `MAIN Confetti` `CON1`–`CON8` 8; `MAIN Explosions`
+`EINS`/`ZWEI`/`DEB1`/`DEB2` 9, `TAI1`/`TAI2` 8; `MAIN Dust` `EINS` 6, `ZWEI` 8; `MAIN Items`
+`STAR`/`TAIL` 9, `UP` 7; `MAIN Cset` `WIN1` 7, `WIN2` 6 (the text-box pieces, §2.18). The
+`Display` thumbs-up (`DREI`) is slot 0, like the rest of the HUD. **FIX-F's list "Henchlemming /
+helmet / Lorock hat / trapdoor / puff / HUD still slot 0" is right for every item but the puff;
+the banner and the font are the two it did not list.** Mixed-slot clips (`CLA6`) need the slot
+per sprite, not per clip (`SpriteClip.palette_slot` holds one).
+
+#### §2.24.d Builder list, fix list and known-answer tests
+
+1. **Pot art** — replace "pose 0" by the 11 art keyframes of §2.24.a, driven by the §2.24.a hop
+   (per-tick `vy`/timer → pose index; pose 0 draws nothing); sound `0x3E` per bounce; stop the hop
+   at the hit. No separate lid at rest.
+2. **Lid** — on a hit spawn a `LID` child (§2.24.b); draw it one depth step in front of the pot.
+3. **Slot fixes (one line each)**: `Trapdoor` `PUFF` through slot 7 (`load_text_box_clips`,
+   `draw_puff`); `Inserts` `ZWEI` banner through slot 6 (`load_entry_clips`, `draw_banner`);
+   `Cset` `CSET` font through slot 6 (`load_text_box_clips`, `draw_text_boxes`) — pass
+   `slot=True` to `_sprite_clip` and draw through `slot_palettes`, as FIX-F did for the pot.
+4. **Known-answer tests** [derived, `pot_sim.py`]: no-`ROCK` pot, rest y 100: bounce (sound
+   `0x3E`) at ticks 31, 94, 157; poses ticks 1–3 → 2, 4–15 → 3, 16–23 → 5, 24–31 → 6, 32–35 → 7,
+   36–39 → 8, 40–43 → 9, 44–47 → 10, 48–51 → 0, 52–55 → 1, then 56–62 → 2…; dy at tick 1, 8, 15,
+   30, 31 = −4, −23, −30, −4, 0; `ROCK` pot: first bounce at tick 41. Lid: spawn y = pot y − 8,
+   vy −6.0, vx +2.0 for hero vx ≥ 0 (−2.0 otherwise); after tick 1 (dx, dy) = (+1, −6); apex −80
+   at tick 26; back at 0 on tick 54. Slots: every row of §2.24.c with `Krug` = 6, `PUFF` = 7,
+   `Inserts` `ZWEI` = 6, `Cset` `CSET` = 6 (the test builds a synthetic `ANIM` header with flags
+   `0x0007` and asserts the clip's slot, no game data).
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 

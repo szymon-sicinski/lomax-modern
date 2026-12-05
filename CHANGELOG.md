@@ -24,6 +24,8 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research FL37 (docs only): `docs/file-formats.md` §2.24 — the `Pots` lid is baked into `CLAY`'s poses (no separate lid at rest; the pot hops every tick), the lid's flight when hit, and the measured palette slot of every clip the engine draws (three mismatches: entry puff 7, banner 6, text-box font 6); Q71/Q72.
+
 - **What a defeated enemy becomes (FL33), docs only.** New `docs/file-formats.md` §2.23
   (Q70), read from `LOMAX.EXE` and checked against the maintainer's recording: every defeat
   spawns a `MAIN` `Classic` lemming (update `0x42CE30`) that jumps out, walks away at
