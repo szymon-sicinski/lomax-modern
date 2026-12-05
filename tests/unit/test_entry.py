@@ -65,6 +65,11 @@ def _feet(state: GameState) -> tuple[float, float]:
     return p.x + p.width / 2, p.y + p.height
 
 
+def _sounds(state: GameState) -> list[tuple[int, int]]:
+    """The ``(tick, id)`` pairs of the logged sound requests (FL31 queue)."""
+    return [(s.tick, s.id) for s in state.sounds]
+
+
 def _run_to_control(state: GameState) -> int:
     while state.entry.control_tick < 0 or state.tick_count < state.entry.control_tick:
         state.tick(IDLE)
@@ -108,10 +113,10 @@ def test_frozen_hero_puff_box_and_release(tmp_path: Path) -> None:
         assert e.hero_clip_top is not None and e.hero_clip_top >= 395  # follows the box
         assert e.box_visible is (n >= 136), n
         assert (e.puff_age >= 0) is (120 <= n < 144), n  # 24 fallback ticks [H]
-        assert bool(e.sounds) is (n >= 120)
-    assert e.sounds == [(119, 0x2F)]
+        assert bool(state.sounds) is (n >= 120)
+    assert _sounds(state) == [(119, 0x2F)]
     state.tick(IDLE)  # the 240th update
-    assert (239, 0x45) in e.sounds and e.timer == en.PHASE_FALL
+    assert (239, 0x45) in _sounds(state) and e.timer == en.PHASE_FALL
 
 
 def test_release_sets_vy_4(tmp_path: Path) -> None:
@@ -128,7 +133,7 @@ def test_landing_and_control_tick(tmp_path: Path) -> None:
     assert 258 <= control <= 263  # 240 + ~20 (+0..1) [derived, §2.20.f]
     assert state.entry.control_tick == control
     assert _feet(state)[1] == FLOOR
-    assert (control - 1, 0x1A) in state.entry.sounds
+    assert (control - 1, 0x1A) in _sounds(state)
     assert state.entry.timer == -200
     assert (
         state.entry.box_clip == "EINS"

@@ -15,6 +15,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from .entities import SPIN_BOX, Henchlemming, Input, Player
+from .sound import (
+    LOOP_HELMET,
+    SND_BOUNCE3,
+    SND_DIEXPLOS,
+    SND_HELMSPN2,
+    SND_OHNO,
+    SND_OUCH,
+    STOP_LOOP,
+)
 
 if TYPE_CHECKING:
     from .state import GameState
@@ -143,8 +152,12 @@ def step_contact(state: GameState) -> None:
             continue
         if is_stomp(player, feet[1], box[3], e):
             _apply_stomp(player)
+            state.emit_sound(SND_BOUNCE3, 0)  # 0x412E10
             effect = EFFECT_STOMP
         elif state.helmet or state.helmet_flying:  # 0x52C570 or 0x59E944 [V]
+            if state.helmet_flying:  # 0x42E884-0x42E89A: the helmet's hum stops
+                state.emit_sound(SND_HELMSPN2, 0, key=LOOP_HELMET, action=STOP_LOOP)
+            state.emit_sound(SND_OUCH, 0)  # 0x412EE4
             player.cancel_spin()
             player.cancel_throw()
             state.helmet = False
@@ -157,6 +170,7 @@ def step_contact(state: GameState) -> None:
             player.knockback_vx = _knockback(player, feet[0], e)
             effect = EFFECT_HELMET
         else:
+            state.emit_sound(SND_OHNO, (e.x, e.y))  # 0x412ECC, E = the toucher
             player.cancel_spin()
             player.cancel_throw()
             state.death_timer = DEATH_TIMER
@@ -182,7 +196,9 @@ def step_hurt(state: GameState) -> None:
     """One tick of the helmet-lost window: input cleared, normal physics."""
     from .state import step_player
 
-    step_player(state.level, state.player, Input(), rand=state.rand)
+    step_player(
+        state.level, state.player, Input(), rand=state.rand, emit=state._hero_sound
+    )
     advance_hurt_pose(state.player)
 
 
@@ -208,6 +224,7 @@ def step_dying(state: GameState) -> None:
         player.x += player.vx
         _resolve_x(state.level, player)
     if state.death_timer == DEATH_LIFE_LOST_AT:
+        state.emit_sound(SND_DIEXPLOS, 0)  # the death burst, 0x43001B (§2.22)
         player.vx = player.vy = player.knockback_vx = 0.0  # the body freezes
         state._take_life(f" (henchlemming {state.hurt_by} contact)")
     if state.death_timer == DEATH_GAME_OVER_AT and state.lives <= 0:

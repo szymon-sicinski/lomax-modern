@@ -199,6 +199,9 @@ class SliceReport:
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
     life_lost: tuple[int, int] | None = None
+    #: FL31 (§2.21.g.6): one ``sound: tick N id 0xNN FILE`` line per logged request, in tick
+    #: order; no audio device is opened.
+    sounds: tuple[str, ...] = ()
 
     def format(self) -> str:
         if self.spawn_name is not None:
@@ -326,6 +329,7 @@ class SliceReport:
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
         if drawn:
             lines.append("clips: " + ", ".join(drawn))
+        lines.extend(self.sounds)
         return "\n".join(lines)
 
 
@@ -462,9 +466,12 @@ def run_slice(
     # One counter per clip in the table, in table order, so the ``clips:`` line is
     # stable across runs and diffs read as data ("which clip, how many ticks").
     clip_ticks = {tag: 0 for tag in level.clips}
+    sound_lines: list[str] = []
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
         state.tick(script(tick, state))
         ticks += 1
+        sound_lines.extend(event.line() for event in state.sounds)
+        state.sounds.clear()
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks:
             clip_ticks[tag] += 1
@@ -555,5 +562,6 @@ def run_slice(
         entry=entry_report(state),
         witness_note=witness_note,
         life_lost=life_lost,
+        sounds=tuple(sound_lines),
     )
     return report, final_frame

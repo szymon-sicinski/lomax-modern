@@ -45,6 +45,7 @@ from .entities import (
     Henchlemming,
 )
 from .level import GENERATOR_SPAWNED_FLAG
+from .sound import SND_FALL2, SND_JUMPX
 
 if TYPE_CHECKING:
     from .state import GameState
@@ -168,8 +169,14 @@ def _air_pose(vy16: int) -> int:
     return len(HENCH_POSE_THRESHOLDS) + 1
 
 
-def step_enemy(level, e: Henchlemming, others, hero_x: int, stay_clip=None) -> None:
-    """One update of a living enemy (§2.13.b table, states 2-4)."""
+def step_enemy(
+    level, e: Henchlemming, others, hero_x: int, stay_clip=None, emit=None
+) -> None:
+    """One update of a living enemy (§2.13.b table, states 2-4).
+
+    ``emit(id)`` receives the enemy's own sound requests (§2.21.e: take-off ``0x19``,
+    landing ``0x0D``, at the enemy's position after the update); ``None`` = silent.
+    """
     if e.rest > 0:
         e.rest -= 1
         if e.rest > 0:
@@ -204,6 +211,8 @@ def step_enemy(level, e: Henchlemming, others, hero_x: int, stay_clip=None) -> N
         e.vx16 = -HENCH_TAKEOFF_VX if e.facing_left else HENCH_TAKEOFF_VX
         e.vy16 = HENCH_TAKEOFF_VY
         e.hops += 1
+        if emit is not None:
+            emit(SND_JUMPX)  # 0x42DF1D
         return
     # airborne
     e.clip = CLIP_JUMP
@@ -214,6 +223,8 @@ def step_enemy(level, e: Henchlemming, others, hero_x: int, stay_clip=None) -> N
     if _landing_probe(level, e):
         e.ground = HENCH_GROUND_TICKS
         e.rest = -1
+        if emit is not None:
+            emit(SND_FALL2)  # 0x42DF6C
     else:
         e.pose = _air_pose(e.vy16)
 
@@ -245,9 +256,17 @@ def step_enemies(state: GameState) -> None:
                 init_enemy(e)
     stay = getattr(level, "enemy_clips", {}).get(CLIP_STAY)
     hero_x = _hero_x(state)
+    # a stand-in state (tests) may have no sound queue
+    emit_sound = getattr(state, "emit_sound", None)
     for e in enemies:
         if e.spawned:
-            step_enemy(level, e, enemies, hero_x, stay)
+            emit = None
+            if emit_sound is not None:
+
+                def emit(sound_id: int, e: Henchlemming = e) -> None:
+                    emit_sound(sound_id, (e.x, e.y))
+
+            step_enemy(level, e, enemies, hero_x, stay, emit)
     if tick % HENCH_DESPAWN_PERIOD == HENCH_DESPAWN_PHASE_TICK:
         mx, my = HENCH_DESPAWN_MARGIN
         for e in enemies:
