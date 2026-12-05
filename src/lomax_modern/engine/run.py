@@ -33,6 +33,7 @@ from .level import (
     PLAYER_STAND_ANIM,
     PLAYER_WALK_ANIM,
     Level,
+    drawn_clips_line,
     load_level,
 )
 from .lorock import lorocks_report
@@ -163,6 +164,8 @@ class SliceReport:
     #: The ``sprites:`` block (:meth:`PlacementSpriteReport.format`); empty when
     #: the level's placements were not resolved.
     sprites: str = ""
+    #: The ``drawn clips:`` line (:func:`lomax_modern.engine.level.drawn_clips_line`).
+    drawn_clips: str = ""
     #: Rule events (lives lost, game over) in tick order.
     events: tuple[str, ...] = ()
     lives: int = 3
@@ -299,6 +302,8 @@ class SliceReport:
             lines.append(self.backdrop)
         if self.sprites:
             lines.append(self.sprites)
+        if self.drawn_clips:
+            lines.append(self.drawn_clips)
         if self.hud:
             lines.append(self.hud)
         if self.enemies:
@@ -534,6 +539,7 @@ def run_slice(
         objects=object_roles_report(level.gnmy).format(),
         backdrop=backdrop_report(level),
         sprites=level.placement_report.format() if level.placement_report else "",
+        drawn_clips=drawn_clips_line(level),
         exits=level.exits,
         player_anim=player_anim,
         clip_ticks=tuple(clip_ticks.items()),

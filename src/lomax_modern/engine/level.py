@@ -406,6 +406,8 @@ class PlacedSprite:
     ``x``/``y`` is the layer's top-left in level pixels (``origin + (dx, dy)``,
     mirrored about the origin column when the placement is mirrored);
     ``indices`` are palette indices, already flipped, index 0 transparent.
+    ``palette_slot`` is the layer's ``ANIM`` chunk ``flags & 0x7FFF`` (§2.11.e [V]);
+    ``None`` = the sprite palette (slot 0).
     """
 
     entry: GnmyEntry
@@ -414,6 +416,7 @@ class PlacedSprite:
     width: int
     height: int
     indices: tuple[int, ...]
+    palette_slot: int | None = None
 
 
 @dataclass(frozen=True)
@@ -455,8 +458,31 @@ def _keyframe_layer(sprites, kf):
     return _signed16(w2), _signed16(w3), pixels
 
 
+def _keyframe_slot(sprites, kf) -> int:
+    """The palette slot a keyframe's sprite is drawn through: its ``ANIM`` chunk's
+    ``flags & 0x7FFF`` (§2.11.e [V]); out of range or unresolved -> the sprite slot."""
+    chunk = anim_clip.sprite_for(sprites, kf[0])
+    slot = chunk.flags & 0x7FFF if chunk is not None else art.SPRITE_PALETTE_SLOT
+    return slot if slot < art.PALETTE_SLOT_COUNT else art.SPRITE_PALETTE_SLOT
+
+
+def _pose_groups(frames) -> list[list]:
+    """Keyframes split into poses: each run ends at a ``0x80``-flagged keyframe
+    (§2.6.2 d [V]); trailing unflagged keyframes form a final group."""
+    groups: list[list] = []
+    run: list = []
+    for kf in frames:
+        run.append(kf)
+        if kf[4] & 0x80:
+            groups.append(run)
+            run = []
+    if run:
+        groups.append(run)
+    return groups
+
+
 def _placement_layers(entry: GnmyEntry, anim, sprites):
-    """The ``(dx, dy, pixels, y_offset)`` layers one placement draws, or ``None``."""
+    """The ``(dx, dy, pixels, y_offset, slot)`` layers one placement draws, or ``None``."""
     frames = anim.frames
     if not frames:
         return None
@@ -468,22 +494,29 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
         first = _keyframe_layer(sprites, frames[0])
         if first is None:
             return None
-        out = [(*first, ROPE_STEP_PX * i) for i in range(p1)]
+        slot = _keyframe_slot(sprites, frames[0])
+        out = [(*first, ROPE_STEP_PX * i, slot) for i in range(p1)]
         if len(frames) > 1:
             last = _keyframe_layer(sprites, frames[1])
             if last is None:
                 return None
-            out.append((*last, ROPE_STEP_PX * (p1 - 1)))
+            tip_slot = _keyframe_slot(sprites, frames[1])
+            out.append((*last, ROPE_STEP_PX * (p1 - 1), tip_slot))
         return out
-    # Pose 0: every keyframe sharing the first keyframe's step, base layer first.
+    if entry.name[:4] == "Jump":
+        # [M] ``PAD`` steps repeat across poses (19 keyframes, 7 steps): pose 0 is the
+        # first ``0x80`` run (§2.15.f, 9 poses), not "every keyframe of the first step".
+        pose0 = _pose_groups(frames)[0]
+    else:
+        # Pose 0: every keyframe sharing the first keyframe's step.
+        pose0 = [kf for kf in frames if kf[1] == frames[0][1]]
     layers = []
-    for kf in frames:
-        if kf[1] != frames[0][1]:
-            continue
+    for kf in pose0:
         layer = _keyframe_layer(sprites, kf)
         if layer is None:
             return None
-        layers.append((*layer, 0))
+        layers.append((*layer, 0, _keyframe_slot(sprites, kf)))
+    # Base layer first.
     layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
     return layers
 
@@ -530,7 +563,7 @@ def resolve_placed_sprites(
             missing.append(entry)
             continue
         mirrored = prefix == "Henc" and bool(entry.x & MIRROR_X_BIT)
-        for dx, dy, pixels, y_off in layers:
+        for dx, dy, pixels, y_off, slot in layers:
             if mirrored:
                 dx = 1 - pixels.width - dx
                 pixels = anim_clip.mirrored(pixels)
@@ -542,6 +575,7 @@ def resolve_placed_sprites(
                     pixels.width,
                     pixels.height,
                     tuple(pixels.indices),
+                    slot,
                 )
             )
         drawn += 1
@@ -563,8 +597,9 @@ def resolve_pad_poses(
 ) -> dict[int, tuple[tuple[PlacedSprite, ...], ...]]:
     """Per ``Jumppad`` placement index: the layers of each of the ``PAD`` clip's poses.
 
-    A pose is the keyframes sharing one ``step`` (steps in first-appearance order, as
-    :func:`_placement_layers` takes pose 0).  A placement is included only when all
+    A pose is a run of keyframes closed by a ``0x80``-flagged one (:func:`_pose_groups`;
+    ``PAD``: 19 keyframes -> 9 poses [M]), as :func:`_placement_layers` takes pose 0.
+    A placement is included only when all
     :data:`PAD_POSE_COUNT` poses resolve completely; otherwise it is left out and the static
     pose-0 sprite stays (never invented pixels).
     """
@@ -587,16 +622,15 @@ def resolve_pad_poses(
         )
         if anim is None or not anim.frames:
             continue
-        steps: dict[int, list] = {}
-        for kf in anim.frames:
-            steps.setdefault(kf[1], []).append(kf)
-        if len(steps) != PAD_POSE_COUNT:
+        groups = _pose_groups(anim.frames)
+        if len(groups) != PAD_POSE_COUNT:
             continue
         poses = []
-        for kfs in steps.values():
+        for kfs in groups:
             layers = [_keyframe_layer(sprites, kf) for kf in kfs]
             if any(layer is None for layer in layers):
                 break
+            layers = [(*lay, _keyframe_slot(sprites, kf)) for lay, kf in zip(layers, kfs)]
             layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
             poses.append(
                 tuple(
@@ -607,13 +641,37 @@ def resolve_pad_poses(
                         pixels.width,
                         pixels.height,
                         tuple(pixels.indices),
+                        slot,
                     )
-                    for dx, dy, pixels in layers
+                    for dx, dy, pixels, slot in layers
                 )
             )
         else:
             out[index] = tuple(poses)
     return out
+
+
+def drawn_clips_line(level) -> str:
+    """``drawn clips: moneybag fall …, coin …, pad poses N/9`` (names and counts only).
+
+    Empty for a level with no ``Moneybag``/``Jumppad`` placement and no clip (synthetic).
+    """
+
+    def state(clip) -> str:
+        return "resolved" if clip is not None and clip.poses else "MISSING"
+
+    pads = [
+        len(level.pad_poses.get(i, ()))
+        for i, e in enumerate(level.gnmy)
+        if (e.name or "")[:4] == "Jump"
+    ]
+    bags = any(placement_role(e.name) == "moneybag" for e in level.gnmy)
+    if not (pads or bags or level.moneybag_clip or level.coin_clip):
+        return ""
+    return (
+        f"drawn clips: moneybag fall {state(level.moneybag_clip)}, "
+        f"coin {state(level.coin_clip)}, pad poses {min(pads, default=0)}/{PAD_POSE_COUNT}"
+    )
 
 
 @dataclass(frozen=True)
@@ -630,27 +688,22 @@ class SpriteClip:
     palette_slot: int | None = None
 
 
-def _sprite_clip(anim, sprites, *, per_keyframe: bool) -> SpriteClip | None:
+def _sprite_clip(
+    anim, sprites, *, per_keyframe: bool, slot: bool = False
+) -> SpriteClip | None:
     """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
 
     The pose count of a clip is its number of keyframes flagged ``0x80``; unflagged
     keyframes are extra layers of the pose closed by the next flagged one (trailing
-    unflagged ones form a final group).  Layers are sorted big first.
+    unflagged ones form a final group).  Layers are sorted big first.  With ``slot``
+    the clip records its first keyframe's palette slot (§2.11.e [V]).
     """
     if anim is None or not anim.frames:
         return None
-    groups: list[list] = []
     if per_keyframe:
         groups = [[kf] for kf in anim.frames]
     else:
-        run: list = []
-        for kf in anim.frames:
-            run.append(kf)
-            if kf[4] & 0x80:
-                groups.append(run)
-                run = []
-        if run:
-            groups.append(run)
+        groups = _pose_groups(anim.frames)
     poses = []
     for kfs in groups:
         layers = [_keyframe_layer(sprites, kf) for kf in kfs]
@@ -663,7 +716,8 @@ def _sprite_clip(anim, sprites, *, per_keyframe: bool) -> SpriteClip | None:
                 for dx, dy, px in layers
             )
         )
-    return SpriteClip(anim.rate, tuple(poses))
+    palette_slot = _keyframe_slot(sprites, anim.frames[0]) if slot else None
+    return SpriteClip(anim.rate, tuple(poses), palette_slot)
 
 
 def _star_clip(anim, sprites) -> SpriteClip | None:
@@ -820,7 +874,33 @@ def load_pot_clip(main_world_path: str | Path) -> SpriteClip | None:
         return None
     sprites = anim_clip.sprite_map(world)
     anim = _art_frames(_clip_of(_records_by_name(world).get("Krug"), "CLAY"), sprites)
-    return _sprite_clip(anim, sprites, per_keyframe=False)
+    return _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+
+
+def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Items`` ``COIN`` from ``MAIN.WLD`` (§2.16.e; 8 keyframes, slot 0 [M]) or ``None``."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    anim = _clip_of(_records_by_name(world).get("Items"), "COIN")
+    return _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+
+
+def resolve_moneybag_clip(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> SpriteClip | None:
+    """The ``JUMP`` clip (the fallen bag, §2.14.h) of the first ``Moneybag`` placement's
+    ``NMY`` record, from the level's own ``ANIM`` bank; ``None`` when it does not resolve."""
+    entry = next((e for e in entries if placement_role(e.name) == "moneybag"), None)
+    if entry is None:
+        return None
+    anim = _clip_of(_records_by_name(world).get(entry.name), "JUMP")
+    return _sprite_clip(anim, anim_clip.sprite_map(world), per_keyframe=False, slot=True)
 
 
 @dataclass(frozen=True)
@@ -928,6 +1008,10 @@ class Level:
     entry_clips: dict[str, SpriteClip] = field(default_factory=dict)
     #: ``Krug`` ``CLAY`` from ``MAIN.WLD`` (§2.14.h): a live ``Pots`` is drawn as its pose 0.
     pot_clip: SpriteClip | None = None
+    #: FL19: the fallen bag's ``JUMP`` clip (level world) and ``Items`` ``COIN`` (``MAIN.WLD``);
+    #: ``None`` when they do not resolve (the bag/coin is then drawn as a marker).
+    moneybag_clip: SpriteClip | None = None
+    coin_clip: SpriteClip | None = None
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -1290,4 +1374,6 @@ def load_level(
         puff_clip=puff_clip,
         entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
         pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
+        moneybag_clip=resolve_moneybag_clip(world, gnmy),
+        coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),
     )
