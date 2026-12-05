@@ -4091,7 +4091,13 @@ block, message index and line count only.
   (`and eax,0xFFFFFFFD; sar eax,1` indexes 8-byte pairs, `0x42BB71`–`0x42BB82`). The
   particles are drawn camera-relative and culled when the hat is outside the camera
   window [−200, 520] × [−200, 440] (`0x42BB23`–`0x42BB45`). `STAR` shrinks from 16 × 16 to
-  8 × 6 over its 6 frames [M].
+  8 × 6 over its 6 frames [M]. Each particle is blitted at
+  (particle x + frame `d`, particle y + frame `e`) — `word[frame+0x10]`/`+0x12` of the frame
+  returned by `0x4163A0` (`0x42BB89`–`0x42BBB8`) [V] — **not** at the keyframe `dx`/`dy`
+  (`0x59F168`/`0x59F16C`, unused by the particle draw), and through the `STAR` chunk's own
+  palette slot (`flags & 0x7FFF` = 9 in HAUNTED [M], §2.11.e), not slot 0. Placing `STAR`
+  by keyframe `dx`/`dy` on the global palette was the cause of the maintainer's "sparkles
+  misaligned / wrong colour" report.
 - **Spawn/despawn of the hat:** placement flags `0x0`, so class 0, margin 80 × 80
   (§2.13.f). The hat exists only while the camera is near.
 

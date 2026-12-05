@@ -634,6 +634,133 @@ def test_render_draws_box_and_hat(tmp_path: Path) -> None:
     assert (narrow.width, wide.width) == (320, 432)
 
 
+# --- STAR sparkles: palette slot and draw origin ---------------------------------------------
+
+STAR_D = (1, 2, 3, 4, 5, 6)
+STAR_E = (2, 3, 4, 5, 6, 7)
+SLOT0_WORD, SLOT9_WORD = 0x001F, 0x7C00  # synthetic 15-bit colours for index 5
+
+
+def _anim_de(
+    type_index: int, flags: int, ds, es, *, width: int = 2, height: int = 2
+) -> bytes:
+    """A synthetic raw ANIM chunk whose frames carry the given ``d``/``e`` words."""
+    import struct
+
+    out = bytearray(struct.pack("<6H", 1, 2, len(ds), flags, type_index, 0))
+    for d, e in zip(ds, es):
+        out += struct.pack("<hhHH", width, height, d & 0xFFFF, e & 0xFFFF)
+        out += bytes([5]) * width * height
+    return bytes(out)
+
+
+def _star_state(tmp_path: Path):
+    palettes = [[0] * 256 for _ in range(10)]
+    palettes[0][5], palettes[9][5] = SLOT0_WORD, SLOT9_WORD
+    hat = [(1, 1, 0, 0, 0x80)]
+    star = [(2, i + 1, -7, -8, 0x80) for i in range(6)]
+    cells = [(0, 0xC0 if r == FLOOR_ROW else 0) for r in range(H) for _ in range(W)]
+    entries = [
+        (0, 64, FLOOR - 24 + 40, 0, (1,), None),
+        (1, HAT_X, HAT_Y, 0, (0,), None),
+    ]
+    lorock = nmy_records_payload(
+        [("Start", 0x10, []), ("Lorock", 0x10, [("HAT", hat), ("STAR", star)])]
+    )
+    chunks = [
+        ("WRLD", b"PS-X" + b"\0" * 4),
+        ("NMY", lorock),
+        ("PARA", b"\0" * 8),
+        ("HEAD", head_payload(W * 2, H * 2, palettes=palettes)),
+        ("TTAB", ttab_payload([[0, 0, 0, 0, 0, 0, 0, 0]])),
+        ("MAP", map_payload(W * 2, H * 2, cells=cells)),
+        ("GNMY", gnmy_entries_payload(entries)),
+        ("MACR", b"\0" * 8),
+        ("PAGE", b"\0" * 8),
+        ("CELL", cell_payload([bytes(64)])),
+        ("ANIM", _anim_de(0, 0, (0,), (0,))),
+        ("ANIM", _anim_de(1, 9, STAR_D, STAR_E)),
+        ("END", b""),
+    ]
+    path = tmp_path / "STAR.WLD"
+    path.write_bytes(build_container(chunks, endian=">"))
+    return new_game_state(load_level(path))
+
+
+def test_star_clip_identity_by_name_and_bank(tmp_path: Path) -> None:
+    """[V] palette slot is per ANIM chunk (§2.11.e, ``0x40AAA0`` path): STAR slot 9, HAT None."""
+    clips = _star_state(tmp_path).level.lorock_clips[1]
+    assert clips["STAR"].palette_slot == 9
+    assert clips["HAT"].palette_slot is None
+    assert len(clips["STAR"].poses) == 6
+
+
+def test_star_origin_is_frame_d_e_not_keyframe_dx_dy(tmp_path: Path) -> None:
+    """[V] ``0x42BAD0``: a particle blits at (particle + frame d/e), not the keyframe dx/dy."""
+    from lomax_modern.engine.lorock import draw_lorocks
+    from lomax_modern.renderer import Framebuffer, head_palette565
+
+    state = _star_state(tmp_path)
+    clip = state.level.lorock_clips[1]["STAR"]
+    assert [(p[0].dx, p[0].dy) for p in clip.poses] == list(zip(STAR_D, STAR_E))
+    _place(state, 80, FLOOR)
+    state.tick(IDLE)
+    lor = _lor(state)
+    assert lor.state == lk.HAT
+    pal = head_palette565(state.level.sections[state.level.playfield].head, 0)
+    lor.clip = "NONE"  # only the particle is drawn
+    for frame in range(6):
+        px, py = 100 + frame, 60
+        lor.parts = [[px << 16, py << 16, frame * 4]]
+        calls: list[tuple[int, int]] = []
+        fb = Framebuffer(320, 240)
+        fb.blit_sprite = lambda idx, w, h, p, x, y, _c=calls: _c.append((x, y))
+        draw_lorocks(fb, state.level, state, pal, 0, 0)
+        assert calls == [(px + STAR_D[frame], py + STAR_E[frame])]
+
+
+@pytest.mark.parametrize("r1", range(4))
+@pytest.mark.parametrize("r2", range(4))
+def test_particle_spawn_known_answer(
+    tmp_path: Path, monkeypatch, r1: int, r2: int
+) -> None:
+    """[V] disassembly 0x42BA0C–0x42BA46; [M] original recording measurements are consistent:
+    sparkle column centred under the hat to within ~2 game px at 3.70 screen px/game px."""
+    state = _state(tmp_path)
+    _place(state, 80, FLOOR)
+    state.tick(IDLE)
+    lor = _lor(state)
+    lor.pvel = [(0, 0)] * len(lor.parts)
+    for part in lor.parts:
+        part[2] = -100
+    lor.parts[0][2] = -1  # becomes age 0 this tick -> respawn
+    seq = iter((r1, r2))
+    monkeypatch.setattr(lk, "_bits", lambda _lor: next(seq))
+    lk._step_hat(state, lor)
+    assert lor.parts[0][2] == 0
+    assert lor.parts[0][0] >> 16 == lor.x + r1 - 9
+    assert lor.parts[0][1] >> 16 == lor.y + r2 - 11
+
+
+def test_star_drawn_through_its_own_palette_slot(tmp_path: Path) -> None:
+    """[V] §2.11.e + ``0x40AAA0``: STAR pixels convert through slot 9, not the slot-0 argument."""
+    from lomax_modern.engine.lorock import draw_lorocks
+    from lomax_modern.renderer import Framebuffer, head_palette565, rgb15_to_rgb565
+
+    state = _star_state(tmp_path)
+    _place(state, 80, FLOOR)
+    state.tick(IDLE)
+    lor = _lor(state)
+    lor.clip = "NONE"
+    lor.parts = [[100 << 16, 60 << 16, 0]]
+    pal0 = head_palette565(state.level.sections[state.level.playfield].head, 0)
+    fb = Framebuffer(320, 240)
+    draw_lorocks(fb, state.level, state, pal0, 0, 0)
+    x, y = 100 + STAR_D[0], 60 + STAR_E[0]
+    assert fb.pixels[y * 320 + x] == rgb15_to_rgb565(SLOT9_WORD)
+    assert fb.pixels[y * 320 + x] != rgb15_to_rgb565(SLOT0_WORD)
+
+
 # --- real install (numbers only) -----------------------------------------------------------
 
 
