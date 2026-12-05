@@ -7,7 +7,10 @@ Every fixture is synthetic (tiny ``NMY``/``ANIM`` banks built by
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
+
+import pytest
 
 from lomax_modern.engine import load_level, new_game_state, render_tiles, run_slice
 from lomax_modern.engine.level import (
@@ -23,13 +26,14 @@ from tests.fixtures.synth import anim_payload, backdrop_world
 BEE_A = anim_payload(1, width=2, height=2, type_index=0, pixels=bytes([1, 0, 0, 0]))
 BEE_B = anim_payload(1, width=2, height=2, type_index=1, pixels=bytes([2, 0, 0, 0]))
 HENC = anim_payload(1, width=3, height=1, type_index=2, pixels=bytes([1, 2, 3]))
-ROPE0 = anim_payload(1, width=1, height=1, type_index=3, pixels=bytes([4]))
-ROPE1 = anim_payload(1, width=1, height=1, type_index=4, pixels=bytes([5]))
+# Rope pieces with the real-data proportions: stack piece 33 tall at dy -32, tip 17 tall at dy 0.
+ROPE0 = anim_payload(1, width=2, height=33, type_index=3, pixels=bytes([4]) * (2 * 33))
+ROPE1 = anim_payload(1, width=2, height=17, type_index=4, pixels=bytes([5]) * (2 * 17))
 
 RECORDS = (
     ("Beestjes", 0x00, (("EINS", ((1, 1, 0, 0, 0),)), ("DREI", ((2, 1, 0, 0, 0),)))),
     ("Henchlemming", 0x00, (("STAY", ((3, 1, 2, 0xFFFF, 0),)),)),
-    ("Rope", 0x10, (("ROPE", ((4, 1, 0, 0, 0), (5, 1, 0, 0, 0))),)),
+    ("Rope", 0x10, (("ROPE", ((4, 1, 0, 0xFFE0, 0), (5, 1, 0, 0, 0))),)),
     ("Generator", 0x00, ()),
     ("Pots", 0x00, ()),
     ("Mystery", 0x00, ()),
@@ -99,15 +103,26 @@ def test_henchlemming_mirrored_when_x_bit_0x10(tmp_path: Path) -> None:
     assert flipped.indices == (3, 2, 1) and flipped.x == 48 - 4
 
 
-def test_rope_repeats_keyframe_zero_p1_times_then_keyframe_one(tmp_path: Path) -> None:
-    level = _level(tmp_path, [(ROPE, 200, 10, 0, (3,), None)])
-    assert [(s.indices[0], s.y) for s in level.placed_sprites] == [
-        (4, 10),
-        (4, 42),
-        (4, 74),
-        (5, 106),
-    ]
-    assert level.placement_report.drawn == 1  # one placement, four layers
+@pytest.mark.parametrize("p1", [1, 2, 3, 4, 5])
+def test_rope_tip_is_drawn_after_the_last_step_back_and_abuts_the_stack(
+    tmp_path: Path, p1: int
+) -> None:
+    oy = 100
+    level = _level(tmp_path, [(ROPE, 200, oy, 0, (p1,), None)])
+    layers = level.placed_sprites
+    assert [s.indices[0] for s in layers] == [4] * p1 + [5]
+    *stack, tip = layers
+    # Stack: kf 0 (dy -32, h 33) every 32 px starting at the origin.
+    assert [s.y for s in stack] == [oy - 32 + 32 * i for i in range(p1)]
+    # Tip: after ``y -= 0x20`` -> origin + 32 * (p1 - 1) + dy 0, not 32 * p1.
+    assert tip.y == oy + 32 * (p1 - 1)
+    # Relative to the last stack piece: +32 step -32 (the ``y -= 0x20``) + (dy1 - dy0 = 32).
+    assert tip.y == stack[-1].y + 32
+    # Gap-free: each layer starts at or before the previous layer's end.
+    for prev, cur in pairwise(layers):
+        assert cur.y <= prev.y + prev.height
+    assert tip.y < oy + 32 * p1  # the old, detached position
+    assert level.placement_report.drawn == 1  # one placement, p1 + 1 layers
 
 
 def test_count_line_and_hidden_lines(tmp_path: Path) -> None:

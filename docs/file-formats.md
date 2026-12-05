@@ -625,7 +625,7 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 | 6 | `DROW` | state `0x200` | `0x41165B` | [V] test; "drown" [H] | 78 |
 | 7 | `SPIN` | `0x59F164` ≠ 0 or `0x498F70` ≠ 0 | `0x411FD0` | [V] | **override 128** (`0x411FDF`) |
 | 8 | *(air or ground split)* | state bit `0x1` set → air branch (rows 9–21); clear → ground branch (rows 22–37) | `0x4116E8` | [V] test; "`0x1` = airborne" [V] by its setters: the jump launch `0x410626`, the walk-off-a-ledge path `0x410F3A`; cleared on touchdown `0x410E19` | — |
-| 9 | `OHNO` (or keep `PLOP`) | air, `0x59C708` ≠ 0; if `PLOP` is already playing it is kept | `0x411727` | [V] test; meaning [H] | 76 |
+| 9 | `OHNO` (or keep `PLOP`) | air, `0x59C708` ≠ 0 (dying); set, not one-shot, so it loops until the hero is hidden 49 ticks after the hit (§2.22.b); the `PLOP` branch never runs on the hero (§2.22.b) | `0x411727` | [V] | 76 |
 | 10 | `OUCH` | air, `0x59E938` > 0; one-shot | `0x411747` | [V] test; "hurt" [H] | 34 |
 | 11 | `HELI` | air, state `0x20000` | `0x411777` | [V] | 68 |
 | 12 | `DROW` | air, state `0x800000` | `0x41179A` | [V] | 78 |
@@ -659,7 +659,8 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 `0x42FFD0`), `HEL2`/`HEL6` (`0x42ED51`, `0x42ECD5`), `PLO2` (`0x428703`),
 `BUI2` (`0x4285AD`) and `BOOM` (`0x41B084`, `0x41FC98`, …) are set on another
 actor (`esi`/`edi`/`eax`, not `0x59F200`) — a separate splash/rotor/debris actor
-that uses the `Hero` record is the likely reading [H]. `HEL3` (`0x42F18C`) and
+that uses the `Hero` record is the likely reading [H]; for `PLOP` at `0x42FFD0` it is
+[V]: the death burst's child entity (§2.22.c). `HEL3` (`0x42F18C`) and
 `HEL7` (`0x42EE48`) are pushed as immediates whose consumer was not traced [H].
 All 47 `Hero` tags are accounted for: 39 in the table's rows, 8 here.
 
@@ -1546,7 +1547,8 @@ handler 42 → `0x424500`.
   "Drowning" is [H].
 - **The death timer [V].** `0x59C708` counts down once a tick
   (`0x41025F`–`0x41026D`). At **250** (50 ticks after the hit): state
-  `|= 0x10`, `0x42FFB0` on the hero (the death clip [H]), entity flag `0x4`,
+  `|= 0x10`, `0x42FFB0` on the hero (the `PLOP` burst and 96 confetti particles,
+  §2.22 — not a clip of the hero), entity flag `0x4` (the hero is no longer drawn, §2.22.a),
   and **lives − 1** unless state `0x40000000` (`0x4102AA`–`0x4102FB`). At
   **150**: with lives = 0 and credits = 0 the game-over banner `0x427940(2)`,
   else the `−64` transition (`0x410272`–`0x4102A0`). The transition then
@@ -1998,7 +2000,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 |---|---|---|---|---|---|---|
 | `Beestjes` (19) | 52 → `0x4270A0` | ambient critter (a bug is the reading [H]) | `EINS` or `DREI`, by bit 0 of `0x43AAD0` (`0x4270B2`–`0x4270C8`) | walks at ±0.125 px/tick (`0x2000`, `0x4270D5`–`0x4270E0`) and turns on random timers (`0x42724F`–`0x42726D`); when the hero touches it (`0x414390`, `0x4271D5`) it switches to `ZWEI` (from `EINS`) or `VIER` (from `DREI`) and flies off at vy −1.0…−0.758 px/tick (`(rand & 31) << 9` − 1.0; corrected by FL24, §2.19.c) (`0x42728B`–`0x4272F6`; flight `0x427176`–`0x4271AC`). No `0x20`/`0x10000`: harmless | yes, default draw | [V] |
 | `Henchlemming` (8) | 84 → `0x42DD70` | **enemy** | `STAY` (`0x42DD82`); mirrored when x & `0x10` (`0x42DDA8`–`0x42DDAF`) | `+0x58` gets `0x20` (hurts the hero, §2.10.d) and `0x10000` (can be hit; stomp per §2.10.d) (`0x42DD7F`–`0x42DD90`); behaviour, contact and defeat: §2.13. The placement at (1018, 320) has flag `0x2000` and is spawned only by the `Generator` at (1231, 336) [M] | yes | role [V]; behaviour §2.13 |
-| `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`) | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58` (no reader) and are the spawn/despawn class 1/2 (`+0x62`, §2.15.e) [V]; hero side: §2.15 | yes | [V] |
+| `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`); the tip is drawn after `y -= 0x20`, i.e. at +32·(p1 − 1) plus its own dy [V] | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58` (no reader) and are the spawn/despawn class 1/2 (`+0x62`, §2.15.e) [V]; hero side: §2.15 | yes | [V] |
 | `Generator` (4) | 86 → `0x42D0D0` | **invisible spawn trigger** | none (no clips) | `+0x58` \|= `0x4` (`0x42D0E0`); target = the placement's resolved extra word (`0x42D0DA`–`0x42D0E3`), none → removed (`0x42D0F7`); height = p1, or 64 when p1 = 0 (`0x42D10A`–`0x42D11E`); repeat = placement flag bit 0 (`0x42D128`–`0x42D145`). When the hero (same plane) has the generator's x inside its box's x-span and its box's y-span overlaps [y − height, y] (`0x42D18F`–`0x42D1DA`), it spawns the target and then each placement the target's own extra word names, skipping those already spawned (`0x42D228`–`0x42D25E`); a one-shot generator then removes itself (`0x42D287`–`0x42D292`). L1: all four flags `0x8000`, p1 0 → 64 px, one-shot [M/derived]; chains: (424, 560) → `Pots` (521, 560); (1231, 336) → `Henchlemming` (1018, 320); (1129, 544) → `Pots` (1238, 464); (1934, 272) → `Pots` (2032, 240) [M, `gen_chain.py`] | **hidden by design** | [V] |
 | `Jumppad` (3) | 68 → `0x433ED0` | **springboard platform** | `PAD` pose 0, held: the animation advances only while `+0x80` = 1 (`0x433F48`–`0x433F59`) | the hero stands on it (`0x413510` with a per-pose surface-height function `0x433F20`, table `0x466870`; `0x433F5B`–`0x433F69`) → sound `0x3F` once, the pad animates; when its pose (`+0x6A >> 8`) equals the launch pose — poses − 2, or 4 when poses > 5 (`0x433EFC`–`0x433F18`; `PAD` has 9 poses [M] → 4) — the hero gets state \|= `0x403`, **vy := −6.0** (`0xFFFA0000`) and the hold counter `0x59E94C` := `0xA000`, sound `0x35` (`0x433FA0`–`0x433FDE`); at the wrap it re-forces `PAD` and stops (`0x433FF2`–`0x434001`). The normal jump is −4.0 (§2.9) | yes | [V] |
 | `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [H]. **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
@@ -2414,7 +2416,7 @@ in the air.
 - **Hero clips for it (D6) [V rows of §2.6.2 a, M data]:** death → airborne,
   row 9 `OHNO` while `0x59C708` ≠ 0 (`OHNO` 6 poses, rate 76); helmet hurt →
   row 10 `OUCH` while `0x59E938` > 0 (`OUCH` 3 poses, rate 34); at timer 250
-  `0x42FFB0` (the death clip is [H], §2.10.d).
+  `0x42FFB0`, the `PLOP` burst and confetti, and the hero is hidden (§2.22).
 - **What kills it [V]:** only `0x413E40` true (`0x42DDE7`): flag `0x20000` (a
   projectile, `0x414130`) or `0x10000` with the hero's clip `SPIN` or `TUMB`,
   same plane, `0x52C568` = 0, boxes overlap (`0x413E74`–`0x413F57`). `SPIN` is
@@ -2517,7 +2519,7 @@ is FL14's measurement [H].
 #### §2.13.l What stays open
 
 Q57 answered by the maintainer (D7); `TUMB` graded cheap in §2.14.g. `[H]`: `0x59F1DC`'s meaning, sound meanings,
-`TUMB`'s motion, `0x52C568`, the `0x42FFB0` death clip. Q50 is answered.
+`TUMB`'s motion, `0x52C568`. Q50 is answered; `0x42FFB0` is answered in §2.22.
 
 #### §2.13.m FL14 implementation notes
 
@@ -5195,7 +5197,7 @@ and reset it to −1.
 | Hurt with the helmet (`hits.py`) | `0x22` `OUCH` | `0x412EE4` in `0x412EDB`–`0x412F14` (§2.10.d); the helmet loss `0x42E850` also stops `0x13` when the helmet is in flight (`0x42E884`–`0x42E89A`, `0x42E929`–`0x42E939`) | 0 | [V] |
 | Hurt without the helmet = death (`hits.py`) | `0x20` `OHNO` | `0x412ECC` in `0x412E9F`–`0x412ECC` | the toucher (`edx`), but `0x20` ignores distance (§2.21.c.5) | [V] |
 | Pit death (`contact.py`) | `0x20` `OHNO` | `0x410238` in `0x4101B4`–`0x41025A` (death timer 300, vy −6.0) | 0 | [V] |
-| Death clip, death timer = 250 (`state.py`) | `0x43` `DIEXPLOS` | `0x43001B` in `0x42FFB0` (called from `0x4102AA`–`0x4102FB`) | 0 | [V] |
+| Death burst (§2.22), death timer = 250 (`state.py`) | `0x43` `DIEXPLOS` | `0x43001B` in `0x42FFB0` (called from `0x4102AA`–`0x4102FB`) | 0 | [V] |
 | Life lost / game over (`state.py`) | none | no request in `0x41025F`–`0x4102FB` other than the row above; the game-over banner `0x427940(2)` requests no effect and no jingle [V by scan] | — | [V] |
 | Stomp bounce on an enemy (`hits.py`) | `0x02` `BOUNCE3` | `0x412E10` in `0x412D90` | 0 | [V] |
 | `Henchlemming` take-off (`enemies.py`) | `0x19` `JUMPX` (vol 150) | `0x42DF1D` in `0x42DEFE`–`0x42DF22` (§2.13.c) | self | [V] |
@@ -5274,7 +5276,7 @@ followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
    `Snapshot`. Move `entry.sounds` onto this queue.
 4. **Emit sites** = the rows of §2.21.e that the engine models: jump `0x16`, landing `0x0C`,
    duck `0x09`, tumble `0x33`/30, SPIN `0x2B`/30, helmet throw (`0x13` loop start + `0x30`),
-   helmet caught (stop + `0x37`), hurt `0x22`/`0x20`, pit `0x20`, death clip `0x43`, stomp
+   helmet caught (stop + `0x37`), hurt `0x22`/`0x20`, pit `0x20`, death burst `0x43`, stomp
    `0x02`, `Henchlemming` `0x19`/`0x0D`, defeat `0x43`+`0x39`, `Pots` `0x11`/`0x1C`, coin bounce
    `0x04`, coin pickup `0x05`/10, `UP` `0x03`, `HELM` `0x14`, `Moneybag` landing `0x4A`,
    `Jumppad` `0x3F` and `0x35`/40, rope climb `0x27`, entry `0x2F`/`0x45`/`0x1A`, `Lorock`
@@ -5324,6 +5326,242 @@ sub-level (`DEMO%02dN%d.DAT`) `[S2]`. Measured: 14 files, fixed sizes of
 **2,048 bytes (×8)** and **8,192 bytes (×6)** — a size class per demo type,
 which is a useful regression handle. The record layout is still unknown (Q6),
 and any render-layer change must keep these replaying tick-for-tick.
+
+### 2.22 The hero's death: `OHNO`, the hidden hero, the `PLOP` burst and the confetti (2026-11-30, FL32)
+
+The maintainer's playtest (item 6): "the death animation starts looping at the end; there
+should be a confetti boom". This section answers Q69 from `LOMAX.EXE` (static, read-only)
+and the recordings. Grades: **[V]** read from the code at the cited VAs; **[M]** measured
+this session; **[derived]** computed from [V] facts; **[H]** a hypothesis.
+
+#### §2.22.a Verdict
+
+- **The original's `OHNO` loops as well, but only for 49 ticks [V].** Row 9 of the clip
+  selector (`0x411727`) *sets* `OHNO` with `0x416110` and never marks it one-shot, and the
+  advance `0x4161B0` wraps a clip without entity flag `0x1` (`0x4161D3`–`0x4161F4`). What
+  ends it is not the clip: on the tick the death timer `0x59C708` reaches **250** the hero
+  gets entity flag `0x4` (`0x4102D0`–`0x4102EE`), and the hero draw `0x40F040` skips the
+  sprite while that flag is set (`0x40F17D`–`0x40F184`, the `0x40C270` call is jumped over).
+  **The hero is not drawn again until the level is rebuilt.**
+- **The "boom" is `0x42FFB0`, called on that same tick (`0x4102C8`) [V].** It spawns two
+  child entities at the hero's point: one plays the `Hero` record's **`PLOP`** clip once
+  (the burst sprite), the other carries **96 confetti particles** (6 blocks × 16) drawn
+  from the `Confetti` record's eight clips `CON1`–`CON8`, and it plays sound **`0x43`
+  `DIEXPLOS`** (`0x430017`–`0x43001B`). §2.10.d called `0x42FFB0` "the death clip [H]";
+  that is withdrawn.
+- **Our engine's defect [V, `engine/contact.py`]:** `step_dying` freezes the body at
+  `DEATH_LIFE_LOST_AT` (correct, §2.22.b) but keeps drawing `OHNO` (`hurt_clip`, advanced
+  every tick, wrapped by the renderer) until the respawn 164 ticks later, and spawns no
+  burst. The fix is to hide the hero and spawn the burst at the life-loss tick (§2.22.g).
+
+#### §2.22.b The death state machine, per tick [V unless marked]
+
+Tick T is the tick of the killing contact. In the original the hurt routine (`0x412E30`,
+called from the contact loop at `0x41009A`) and the pit test (`0x4101B4`–`0x41025A`) run
+**inside** the hero update before the timer decrement at `0x41025F`, so the timer reads 299
+at the end of tick T and **250 at T + 49** [V by code order]. (The other killers —
+`Flue`/`Slim`/`Boul` via `0x412E30`, `Airs`/`Forc` writing 300 directly, §2.10.d — run in
+the entity updates `0x40EE50`, which the frame loop calls before the hero update
+`0x40FB70` (`0x404C6F`, `0x404C74`), so they too see the decrement on tick T.)
+
+| Ticks | Timer `0x59C708` | What happens | VA |
+|---|---|---|---|
+| T | 300 → 299 | contact: `0x59E938` := 1000 (input cleared while > 0, `0x4100D0`–`0x4100E7`), vy := −4.0, knockback ±2.5 px/tick, state `\|= 0x3` (airborne), sound `0x20` `OHNO`; pit: vy := −6.0, no knockback | `0x412E9F`–`0x412F3C`; `0x410216`–`0x410238` |
+| T … T+48 | 299 … 251 | the hop: gravity +0.125/tick clamped at 6.0 (`0x410B27`–`0x410B50`), **no floor test** while the timer runs (`0x410D58`–`0x410D5F` jumps over the touchdown code), x moves by vx. Clip: `OHNO` (row 9, needs state `0x1`, set at T), drawn from pose 0 on tick T, +76/256 a tick, **6 poses → wraps every 20.2 ticks** | `0x411727` |
+| **T+49** | **250** | state `\|= 0x10`; **`0x42FFB0(hero)`** (burst + confetti + `0x43`); hero flag `\|= 0x4` (**hidden**); helmet flag `0x52C570` := 0; **lives − 1** unless state `0x40000000`; lives = 0 sets `0x59E75C` | `0x4102AA`–`0x41030C` |
+| T+49 … | 250 … | state `0x10`: input cleared (`0x40FBDE`–`0x40FBF8`) and vx = vy = 0 every tick (`0x410BD4`–`0x410BE4`) → **the hidden body stays where it was** | |
+| T+149 | 150 | lives = 0 and credits = 0: game-over banner `0x427940(2)`; else transition `0x52C5F4` := −64 (only if it is 0) | `0x410272`–`0x4102A0` |
+| T+149 … T+212 | | the transition counts −64 → 0 in `0x40F530` (`0x40F646`), which the frame loop calls after the hero update (`0x404C79`) → reaches 0 on **T+212** and rebuilds the level (`0x40F65D` → `0x40F670`) [derived: 1 + 63 same-tick increments] | `0x40F605`–`0x40F65D` |
+
+- **Camera [V tests, derived effect].** The camera code `0x4120B2`–`0x4122B7` tests state
+  `0x80`, `0x20` and `0x40` only — nothing about death. It follows the hero's point as on
+  any tick: up and down with the hop, then still from T+49 because the hidden body is
+  frozen. The burst therefore plays in a still view.
+- **The fade [V counter, H look].** The only darkening is the 64-tick transition from
+  T+149 (the same counter as §2.20.d's fade-in, run negative). On the last life
+  (`0x59E75C` set) `0x40F613`–`0x40F63D` also scales a volume by the counter, a music fade
+  [H: the conditions in `ecx`/`edx`/`esi` were not traced].
+- **What clears the hidden flag [H].** The rebuild `0x40F670` re-initialises the hero; the
+  store that clears `0x4` on `0x59F258` was not traced.
+- **Dead branch [derived].** Row 9 keeps `PLOP` and sets flag `0x4` if the hero's *own*
+  clip is `PLOP` (`0x4116FE`–`0x411722`). Nothing sets `PLOP` on the hero (`0x42FFD0` sets it
+  on the child, `0x422054` on another actor), so on the hero that branch never runs.
+
+#### §2.22.c The burst `0x42FFB0` [V unless marked]
+
+Two children are allocated with `0x412800(hero, 0)`, which takes a slot in the second entity
+bank (`0x59E768`, slots `0x21`–`0x40`, a parented spawn never takes the top three) and copies
+the parent's record pointer, integer x/y (`+0x3C`/`+0x40`), plane `+0x5E`, depth `+0x60`
+and `+0x62`; flags `+0x58` start at 0, so the children are **not mirrored**
+(`0x4128D4`–`0x412941`).
+
+1. **The `PLOP` sprite.** Child 1 is forced to clip **`PLOP`** of the hero's record
+   (`0x416140(e, 'PLOP')`, `0x42FFD0`–`0x42FFDB`): `MAIN` record 0 `Hero`, `PLOP` =
+   **5 poses at rate 70**, box (−20, −20, 20, 10) [M, `clips.py`]. Update `0x42FD20`:
+   advance (`0x4161B0`), and when the clip wraps release the entity (`0x412B80`). Draw
+   handler `+0x1C` = 0 (the default clip draw) [V store at `0x412986`; that 0 means the
+   default path is H]. `+0x62` := 3. It wraps on its **19th** advance (70 × 19 = 1330 ≥
+   5 × 256) → visible **18 ticks**, T+50 … T+67 [derived; an entity created during the hero
+   update is first updated and drawn on the next tick because the draw mask is rebuilt in
+   `0x40EE50` (`0x40EF89`–`0x40EF90`), which runs before the hero update].
+2. **Sound `0x43` (`DIEXPLOS`)** with entity 0 (no position) (`0x430017`–`0x43001B`).
+3. **The confetti.** Child 2: update `0x430180`, draw `0x430210`, `+0x62` := 3. Origin
+   X = child x − 12, Y = child y − 10 (`0x430034`–`0x43004C`). For each of **6** blocks
+   (`0x430037` count 6, pointers at `+0x80`) a 264-byte particle block is taken from a
+   **32-block global pool** (`0x412D10`: bitmask `0x52C5AC`, blocks at `0x499778`, stride
+   `0x108`) and linked to the entity (`+0x0C`); a full pool skips that block. Each block
+   holds **16 particles** of four 16.16 words (x, y, vx, vy) after an 8-byte header.
+   **96 particles** when the pool has 6 free blocks [derived].
+4. **Per particle, in `0x43AAD0` call order** (`0x430091`–`0x430132`):
+   1. x = (X + (rand & 15)) << 16 → x ∈ [hero x − 12, hero x + 3];
+   2. y = (Y − (rand & 15)) << 16 → y ∈ [hero y − 25, hero y − 10];
+   3. vx_raw = rand & 31;
+   4. vy = 0x14000 − ((rand & 63) << 13) → vy ∈ [−6.625, +1.25] in steps of 0.125;
+   5. if vx_raw < 10 and vy > −3.0: vy −= 2.0 (`0x4300E0`–`0x4300F6`);
+   6. if bit 0 of rand: vx_raw = −vx_raw (`0x4300FA`–`0x430108`);
+   7. (with `0x46441C` ≠ 0, vy × 5/4 — `0x46441C` is 0 in the file and never stored, §2.12.d);
+   8. vx = vx_raw << 13 → |vx| ∈ {0, 0.125, …, 3.875}.
+   Then **16 frame counters** (words at `+0xA4`, shared by particle k of every block) :=
+   rand & 7 (`0x430147`–`0x430167`). **496 draws** of `0x43AAD0` in all [derived].
+5. **The random source [V].** `0x43AAD0` is the C runtime's `rand()`: the per-thread
+   state at `[_getptd()+0x14]` (`0x43CE60`) becomes state × 214013 + 2531011, and the
+   result is (state >> 16) & 0x7FFF (`0x43AAD5`–`0x43AAFB`). Who seeds it is still open
+   (Q66), so the burst's exact particles are not reproducible [H].
+6. **Update `0x430180`, per tick, per particle [V]:** vy += **0x1000 (1/16 px/tick²)**
+   (0x1600 with `0x46441C` ≠ 0), then x += vx, y += vy (`0x4301BA`–`0x4301DC`); then each
+   of the 16 frame counters steps 0 → 9 → 0 (`0x4301E1`–`0x430203`). No collision, no
+   lifetime counter.
+7. **Draw `0x430210` [V].** Particle k of block b uses the sprite pair at
+   `0x59E7D8 + 4 × (10 c + (frame_k & 0xFE))`, c = (5 − b − k) mod 8 (the start value 60
+   − 10 b, then −10 per particle with 0 → 70, `0x430254`–`0x43028F`, `0x4302E5`–`0x4302FD`);
+   that table is filled at every level build from the `Confetti` record (string
+   `0x464B64`), clips **`CON1`…`CON8`** in that order, poses 0–4, as (sprite, sprite
+   attribute) pairs (`0x40F7ED`–`0x40F854`; tags at `0x40F68B`–`0x40F6D1`) → **pose =
+   frame_k >> 1, a 5-pose cycle of 10 ticks, 2 ticks per pose**. `MAIN` `Confetti` is
+   record 10, eight clips of 5 poses [M, `clips.py`]; the clips' own rates (70–85) are not
+   used. Each particle is drawn at (x >> 16, y >> 16) on the hero's plane with the child's
+   depth key (`0x416920` of the child, i.e. the hero's `+0x60`) in the top byte of the
+   attribute word and 20000 as the last argument of `0x40AA70` [V; meaning of 20000 H].
+8. **End of life [V code, H meaning].** The draw sets a flag when any `0x40AA70` call
+   returns non-zero; if none did, the entity is released (`0x430303`–`0x430310`). Reading a
+   non-zero return as "on screen" is [H]. The level rebuild at T+212 clears whatever is left
+   [H].
+
+**What it looks like [derived from the model, `burst.py`].** 88 % of the particles start
+upward (vy₀ < 0); the median particle rises 83 px, the fastest 348 px (above a 240-px view);
+the median particle is back at its spawn height 104 ticks after the burst (range 1–212).
+Spread after 50 ticks: y from −252 to +142 px around the spawn, |x| up to 194 px; after 100
+ticks |x| up to 388 px. A fountain that covers the whole view and is still in flight when
+the transition starts 100 ticks later.
+
+#### §2.22.d Death kinds [V unless marked]
+
+| Kind | Entry | `OHNO` + hop | Burst (`PLOP`, confetti, `0x43`) | Life taken | Where the burst is |
+|---|---|---|---|---|---|
+| Enemy contact without the helmet (`Henchlemming`; `Flue` 16, `Slim` 22, `Boul` 59 via `0x412E30`) | timer 300, vy −4.0, knockback ±2.5 | yes | yes, T+49 | T+49 | the hop's point: **42.9 px above** the contact y [derived: Σ(−4 + 0.125 n), n = 1…49 — 49 moves, T … T+48; at T+49 vy is zeroed before the move] and up to 122.5 px sideways (49 ticks × 2.5) [derived; walls stop x via the normal collision, H] |
+| Pit: feet > view top + 240 + 60, vy ≥ 0, not water, not `BONUS` | timer 300, vy −6.0, no knockback | yes | yes, T+49 | T+49 | **140.9 px above** the pit trigger point [derived: Σ(−6 + 0.125 n), n = 1…49], i.e. at least ≈ 159 px below the view top — on screen when the camera is held at the level's bottom [derived; camera clamp H] |
+| `Airs` (7) / `Forc` (8): direct timer 300 (`0x41BE99`, `0x41C0F2`, `0x41C3E3`) | timer 300; their vy not read [H] | yes | yes, T+49 | T+49 | the hero's point at T+49 |
+| Water (state `0x200`, the `Water` handler) | none: when the feet are 30 px below the view (`0x41011A`–`0x410126`) the life is taken at once (`0x410160`–`0x410166`) and the transition starts (`0x4101A5`) | no (clip `DROW`, row 6) | **no** | at once | — |
+| A pit in a `BONUS` world | the level ends and returns to `MAP` (`0x4101D3`–`0x41020A`) | no | no | no | — |
+
+The burst and the hiding belong to the timer's 250 branch in the hero update, so **every
+death that sets the timer gets them, whatever set it** [V]. The `DROWN` sound is not on the
+hero's death path; where it is played belongs to the sound-table work (FL31) [H].
+
+#### §2.22.e The recordings next to the code [M unless marked]
+
+- **Original footage contains no hero death.** The console capture (`gameplay trimmed.mp4`,
+  1920 × 1080, 59.94 fps, 398.9 s) was scanned at 10 frames/s for a mean luma below 25 (a
+  death always ends in the transition to black): 10 dark spans (5.2, 59.3, 133.8, 135.6,
+  142.0, 215.0, 281.4, 331.2, 333.3, 339.8 s); the ones before them were inspected — level
+  exits (`LEVEL COMPLETE`, an `EXIT` walk), the password screen and the game start, **no
+  death**. The Lomax+ clip `video_A` (6.6 s) shows jumps only. So the tick of the burst,
+  the particle count and the spread are **code-only** here; a retail recording of one death
+  is the open item of Q69.
+- **Our `playtest_video.webm` (60 fps, engine before this fix).** The hop starts at ≈ 4.3 s;
+  the hero is visible in the air in every sampled frame (0.2 s apart) until 8.2 s and the
+  view is black at 8.4 s; no burst. ≈ 4.0 s (≈ 240 frames) from the hit to black against
+  the code's 212 ticks — the capture's tick rate was not measured, so this is not reported
+  as a disagreement.
+
+#### §2.22.f Constants (D5)
+
+| Name | Value | VA | Grade |
+|---|---|---|---|
+| burst tick (timer value) | 250 (T+49 in the original's order) | `0x4102AF` | V |
+| hero hidden flag | entity flag `0x4` on `0x59F258`, set at the burst; draw skip | `0x4102D5`, `0x40F17D`–`0x40F184` | V |
+| frozen body | state `0x10`: vx = vy = 0, input cleared | `0x4102C0`, `0x410BD9`, `0x40FBE3` | V |
+| `OHNO` | 6 poses, rate 76, looped | `0x411727`; `MAIN` `Hero` | V / M |
+| `PLOP` | `Hero` record, 5 poses, rate 70, once, released on wrap | `0x42FFD0`, `0x42FD20` | V / M |
+| confetti blocks × particles | 6 × 16 = 96 (pool 32 blocks) | `0x430037`, `0x43007D`, `0x412D10` | V |
+| spawn box | x + [−12, +3], y + [−25, −10] | `0x43003F`, `0x430049`, `0x430097`, `0x4300B3` | V |
+| vx | ±(rand & 31) / 8 px/tick | `0x4300C4`, `0x4300FF`, `0x43012B` | V |
+| vy₀ | 1.25 − (rand & 63) / 8; −2.0 if vx_raw < 10 and vy > −3.0 | `0x4300C7`–`0x4300F6` | V |
+| gravity | 1/16 px/tick², applied before the move | `0x430186`, `0x4301C7` | V |
+| frame counter | rand & 7, cycle 0…9, pose = counter >> 1 | `0x43015E`, `0x4301ED`–`0x4301FC` | V |
+| clip of particle (b, k) | `CON`(1 + (5 − b − k) mod 8) | `0x430254`–`0x43028F`, `0x40F68B`–`0x40F6D1` | V |
+| sound | `0x43` (`DIEXPLOS`) at the burst, `0x20` (`OHNO`) at the hit | `0x43001B`, `0x412ECC`, `0x410238` | V |
+| rand | MSVC `rand()`, ×214013 + 2531011, (s >> 16) & 0x7FFF | `0x43AAD0` | V (seed H) |
+
+#### §2.22.g Builder list (FL32 build card) with `[H]` fallbacks
+
+Engine scope: the death that `step_dying` already runs (FL15 contact). No engine code is in
+this card.
+
+1. **Fields.** `Player.hidden: bool` (default False) and `GameState.death_burst:
+   DeathBurst | None` with `origin` (x, y ints), `plop_pos` (8.8 pose position, or None
+   once released), `particles` (list of 6 lists of 16 `[x, y, vx, vy]` 16.16 ints; a list
+   may be empty), `frames` (16 ints) and `alive`. Put all of them in `Snapshot`/`restore`
+   with defaults so older snapshots load, and in the `solve` dedupe key while a burst is
+   alive (or exclude the burst there, it is gameplay-neutral [derived]).
+2. **Trigger.** In `step_dying`'s existing `death_timer == DEATH_LIFE_LOST_AT` branch (the
+   tick of the life loss, already there): `player.hidden = True`, clear `hurt_clip`
+   (so no pose is advanced or drawn), spawn the burst at the hero's point (the point the
+   clip boxes are relative to, `_feet(player)`), append sound event `0x43`. Keep the
+   existing freeze. **Do not** shift the engine's death tick numbering in this card: the
+   engine starts counting the tick after the contact, so its burst lands on T+50 against
+   the original's T+49 (recorded, not changed).
+3. **Spawn.** The §2.22.c item 4 sequence with `state.rand` as the source (496 draws), in
+   that order. [H] fallback: the original seed is unknown, any deterministic source is
+   acceptable; a full particle pool never happens in the engine, so always 6 blocks.
+4. **Per tick** (before the hero update, like the entity bank; first update on the tick
+   after the spawn): `plop_pos += 70`, release when it reaches 5 × 256; every particle
+   vy += 0x1000, x += vx, y += vy; counters 0…9 cyclic.
+5. **Draw.** Skip the hero while `hidden`. `PLOP` from `MAIN` `Hero` at the origin, pose
+   `plop_pos >> 8`, not mirrored, at the hero's depth. Each particle: `Confetti` clip
+   `CON`(1 + (5 − b − k) mod 8), pose `frames[k] >> 1`, at (x >> 16, y >> 16), same depth.
+   Particles and `PLOP` first drawn the tick after the spawn [derived]. Art is read from
+   the user's `MAIN.WLD` at run time only.
+6. **End.** Drop the particle set when no particle is inside the view (the H reading of
+   §2.22.c item 8) or at the respawn, whichever is first; `respawn()` clears
+   `player.hidden` and `death_burst`.
+7. **Not in this card [derived].** The engine's pit is still the plane-bottom instant life
+   loss (`_check_fail`, [H]); the original's pit is a timed death with vy −6.0 that gets the
+   same `OHNO`, burst and hiding (§2.10.d, §2.22.d). A follow-up card should route the
+   pit through `step_dying` with `DEATH_VY_PIT = −6.0` and no knockback.
+
+**Known-answer tests (synthetic level, no game bytes).**
+- Contact at engine tick T (no helmet): `hurt_clip == "OHNO"` and the hero drawn on
+  T+1 … T+49; on **T+50** (timer 250) lives − 1, `player.hidden`, a burst with **6 × 16 = 96**
+  particles, sound event `0x43` once; the hero is not drawn on any tick from T+50 until the
+  respawn, and `hurt_clip` is `""` from T+50 (**no `OHNO` pose after the burst**).
+- `OHNO` wraps exactly **twice** before the burst (pose position 76 n crosses 1536 at n = 21
+  and 3072 at n = 41).
+- `PLOP` visible for 18 ticks (released on its 19th advance).
+- With a scripted rand returning 0 for every draw: every particle starts at (X, Y) =
+  (x − 12, y − 10) with vx_raw 0 → vy₀ = 1.25 − 2.0 = **−0.75** (the slow-centre rule),
+  vx = 0; after one tick vy = −0.6875 and y = Y − 0.6875. With rand returning 0x7FFF: x =
+  X + 15, y = Y − 15, vx = −3.875 (bit 0 set → negated), vy₀ = 1.25 − 7.875 = −6.625 (rule
+  not applied: vx_raw = 31), frame counters 7.
+- `Snapshot` round-trip in the middle of a burst restores the same particles and the same
+  next 10 ticks.
+
+#### §2.22.h What stays open
+
+Q69: a retail recording of one death (burst tick against the hit, particle count, look),
+the meaning of `0x40AA70`'s return and of its 20000 argument, the store that clears the
+hero's `0x4` at the rebuild, the vy of the `Airs`/`Forc` deaths, the `rand()` seed (Q66),
+and whether the music fade of `0x40F613` fires on every last-life death.
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 
