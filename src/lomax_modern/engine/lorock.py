@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
+from ..renderer import head_palette565
 from .contact import boxes_overlap, hero_box
 from .entities import (
     HENCH_DESPAWN_MARGIN,
@@ -664,6 +665,7 @@ def draw_lorocks(
     cam_y: int,
 ) -> None:
     """The hat/wizard clip pose, the STAR particles and the puff, in world space."""
+    slot_palettes: dict[int, Palette565] = {}
     for lor in state.entities.lorocks:
         clips = level.lorock_clips.get(lor.gnmy_index, {})
         if lor.puff_age >= 0 and level.puff_clip is not None:
@@ -681,13 +683,20 @@ def draw_lorocks(
             _blit_layers(fb, clip.poses[pose], palette, lor.x - cam_x, lor.y - cam_y)
         star = clips.get("STAR")
         if lor.state == HAT and star is not None:
+            star_pal = palette
+            if star.palette_slot is not None:
+                star_pal = slot_palettes.get(star.palette_slot)
+                if star_pal is None:
+                    star_pal = slot_palettes[star.palette_slot] = head_palette565(
+                        level.sections[level.playfield].head, star.palette_slot
+                    )
             for px, py, age in lor.parts:
                 if age >= 0:
                     frame = min(age >> 2, len(star.poses) - 1)
                     _blit_layers(
                         fb,
                         star.poses[frame],
-                        palette,
+                        star_pal,
                         (px >> 16) - cam_x,
                         (py >> 16) - cam_y,
                     )

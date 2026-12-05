@@ -626,6 +626,8 @@ class SpriteClip:
 
     rate: int
     poses: tuple[tuple[HudSprite, ...], ...]
+    #: ``HEAD`` palette slot the clip is drawn through; ``None`` = the global sprite palette.
+    palette_slot: int | None = None
 
 
 def _sprite_clip(anim, sprites, *, per_keyframe: bool) -> SpriteClip | None:
@@ -664,6 +666,42 @@ def _sprite_clip(anim, sprites, *, per_keyframe: bool) -> SpriteClip | None:
     return SpriteClip(anim.rate, tuple(poses))
 
 
+def _star_clip(anim, sprites) -> SpriteClip | None:
+    """The ``Lorock`` ``STAR`` clip: one single-layer pose per keyframe.
+
+    [V] ``0x42BAD0`` draws each particle at ``particle + (frame d, frame e)`` (the
+    ``ANIM`` frame words, not the keyframe ``dx``/``dy``); [V] §2.11.e the palette
+    slot is the ``ANIM`` chunk's ``flags & 0x7FFF``.
+    """
+    if anim is None or not anim.frames:
+        return None
+    poses = []
+    slot = None
+    for kf in anim.frames:
+        chunk = anim_clip.sprite_for(sprites, kf[0])
+        sub = anim_clip.frame_for_step(kf[1], chunk.frame_count) if chunk else None
+        pixels = decode_anim_pixels(chunk, sub) if sub is not None else None
+        if pixels is None:
+            return None
+        frame = chunk.frames[sub]
+        poses.append(
+            (
+                HudSprite(
+                    _signed16(frame.field_d),
+                    _signed16(frame.field_e),
+                    pixels.width,
+                    pixels.height,
+                    tuple(pixels.indices),
+                ),
+            )
+        )
+        if slot is None:
+            slot = chunk.flags & 0x7FFF
+            if slot >= art.PALETTE_SLOT_COUNT:
+                slot = art.SPRITE_PALETTE_SLOT
+    return SpriteClip(anim.rate, tuple(poses), slot)
+
+
 def _records_by_name(world: wld.World) -> dict:
     nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
     decoded = decode_nmy(nmy.payload) if nmy is not None else None
@@ -699,8 +737,11 @@ def resolve_lorock_clips(
         record = records.get(entry.name)
         clips: dict[str, SpriteClip] = {}
         for tag in LOROCK_CLIP_TAGS:
-            clip = _sprite_clip(
-                _clip_of(record, tag), sprites, per_keyframe=tag == "STAR"
+            anim = _clip_of(record, tag)
+            clip = (
+                _star_clip(anim, sprites)
+                if tag == "STAR"
+                else _sprite_clip(anim, sprites, per_keyframe=False)
             )
             if clip is not None:
                 clips[tag] = clip
