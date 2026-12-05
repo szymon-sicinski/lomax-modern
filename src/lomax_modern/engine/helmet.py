@@ -11,6 +11,14 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from .entities import Input
+from .sound import (
+    LOOP_HELMET,
+    SND_HELMSPN2,
+    SND_THROW1,
+    SND_WOODSTP1,
+    START_LOOP,
+    STOP_LOOP,
+)
 
 if TYPE_CHECKING:
     from .state import GameState, Snapshot
@@ -77,7 +85,7 @@ RULES_LINE = (
     "[M]; [H]: return rising stage bounded by the 12-tick counter, hover omitted when no "
     "floor, Up-held variant not implemented (no up input), "
     "spawn on tick vs draw, catch box uses STA1 top, trail drawn opaque (fade not drawn), "
-    "sounds 0x30/0x13/0x37 not played, HELM drop on hurt not drawn, throw cancelled by a "
+    "sounds 0x13 loop/0x30/0x37 logged as events, HELM drop on hurt not drawn, throw cancelled by a "
     "hurt; target hits = FL15d"
 )
 
@@ -177,6 +185,9 @@ def spawn_projectile(state: GameState, inp: Input) -> None:
     )
     state.helmet = False
     state.helmet_flying = True
+    # 0x42F4B6-0x42F4CC: the hum starts (no other helmet is in flight), 0x42F5DF: THROW1.
+    state.emit_sound(SND_HELMSPN2, 0, key=LOOP_HELMET, action=START_LOOP)
+    state.emit_sound(SND_THROW1, (state.projectile.x, state.projectile.y))
     state.attacks.append(
         f"attack at tick {state.tick_count}: helmet thrown, count 1 -> 0"
     )
@@ -257,6 +268,9 @@ def step_projectile(state: GameState) -> None:
         p.phase = PHASE_CAUGHT
         state.helmet = True
         state.helmet_flying = False
+        # 0x42FA05 / 0x42FA1A: stop the hum, then WOODSTP1.
+        state.emit_sound(SND_HELMSPN2, (p.x, p.y), key=LOOP_HELMET, action=STOP_LOOP)
+        state.emit_sound(SND_WOODSTP1, (p.x, p.y))
 
 
 def helmet_hits(snapshot: Snapshot) -> list[tuple[int, int, int, int]]:

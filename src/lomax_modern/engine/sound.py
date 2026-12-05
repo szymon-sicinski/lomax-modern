@@ -1,0 +1,213 @@
+"""Sound effects as data: the id table, the volume/pan rule and the event record (§2.21).
+
+Pure and silent: no I/O, no audio import.  The rules append :class:`SoundEvent` records to
+``GameState.sounds`` (unfiltered); a player applies :func:`sound_volume_pan` at playback time
+(``docs/file-formats.md`` §2.21.g.3).  Names and numbers come from the table of §2.21.a only;
+no sample data is in this repository.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import NamedTuple
+
+
+class SoundRecord(NamedTuple):
+    """One row of the table at ``0x461D08`` (§2.21.a)."""
+
+    id: int
+    stem: str  # the file stem; an alias shows its target's stem
+    volume: int  # 0..255
+    rate: int  # 1/256 of the file's rate (256 = as recorded)
+    loop: bool
+    alias: int | None  # the target record of an alias, else None
+
+
+# (stem or alias target id, volume, rate); ids are the row index.  [V] §2.21.a
+_RAW: tuple[tuple[str | int, int, int], ...] = (
+    ("BOUNCE1", 200, 256), ("BOUNCE2", 200, 256), ("BOUNCE3", 200, 256),
+    ("1UP", 200, 256), ("COINBNCE", 200, 256), ("COINS", 200, 256),
+    ("DIG01", 200, 230), ("DIZZY", 200, 256), ("DROWN", 200, 256),
+    ("DUCK1", 200, 256), ("EXPLOS1", 200, 180), ("EXPLOS2", 200, 150),
+    ("FALL1", 80, 256), ("FALL2", 80, 256), ("GRAB1", 200, 256),
+    (0x00, 200, 256), ("GRSTEP02", 200, 256), ("HELMHIT1", 100, 220),
+    ("HELMRETN", 200, 128), ("HELMSPN2", 60, 200), ("FANFARE", 200, 256),
+    ("HELP2", 200, 256), ("HUP", 200, 256), ("ICONIN", 200, 256),
+    ("ICONOUT", 200, 256), ("JUMPX", 150, 256), ("LETSGO", 200, 256),
+    ("LOROKZIP", 200, 300), ("POTBREAK", 200, 256), ("MTLBNCE1", 200, 300),
+    ("MTLBNCE2", 200, 256), ("MTLBNCE3", 200, 256), ("OHNO", 200, 256),
+    ("OK", 200, 256), ("OUCH", 200, 256), (0x00, 200, 256),
+    (0x00, 200, 256), ("PUSH", 200, 256), ("ROCKHITX", 200, 256),
+    ("ROPECLIM", 200, 256), (0x00, 200, 256), ("SNDSTEP1", 200, 256),
+    ("SNDSTEP2", 100, 300), ("SPIN02", 120, 200), ("SPLASH3", 200, 256),
+    ("STRETCH1", 200, 320), ("STRETCH2", 200, 320), ("TDOREXPL", 200, 256),
+    ("THROW1", 200, 256), ("THROW2", 200, 360), ("THROW4", 200, 256),
+    ("TUMBLE", 200, 256), ("SKID", 50, 256), ("WOOAAH", 200, 256),
+    ("WOODBNC1", 200, 180), ("WOODSTP1", 200, 220), ("WOODSTP2", 200, 256),
+    ("YIPPEE", 200, 256), ("ZAP1", 200, 256), ("ZAP2", 200, 256),
+    ("ZOOM1", 200, 360), ("ZOMBIE1", 200, 256), ("POTBNCE2", 200, 256),
+    ("POTBNCE1", 200, 256), ("PICKUP4", 200, 256), ("ICONSLCT", 200, 256),
+    ("HELILOOP", 140, 256), ("DIEXPLOS", 200, 256), ("BOMBWHIS", 200, 256),
+    ("TDOROPEN", 200, 256), ("TREECRK1", 200, 256), (0x46, 200, 180),
+    (0x35, 60, 256), (0x39, 60, 256), (0x3E, 200, 300),
+    (0x0B, 255, 80), (0x0A, 100, 276), (0x0A, 100, 180),
+    (0x35, 100, 280), (0x01, 200, 280), (0x06, 200, 100),
+    (0x3F, 100, 180), (0x1D, 200, 220), (0x46, 200, 280),
+    (0x46, 200, 400), (0x31, 200, 300), (0x1C, 200, 400),
+    (0x11, 200, 300), (0x0B, 180, 80), (0x01, 200, 310),
+    (0x0A, 200, 320), (0x27, 200, 256), (0x1D, 200, 380),
+    (0x46, 200, 144), (0x31, 200, 320), (0x44, 200, 170),
+    (0x22, 200, 200), (0x26, 255, 256), (0x1E, 200, 132),
+)  # fmt: skip
+
+#: The two looped records (§2.21.d) [V].
+LOOPED_IDS = frozenset({0x13, 0x42})
+
+
+def _build() -> tuple[SoundRecord, ...]:
+    rows: list[SoundRecord] = []
+    for i, (name, volume, rate) in enumerate(_RAW):
+        if isinstance(name, int):
+            # Aliases point at lower, named records (§2.21.b).
+            target = rows[name]
+            rows.append(
+                SoundRecord(i, target.stem, volume, rate, i in LOOPED_IDS, name)
+            )
+        else:
+            rows.append(SoundRecord(i, name, volume, rate, i in LOOPED_IDS, None))
+    return tuple(rows)
+
+
+SOUND_TABLE: tuple[SoundRecord, ...] = _build()
+
+# Named ids used by the engine's emit sites (§2.21.e).
+SND_BOUNCE3 = 0x02
+SND_1UP = 0x03
+SND_COINBNCE = 0x04
+SND_COINS = 0x05
+SND_DUCK1 = 0x09
+SND_FALL1 = 0x0C
+SND_FALL2 = 0x0D
+SND_HELMHIT1 = 0x11
+SND_HELMSPN2 = 0x13
+SND_FANFARE = 0x14
+SND_HUP = 0x16
+SND_JUMPX = 0x19
+SND_LETSGO = 0x1A
+SND_LOROKZIP = 0x1B
+SND_POTBREAK = 0x1C
+SND_OHNO = 0x20
+SND_OK = 0x21
+SND_OUCH = 0x22
+SND_ROPECLIM = 0x27
+SND_SPIN02 = 0x2B
+SND_TDOREXPL = 0x2F
+SND_THROW1 = 0x30
+SND_TUMBLE = 0x33
+SND_WOOAAH = 0x35
+SND_WOODSTP1 = 0x37
+SND_YIPPEE = 0x39
+SND_POTBNCE1 = 0x3F
+SND_DIEXPLOS = 0x43
+SND_TDOROPEN = 0x45
+SND_BAGLAND = 0x4A  # alias of POTBNCE2 at rate 300
+
+#: Retrigger locks (``0x40D570``) of the modelled emit sites, in ticks (§2.21.e).
+LOCK_SPIN = 30
+LOCK_TUMBLE = 30
+LOCK_COINS = 10
+LOCK_PAD_LAUNCH = 40
+
+#: Loop keys used instead of mixer channels (§2.21.g.4).
+LOOP_HELMET = "helmet"
+LOOP_HELI = "heli"
+
+# §2.21.c constants.
+DEPTH_MIN, DEPTH_MAX = 77, 176  # 0x4D..0xB0
+DEPTH_FULL = 144
+SCREEN_CX = 160
+SCREEN_CY = 240 // 2  # 0x464424 / 2
+FALLOFF_START = 12
+DX_SPAN = 15
+DY_SPAN = 10
+PAN_CENTRE = 15
+FADE_SPAN = 64
+MIN_VOLUME = 10
+
+
+def sound_file(sound_id: int) -> str:
+    """The file stem of ``sound_id`` (an alias resolves to its target's stem)."""
+    return SOUND_TABLE[sound_id].stem
+
+
+def sound_volume_pan(
+    sound_id: int,
+    entity_xy: tuple[int, int] | None,
+    plane_depth: int = DEPTH_FULL,
+    scroll: tuple[int, int] = (0, 0),
+    hero_x: int = 0,
+    fade: int = 0,
+    master: int = 100,
+) -> tuple[int, int, int] | None:
+    """§2.21.c steps 2-7 with integer truncation: ``(volume, pan, rate)`` or ``None``.
+
+    ``entity_xy`` ``None`` is the unpositioned request (entity −1: steps 3-4 skipped).
+    ``plane_depth`` is the entity's plane depth, ``scroll`` that plane's scroll,
+    ``hero_x`` the hero's x (pan side), ``fade`` the transition counter ``0x52C5F4`` and
+    ``master`` the ``Effects-Volume`` 0..100.  ``None`` = not played (back plane, or v < 10).
+    """
+    rec = SOUND_TABLE[sound_id]
+    v, p = rec.volume, PAN_CENTRE
+    if entity_xy is not None:
+        if not DEPTH_MIN <= plane_depth <= DEPTH_MAX:
+            return None
+        x, y = entity_xy
+        dx = abs(x - scroll[0] - SCREEN_CX) >> 3
+        if dx > FALLOFF_START:
+            k = min(dx - FALLOFF_START, DX_SPAN)
+            v = v * (DX_SPAN - k) // DX_SPAN
+            p = PAN_CENTRE + k if hero_x < x else PAN_CENTRE - k
+        v = v * min(plane_depth, DEPTH_FULL) // DEPTH_FULL
+        dy = abs(y - scroll[1] - SCREEN_CY) >> 3
+        if dy > FALLOFF_START:
+            k = min(dy - FALLOFF_START, DY_SPAN)
+            v = v * (DY_SPAN - k) // DY_SPAN
+    if sound_id == SND_OHNO:
+        v = rec.volume  # step 5: never attenuated (keeps its pan)
+    if fade > 0:
+        v = v * (FADE_SPAN - fade) // FADE_SPAN
+    elif fade < 0:
+        v = v * -fade // FADE_SPAN
+    v = v * master // 100
+    if v < MIN_VOLUME:
+        return None
+    return v, p, rec.rate
+
+
+#: ``SoundEvent.action`` values.
+PLAY, START_LOOP, STOP_LOOP = "play", "start_loop", "stop_loop"
+
+
+@dataclass(frozen=True)
+class SoundEvent:
+    """One sound request of a tick, logged unfiltered (§2.21.g.3).
+
+    ``x``/``y``/``plane`` are ``None`` for an unpositioned request (entity −1).
+    """
+
+    tick: int
+    id: int
+    x: int | None
+    y: int | None
+    plane: int | None
+    key: str | None = None
+    action: str = PLAY
+
+    def line(self) -> str:
+        """The ``slice`` line: ``sound: tick N id 0xNN FILE`` (+ loop marker)."""
+        suffix = {START_LOOP: " loop-start", STOP_LOOP: " loop-stop"}.get(
+            self.action, ""
+        )
+        return (
+            f"sound: tick {self.tick} id 0x{self.id:02X} {sound_file(self.id)}{suffix}"
+        )

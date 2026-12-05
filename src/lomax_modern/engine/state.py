@@ -150,6 +150,27 @@ from .rope import (
     step_hero_on_rope,
     step_ropes,
 )
+from .sound import (
+    LOCK_SPIN,
+    LOCK_TUMBLE,
+    LOOP_HELMET,
+    PLAY,
+    SND_DUCK1,
+    SND_FALL1,
+    SND_HELMSPN2,
+    SND_HUP,
+    SND_OHNO,
+    SND_OK,
+    SND_SPIN02,
+    SND_TUMBLE,
+    STOP_LOOP,
+    SoundEvent,
+)
+
+#: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
+EmitSound = Callable[[int, int], None]
+#: SPIN requests ``0x2B`` every tick its pose position is above this (§2.21.e, ``0x411FFC``).
+SPIN_SOUND_POSITION = 0x200
 
 # Ground clip choice and pose rate come from the original (docs/file-formats.md
 # §2.6.2 a rows 34-35, [V]).  Rates are in 1/256 pose per tick: ``WALK`` =
@@ -654,6 +675,10 @@ def _update_idle(player: Player, rand: RandomBits) -> None:
     player.idle_phase = 0
 
 
+def _no_sound(_sound_id: int, _lock: int) -> None:
+    pass
+
+
 def step_player(
     level: Level,
     player: Player,
@@ -664,6 +689,7 @@ def step_player(
     rope_hop: bool = False,
     pad_surface: int | None = None,
     pad_standing: bool = False,
+    emit: EmitSound | None = None,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
 
@@ -684,7 +710,12 @@ def step_player(
     ``pad_surface`` is the Jumppad surface y the hero may stand on this tick (FL18, §2.15.f; the
     pad's update has already run) and ``pad_standing`` says the hero stands on / lands on a pad
     (the jump key does nothing there, §2.15.g).
+
+    ``emit`` receives the hero's sound requests ``(id, lock)`` (§2.21.e: launch ``0x16``,
+    touchdown ``0x0C``, duck ``0x09``, tumble ``0x33``/30, SPIN ``0x2B``/30); ``None`` = silent.
     """
+    if emit is None:
+        emit = _no_sound
     if rope_hop:
         player.on_ground = True  # [V] the rope's release cleared state bit 0x1
         can_throw = False  # the release returns before the rope's own throw test
@@ -787,6 +818,7 @@ def step_player(
         player.vy = ROPE_HOP_VY if rope_hop else JUMP_SPEED
         player.jump_hold = JUMP_HOLD_START
         player.on_ground = False
+        emit(SND_HUP, 0)  # 0x41071E, ground jump and rope hop alike
     elif not was_grounded and not frozen:
         # Hold-to-rise (0x4105A0-0x4105ED), before this tick's gravity add.
         if not inp.jump and not player.on_pad:  # "held OR state 0x400" (§2.15.g)
@@ -824,14 +856,23 @@ def step_player(
             # [V] no touchdown reset of the counter: the original has none (§2.17.e).
             player.knockback_vx = 0.0
             player.on_pad = False  # a touchdown clears 0x400 (§2.15.g)
+            if not was_grounded:
+                emit(SND_FALL1, 0)  # 0x410DE6: every touchdown, a pad landing too
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
     _update_spin(player, was_active=spin_was_active, launched=launched)
+    if player.spin_active and player.spin_phase > SPIN_SOUND_POSITION:
+        emit(SND_SPIN02, LOCK_SPIN)  # 0x411FFC
     player.prev_jump = inp.jump
     player.prev_throw = inp.throw
     if throw_was_active and player.throw_active:  # the press tick itself does not advance
         _update_throw(player)
+    duck_was_shown, tumb_was_active = player.duck_shown, player.tumb_active
     _update_duck(player, inp)
+    if player.duck_shown and not duck_was_shown:
+        emit(SND_DUCK1, 0)  # 0x410A73: duck start
     _update_tumb(level, player, inp)
+    if player.tumb_active and not tumb_was_active:
+        emit(SND_TUMBLE, LOCK_TUMBLE)  # 0x410782: tumble start
     _update_idle(player, rand if rand is not None else default_random_bits())
 
 
@@ -968,6 +1009,12 @@ class GameState:
 
     #: FL29: ambient critters (own object, own random stream); built from the level when ``None``.
     critters: Critters | None = None
+    #: FL31 (§2.21.g.3): the sound requests, logged unfiltered.  Output like a log: the
+    #: caller clears it; not in :class:`Snapshot` or the solver's dedupe key.
+    sounds: list[SoundEvent] = field(default_factory=list)
+    #: The per-id retrigger lock of ``0x40D570`` (id -> ticks left, absent = 0).  State: it
+    #: decides which later requests are emitted, so it is in :class:`Snapshot`.
+    sound_locks: dict[int, int] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -1010,6 +1057,7 @@ class GameState:
                     rope_hop=rope_hop,
                     pad_surface=pad_surface,
                     pad_standing=pad_surface is not None,
+                    emit=self._hero_sound,
                 )
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
@@ -1030,7 +1078,53 @@ class GameState:
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(self.level, self.player)
+        self._tick_sound_locks()
         self.tick_count += 1
+
+    def emit_sound(
+        self,
+        sound_id: int,
+        entity: int | tuple[float, float] | None = 0,
+        lock: int = 0,
+        *,
+        key: str | None = None,
+        action: str = PLAY,
+    ) -> bool:
+        """Log one sound request (§2.21.c); ``False`` when the retrigger lock refused it.
+
+        ``entity`` ``0`` = the hero (feet origin), an ``(x, y)`` pair = the object's
+        position, ``None`` = unpositioned (entity -1).  ``lock`` > 0 is ``0x40D570``: refused
+        while the id's counter is non-zero, else emitted and the counter set to ``lock``.
+        [H] the original arms the lock only when the request was not gated (plane depth,
+        v < 10); the engine logs unfiltered and always arms it.
+        """
+        if lock > 0:
+            if self.sound_locks.get(sound_id, 0) != 0:
+                return False
+            self.sound_locks[sound_id] = lock
+        if entity is None:
+            x = y = plane = None
+        else:
+            if isinstance(entity, tuple):
+                x, y = int(entity[0]), int(entity[1])
+            else:
+                x, y = _feet(self.player)
+            plane = self.level.playfield
+        event = SoundEvent(self.tick_count, sound_id, x, y, plane, key, action)
+        self.sounds.append(event)
+        return True
+
+    def _hero_sound(self, sound_id: int, lock: int) -> None:
+        self.emit_sound(sound_id, 0, lock)
+
+    def _tick_sound_locks(self) -> None:
+        """``0x40EE50``: once per tick every armed lock counts down; 0 clears it."""
+        for sound_id in list(self.sound_locks):
+            left = self.sound_locks[sound_id] - 1
+            if left <= 0:
+                del self.sound_locks[sound_id]
+            else:
+                self.sound_locks[sound_id] = left
 
     def pick_up_helmet(self) -> None:
         """An ``Items`` ``HELM`` touched [V] 0x42C8E8-0x42C90B (FL15d's Pots call this)."""
@@ -1043,6 +1137,8 @@ class GameState:
         """A helmet in flight is given back on (re)entry [V] 0x40F741-0x40F753."""
         if self.helmet_flying:
             self.helmet, self.helmet_flying, self.projectile = True, False, None
+            # [H] the hum's stop on this path is not in §2.21; without it the loop dangles.
+            self.emit_sound(SND_HELMSPN2, 0, key=LOOP_HELMET, action=STOP_LOOP)
 
     def _collect_and_exit(self) -> None:
         if self.complete:
@@ -1076,6 +1172,7 @@ class GameState:
                 and player.y <= revive.y < player.y + player.height + REVIVE_SLACK_BELOW_PX
             ):
                 self.entities.touched_revive = i
+                self.emit_sound(SND_OK, (revive.x, revive.y))  # 0x4278AF
 
     def _respawn_player(self) -> tuple[Player, tuple[int, int]]:
         """A fresh player at the respawn point, and its integer feet origin."""
@@ -1131,6 +1228,7 @@ class GameState:
             or self.player.y + self.player.height < self.level.height_px
         ):
             return
+        self.emit_sound(SND_OHNO, 0)  # pit death, 0x410238
         player = self._take_life()
         if self.lives <= 0:
             self.game_over = True
@@ -1333,6 +1431,8 @@ class Snapshot:
     lorocks: tuple[tuple, ...] = ()
     #: FL30: the :class:`~lomax_modern.engine.entry.EntryState` fields (``None`` = no entry).
     entry: dict | None = None
+    #: FL31: the armed sound retrigger locks, sorted ``(id, ticks left)`` pairs.
+    sound_locks: tuple[tuple[int, int], ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1404,6 +1504,7 @@ class Snapshot:
             "coin_sources": dict(self.coin_sources),
             "lorocks": [list(lorock) for lorock in self.lorocks],
             "entry": self.entry,
+            "sound_locks": [list(pair) for pair in self.sound_locks],
         }
 
     @classmethod
@@ -1478,6 +1579,7 @@ class Snapshot:
             coin_sources=dict(data.get("coin_sources", {})),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
             entry=data.get("entry"),
+            sound_locks=tuple((int(i), int(n)) for i, n in data.get("sound_locks", ())),
         )
 
 
@@ -1545,6 +1647,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_critters(state),
         **capture_lorocks(state),
         **capture_entry(state),
+        sound_locks=tuple(sorted(state.sound_locks.items())),
     )
 
 
@@ -1623,3 +1726,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_critters(state, snapshot)
     restore_lorocks(state, snapshot)
     restore_entry(state, snapshot)
+    state.sound_locks = dict(snapshot.sound_locks)

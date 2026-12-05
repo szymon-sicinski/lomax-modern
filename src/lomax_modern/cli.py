@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, anim_clip, gif, png
+from . import __version__, anim_clip, audio, gif, png
 from . import art as _art_mod
 from . import wld as _wld_mod
 from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
@@ -1233,6 +1233,16 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
+    # FL34 (§2.21.g): optional sound; None = silent (one ``sound: disabled`` line).
+    sound = None
+    if not getattr(args, "no_sound", False):
+        sound = audio.open_sound(
+            manifest.root,
+            mixed_limit=audio.MIX_LIMIT_4CHANNELS
+            if getattr(args, "four_channels", False)
+            else audio.MIX_LIMIT_DEFAULT,
+        )
+
     try:
         _report, _frame = run_slice(
             manifest.root,
@@ -1246,6 +1256,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             on_frame=on_frame,
             entry=True,
             skip_entry=bool(getattr(args, "skip_entry", False)),
+            sound=sound,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -1256,6 +1267,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
+        if sound is not None:
+            sound.close()
         window.close()
 
     if started is not None:
@@ -1953,6 +1966,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-entry",
         action="store_true",
         help="QA: skip the level entry (trapdoor hold + drop, fade, banner) and start in control",
+    )
+    p_play.add_argument(
+        "--no-sound",
+        action="store_true",
+        help=(
+            "play silently (default: sound effects from the install's SFX/*.WAV through "
+            "SDL2_mixer, read-only; missing library or device = one line, then silent)"
+        ),
+    )
+    p_play.add_argument(
+        "--4channels",
+        dest="four_channels",
+        action="store_true",
+        help=(
+            "mix at most 4 voices instead of 8 (the original's 4Channels option). "
+            "[H]: voices beyond the limit play muted; the pan law (linear) and the "
+            "volume curve (linear 0..255 -> 0..128)"
+        ),
     )
     p_play.set_defaults(func=_cmd_play)
 

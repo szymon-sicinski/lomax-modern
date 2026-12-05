@@ -221,6 +221,7 @@ def _advance(
     edge kind that is switched off)."""
     for _ in range(n):
         state.tick(move)
+        state.sounds.clear()  # output only; the search never reads it (§2.21.g.3)
         if _lost(state, lives):
             return False
         if (not ropes and state.player.on_rope) or (not pads and state.player.on_pad):

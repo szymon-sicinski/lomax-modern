@@ -20,6 +20,7 @@ from ..anim_nmy import placement_role
 from .contact import boxes_overlap, hero_box
 from .enemies import _landing_probe
 from .entities import MONEYBAG_BURST_COINS, PROBE_ROWS
+from .sound import LOCK_COINS, SND_BAGLAND, SND_COINBNCE, SND_COINS
 
 if TYPE_CHECKING:
     from .level import Level
@@ -98,7 +99,7 @@ RULES_LINE = (
     "class-2 window cam x -340..+660, y -140..+380 tested every third tick; "
     "[H]: the random source (own LCG), rotation not drawn (unrotated HANG), phase 2 of the "
     "despawn cadence, class-1 re-init cadence not modelled, fall starts with vy 0 on the tick "
-    "after the hit, coins first move the tick after their burst, sound, trail, clip line and "
+    "after the hit, coins first move the tick after their burst, trail, clip line and "
     "the steep-cell turn of the coin not modelled, fallen bag and coin drawn as markers when "
     "no clip resolves"
 )
@@ -289,6 +290,7 @@ def _step_bag(state: GameState, bag: Moneybag) -> None:
             bag.state = LAND
             bag.anim = 0
             bag.landings.append(state.tick_count)
+            state.emit_sound(SND_BAGLAND, (bag.x, bag.y))  # 0x4283DE
     elif bag.state == LAND:
         bag.anim += POSE_RATE
         if bag.anim == BURST_TICK * POSE_RATE:
@@ -325,11 +327,13 @@ def _step_coin(state: GameState, coin: Coin) -> bool:
         if found is not None and 0 <= coin.y - found[0] < COIN_BOUNCE_BAND_PX:
             coin.y16 = (found[0] << 16) | (coin.y16 & 0xFFFF)
             coin.vy16 = COIN_BOUNCE_VY16
+            state.emit_sound(SND_COINBNCE, (coin.x, coin.y))  # 0x42C925
     if armed and state.death_timer == 0:
         player = state.player
         box = hero_box(select_clip(player)[0], player.facing)
         if boxes_overlap(box, _feet(player), COIN_BOX, (coin.x, coin.y)):
             state._add_coins(1, source=COIN_SOURCE)
+            state.emit_sound(SND_COINS, (coin.x, coin.y), LOCK_COINS)  # 0x42C8D3
             return False
     return True
 

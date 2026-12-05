@@ -7,15 +7,16 @@ trapdoor with 60 locked ticks.  ``GameState.entry`` is ``None`` for the legacy b
 entry), which every pre-FL30 test relies on.
 
 Verified [V] rules are the writes of §2.20.b/c/d/e; where the spec itself says [H] the choice is
-commented ``[H]``.  The engine has no audio: the sounds are recorded as ``(tick, id)`` events.
+commented ``[H]``.  The engine has no audio: the sounds go to ``GameState.sounds`` as events.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .entities import Input, Player
+from .sound import SND_LETSGO, SND_TDOREXPL, SND_TDOROPEN
 
 if TYPE_CHECKING:
     from ..renderer import Framebuffer, Palette565
@@ -43,13 +44,13 @@ BANNER_PULSE_PERIOD = 31  # [V] c cycles 0..30
 BANNER_WOBBLE_LIMIT = 100  # [V] velocity flips at +-100 (0x427C92-0x427CF4)
 BANNER_WOBBLE_SPEED = 10  # [V] velocity target +-10
 PUFF_FALLBACK_TICKS = 24  # [H] as FL28
-SOUND_PUFF, SOUND_RELEASE, SOUND_LAND = 0x2F, 0x45, 0x1A
+SOUND_PUFF, SOUND_RELEASE, SOUND_LAND = SND_TDOREXPL, SND_TDOROPEN, SND_LETSGO
 
 RULES_LINE = (
     "entry: hero frozen in the Start trapdoor 240 ticks (hidden by the top clip), puff at 120, "
     "trapdoor from 104, release vy +4.0, landing -> banner 120 ticks, input ignored until the "
     "tick after the landing [H]; respawn = standing under the open trapdoor, 60 locked ticks; "
-    "uniform 64-tick fade, unscaled banner, puff only (no star bursts), no audio [H]"
+    "uniform 64-tick fade, unscaled banner, puff only (no star bursts), sounds logged as events [H]"
 )
 
 
@@ -83,7 +84,6 @@ class EntryState:
         0  # set by fast_forward_entry (control tick rounded up to PHASE_PERIOD)
     )
     real_control_tick: int = -1  # the unrounded control tick seen by fast_forward_entry
-    sounds: list[tuple[int, int]] = field(default_factory=list)
 
     @property
     def frozen(self) -> bool:
@@ -203,11 +203,14 @@ def _step_banner(entry: EntryState) -> None:
         entry.banner_b0 = BANNER_WOBBLE_SPEED
 
 
-def _start_banner(state: GameState, entry: EntryState) -> None:
+def _start_banner(
+    state: GameState, entry: EntryState, *, respawn: bool = False
+) -> None:
     entry.banner_ttl = BANNER_TICKS
     entry.banner_c = entry.banner_a8 = entry.banner_ac = 0
     entry.banner_b0 = BANNER_WOBBLE_SPEED
-    entry.sounds.append((state.tick_count, SOUND_LAND))
+    # 0x42B238 (landing, self) / 0x42B120 (respawn lock end, E = 0, the hero)
+    state.emit_sound(SOUND_LAND, 0 if respawn else (entry.box_x, entry.box_y))
 
 
 def step_entry(state: GameState, inp: Input) -> Input:
@@ -232,7 +235,7 @@ def step_entry(state: GameState, inp: Input) -> Input:
         if entry.lock == 0:
             entry.lock = -1
             if entry.timer == PHASE_DONE:  # a respawn: sound 0x1A and the banner
-                _start_banner(state, entry)
+                _start_banner(state, entry, respawn=True)
                 entry.respawn_control_tick = tick + 1
     # 2. entry timer
     if entry.timer > 0:
@@ -243,7 +246,7 @@ def step_entry(state: GameState, inp: Input) -> Input:
                 entry.box_x,
                 entry.base_y,
             )  # [H] pos
-            entry.sounds.append((tick, SOUND_PUFF))
+            state.emit_sound(SOUND_PUFF, (entry.box_x, entry.base_y))  # 0x42B31C
             puff_now = True
         if entry.timer == BOX_VISIBLE_AT:
             entry.box_visible = True
@@ -251,7 +254,7 @@ def step_entry(state: GameState, inp: Input) -> Input:
             entry.timer = PHASE_FALL
             state.player.vy = RELEASE_VY
             state.player.on_ground = False
-            entry.sounds.append((tick, SOUND_RELEASE))
+            state.emit_sound(SOUND_RELEASE, (entry.box_x, entry.box_y))  # 0x42B1AF
     if entry.timer < 0:
         _advance_box(state, entry)
     # 3. landing
@@ -324,6 +327,7 @@ def fast_forward_entry(state: GameState) -> int:
     skipped = state.tick_count
     entry.real_control_tick = entry.control_tick
     state.tick_count = 0
+    state.sounds.clear()  # the skipped ticks' requests are not replayed on the new numbering
     entry.skipped_ticks = skipped
     entry.control_tick = 0
     return skipped
@@ -370,7 +374,6 @@ def capture_entry(state: GameState) -> dict:
         return {"entry": None}
     data = {name: getattr(entry, name) for name in _SCALARS}
     data["respawn_point"] = list(entry.respawn_point) if entry.respawn_point else None
-    data["sounds"] = [list(s) for s in entry.sounds]
     return {"entry": data}
 
 
@@ -385,7 +388,6 @@ def restore_entry(state: GameState, snapshot: Snapshot) -> None:
             setattr(entry, name, data[name])
     rp = data.get("respawn_point")
     entry.respawn_point = (int(rp[0]), int(rp[1])) if rp else None
-    entry.sounds = [(int(t), int(s)) for t, s in data.get("sounds", ())]
     state.entry = entry
 
 

@@ -26,6 +26,14 @@ from .entities import (
 )
 from .level import GENERATOR_SPAWNED_FLAG
 from .moneybag import HANG_BOX, hit_bag
+from .sound import (
+    SND_1UP,
+    SND_DIEXPLOS,
+    SND_FANFARE,
+    SND_HELMHIT1,
+    SND_POTBREAK,
+    SND_YIPPEE,
+)
 
 if TYPE_CHECKING:
     from .level import Level
@@ -162,6 +170,8 @@ def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
         state.bonus_flag = True
         state.freed_lemmings = 0
     state.flash_timer = FLASH_TICKS
+    state.emit_sound(SND_DIEXPLOS, (e.x, e.y))  # 0x42CDD1
+    state.emit_sound(SND_YIPPEE, (e.x, e.y))  # 0x42CDDC
     effect = "freed lemming +1"
     if e.x & 1:
         state._add_coins(1, source="enemies")
@@ -183,7 +193,9 @@ def _content_text(pot: Pot) -> str:
     return f"+weapon {pot.p1 - 2} [H: ignored]"
 
 
-def _hit_pot(state: GameState, pot: Pot) -> None:
+def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
+    if source == "helmet":  # 0x42C07A-0x42C087: only a hitter that is not the hero
+        state.emit_sound(SND_HELMHIT1, (pot.x, pot.y))
     if pot.state == POT_CLOSED:
         pot.state, pot.timer = POT_OPENING, POT_DELAY_TICKS
         state.hit_log.append(
@@ -191,6 +203,7 @@ def _hit_pot(state: GameState, pot: Pot) -> None:
         )
     elif pot.state == POT_OPEN:  # shatter (0x42C575-0x42C5DB)
         pot.state = POT_SHATTERED
+        state.emit_sound(SND_POTBREAK, (pot.x, pot.y))  # 0x42C5CD
         coin = pot.x & 1
         if coin:
             state._add_coins(1, source="pots")
@@ -205,8 +218,10 @@ def _release_pot(state: GameState, pot: Pot) -> None:
         state._add_coins(-pot.p1, source="pots")
     elif pot.p1 == 0:
         state.pick_up_helmet()  # [H] the item is not a flying entity; picked up at once
+        state.emit_sound(SND_FANFARE, (pot.x, pot.y))  # Items HELM, 0x42C8E0
     elif pot.p1 == 1:
         state.lives = min(state.lives + 1, MAX_LIVES)  # [H] UP = one life
+        state.emit_sound(SND_1UP, (pot.x, pot.y))  # Items UP, 0x42CA45
     pot.state = POT_OPEN
 
 
@@ -240,7 +255,7 @@ def step_attack_hits(state: GameState) -> None:
                 kill_enemy(state, e, source)
         for pot in ents.pots:
             if pot.exists and boxes_overlap(box, (0, 0), POT_BOX, (pot.x, pot.y)):
-                _hit_pot(state, pot)
+                _hit_pot(state, pot, source)
         for bag in ents.moneybags:
             if bag.can_be_hit and boxes_overlap(box, (0, 0), HANG_BOX, (bag.x, bag.y)):
                 hit_bag(state, bag, hitter_vx)
