@@ -2000,7 +2000,9 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
   (`0x42CDE4`–`0x42CDED`). Callers: `0x41F878`, `0x42030D`, `0x420A1C`,
   `0x421A4E`, `0x42DDF4` (the `Henchlemming`), `0x42E06F`, `0x42E386`,
   `0x42E5C8` — by address range the `Slim`, `Cowb`, `Drac`, `Were`, `Henc`,
-  `Barr`, `Muta`, `Zomb` handlers [V by address range].
+  `Barr`, `Muta`, `Zomb` handlers [V by address range]. The lemming's own
+  behaviour (update `0x42CE30`: walk, hops, the umbrella leave), the HUD
+  thumbs-up and the exact coin rule: §2.23 (FL33).
 
 #### §2.12.b The 15 names: role, idle clip, contact, visibility
 
@@ -2057,7 +2059,8 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
   `0x52C570` nor `0x59E944` is set, otherwise the spare `0x59F1E4`
   (`0x42C8E8`–`0x42C90B`). This is the "power-up" of §2.10.d.
 - **Freed lemmings** `0x52C5A8` (§2.12.a): + 1 per defeated enemy, 50 → the
-  bonus flag and back to 0 [V].
+  bonus flag and back to 0 [V]; what the flag then does (the `Finish` lift's
+  `Bonus` `PART`, section 21): §2.23.f.
 - **Weapon selection** `0x52C58C` cycles 0–5 on the input bits `0x8000`/`0x2000`
   (`0x430DAF`–`0x430DF9`, in the weapon wheel `0x430BA0`/`0x430C90` opened by
   the `0x0100` input, §2.14.f); its six counts are the u16 words listed by `0x466830` (all 0 at reset).
@@ -2116,7 +2119,9 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
   5. the spare helmet, only if `0x59F1E4` | `HELM`, pose ((`+0x80` >> 2) & 7) ·
      2 | (160, 51) | `0x42A581`–`0x42A5BD`
   6. the lemming figure | `DREI`, pose 1 while `0x52C700` > 0 (decremented per
-     draw), else 0 | (130, 51) | `0x42A5C5`–`0x42A5F9`
+     draw), else 0 | (130, 51) | `0x42A5C5`–`0x42A5F9`. Pose 1 is the
+     **thumbs-up**; the draw runs once per logic tick, so a kill shows it for 60
+     ticks (§2.23.f) [V + M]
   7. the coin | `VIER`, pose (`+0x80` >> 2) & 7 (spins) | (190, 51) |
      `0x42A601`–`0x42A631`
   8. the face (the reading [H]; it is `Display` `ZWEI`, not a `Hero` sprite) |
@@ -2439,7 +2444,7 @@ in the air.
 - **Defeat (`0x42DDF4`–`0x42DE10`) [V]:** `0x42CD00(self)` (§2.12.a: a `Classic`
   lemming `CLA1` is spawned, vy −4.0, vx = hero vx / 2, `+0x88` := 40 + random
   & 63, sounds `0x43` and `0x39`; freed counter + 1, flash 60; a coin when x is
-  odd; and **`+0x4` := 0** at `0x42CD18`, detaching the entity from its
+  odd (the lemming, its update `0x42CE30` and the coin rule in full: §2.23); and **`+0x4` := 0** at `0x42CD18`, detaching the entity from its
   placement, so the release cannot clear the node's spawned bit and **a
   defeated `Henchlemming` never respawns** [V]); then `0x430320(self)`: the
   entity becomes `MAIN`'s `Lemming` record (string `0x464B70`) in clip `PLOP`,
@@ -2916,10 +2921,10 @@ Update `0x42F660` per tick [V]:
 
 Drawing [H]: a live `Pots` (not shattered) is drawn as `Krug` `CLAY` pose 0 at the
 placement origin in `play`/`slice`. The non-art contact keyframe (sprite 169, step 0)
-is dropped, so pose 0 is the first art keyframe (step 3, 36x28), the rest pose. The hop/squash, the LID fly-off, ROCK and the BOOM
+is dropped, so pose 0 is the first art keyframe (step 3, 36x28). **Superseded by §2.24.a:** that
+frame is the open, lid-less pot; the original never leaves it static (the hop of `0x42C060`), and
+the lid is baked into the other `CLAY` poses. The hop/squash, the LID fly-off, ROCK and the BOOM
 debris are not drawn. It is drawn through `CLAY`'s own palette slot (6 [M], §2.11.e).
-No resting `LID` is drawn over the pot: the code reading above gives the lid only as a
-child spawned at the hit, with no at-rest draw offset, so none is invented (Q70).
 
 Drawing the bag and the coins (FIX-F): a bag that no longer hangs is drawn as its
 record's `JUMP` clip (from the level world, rate 128), pose `min(+0x6A >> 8, last)`, with
@@ -2937,7 +2942,9 @@ only when a clip does not resolve.
   (even if the `Classic` could not be created), at 50 → bonus flag `0x59C718`
   := 1 and counter 0, HUD flash `0x52C700` := 60 (`0x42CD1B`–`0x42CD3C`);
   **one coin when the enemy's x is odd** (`0x42CDE4`–`0x42CE1E`: coin vy
-  −6.0, vx = 2/3 of the lemming's vx ± 0.5). **Score: none** — the game has
+  −6.0, vx = 2/3 of (the lemming's vx ± 0.5), which is also written back to
+  the lemming). With no `Classic` (full pool) there are no sounds and **no
+  coin** either (`0x42CD48` returns first; FL33, §2.23.b). **Score: none** — the game has
   no score counter; `0x42CD00` writes only `0x52C5A8`, `0x59C718`, `0x52C700`
   and the new entities [V by scan]. L1: 8 enemies → at most 8 freed lemmings,
   coins for the five odd-x placements of §2.13.i [derived].
@@ -5588,6 +5595,461 @@ Q69: a retail recording of one death (burst tick against the hit, particle count
 the meaning of `0x40AA70`'s return and of its 20000 argument, the store that clears the
 hero's `0x4` at the rebuild, the vy of the `Airs`/`Forc` deaths, the `rand()` seed (Q66),
 and whether the music fade of `0x40F613` fires on every last-life death.
+
+### 2.23 What a defeated enemy becomes: the freed `Classic` lemming, the HUD thumbs-up and the coin (2026-12-05, FL33)
+
+The maintainer's playtest (item 1): "a defeated enemy should spawn a Lemming, increase the
+Lemmings counter and spawn a coin", with a recording of the original. This section answers
+Q70 from `LOMAX.EXE` (static, read-only) and that recording. It extends §2.12.a, §2.13.g and
+§2.14.h, which already list the counter writes of `0x42CD00`; what is new is the freed
+lemming's own update `0x42CE30`, the HUD's thumbs-up pose, the exact coin rule, the corpse's
+sparkles and the 50-lemming consequence. Grades: **[V]** read from the code at the cited VAs;
+**[M]** measured this session (the user's install or the recording); **[derived]** computed
+from [V]/[M]; **[H]** a hypothesis. No sprite, frame, sample or hash is in this repository.
+
+**Reproduce** (scratch, outside the repository, not committed):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl33/lomax.asm
+awk '/^  42cd00:/,/^  42d0d0:/' /tmp/fl33/lomax.asm     # 0x42CD00 (defeat) + 0x42CE30 (the freed lemming's update)
+awk '/^  430320:/,/^  430690:/' /tmp/fl33/lomax.asm     # the corpse (PLOP) and its sparkle child 0x4304D0 / 0x430580
+awk '/^  42a5c5:/,/^  42a601:/' /tmp/fl33/lomax.asm     # HUD draw 6: Display DREI, pose 1 while 0x52C700 > 0
+env PYTHONPATH=src python3 clipdump.py "$LOMAX_GAME_DIR" MAIN Classic Display:DREI Lemming Hero:PLOP Hero:OHNO Display:EINS
+ffmpeg -i defeat_lemming_original.webm -vsync 0 -start_number 0 g/%04d.jpg   # 144 frames; pts via ffprobe frame=pts_time
+```
+
+`clipdump.py` is a read-only scratch probe over the repository's own `NMY`/`ANIM` decoders; it
+reproduced six known answers before its numbers were used (`Hero` `PLOP` 5 poses rate 70, `OHNO`
+6/76, `Lemming` `PLOP` 5/92, `Display` `EINS`'s three keyframes, flags and offsets, `MEDIEVAL`
+`Henchlemming` `STAY` rate 40) [M].
+
+#### §2.23.a Verdict
+
+- **Yes: a defeat spawns a freed lemming, and it is a real entity [V].** `0x42CD00` creates a
+  child entity from `MAIN`'s `Classic` record (string `0x466984`), clip **`CLA1`**, update
+  **`0x42CE30`**. It jumps out of the enemy (vy −4.0), lands, **walks away at 2.5 px/tick** for
+  40–103 ground ticks, hopping over steps and off ledges, then jumps once more and **floats
+  down with an umbrella** (`CLA6`), in front of the scenery and through the floors, until the
+  despawn window releases it. It is harmless and cannot be hit or collected.
+- **The HUD counter and the thumbs-up change on the kill tick [V].** `0x42CD00` adds 1 to
+  `0x52C5A8` and sets `0x52C700` := 60; the HUD draws `Display` **`DREI` keyframe 1 (the
+  thumbs-up)** while `0x52C700` > 0 and decrements it once per draw, i.e. once per logic tick →
+  **60 ticks** of thumbs-up, restarted (not extended) by every kill. Nothing waits for the
+  lemming to arrive anywhere: the lemming never goes to the HUD.
+- **The coin is the ordinary bouncing coin of §2.16.e [V]**, created at the enemy only when
+  the enemy's integer x is odd, with vy −6.0 and vx two thirds of the lemming's.
+- **The enemy itself** becomes `MAIN` `Lemming` `PLOP` (the white star burst, ≈ 14 ticks) plus
+  32 drifting sparkles from `Lemming` `EINS`/`ZWEI`/`DREI` (§2.23.e) and is gone for good.
+- **The recording agrees [M]** (§2.23.g): counter, thumbs-up, burst and lemming in the same
+  frame; thumbs-up for 59–62 ticks; the lemming walks right at ≈ 2.4 px/tick, hops off the
+  platform edge and walks on; the coin is picked up 52 ticks after the kill.
+- **Our engine [V, `engine/hits.py` `kill_enemy`, `engine/hud.py`]:** the enemy disappears, the
+  counter and flash timer are bookkeeping only, the odd-x coin is added straight to the coin
+  counter (no coin entity), the HUD shows the initial "0" for ever (`_freed` returns
+  `INITIAL_FREED_LEMMINGS`), `flash_timer` is never decremented and `DREI` keyframe 1 is never
+  drawn, and there is no lemming, burst or sparkle. The builder list is §2.23.i.
+
+#### §2.23.b The defeat call, in order (`0x42CD00`, called with the enemy) [V]
+
+All eight enemy handlers end a defeat with the same three steps: `0x42CD00(self)`,
+`0x430320(self)`, then y −= 10 (the `Henchlemming` at `0x42DDF4`–`0x42DE0B`; also `0x42E06F`,
+`0x42E386`, `0x42E5C8`, and the other four callers of §2.12.a). The `Henchlemming` takes them
+on the first tick its hit test `0x413E40` is true; some other kinds need an earlier hit state
+first (e.g. `0x42E256`–`0x42E2DF`, out of scope here). `0x413E40` is true for a `SPIN`/`TUMB`
+overlap **or** a projectile's `0x20000` mark, and the `Henchlemming` does not look at which: **every defeat kind (spin, helmet, tumble) gives the same lemming, counter,
+thumbs-up, coin rule, corpse and sounds** [V]. A stomp is not a defeat (§2.13.g).
+
+1. `esi` := `0x412800(enemy, "Classic")` — a child in the second slot bank that copies the
+   enemy's x, y, plane, depth and class (§2.22.c); 0 when the pool is full (`0x42CD06`–`0x42CD14`).
+2. enemy `+0x4` := 0: it never respawns (`0x42CD18`).
+3. `0x52C5A8` += 1; **at 50: bonus flag `0x59C718` := 1 and the counter := 0**
+   (`0x42CD1B`–`0x42CD37`).
+4. HUD flash `0x52C700` := **60** (a plain store: a second kill restarts it) (`0x42CD3C`).
+5. **No child → return** (`0x42CD46`–`0x42CD48`): no lemming, **no sound and no coin**, though
+   steps 2–4 have happened. (§2.14.h's "even if the `Classic` could not be created" holds for
+   the counter only.)
+6. The lemming: clip `CLA1` via `0x416140` (which clears flag `0x1`), then `+0x58` \|= `0x1`
+   (**one-shot**: `0x4161B0` holds the last pose and reports the end every tick) \| `0x80000`
+   ([H] meaning; the coin sets it too); update `+0x18` := `0x42CE30`; despawn class `+0x62` :=
+   **1**; depth index `+0x60` := **1**; **y −= 2** (integer and 16.16 high word); **vy :=
+   −4.0** (`0xFFFC0000`); **vx := hero vx `0x59F24C` / 2, truncated toward zero** (`cdq / sub /
+   sar 1`), the hero's vx even for a helmet kill; mirrored (`0x8`) when vx < 0; `+0x80` := 1
+   (airborne); `+0x84` := **7** (the squat count); `+0x88` := **40 + (rand & 63)** (the walk
+   count; one `0x43AAD0` draw) (`0x42CD4E`–`0x42CDCB`).
+7. Sounds, positioned at the lemming: **`0x43` `DIEXPLOS`** then **`0x39` `YIPPEE`**, both
+   `0x40D5F0` one-shots without a lock (`0x42CDC5`–`0x42CDDC`).
+8. **Coin when the enemy's integer x (`+0x3C`) is odd** (`0x42CDE4`–`0x42CDEA`): `coin` :=
+   `0x42C240(enemy)` (§2.16.e: `Items` `COIN`, at the enemy's x and y − 16, pickup delay 40,
+   class 2, depth 1); if created: the **lemming's** vx := vx + 0.5 when vx ≥ 0, else vx − 0.5
+   (stored back, `0x42CE13`), coin vx := (2 · that) / 3 with C `idiv` (truncated toward zero),
+   **coin vy := −6.0** (`0x42CDFB`–`0x42CE1E`). The mirror bit was set before this, so a
+   lemming spawned with vx = 0 and a coin moves right at +0.5 but faces as it did (right,
+   flags start at 0) until its next tick's `0x414750`.
+
+#### §2.23.c The freed lemming per tick (`0x42CE30`) [V unless marked]
+
+Fields: `+0x80` airborne, `+0x84` squat count, `+0x88` walk count, `+0x4C`/`+0x50` vx/vy
+16.16, `+0x44`/`+0x48` x/y 16.16 (integer `+0x3C`/`+0x40` copied from the high words each move).
+`F` = `0x413B90(plane, x, y, 4)` (the floor probe the coins use, §2.16.e; 20000 = none).
+Every tick starts with `w` := `0x4161B0(self)` (advance; 1 when the clip wrapped or a one-shot
+clip has ended) and ends with `0x414750(self)`: vx > 0 → not mirrored, vx < 0 → mirrored,
+vx = 0 → unchanged.
+
+1. **Airborne, walk count ≠ 0** (`0x42CE50`–`0x42CF6E`): vy += 0.25 (`0x4000`, **no cap**);
+   x += vx; y += vy; `F` at the new point. **Landing** when vy ≥ 0, `F` ≠ none, y ≥ `F` and
+   y − `F` < 8: y := `F`, vy := 0, airborne := 0; if the squat count ≠ 0 and the clip is `CLA1`
+   → `CLA2`; **vx := −2.5 if mirrored, else +2.5** (`0xFFFD8000`/`0x28000`) — every landing
+   resets the speed. Otherwise, when `w` and the clip is `CLA5` → `CLA4`. **No wall test in
+   the air.**
+2. **On the ground** (`0x42CF97`–`0x42D0B6`): x += vx (y unchanged); `F` at (x, y).
+   - **Steep slope**: when the probe reports a steep cell (`0x52C4C8` = 2) and vx points up it
+     (`0x52C5A4` ≠ 0 and vx > 0, or `0x52C5A4` = 0 and vx < 0; the slope-direction reading of
+     `0x52C5A4` is [H]), vx := −vx and `F` := none (`0x42CFD1`–`0x42D004`).
+   - Entity wall `0x4145D0(self, 40)` → vx := −vx (inert in L1: `0x4777D0` = 0, §2.13.e).
+   - **`F` found and y − `F` < 8** (a floor at most 7 px above, or any distance below that the
+     probe returns): walk count −= 1. **If it reaches 0 → the leave**: vy := −4.0, vx := vx / 2
+     (truncated toward zero: ±2.5 → ±1.25), airborne := 1, clip `CLA1`, flag `0x1`
+     (one-shot) (`0x42D06B`–`0x42D09B`); y is not snapped on that tick. Otherwise: squat count
+     > 0 → squat count −= 1 (the clip stays `CLA2`), else clip `CLA3` (the walk); **y := `F`**.
+   - **Else (no floor, a step ≥ 8 px up, or the steep turn)**: the **hop**: vy := **−3.0**,
+     airborne := 1, clip `CLA5` (`0x42D0A0`–`0x42D0B6`).
+3. **Airborne, walk count = 0 — the leave** (`0x42CEA9`–`0x42CEF3`): the same move as item 1,
+   **without any landing test**; when `w` and the clip is `CLA1` (its 20-tick one-shot ended):
+   clip **`CLA6`** and depth index `+0x60` := **3**; then, every tick the clip is `CLA6`:
+   **vy := +1.75** (`0x1C000`) and flag `0x80000` cleared. So the next tick adds 0.25 and moves
+   **2.0 px/tick down**, x drifting at the halved ±1.25 px/tick, through every floor.
+4. **End of life**: no timer and no removal in `0x42CE30`–`0x42D0CB` [V by scan]. Despawn
+   class 1 (§2.13.f) releases it outside camera x − 160 … x + 480, y − 110 … y + 350. Floating
+   down from the middle of the view (y − cam y ≈ 120) it is released ≈ 115 ticks after the
+   umbrella opens [derived]. Created from no placement, it never comes back.
+5. **No contact, no sound [V by scan].** No `0x414390`/`0x413E40` call, no `0x20`/`0x10000`
+   flag, no request in `0x42CE30`–`0x42D0CB`: it neither hurts, blocks, nor gives anything.
+
+**Timeline on flat ground, from the kill tick K [derived; first update on K+1, H]:** jump from
+the enemy's y − 2 with vy −4.0: apex 32 px above the floor at K+16, landing at **K+32**
+(Σ(−4 + 0.25 n) ≥ 2 first at n = 32). `CLA1` ended at K+20 and holds its last pose until the
+landing sets `CLA2`. `CLA2` for the landing tick + 7 ground ticks, then `CLA3` (10 poses,
+rate 72: a 36-tick step cycle). Walk **2.5 × N px, N = 40…103 ground ticks → 100–257.5 px**,
+plus any hops. The leave: 20 ticks of `CLA1` rising 30 px to its apex at tick 16 and back to
+27.5 px above the floor at tick 20, then `CLA6` down at 2.0 px/tick.
+
+#### §2.23.d The clips (`MAIN` record 12 `Classic`, 6 clips) [M, `clipdump.py`]
+
+| Clip | Role (code [V]; look [M] from a scratch render) | Keyframes / poses | Rate | Ticks | Sprite sizes |
+|---|---|---|---|---|---|
+| `CLA1` | spawn and leave jump, one-shot; arms spread, rising | 5 / 5 | 64 | 20 (one-shot) | 40–52 × 45–60 |
+| `CLA2` | landing squat (first 8 ground ticks) | 1 / 1 | 64 | — | 52 × 34 |
+| `CLA3` | walk, loop | 10 / 10 | 72 | 35.6 per loop | 40–60 × 31–38 |
+| `CLA4` | hop, after `CLA5` ends, loop | 4 / 4 | 64 | 16 per loop | 44 × 60–62 |
+| `CLA5` | hop take-off | 6 / 6 | 64 | 24 to the switch | 40–44 × 43–53 |
+| `CLA6` | the leave: floating down under an **umbrella**, loop; each pose = body (sprite chunk `0x58`, 32–36 × 63–66) + umbrella layer (chunk `0x59`, 32 × 13–16 at dy −70) | 24 / 12 | 64 | 48 per loop | — |
+
+Offsets put the feet at the entity's y (dy −30…−62, the body above the origin). The in-game
+colours are green hair and a purple robe (the recording); the repository's `anim-clip` render
+picks another palette slot (red hair), so the slot is the draw path's, not the data's (Q53).
+"Umbrella" is the reading of the `CLA6` layer, an image-level observation [M]; the recording
+ends before a leave.
+
+The HUD: `MAIN` `Display` `DREI` = 2 keyframes / 2 poses, both 24 × 21 at (−11, −29), sprite
+chunk `0x4B`: keyframe 0 the idle figure, keyframe 1 the **thumbs-up** (raised right hand) [M].
+
+#### §2.23.e The enemy's corpse: `PLOP` and the sparkles (`0x430320`) [V unless marked]
+
+- The enemy entity itself becomes `MAIN` `Lemming` (string `0x464B70`) clip **`PLOP`** (5 poses,
+  rate 92: wraps on its 14th advance → **≈ 14 ticks** [M + derived]), update `0x42FD20`
+  (advance, release on wrap), flags `&= 0xFFD6FFC7` (no longer harmful, hittable or mirrored),
+  clip lines 20000/−20000, class 3, depth index 1; the caller then moves it 10 px up. This is
+  the white star burst in the recording.
+- **Sparkles**: a child (`0x412800(corpse, 0)`, class 3 and depth 1 copied) with update
+  `0x4304D0` and draw `0x430580` takes **2 particle blocks** from the 32-block pool of
+  `0x412D10` (a full pool skips a block) with **16 particles** each (`0x4303B1`, `0x4303EA`).
+  Per particle, in `0x43AAD0` order: x = corpse x − 12 + (rand & 15); y = corpse y −
+  (rand & 15) (the y before the −10); **vx = ((rand & 15) − 8) · 0.1875 + hero vx / 2**;
+  **vy = −(20 + (rand & 31)) · 0.09375** → −1.875 … −4.78 px/tick (`0x4303FE`–`0x430483`).
+  Then 16 frame counters := rand & 15 (`0x4304A2`–`0x4304BE`). **145 `rand()` draws per
+  defeat** with the lemming's walk count [derived: 1 + 32 × 4 + 16].
+- Per tick (`0x4304D0`): vx moves toward 0 by 1/256 (`0x413A80(vx, 0, 0x100)`), **vy +=
+  0.09375** (`0x1800`; `0x2400` when `0x46441C` ≠ 0), x += vx, y += vy, every counter + 1. No
+  collision.
+- Draw (`0x430580`): particle k of a block uses the sprite pair at `0x52C600` for set
+  (DREI, ZWEI, EINS)[k mod 3] and **pose (counter >> 1) & 7** (8 poses, 2 ticks each); the table
+  is filled at each level build from `Lemming` clips `EINS`, `ZWEI`, `DREI` (8 poses each)
+  (`0x40F77A`–`0x40F7EB`). Depth key = the child's (index 1). Released by `0x412C50` when no
+  particle's `0x40AA70` call returned non-zero (off-screen is the reading [H], as §2.22.c).
+
+#### §2.23.f The counter, the thumbs-up and the 50-lemming bonus [V unless marked]
+
+- **When**: the counter `0x52C5A8` changes inside the enemy's update, on the kill tick, before
+  the lemming has moved. The HUD (draw 1 of §2.12.d) shows it mod 100 the same tick.
+- **Thumbs-up**: HUD draw 6 (`0x42A5C5`–`0x42A5F9`) forces `DREI` and, when `0x52C700` ≠ 0,
+  decrements it and draws keyframe 1. Entity draws run in `0x40F040`, which the frame loop calls
+  **once per logic tick** (inside the catch-up loop with `0x461C8C` = 1, which the blit routines read —
+  "pixels skipped" is [H] — and once after it, `0x404C5B`–`0x404CA6`; the draw handler is called
+  at `0x40F396` either way), so the timer counts ticks, not frames: **thumbs-up on the
+  kill tick and the next 59** (60 draws), idle from K+60 [derived]. No sound (no request in the
+  HUD draw `0x42A390`–`0x42A77F` [V by scan]). A kill during the thumbs-up restarts it at 60.
+- **Maximum**: the counter never holds 50: the 50th freed lemming sets the bonus flag and
+  resets it to 0, so the HUD shows 0–49. The flag is latched: further kills count on from 0
+  and a second 50 sets it again (no stacking). Counter and flag survive level loads (§2.12.c).
+- **What the bonus flag does** (context; L1 has 8 enemies, so it cannot happen there):
+  the `Finish` lift (update `0x42AD80`, §2.10.b) turns into `MAIN` `Bonus` clip `PART` with a
+  `0x42B2D0(4)` star puff when the hero is on its plane within 100 px in x and up to 120 px
+  below it (`0x42AEC9`–`0x42AF4F`), and the selector, at the next level change, clears the flag
+  and loads section **0x15 = 21** with the sub-level of a counter `0x59F178` that cycles 0–4
+  (`0x417C5A`–`0x417C8B`). The HUD box's `+0x70` := 0 while the flag is set (§2.12.d draw 4).
+  "A bonus level reached through the end-of-section lift" is the reading [H].
+
+#### §2.23.g The recording next to the code [M unless marked]
+
+`defeat_lemming_original.webm`: 1706 × 933, VP9, **variable frame rate** (144 frames in
+4.586 s, ≈ 31 fps), times from `ffprobe … frame=pts_time`, ticks = seconds × 60. Screen scale
+≈ 3.67 px per game px (HUD digit centres 168 px apart against 184 − 138 = 46 game px). The
+first 60 frames show a weapon-wheel selection and a pot; the defeat is a `SPIN` overlap.
+
+| Event | Frame (t) | Ticks after the kill | Code |
+|---|---|---|---|
+| hero spinning into the crouched enemy; HUD "0", idle figure | 82 (2.632 s) | — | — |
+| **HUD "1", thumbs-up, white `PLOP` burst at the enemy, the freed lemming visible behind the hero** | **83 (2.667 s)** | 0 (≤ 2) | all on the kill tick [V]; lemming and corpse at depth 148, behind the hero's 150 [V] |
+| lemming rising above the hero, arms spread (`CLA1`) | 85–93 | 4–14 | vy −4.0 [V] |
+| coin first visible, above the lemming, then falling | 91 (2.896 s) | ≈ 14 | spawned on the kill tick at vy −6.0 behind the hero and the lemming (depth 148) — hidden until it clears them [H] |
+| lemming on the ground | by 104 (3.327 s) | ≈ 40 | K+32 on level ground [derived]; the spinning hero covers it from frame 86 to 102 and the floor may be lower, so this is not reported as a disagreement |
+| coin touches the hero and vanishes; HUD coins "0" → "1" | 110 (3.535 s) | ≈ 52 | pickup allowed from K+40 [V] |
+| last thumbs-up frame / first idle frame | 114 (3.653 s) / 115 (3.674 s) | **59.2–62.5** | **60** [V] |
+| lemming walks right, hops off the platform edge, lands on the next platform, walks on | 104–143 | 40–114 | walk 2.5 px/tick, hop vy −3.0 at the ledge [V] |
+
+- **Walking speed**: lemming centre 192 → 572 screen px between frames 110 and 134 (camera
+  still: the background tower stays at x 300) = 103.5 game px in 0.722 s = 43.3 ticks →
+  **≈ 2.4 px/tick** against the code's 2.5 (the centre is read by eye on changing poses, ± 15
+  screen px) [M].
+- **Size**: ≈ 135–150 screen px wide while walking → ≈ 37–41 game px, against `CLA3`'s 40–60 px
+  sprites [M].
+- **Sparkles**: small blue stars drift around the kill point for the rest of the capture
+  (≈ 1 s) — the `0x430320` particles.
+- **Not in the capture**: the lemming's leave (`CLA1` again, then `CLA6`), its release, a
+  helmet or `TUMB` kill, a second kill during the thumbs-up.
+
+**The 12 "hidden by design" placements of L1 (`slice`) [M]:** `Parallax` 1, `Music` 1, `Ufos`
+1, `Generator` 4, `Pots` 3, `Start` 1 and the `Generator`-spawned `Henchlemming` at (1018, 320).
+**No lemming is among them, and none can be**: the freed lemming is not a placement; it is
+created at run time from the `MAIN` `Classic` record, and no L1 placement is named `Classic` or
+`Lemming` (the 15 names of §2.12.b). The hidden `Henchlemming` frees a lemming like the others
+once its `Generator` has spawned it.
+
+#### §2.23.h Constants (D5)
+
+| Name | Value | VA | Grade |
+|---|---|---|---|
+| freed-lemming record / first clip | `MAIN` `Classic`, `CLA1` | `0x466984`, `0x42CD4E` | V |
+| update | `0x42CE30` | `0x42CD71` | V |
+| spawn offset | (0, −2) from the enemy's (x, y) | `0x42CD80`–`0x42CD89` | V |
+| spawn vy / vx | −4.0 / trunc(hero vx / 2) (± 0.5 when a coin is made) | `0x42CD8D`, `0x42CD94`–`0x42CD9E`, `0x42CDFB`–`0x42CE13` | V |
+| gravity | +0.25/tick before the move, no cap (air only) | `0x42CE56` | V |
+| walk speed | ±2.5 (set at every landing, by facing) | `0x42CF5B`, `0x42CF67` | V |
+| squat count | 7 ground ticks (`CLA2`) | `0x42CDB3` | V |
+| walk count | 40 + (rand & 63) ground ticks | `0x42CDBD`–`0x42CDCB` | V |
+| landing / step tolerance | 0 ≤ y − floor < 8 (air); y − floor < 8 (ground) | `0x42CF0F`–`0x42CF14`, `0x42D02B`–`0x42D030` | V |
+| hop | vy −3.0, `CLA5` → `CLA4` | `0x42D0A0`, `0x42CF8D` | V |
+| leave | vy −4.0, vx / 2, `CLA1` one-shot (20 ticks) → `CLA6`, depth index 3, vy 1.75 each tick (2.0 px/tick net) | `0x42D06B`–`0x42D09B`, `0x42CEBB`–`0x42CEE1` | V |
+| depth index | 1 (148 on plane 0, behind the hero) → 3 (154, in front) | `0x42CD7C`, `0x42CEC6` | V |
+| despawn class | 1 (160 × 110 margins) | `0x42CD78` | V |
+| HUD flash | 60, one decrement per tick, `Display` `DREI` keyframe 1 | `0x42CD3C`, `0x42A5D3`–`0x42A5E2` | V |
+| counter wrap | 50 → bonus flag `0x59C718`, counter 0 | `0x42CD28`–`0x42CD37` | V |
+| coin | enemy x odd; `Items` `COIN` at (x, y − 16), vy −6.0, vx = 2/3 of the lemming's (C division) | `0x42CDE4`–`0x42CE1E`, `0x42C240` | V |
+| sounds | `0x43` `DIEXPLOS`, `0x39` `YIPPEE` at the lemming; nothing else on this path | `0x42CDD1`, `0x42CDDC` | V |
+| corpse | `Lemming` `PLOP` (5 poses, rate 92), y − 10 | `0x430327`–`0x43036F`, `0x42DE05` | V / M |
+| sparkles | 2 × 16; vx ((r & 15) − 8)·0.1875 + hero vx / 2; vy −(20 + (r & 31))·0.09375; gravity 0.09375; drag 1/256 | `0x4303B1`–`0x430483`, `0x4304D6`–`0x43054E` | V |
+
+#### §2.23.i Builder list (FL33 build card) with `[H]` fallbacks
+
+Engine scope: `kill_enemy` (`engine/hits.py`), the coin entity of FL19 (`engine/moneybag.py`
+`Coin`), the HUD (`engine/hud.py`), `Snapshot`/`restore`. No engine code is in this card.
+
+1. **Entity.** `FreedLemming(x16, y16, vx16, vy16, airborne: bool, squat: int, walk: int, clip:
+   str, pos: int (8.8), one_shot: bool, depth_index: int, mirrored: bool, alive: bool)` in a
+   `GameState.freed` list. Snapshot every field (defaults so older snapshots load).
+2. **Spawn in `kill_enemy`, in the order of §2.23.b:** `killed`, counter (+ bonus at 50),
+   `flash_timer = 60`, then the lemming at (x, y − 2), vy −4.0, vx = C-truncated hero vx16 / 2,
+   mirrored when vx < 0, squat 7, walk 40 + (rand & 63) from `state.rand` [H: the seed is Q66],
+   clip `CLA1` one-shot, depth index 1; then sound events `0x43`, `0x39` at the lemming; then,
+   for odd enemy x, a **real coin** (`moneybag.Coin` at (x, y − 16) with its 40-tick delay,
+   vy −6.0, vx = C-truncated (2 · v′) / 3 where v′ = lemming vx ± 0.5, written back to the
+   lemming) instead of `_add_coins(1)`. A pool limit is not modelled (that the original's child pool
+   is never full in L1 is [H]), so a lemming is always created.
+3. **Per tick** (with the other entities, before the hero, like `step_enemies`): exactly
+   §2.23.c items 1–3, with the engine's existing floor probe (the one the coin uses) for
+   `0x413B90`; the steep-slope turn uses the probe's steep-cell flag; skip the entity-wall
+   probe (inert in L1). Advance the clip with the clip's own rate; `CLA1` one-shot holds its
+   last pose; `CLA5` → `CLA4` on its wrap; `CLA1` end in the leave → `CLA6` + depth 3.
+4. **Release** outside the class-1 window of §2.13.f (camera x − 160 … + 480, y − 110 … + 350);
+   [H] fallback: when y > camera y + 350.
+5. **Draw** `MAIN` `Classic` at (x, y), pose = pos >> 8, mirrored by facing; depth index 1 →
+   **after the enemies, before the hero**; index 3 → **after the hero** (in front of plane 0).
+   Use the palette slot the engine uses for `MAIN` actor art and check it against the
+   recording (green hair, purple robe), not the `anim-clip` default (Q53).
+6. **HUD**: draw 1 shows `state.freed_lemmings` (live, mod 100); draw 6 shows `Display` `DREI`
+   keyframe 1 while `flash_timer` > 0 and decrements `flash_timer` once per tick (do it in the
+   tick, not the renderer, so `slice` and `play` agree and the snapshot carries it).
+7. **Corpse** (cosmetic, may be a second card): `Lemming` `PLOP` at (x, y − 10) for 14 ticks and
+   the 32 sparkles of §2.23.e (145 draws of `state.rand` per kill, in that order, if the
+   sparkles are modelled; otherwise only the 1 draw of the walk count — record which).
+8. **Not in this card**: the bonus consequences (the `Finish` lift's `Bonus` `PART`, section
+   21) — L1 cannot reach 50; the other seven enemy kinds.
+
+**Known-answer tests (synthetic level, no game bytes):**
+- Kill on flat floor, enemy at x = 100 (even), hero vx16 = 0: counter 0 → 1 on the kill tick,
+  `flash_timer` 60, **no coin**; lemming at y − 2, vx 0, vy −4.0, clip `CLA1`, not mirrored;
+  it lands on the **32nd** update (y = floor, vy 0) with vx = **+2.5** and clip `CLA2`;
+  `CLA3` from the 8th ground tick.
+- Same with x = 101 (odd) and hero vx16 = −0x30000 (−3.0): lemming vx −1.5 → **−2.0** after the
+  coin, mirrored; coin at (101, y − 16), **vx16 = −87381** (C truncation of −262144 / 3), vy
+  −6.0, delay 40; the coin count is unchanged until a pickup.
+- Rounding: hero vx16 = −3 → lemming vx16 = **−1** (C), not −2 (Python `>>`).
+- Walk count forced to 40: **40 ground ticks × 2.5 = 100 px** on flat floor, then vy −4.0, vx
+  ±1.25, `CLA1`; 20 ticks later `CLA6`, depth index 3, and from then on y grows by exactly
+  **2.0 px/tick** with no floor stopping it.
+- A one-cell (16 px) step up in the path → hop with vy −3.0 and `CLA5`; walking off a ledge →
+  the same hop; landing resets |vx| to 2.5.
+- HUD: `DREI` keyframe 1 on the kill tick and the next 59 ticks, keyframe 0 on K+60; a second
+  kill at K+30 → keyframe 1 until K+89. The freed digits read "1" from the kill tick.
+- 50 kills → counter 0 and `bonus_flag` set; the 51st → counter 1, flag still set.
+- `Snapshot` round-trip mid-walk restores the same position after 10 more ticks.
+
+#### §2.23.j What stays open
+
+Q70: a retail recording of a lemming's leave (`CLA1` + `CLA6`) and of a helmet or `TUMB` kill;
+whether a child created during the entity update is first updated on the same tick (the
+timeline above assumes the next); the meaning of `+0x58` bit `0x80000`; what the bonus section
+21 is and how the `Bonus` `PART` lift plays; the `rand()` seed (Q66); the palette slot of
+`MAIN` actor art (Q53).
+
+### 2.24 The `Pots` lid and hop, and the palette slot of every clip the engine draws (2026-12-05, FL37)
+
+Two open points from FIX-F (PR #127). Grades: **[V]** read from `LOMAX.EXE` at the cited VAs;
+**[M]** measured from the user's install with a read-only scratch probe (names, integers and
+my own viewing of the sprites; no pixel, frame or hash is in this repository); **[derived]**
+arithmetic from [V]/[M] (an exact fixed-point re-implementation of the two handlers, scratch);
+**[H]** a hypothesis. The reference screenshot is the maintainer's, outside Git.
+
+**Reproduce** (scratch, outside the repository): `objdump -d -M intel --no-show-raw-insn
+"$LOMAX_GAME_DIR/LOMAX.EXE" > lomax.asm`; `awk '$1=="42c060:"{p=1} $1=="42c2e0:"{exit} p'`
+(pot update) and `awk '$1=="42c5f0:"{p=1} $1=="42c660:"{exit} p'` (lid); a read-only probe over
+`wld.parse_file` + `anim_nmy.decode_nmy` printing every clip's keyframes and the slot of the
+`ANIM` chunk each resolves to. It reproduced five known answers first (§2.11.e: sky 4, birds 7,
+hero 0) [M].
+
+#### §2.24.a The lid is not an entity at rest: it is baked into `CLAY`'s poses [V + M]
+
+- **The `LID` clip is created once, at the hit.** The string `"LID "` (`0x4C494420`) is pushed
+  at exactly one place in the executable, `0x42C0E5` (the child spawned by the hit,
+  `0x42C0C9`–`0x42C132`, §2.14.h) [V by scan]. Nothing creates it for an unopened pot, the pot's
+  init (`0x42BEE0`–`0x42C047`) attaches only `ROCK` (flag `0x2000`), and the pot never sets the
+  per-layer callback slot `+0x1C`. Every `CLAY` keyframe has flags `0x0680` (layer 0, last of its
+  pose): no second layer exists [M]. **So the original draws no separate lid on a resting pot.**
+- **The lid you see is part of `CLAY`'s art [M].** `Krug` (`MAIN`, bank `0x100`) has 4 clips,
+  all in palette slot 6: `CLAY` 12 keyframes (rate 111), `LID` 16 (rate 96), `BOOM` 7 (rate 64),
+  `ROCK` 4 (rate 64). `CLAY` keyframe 0 is the non-art contact point (sprite byte 169, step 0,
+  flags `0x0002`; unresolved in the bank). The rest: kf1 and kf8 are the **open pot** (same
+  sprite, step 3, 36×28, offset (−15, −27)); kf2/kf7 (32×40, (−14, −39)), kf3/kf6 (28×49,
+  (−11, −48)), kf4/kf5 (20×65, (−9, −64)) are the pot **with a domed lid and knob**, stretched
+  taller; kf9/kf11 (44×27, (−19, −26)) the same squashed; kf10 (60×17, (−27, −17)) flat.
+  Offsets are (dx, dy) of the top-left from the origin (§2.6.2 c). Compositing `LID` kf0 (28×14,
+  (−13, −18)) over kf1 lands the lid in the middle of the body, which is wrong — the `LID` clip
+  is only for the flying lid. FIX-A's "pose 0 = kf1 = the rest pose" (§2.14.h) draws the one
+  frame **without** a lid; that is why the playtest saw a pot "with a lid" and the engine none.
+- **The pot is never at rest [V code, H visible].** The pre-hit update `0x42C060` runs the hop
+  every tick (the hit test `0x413E40` first, `0x42C067`): y ≥ the placement y (`+0x7C`) adds
+  gravity `0x4000` (0.25), else none (`0x42C184`–`0x42C18D`); `vy` starts at −4.0 (`0x42C03C`);
+  the pose is chosen from `vy` (`0x42C1A4`–`0x42C1C5`): `vy` < −3.0 → pose 2, < 0 → 3, < 2.0 →
+  5, else 6; on landing (`vy` > 0 and y ≥ rest, `0x42C1CD`–`0x42C1F3`) y := rest, `vy` := −5.0,
+  timer `+0x80` := 24, sound `0x3E`; while the timer runs there is no motion and the pose follows
+  the timer (`0x42C13C`–`0x42C1C8`, table `0x42C224`, jump table `0x42C208`): timer 24 → pose
+  7, 20 → 8, 16 → 9, 12 → 10, 8 → 0 (the contact keyframe: nothing drawn), 4 → 1, other values
+  keep the pose. With flag `0x2000` (all three L1 pots) the pot starts 40 px low (`0x42C00C`–
+  `0x42C020`) and rises at −4.0 with no gravity until it reaches its y. [derived] (`pot_sim.py`,
+  rest y = 100): **no `ROCK`**: bounces at ticks 31, 94, 157, …; first hop apex −30 px, later
+  hops −48 px; one steady cycle 63 ticks with poses {0: 4, 1: 4, 2: 7, 3: 12, 5: 8, 6: 12, 7: 4,
+  8: 4, 9: 4, 10: 4} ticks. **`ROCK`**: bounces at 41, 104, 167, … (same cycle). Whether the
+  retail pot visibly hops forever on L1 is the one thing no recording here shows: the code has no
+  guard, but a recording is the falsifier (**Q71**).
+- **Depth [V].** Pot: depth index `+0x60` := 0 (`0x42C032`) → plane depth + 3; despawn class
+  `+0x62` := 3 at init, 2 after the hit (`0x42BFE0`, `0x42C0A0`). The lid child: depth index 1 →
+  plane depth + 4 (`0x42C118`, table `0x464B48` §2.11.a), i.e. **in front of the pot** and not
+  behind the hero (150).
+
+#### §2.24.b The lid's flight when the pot is hit [V unless marked]
+
+- **Spawn** (`0x42C0C9`–`0x42C132`): `0x412800(pot, 0)` copies the pot's record (so the clips are
+  `Krug`'s) and position; clip `LID` via `0x416140`; update `0x42C5F0`; `+0x62` := 0 (despawn
+  class 0, margin 80 × 80, §2.13.f); `+0x58` |= `0x80000`; **y := pot y − 8**; **vy := −6.0**
+  (`0xFFFA0000`); depth index 1; **vx := +2.0** when the hero's vx `0x59F24C` ≥ 0, else −2.0.
+  No sound at the spawn (the hit's `0x11` is the pot's, §2.21).
+- **Per tick** (`0x42C5F0`): `0x4161B0` advances the clip (looping, flag `0x1` clear); vx
+  approaches 0 by `0x200` (1/128 px/tick; `0x413A80`, `0x42C602`–`0x42C612`); vy += `0x3800`
+  (0.21875; `0x4800` only if `0x46441C` ≠ 0, which is 0 in the file, §2.12.b); x += vx, y += vy
+  (`0x42C631`–`0x42C651`). **No timer and no removal** (no `0x412B80`/`0x412C50` in
+  `0x42C5F0`–`0x42C65F` [V by scan]): it lives until the class-0 window releases it.
+- **Spin** [derived + H]: `LID` has 16 poses (one keyframe each, 28 wide; heights 14, 16, 22, 24,
+  22, 16, 14, 10, 14, 17, 22, 24, 22, 17, 14, 10 [M]: face-on, edge-on, underside, edge-on). The
+  clip counter `+0x6A`/`+0x6B` gains `+0x68` per tick (`0x4161BB`–`0x4161C3`); if `+0x68` is the
+  clip rate 96 [H], the lid shows pose (96·n >> 8) mod 16 at tick n: 0.375 pose/tick, one turn per
+  42.7 ticks.
+- **Trajectory** [derived] (spawn at pot y − 8, `0x4800` flag off): after tick 1 dy −6, dx +1.99;
+  apex **80 px above the spawn at tick 26**; back at the spawn height at tick 54; 40 px below it
+  at tick 60; vx 1.53 at tick 60, 0 at tick 256.
+- **Second hit (shatter)** is §2.14.h (sound `0x1C`, `BOOM`). New [M]: `BOOM` is **one pose of 7
+  pieces**, all slot 6; (sprite step, dx, dy, w×h): (12, −2, −14, 16×11), (11, −12, −17, 16×12),
+  (9, 1, −27, 20×24), (8, −14, −16, 20×15), (7, −16, −27, 20×22), (10, −15, −13, 20×14), (13, −4,
+  −11, 20×12, last). The pieces' motion is `0x430840`, not read here (Q71).
+
+#### §2.24.c Palette slot per clip: measured vs the engine [M]
+
+Slot = the `ANIM` chunk's `flags & 0x7FFF` of every sprite a clip references (§2.11.e); engine
+= `main` + PR #127 (sprites in their chunk's own slot for the placed objects, slot 0 for the
+rest). `MAIN` = `MAIN.WLD`, `MED` = `MEDIEVAL.WLD`.
+
+| Clip(s) the engine draws on L1 | Measured slot | Engine | |
+|---|---|---|---|
+| `MAIN Hero` every clip the engine selects (`STA1` … `FLO2`, `TUMB`, `SPIN`, `OUCH`, `OHNO`, …) | 0 | 0 | ok |
+| `MED Henchlemming` `STAY`, `JUMP` | 0 | 0 | ok |
+| `MAIN Helmet` `EINS`–`VIER`; `MAIN Items` `HELM`, `COIN` | 0 | 0 / own | ok |
+| `MED Lorock` `HAT`, `APPE`, `LAND`, `EXHA`, `TALK`, `STAY`, `BLAH`, `DISA` | 0 | 0 | ok |
+| `MED Lorock` `STAR` | 9 | own (9) | ok |
+| `MAIN Trapdoor` `EINS`, `ZWEI` | 0 | 0 | ok |
+| `MAIN Display` (`EINS`–`VIER`, `HELM`, `KLEI`, `GROS`), `MAIN Icons` | 0 | 0 | ok |
+| `MAIN Krug` `CLAY`, `LID`, `BOOM`, `ROCK`; `MED Jumppad`, `Rope`, `Moneybag` | 6 | own (6) | ok |
+| `MED Birds` 7; `MED Ufos` 8; `MED Beestjes` 8 | 7 / 8 | own | ok |
+| **`MAIN Trapdoor` `PUFF`** (the entry puff) | **7** | 0 | **mismatch** |
+| **`MAIN Inserts` `ZWEI`** (the `LET'S GO!` banner) | **6** | 0 | **mismatch** |
+| **`MAIN Cset` `CSET`** (the text-box font) | **6** | 0 | **mismatch** |
+
+Not drawn by the engine yet, slots for the builders: `MAIN Classic` `CLA1`–`CLA5` 7, **`CLA6`
+7 and 8 (two sprites, two slots in one clip)**; `MAIN Hero` `PLOP`, `PLO2` 7, `BOOM` 6, `BUI2` 6;
+`MAIN Lemming` `PLOP` 7, `EINS`–`DREI` 9; `MAIN Confetti` `CON1`–`CON8` 8; `MAIN Explosions`
+`EINS`/`ZWEI`/`DEB1`/`DEB2` 9, `TAI1`/`TAI2` 8; `MAIN Dust` `EINS` 6, `ZWEI` 8; `MAIN Items`
+`STAR`/`TAIL` 9, `UP` 7; `MAIN Cset` `WIN1` 7, `WIN2` 6 (the text-box pieces, §2.18). The
+`Display` thumbs-up (`DREI`) is slot 0, like the rest of the HUD. **FIX-F's list "Henchlemming /
+helmet / Lorock hat / trapdoor / puff / HUD still slot 0" is right for every item but the puff;
+the banner and the font are the two it did not list.** Mixed-slot clips (`CLA6`) need the slot
+per sprite, not per clip (`SpriteClip.palette_slot` holds one).
+
+#### §2.24.d Builder list, fix list and known-answer tests
+
+1. **Pot art** — replace "pose 0" by the 11 art keyframes of §2.24.a, driven by the §2.24.a hop
+   (per-tick `vy`/timer → pose index; pose 0 draws nothing); sound `0x3E` per bounce; stop the hop
+   at the hit. No separate lid at rest.
+2. **Lid** — on a hit spawn a `LID` child (§2.24.b); draw it one depth step in front of the pot.
+3. **Slot fixes (one line each)**: `Trapdoor` `PUFF` through slot 7 (`load_text_box_clips`,
+   `draw_puff`); `Inserts` `ZWEI` banner through slot 6 (`load_entry_clips`, `draw_banner`);
+   `Cset` `CSET` font through slot 6 (`load_text_box_clips`, `draw_text_boxes`) — pass
+   `slot=True` to `_sprite_clip` and draw through `slot_palettes`, as FIX-F did for the pot.
+4. **Known-answer tests** [derived, `pot_sim.py`]: no-`ROCK` pot, rest y 100: bounce (sound
+   `0x3E`) at ticks 31, 94, 157; poses ticks 1–3 → 2, 4–15 → 3, 16–23 → 5, 24–31 → 6, 32–35 → 7,
+   36–39 → 8, 40–43 → 9, 44–47 → 10, 48–51 → 0, 52–55 → 1, then 56–62 → 2…; dy at tick 1, 8, 15,
+   30, 31 = −4, −23, −30, −4, 0; `ROCK` pot: first bounce at tick 41. Lid: spawn y = pot y − 8,
+   vy −6.0, vx +2.0 for hero vx ≥ 0 (−2.0 otherwise); after tick 1 (dx, dy) = (+1, −6); apex −80
+   at tick 26; back at 0 on tick 54. Slots: every row of §2.24.c with `Krug` = 6, `PUFF` = 7,
+   `Inserts` `ZWEI` = 6, `Cset` `CSET` = 6 (the test builds a synthetic `ANIM` header with flags
+   `0x0007` and asserts the clip's slot, no game data).
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 
