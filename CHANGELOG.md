@@ -18,6 +18,9 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 - HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
   parts; maintainer direction, not original draw order).
+- Wizard-hat sparkles (`Lorock` `STAR`) now use their own blue palette slot and the original's
+  draw origin (frame `d`/`e` instead of keyframe `dx`/`dy`), moving them ~7 px right and ~8 px
+  down relative to before.
 
 ### Added
 
