@@ -21,6 +21,16 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **What a defeated enemy becomes (FL33), docs only.** New `docs/file-formats.md` §2.23
+  (Q70), read from `LOMAX.EXE` and checked against the maintainer's recording: every defeat
+  spawns a `MAIN` `Classic` lemming (update `0x42CE30`) that jumps out, walks away at
+  2.5 px/tick for 40–103 ground ticks, hops steps and ledges, then leaves floating down under
+  an umbrella (`CLA6`) in front of the scenery; the freed counter and the HUD `DREI`
+  thumbs-up (60 ticks, restarted by each kill) change on the kill tick; the odd-x coin is the
+  ordinary bouncing coin with vy −6.0; the corpse is a `Lemming` `PLOP` burst plus 32
+  sparkles; the 50-lemming bonus flag's effect. Includes a builder list and known-answer
+  tests; §2.12.a/c/d, §2.13.g and §2.14.h now point to it (and §2.14.h notes that a full
+  pool drops the coin too).
 - **The hero's death sequence (FL32), docs only.** New `docs/file-formats.md` §2.22 (Q69),
   read from `LOMAX.EXE`: `OHNO` loops for the 49 ticks before death timer 250, then the hero
   is hidden and `0x42FFB0` spawns the `PLOP` burst and 96 `Confetti` particles with sound
