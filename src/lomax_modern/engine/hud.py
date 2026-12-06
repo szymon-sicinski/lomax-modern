@@ -42,9 +42,6 @@ ICONS_RECORD = "Icons"
 #: a halving of each RGB565 channel.
 DIM_MASK = 0x7BEF
 
-#: Initial (non-live) value [V from L1's first frame, §2.12.d].
-INITIAL_FREED_LEMMINGS = 0
-
 
 @dataclass(frozen=True)
 class HudSprite:
@@ -96,6 +93,8 @@ class HudPart:
     tens_origin: tuple[int, int] | None = None
     source: Callable[[GameState], int] | None = None
     pose: Callable[[int], int] = lambda _tick: 0
+    #: Pose from the state instead of the tick (the thumbs-up follows the flash timer).
+    pose_of: Callable[[GameState], int] | None = None
     dim: bool = False
     stacked: bool = False
     vflip_layers: frozenset[int] = frozenset()
@@ -167,8 +166,13 @@ def _coins(state: GameState) -> int:
     return max(0, state.coins)
 
 
-def _freed(_state: GameState) -> int:
-    return INITIAL_FREED_LEMMINGS
+def _freed(state: GameState) -> int:
+    return state.freed_lemmings  # FL36: live, shown mod 100 (§2.23.f)
+
+
+def _thumbs_up(state: GameState) -> int:
+    """``Display`` ``DREI`` keyframe 1 (the thumbs-up) while the flash timer runs (§2.23.f)."""
+    return 1 if state.flash_timer > 0 else 0
 
 
 def _weapon(state: GameState) -> int:
@@ -203,7 +207,7 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
     ),
     HudElement(
         "lemmings",
-        False,
+        True,
         (
             HudPart(1, "Display.KLEI", "digits", (138, 41), (133, 41), _freed),
             HudPart(
@@ -224,10 +228,10 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 when=_spare_helmet,
                 optional=True,
             ),
-            HudPart(6, "Display.DREI", "sprite", (130, 51)),
+            HudPart(6, "Display.DREI", "sprite", (130, 51), pose_of=_thumbs_up),
         ),
         _freed,
-        note="figure Display.DREI pose 0 + freed count + box Display.EINS "
+        note="figure Display.DREI pose 0 (pose 1, the thumbs-up, while the flash timer runs) + freed count + box Display.EINS "
         "(frame bottom half flipped vertically in place [H], "
         "BONUS text only when bonus_level [H]); "
         "spare helmet Display.HELM (draw 5) drawn when spare_helmet is set",
@@ -399,7 +403,7 @@ class Hud:
                     vw,
                     vh,
                     clip,
-                    part.pose(tick),
+                    part.pose_of(state) if part.pose_of is not None else part.pose(tick),
                     part.origin,
                     part.dim_of(state) if part.dim_of is not None else part.dim,
                     part.stacked,
@@ -459,7 +463,7 @@ class Hud:
         lines.append(f"hud: spare helmet {int(_spare_helmet(state))}")
         lines.append(
             "  digit -> pose mapping (pose = digit) [H]; face/box/greying meanings [H]; "
-            "flash timer 0x52C700 and 50 Hz mode not modelled"
+            "50 Hz mode not modelled"
         )
         return "\n".join(lines)
 

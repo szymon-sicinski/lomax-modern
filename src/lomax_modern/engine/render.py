@@ -47,6 +47,7 @@ from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
 from .entry import _blit_layers, apply_fade, draw_banner, draw_puff, draw_trapdoor
 from .jumppad import pad_draw_sprites
+from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import CELL_PX, Level
 from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
@@ -871,6 +872,7 @@ def render_tiles(
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_pots(fb, level, state, palettes, cam_x, cam_y)
     draw_moneybags(fb, level, state, palettes, cam_x, cam_y)
+    draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
@@ -932,6 +934,7 @@ def render_tiles(
             fb.fill_rect(sx, top, state.player.width, sy + state.player.height - top, COLOUR_PLAYER)
 
     draw_puff(fb, state, sprite_palette, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
+    draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_FRONT)  # FL36: the umbrella, depth 154
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     # FL28: the wizard's text box, in screen space, before the HUD.

@@ -8,6 +8,16 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Freed lemming on enemy defeat (FL36, §2.23): a `SPIN`/helmet/`TUMB` kill now spawns the
+  `Classic` lemming (jump, 7-tick squat, 40-103 ground ticks at 2.5 px/tick, hops over steps and
+  off ledges, then a `CLA1` leave and the `CLA6` umbrella at 2.0 px/tick, released by the class-1
+  window), a real coin entity for an odd enemy x (the coin counter moves on pickup only, replacing
+  the direct `+1`), the `PLOP` corpse with its 32 sparkles, and a live HUD: the freed digits show
+  the counter and `Display` `DREI` keyframe 1 (thumbs-up) is drawn for 60 ticks from the kill
+  tick. Own random stream (`LEMMING_SEED`, never the hero's), 61-slot pool shared with coins and
+  `Ufos` bugs (full: no lemming, sounds or coin), all of it in `Snapshot`. `slice` prints
+  `lemming: freed at tick ...`, `lemming: left at tick ...` and the coin line per kill. The 50th
+  freed lemming sets `bonus_flag` only; the bonus level is not modelled.
 - `play` sound effects (FL34, §2.21.g): the engine's sound events are played through SDL2_mixer
   (ctypes, no new dependency) from the install's `SFX/*.WAV`, read-only and loaded on first use,
   with the §2.21.c volume/pan rule, 16 voices and no stealing, the two loops, and the rate
