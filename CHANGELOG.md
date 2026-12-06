@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Pots in play (FL38, §2.24): a closed `Pots` hops (63-tick cycle, `CLAY` lid-bearing poses, sound `0x3E` per bounce; flag-`0x2000` pots rise from 40 px below, first bounce at tick 41), the hit stops the hop, spawns the flying `LID` (`Krug` `LID`, vy −6, vx ±2, drawn in front of the pot) and switches the pot to the open keyframe 1; "visible at rest, lid opens after the attack" is the maintainer's ground truth [M] (Q71). New `slice` lines `pots: pose p, hop cycle ok` and `lid: spawned at tick N`. Snapshots carry the hop and lids (old ones load with defaults).
 - Hero death burst (FL35, §2.22): OHNO plays until the burst tick (engine T+50; the original's T+49, recorded not changed), then the hero is hidden (entity flag 0x4) until the respawn, the `Hero` `PLOP` sprite (5 poses, 18 visible ticks) and 6 x 16 = 96 `Confetti` `CON1`-`CON8` particles spawn (own MSVC `rand()` stream, seed [H], in `Snapshot`, never the gameplay RNG; new `engine/confetti.py`) and `DIEXPLOS` is emitted. `slice` prints `death: burst at tick N, 96 particles` and `death: hero hidden at tick N`. Art is read from the user's `MAIN.WLD` at run time only.
 
 - `play` sound effects (FL34, §2.21.g): the engine's sound events are played through SDL2_mixer
@@ -26,6 +27,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Palette slots (FL38, §2.24.c): the entry puff (`Trapdoor` `PUFF`) is drawn through slot 7, the `LET'S GO!` banner (`Inserts` `ZWEI`) and the text-box font (`Cset` `CSET`) through slot 6, each from its `ANIM` chunk.
 - HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
   parts; maintainer direction, not original draw order).
 - Wizard-hat sparkles (`Lorock` `STAR`) now use their own blue palette slot and the original's

@@ -151,6 +151,11 @@ from .moneybag import (
     restore_moneybags,
     step_moneybags,
 )
+from .pot_hop import (  # hotspot: FL38 pots in play
+    capture_pot_hops,
+    restore_pot_hops,
+    step_pots_in_play,
+)
 from .rope import (
     capture_ropes,
     new_ropes,
@@ -1045,6 +1050,7 @@ class GameState:
                 self.flash_timer -= 1
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             step_pots(self)
+            step_pots_in_play(self)  # hotspot: FL38 lids, then the hop (stops once hit)
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
@@ -1457,6 +1463,9 @@ class Snapshot:
     hidden_tick: int = -1
     #: FL31: the armed sound retrigger locks, sorted ``(id, ticks left)`` pairs.
     sound_locks: tuple[tuple[int, int], ...] = ()
+    #: FL38 (§2.24): per pot the hop tuple and the live lids (:func:`pot_hop.capture_pot_hops`).
+    pot_hops: tuple[tuple[int, ...], ...] = ()
+    lids: tuple[tuple[int, ...], ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1534,6 +1543,8 @@ class Snapshot:
             "burst_tick": self.burst_tick,
             "hidden_tick": self.hidden_tick,
             "sound_locks": [list(pair) for pair in self.sound_locks],
+            "pot_hops": [list(h) for h in self.pot_hops],
+            "lids": [list(lid) for lid in self.lids],
         }
 
     @classmethod
@@ -1614,6 +1625,8 @@ class Snapshot:
             burst_tick=data.get("burst_tick", -1),
             hidden_tick=data.get("hidden_tick", -1),
             sound_locks=tuple((int(i), int(n)) for i, n in data.get("sound_locks", ())),
+            pot_hops=tuple(tuple(h) for h in data.get("pot_hops", ())),
+            lids=tuple(tuple(lid) for lid in data.get("lids", ())),
         )
 
 
@@ -1682,6 +1695,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_lorocks(state),
         **capture_entry(state),
         **capture_burst(state),  # hotspot: FL35
+        **capture_pot_hops(state),  # hotspot: FL38
         sound_locks=tuple(sorted(state.sound_locks.items())),
     )
 
@@ -1762,4 +1776,5 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_lorocks(state, snapshot)
     restore_entry(state, snapshot)
     restore_burst(state, snapshot)  # hotspot: FL35
+    restore_pot_hops(state, snapshot)  # hotspot: FL38
     state.sound_locks = dict(snapshot.sound_locks)

@@ -51,6 +51,7 @@ from .jumppad import pad_draw_sprites
 from .level import CELL_PX, Level
 from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
+from .pot_hop import draw_lids, pot_art
 from .state import CameraRig, GameState, select_clip
 
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
@@ -396,8 +397,10 @@ def draw_enemies(
 def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) -> None:
     """Blit each live ``Pots`` as ``Krug`` ``CLAY`` pose 0 at its placement origin (§2.14.h).
 
-    Opened pots (state 1/2) stay at pose 0; the lid fly-off, stretch/squash hop, ROCK and
-    BOOM debris are not drawn [H].  Nothing is drawn without the clip or once shattered.
+    A closed pot draws its hop pose at the hop y (FL38, §2.24.a; pose 0 draws nothing); opened
+    pots (state 1/2) draw keyframe 1 (``poses[0]``, the open pot) at the placement; the lid
+    flight is :func:`pot_hop.draw_lids`.  BOOM debris is not drawn [H].  Nothing is drawn
+    without the clip or once shattered.
     ``palette`` is a palette or a :func:`slot_palettes` map; the clip's own slot is used.
     """
     clip = level.pot_clip
@@ -408,7 +411,9 @@ def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) ->
     for pot in state.entities.pots:
         if not pot.exists or pot.state == 3:  # hits.POT_SHATTERED
             continue
-        _blit_layers(fb, clip.poses[0], palette, pot.x - cam_x, pot.y - cam_y)
+        index, dy = pot_art(pot, len(clip.poses))
+        if index is not None:
+            _blit_layers(fb, clip.poses[index], palette, pot.x - cam_x, pot.y + dy - cam_y)
 
 
 def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: int) -> None:
@@ -871,6 +876,7 @@ def render_tiles(
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_pots(fb, level, state, palettes, cam_x, cam_y)
+    draw_lids(fb, level, state, palettes, cam_x, cam_y)  # FL38: in front of the pot
     draw_moneybags(fb, level, state, palettes, cam_x, cam_y)
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
@@ -935,12 +941,12 @@ def render_tiles(
         if top < sy + state.player.height:
             fb.fill_rect(sx, top, state.player.width, sy + state.player.height - top, COLOUR_PLAYER)
 
-    draw_puff(fb, state, sprite_palette, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
+    draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     # FL28: the wizard's text box, in screen space, before the HUD.
-    draw_text_boxes(fb, level, state, sprite_palette)
-    draw_banner(fb, state, sprite_palette)  # LET'S GO!, screen space (FL30)
+    draw_text_boxes(fb, level, state, palettes)
+    draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:

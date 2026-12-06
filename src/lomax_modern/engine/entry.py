@@ -414,6 +414,11 @@ def _blit_layers(fb, layers, palette, x: int, y: int) -> None:
         )
 
 
+def clip_palette(palette, clip):
+    """``palette`` itself, or - when it is a :func:`render.slot_palettes` map - the clip's slot."""
+    return palette(clip.palette_slot) if callable(palette) else palette
+
+
 def draw_trapdoor(
     fb: Framebuffer, state: GameState, palette: Palette565, cam_x: int, cam_y: int
 ) -> None:
@@ -442,7 +447,7 @@ def draw_puff(
     rate = clip.rate if clip.rate > 0 else EINS_FALLBACK_RATE
     pose = min(entry.puff_age * rate // POSE_UNIT, len(clip.poses) - 1)
     _blit_layers(
-        fb, clip.poses[pose], palette, entry.puff_x - cam_x, entry.puff_y - cam_y
+        fb, clip.poses[pose], clip_palette(palette, clip), entry.puff_x - cam_x, entry.puff_y - cam_y
     )
 
 
@@ -459,7 +464,7 @@ def draw_banner(fb: Framebuffer, state: GameState, palette: Palette565) -> None:
     shift = (fb.width - 320) // 2
     rate = clip.rate if clip.rate > 0 else EINS_FALLBACK_RATE
     pose = ((BANNER_TICKS - entry.banner_ttl) * rate // POSE_UNIT) % len(clip.poses)
-    _blit_layers(fb, clip.poses[pose], palette, BANNER_X + shift, BANNER_Y)
+    _blit_layers(fb, clip.poses[pose], clip_palette(palette, clip), BANNER_X + shift, BANNER_Y)
 
 
 def apply_fade(fb: Framebuffer, state: GameState) -> None:

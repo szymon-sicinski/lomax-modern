@@ -167,7 +167,7 @@ def _draw_kind(kind: str, level, state, fb) -> set[int]:
         return {50}
     assert kind == "pots"
     pots = SimpleNamespace(
-        entities=SimpleNamespace(pots=[SimpleNamespace(exists=True, state=0, x=9, y=9)])
+        entities=SimpleNamespace(pots=[SimpleNamespace(exists=True, state=0, x=9, y=9, hop_pose=1, hop_dy=0, hop_started=True, rising=False)])
     )
     draw_pots(fb, level, pots, pals, 0, 0)
     return {70}
@@ -313,3 +313,84 @@ def test_coins_draw_the_coin_clip_not_the_marker_and_loop(tmp_path: Path) -> Non
         assert COLOUR_COIN not in fb.pixels
         assert _colours(fb) == {words[(tick * rate >> 8) % COIN_POSES]}
         assert fb.pixel(100 - 1, 100 - 3) != FILL  # coin origin + (dx, dy)
+
+
+# --- FL38 (§2.24.c): PUFF slot 7, the LET'S GO! banner and the Cset font slot 6 -----------------
+
+
+def _main_world(tmp_path: Path) -> Path:
+    """A synthetic ``MAIN.WLD``: PUFF (flags 7), CSET/ZWEI/LID (flags 6), trapdoor EINS (0).
+
+    Keyframes name sprites 1-based (type index + 1), like the other fixtures here.
+    """
+    records = (
+        ("Trapdoor", 0, (("PUFF", ((1, 1, 0, 0, 0x80),)), ("EINS", ((5, 1, 0, 0, 0x80),)))),
+        ("Cset", 0, (("CSET", tuple((2, i + 1, 0, 0, 0x80) for i in range(40))),)),
+        ("Inserts", 0, (("ZWEI", ((3, 1, 0, 0, 0x80),)),)),
+        ("Krug", 0, (("LID", tuple((4, i + 1, 0, 0, 0x80) for i in range(16))),)),
+    )
+    sprites = (
+        _sprite(0, _px(60, 1), 7),
+        _sprite(1, _px(80, 40), 6),
+        _sprite(2, _px(120, 1), 6),
+        _sprite(3, _px(140, 16), 6),
+        _sprite(4, _px(200, 1), 0),
+    )
+    path = tmp_path / "MAIN.WLD"
+    path.write_bytes(backdrop_world([{"w": 4, "h": 4}], records=records, sprites=sprites))
+    return path
+
+
+def test_clips_carry_the_slot_of_their_anim_chunk(tmp_path: Path) -> None:
+    from lomax_modern.engine.level import (
+        load_entry_clips,
+        load_lid_clip,
+        load_text_box_clips,
+    )
+
+    main = _main_world(tmp_path)
+    font, puff = load_text_box_clips(main)
+    entry = load_entry_clips(main)
+    assert (puff.palette_slot, font.palette_slot) == (7, 6)
+    assert entry["BANNER"].palette_slot == 6
+    assert entry["EINS"].palette_slot is None  # the trapdoor stays slot 0
+    lid = load_lid_clip(main)
+    assert len(lid.poses) == 16 and lid.palette_slot == 6
+
+
+def test_puff_banner_and_font_draw_through_their_slot(tmp_path: Path) -> None:
+    from lomax_modern.engine.entry import BANNER_TICKS, draw_banner, draw_puff
+    from lomax_modern.engine.level import load_entry_clips, load_text_box_clips
+    from lomax_modern.engine.lorock import draw_text_boxes
+
+    level = _level(tmp_path, 0)
+    main = _main_world(tmp_path)
+    font, puff = load_text_box_clips(main)
+    clips = load_entry_clips(main)
+    level = dataclasses.replace(
+        level, cset_font=font, puff_clip=puff, entry_clips={"BANNER": clips["BANNER"]}
+    )
+    pals = _palettes(level)
+    plain = head_palette565(_head(level), 0)
+    entry = SimpleNamespace(
+        puff_age=0, puff_x=20, puff_y=20, banner_ttl=BANNER_TICKS, box_visible=False
+    )
+    box = SimpleNamespace(spawned=True, box_alive=True, box_visible=True, lines=[b"A"])
+    state = SimpleNamespace(
+        level=level, entry=entry, entities=SimpleNamespace(lorocks=[box])
+    )
+    cases = (
+        (7, 60, lambda fb, p: draw_puff(fb, state, p, 0, 0)),
+        (6, 120, lambda fb, p: draw_banner(fb, state, p)),
+        (6, 80, lambda fb, p: draw_text_boxes(fb, level, state, p)),  # 'A' = CSET key 0
+    )
+    for slot, index, draw in cases:
+        want = head_palette565(_head(level), slot).word(index)
+        old = head_palette565(_head(level), 0).word(index)
+        assert want != old
+        fb = _fb()
+        draw(fb, pals)  # the slot map: the clip's own slot
+        assert want in fb.pixels and old not in fb.pixels
+        fb = _fb()
+        draw(fb, plain)  # a plain palette is still accepted: every sprite uses it
+        assert old in fb.pixels and want not in fb.pixels

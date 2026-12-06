@@ -1,4 +1,8 @@
-"""FIX-A: a live ``Pots`` is drawn as ``Krug`` ``CLAY`` pose 0 (§2.14.h).  Synthetic only."""
+"""FIX-A: a live ``Pots`` is drawn from ``Krug`` ``CLAY`` (§2.14.h).  Synthetic only.
+
+FL38: an opened pot is ``poses[0]`` (keyframe 1); a closed one draws its hop pose, which at tick 0
+is keyframe 2 = ``poses[1]``, so these expectations pick the pose by the pot's state.
+"""
 
 from __future__ import annotations
 
@@ -29,13 +33,17 @@ CLIP = SpriteClip(
             HudSprite(-1, -2, 3, 2, (5, 5, 5, 5, 5, 5)),
             HudSprite(4, -4, 1, 1, (6,)),
         ),
-        (HudSprite(0, 0, 1, 1, (7,)),),  # pose 1: never drawn
+        (HudSprite(0, 0, 1, 1, (7,)),),  # pose 1: the closed pot's hop pose 2 at tick 0
     ),
 )
 
 
 def _state(tmp_path: Path, p1: int = 0):
-    return _settled(tmp_path, [_e(POTS, POT_X, FLOOR_Y, p1=p1)])
+    state = _settled(tmp_path, [_e(POTS, POT_X, FLOOR_Y, p1=p1)])
+    for pot in state.entities.pots:  # undo the settling ticks' hop: tick-0 pose 2 (keyframe 2)
+        pot.hop_started, pot.hop_age, pot.hop_dy, pot.hop_pose = False, 0, 0, 2
+        pot.hop_vy, pot.hop_timer = -4 << 16, 0
+    return state
 
 
 def _cam(state):
@@ -62,9 +70,9 @@ def _expected(state, pot):
     return {
         (
             pot.x + lay.dx - cam_x + i % lay.width,
-            pot.y + lay.dy - cam_y + i // lay.width,
+            pot.y + (0 if pot.state else pot.hop_dy >> 16) + lay.dy - cam_y + i // lay.width,
         )
-        for lay in CLIP.poses[0]
+        for lay in (CLIP.poses[0] if pot.state else CLIP.poses[pot.hop_pose - 1])
         for i in range(len(lay.indices))
     }
 

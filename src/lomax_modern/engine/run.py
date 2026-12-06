@@ -39,6 +39,7 @@ from .level import (
 )
 from .lorock import lorocks_report
 from .moneybag import coins_line, moneybags_report
+from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
 from .state import POSE_PHASE, GameState, new_game_state, pose_rate_px256, select_clip
@@ -193,6 +194,8 @@ class SliceReport:
     helmet: str = ""
     #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
     hits: str = ""
+    #: FL38: the ``pots:`` and ``lid:`` lines (:func:`lomax_modern.engine.pot_hop.pots_report`).
+    pots: str = ""
     #: The ``ropes:`` block (:func:`lomax_modern.engine.rope.ropes_report`, FL17).
     ropes: str = ""
     #: The ``jumppads:`` block (:func:`lomax_modern.engine.jumppad.jumppads_report`, FL18).
@@ -331,6 +334,8 @@ class SliceReport:
             lines.append(self.helmet)
         if self.hits:
             lines.append(self.hits)
+        if self.pots:
+            lines.append(self.pots)
         if self.ropes:
             lines.append(self.ropes)
         if self.jumppads:
@@ -581,6 +586,7 @@ def run_slice(
         attacks=attack_report(state),
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),
+        pots=pots_report(state),
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
         critters=critters_report(state),

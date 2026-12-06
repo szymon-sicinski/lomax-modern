@@ -31,6 +31,7 @@ from .entities import (
     VIEW_H,
     VIEW_W,
 )
+from .entry import clip_palette
 from .sound import SND_LOROKZIP, SND_TDOREXPL
 
 if TYPE_CHECKING:
@@ -717,6 +718,7 @@ def draw_text_boxes(
     font = level.cset_font
     if font is None:
         return
+    palette = clip_palette(palette, font)
     shift = (fb.width - VIEW_W) // 2
     for lor in state.entities.lorocks:
         if not (lor.spawned and lor.box_alive and lor.box_visible and lor.lines):
