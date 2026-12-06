@@ -83,6 +83,12 @@ PLAYER_FASTFALL_MOVING_ANIM = "FLO2"
 #: ducks while grounded and Down is held.
 PLAYER_DUCK_ANIM = "DUCK"
 
+#: The roll (§2.26.c, state 0x8: Down on a steep cell), the steep-slope run and the dizzy
+#: stand after a roll.
+PLAYER_TUMB_ANIM = "TUMB"
+PLAYER_STEEP_RUN_ANIM = "RU45"
+PLAYER_DIZZY_ANIM = "DIZZ"
+
 #: The hurt clips (FL15, §2.13.g): ``OUCH`` when the helmet is lost (rate 34),
 #: ``OHNO`` on death (rate 76), in 1/256 pose per tick.
 PLAYER_HURT_ANIM = "OUCH"
@@ -135,6 +141,9 @@ PLAYER_CLIP_TAGS = (
     PLAYER_CLIMB_HANG_ANIM,
     PLAYER_CLIMB_SETTLE_ANIM,
     PLAYER_PAD_RISE_ANIM,
+    PLAYER_TUMB_ANIM,
+    PLAYER_STEEP_RUN_ANIM,
+    PLAYER_DIZZY_ANIM,
 )
 
 

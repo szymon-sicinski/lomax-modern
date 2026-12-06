@@ -36,6 +36,11 @@ from .entities import (
     AIR_POSE5_MIN_VY,
     AIR_POSE6_MIN_VY,
     COINS_PER_LIFE,
+    DIZZ_LOOPS,
+    DIZZ_POSES,
+    DIZZ_RATE,
+    DIZZ_SOUND_POSE,
+    DIZZ_TICKS,
     DUCK_POSES,
     DUCK_RATE,
     EXIT_Y_TOLERANCE_PX,
@@ -62,13 +67,10 @@ from .entities import (
     LANDING_TICKS,
     MAX_FALL,
     MAX_LIVES,
-    MOVE_ROW_AIR,
-    MOVE_ROW_AIR_RUN,
-    MOVE_ROW_FLAT,
-    MOVE_ROW_FLAT_RUN,
     REVIVE_SLACK_BELOW_PX,
     ROPE_HOP_VY,
     ROPE_RELEASE_VX,
+    RU45_RATE_DIVISOR,
     SPIN_COOLDOWN_TICKS,
     SPIN_GROUND_TICKS,
     SPIN_JUMP_HOLD_LIMIT,
@@ -80,12 +82,15 @@ from .entities import (
     STA2_RATE,
     START_FEET_OFFSET_Y,
     STARTING_LIVES,
+    TUMB_POSES,
+    TUMB_RATE,
     Entities,
     Exit,
     Input,
     Player,
     Revive,
     approach,
+    select_move_row,
 )
 from .entry import (
     EntryState,
@@ -124,6 +129,7 @@ from .jumppad import (
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
     CELL_PX,
+    PLAYER_DIZZY_ANIM,
     PLAYER_DUCK_ANIM,
     PLAYER_FASTFALL_ANIM,
     PLAYER_FASTFALL_MOVING_ANIM,
@@ -135,8 +141,10 @@ from .level import (
     PLAYER_RUN_ANIM,
     PLAYER_SPIN_ANIM,
     PLAYER_STAND_ANIM,
+    PLAYER_STEEP_RUN_ANIM,
     PLAYER_THROW_ANIM,
     PLAYER_THROW_DUCK_ANIM,
+    PLAYER_TUMB_ANIM,
     PLAYER_WALK_ANIM,
     Level,
 )
@@ -165,10 +173,12 @@ from .rope import (
     step_ropes,
 )
 from .sound import (
+    LOCK_DIZZY,
     LOCK_SPIN,
     LOCK_TUMBLE,
     LOOP_HELMET,
     PLAY,
+    SND_DIZZY,
     SND_DUCK1,
     SND_FALL1,
     SND_HELMSPN2,
@@ -249,8 +259,13 @@ def ground_clip_rule(vx: float) -> GroundClipRule | None:
     return None
 
 
-def pose_rate_px256(vx: float) -> int:
-    """Pose advance per tick in 1/256 poses: 0 standing, 73 at 2.0, 80 at 2.5."""
+def pose_rate_px256(vx: float, *, steep: bool = False) -> int:
+    """Pose advance per tick in 1/256 poses: 0 standing, 73 at 2.0, 80 at 2.5.
+
+    ``steep`` (``RU45`` on a steep cell, §2.26.c): ``|vx|`` (16.16) // 0x900, 113 at 4.0.
+    """
+    if steep:
+        return speed_px16(vx) // RU45_RATE_DIVISOR
     rule = ground_clip_rule(vx)
     if rule is None:
         return 0
@@ -353,6 +368,7 @@ def select_clip(player: Player) -> tuple[str, int]:
     * spin active (:attr:`Player.spin_active`) → ``SPIN`` at ``spin_phase >> 8``;
     * airborne (``not on_ground``) → :func:`select_air_clip`: ``JMP1``/``JMP2``
       by jump kind, ``FLO1``/``FLO2`` in a fast fall; never a ground clip;
+    * grounded with the tumble state (:attr:`Player.tumb_active`) → ``TUMB`` (§2.26.c);
     * grounded with the duck flag set by :func:`step_player` →
       :data:`PLAYER_DUCK_ANIM` (``DUCK``) at :attr:`Player.duck_frame` (row 23,
       one-shot, holds its last pose; the setter is [H]).  Row 23 precedes rows
@@ -361,6 +377,8 @@ def select_clip(player: Player) -> tuple[str, int]:
       :data:`PLAYER_LAND_ANIM` (``LND1``), pose 0 (the clip is one pose);
     * standing (``|vx| == 0``) → :data:`PLAYER_STAND_ANIM` (``STA1``), pose 0, or
       the idle clip :func:`_update_idle` is playing once (rows 30-31);
+    * moving on a steep cell (latched ``floor_kind`` 2) → ``RU45``; standing after a roll while
+      its counters run → ``DIZZ``;
     * ``0 < |vx| <= 2.0`` → ``WALK``; ``|vx| > 2.0`` → ``RUN``; the pose index is
       :attr:`Player.anim_frame`.
 
@@ -378,15 +396,21 @@ def select_clip(player: Player) -> tuple[str, int]:
         return PLAYER_SPIN_ANIM, player.spin_phase >> 8
     if not player.on_ground:
         return select_air_clip(player)
+    if player.tumb_active:  # TUMB (§2.26.c, state 0x8) outranks the duck and the walk
+        return PLAYER_TUMB_ANIM, player.tumb_phase >> 8
     if player.duck_shown:
         return PLAYER_DUCK_ANIM, player.duck_frame
     if player.lnd1_shown:
         return PLAYER_LAND_ANIM, 0
     rule = ground_clip_rule(player.vx)
     if rule is None:
+        if player.dizzy_shown:  # DIZZ: standing still after a roll (§2.26.c)
+            return PLAYER_DIZZY_ANIM, player.dizzy_phase >> 8
         if player.idle_clip_tag:
             return player.idle_clip_tag, player.idle_frame
         return PLAYER_STAND_ANIM, 0
+    if player.floor_kind == TUMB_FLOOR_KIND:  # RU45 on a steep cell (§2.26.c)
+        return PLAYER_STEEP_RUN_ANIM, player.anim_frame
     return rule.tag, player.anim_frame
 
 
@@ -605,28 +629,87 @@ def _update_throw(player: Player) -> None:
         player.throw_released = player.throw_release_now = True
 
 
-def _update_tumb(level: Level, player: Player, inp: Input) -> None:
-    """TUMB (§2.14.g, state 0x8): Down held on the ground on a steep (``0xF0``) cell.
+def _update_tumb(player: Player, inp: Input) -> None:
+    """TUMB (§2.14.g, §2.26.c, state 0x8): Down on the ground on a steep cell (latched kind 2).
 
-    Re-armed every tick while it holds [V]; the original also keeps it until the clip
-    wraps, and the hero slides on the slope: neither is modelled (no slide) [H].
+    Entry restarts the clip at pose 0; while Down and kind 2 hold, the state is re-armed (the
+    clip loops) and the dizzy counters are set to 180 ticks / 3 loops.  Once either ends,
+    the state stays until the clip wraps or the hero is airborne [V 0x4107AD-0x4107C9].  It
+    has no motion of its own: the slide is the steep movement row.
     """
-    found = level.floor_at(*_feet(player)) if player.on_ground and inp.down else None
-    player.tumb_active = found is not None and found[1] == TUMB_FLOOR_KIND
+    holding = inp.down and player.on_ground and player.floor_kind == TUMB_FLOOR_KIND
+    if holding:
+        player.dizzy_ticks, player.dizzy_loops = DIZZ_TICKS, DIZZ_LOOPS
+        if not player.tumb_active:
+            player.tumb_active = True
+            player.tumb_phase = 0  # [H] convention as SPIN: the entry tick draws pose 0
+            return
+    elif not player.tumb_active:
+        return
+    elif not player.on_ground:
+        player.tumb_active = False
+        return
+    player.tumb_phase += TUMB_RATE
+    if player.tumb_phase >= TUMB_POSES * POSE_PHASE:
+        player.tumb_phase -= TUMB_POSES * POSE_PHASE
+        if not holding:
+            player.tumb_active = False  # wrapped with Down released
+            player.tumb_phase = 0
+
+
+def _update_dizzy(player: Player, emit: EmitSound) -> None:
+    """DIZZ after a roll (§2.26.c): standing still, 3 loops of 8 poses at rate 76, while the
+    180-tick counter (counted down from the last roll tick) runs; sound 0x07 at pose 3."""
+    was_shown = player.dizzy_shown
+    player.dizzy_shown = False
+    if player.tumb_active:
+        return
+    if player.dizzy_ticks > 0:
+        player.dizzy_ticks -= 1
+        if player.dizzy_ticks == 0:
+            player.dizzy_loops = 0
+    if (
+        player.dizzy_loops <= 0
+        or not player.on_ground
+        or player.vx != 0.0
+        or player.duck_shown
+        or player.lnd1_shown
+    ):
+        player.dizzy_phase = 0
+        return
+    player.dizzy_shown = True
+    if not was_shown:
+        player.dizzy_phase = 0
+        return
+    before = player.dizzy_phase >> 8
+    player.dizzy_phase += DIZZ_RATE
+    if player.dizzy_phase >= DIZZ_POSES * POSE_PHASE:
+        player.dizzy_phase -= DIZZ_POSES * POSE_PHASE
+        player.dizzy_loops -= 1  # 0x411DF4: one loop used
+        if player.dizzy_loops <= 0:
+            player.dizzy_shown = False
+            player.dizzy_phase = 0
+            return
+    if player.dizzy_phase >> 8 == DIZZ_SOUND_POSE and before != DIZZ_SOUND_POSE:
+        emit(SND_DIZZY, LOCK_DIZZY)
 
 
 def _update_duck(player: Player, inp: Input) -> None:
     """The one-shot DUCK clip's one tick of bookkeeping.
 
-    State bit 0x4 in the original (docs/file-formats.md §2.6.2 a row 23): this
-    engine sets it while the player is grounded and Down is held [H] — where the
-    original sets it (0x410A89) the exact conditions are untraced.  Setting the
-    clip restarts it unless it is already playing (0x416110), and the advance
-    routine (0x4161B0) holds the last pose because bit 0 of actor+0x58 is set
-    for a one-shot clip.
+    State bit 0x4 in the original (docs/file-formats.md §2.6.2 a row 23, §2.26.c): set while
+    Down is held on the ground and the floor is not steep (kind 2) and the hero is not
+    tumbling [V 0x410A47-0x410AC1].  Setting the clip restarts it unless it is already
+    playing (0x416110), and the advance routine (0x4161B0) holds the last pose because bit 0
+    of actor+0x58 is set for a one-shot clip.
     """
     was_shown = player.duck_shown
-    player.duck_shown = bool(player.on_ground and inp.down)
+    player.duck_shown = bool(
+        player.on_ground
+        and inp.down
+        and player.floor_kind != TUMB_FLOOR_KIND
+        and not player.tumb_active
+    )
     if not player.duck_shown:
         return
     if not was_shown:
@@ -651,6 +734,8 @@ def _update_idle(player: Player, rand: RandomBits) -> None:
         and player.vx == 0.0
         and not player.duck_shown
         and not player.lnd1_shown
+        and not player.tumb_active
+        and not player.dizzy_shown
     )
     if not in_idle:
         # [H] leaving the idle branch resets the cycle: counter to 0, a playing
@@ -764,34 +849,37 @@ def step_player(
             player.jump_lockout = 0
             player.jump_straight = False
     key_dir = 0
-    if inp.down and player.on_ground:
-        # [H] Holding Down on the ground suppresses horizontal input, so the
-        # crouch always starts from rest; airborne input is unaffected.
-        player.vx = 0.0
-    else:
-        # §2.17.d: accel / approach on the table row chosen from the grounded state at
-        # the start of the tick (``grounded_at_start``, before any throw hop).
-        row = (
-            (MOVE_ROW_FLAT_RUN if inp.run else MOVE_ROW_FLAT)
-            if grounded_at_start
-            else (MOVE_ROW_AIR_RUN if inp.run else MOVE_ROW_AIR)
-        )
-        vx = player.vx
-        if inp.left and not inp.right:
-            key_dir = -1
-            if vx < row.max_left:
-                vx = approach(vx, 0.0, row.over_speed_decay)
-            else:
-                vx = max(vx - row.accel, row.max_left)
-        elif inp.right and not inp.left:
-            key_dir = 1
-            if vx > row.max_right:
-                vx = approach(vx, 0.0, row.over_speed_decay)
-            else:
-                vx = min(vx + row.accel, row.max_right)
+    # DUCK (state 0x4, §2.26.c): Down on the ground, floor not steep, not tumbling; a throw in
+    # progress only keeps a duck that is already set.  The left/right keys are then ignored, so
+    # vx takes the no-key path (it decays, it is not zeroed).
+    ducking = (
+        inp.down
+        and grounded_at_start
+        and player.floor_kind != TUMB_FLOOR_KIND
+        and not player.tumb_active
+        and (not throw_was_active or player.duck_shown)
+    )
+    # §2.17.d / §2.26.b: the row comes from the grounded state at the start of the tick
+    # (``grounded_at_start``, before any throw hop) and the floor kind latched last tick.
+    row = select_move_row(
+        not grounded_at_start, player.floor_kind, player.floor_mirror, inp.run
+    )
+    vx = player.vx
+    if inp.left and not inp.right and not ducking:
+        key_dir = -1
+        if vx < row.max_left:
+            vx = approach(vx, row.rest, row.over_speed_decay)
         else:
-            vx = approach(vx, 0.0, row.no_key_decay)
-        player.vx = vx
+            vx = max(vx - row.accel, row.max_left)
+    elif inp.right and not inp.left and not ducking:
+        key_dir = 1
+        if vx > row.max_right:
+            vx = approach(vx, row.rest, row.over_speed_decay)
+        else:
+            vx = min(vx + row.accel, row.max_right)
+    else:
+        vx = approach(vx, row.rest, row.no_key_decay)
+    player.vx = vx
     if rope_hop:
         player.vx = ROPE_RELEASE_VX * player.facing  # [V] 0x42A06E-0x42A0C9
         key_dir = 0
@@ -804,7 +892,8 @@ def step_player(
         # facing is frozen while spinning [V] §2.14.c
         player.facing = key_dir or (1 if player.vx > 0 else -1)
     if player.vx != 0.0:
-        advance_pose(player, pose_rate_px256(player.vx))
+        steep = grounded_at_start and player.floor_kind == TUMB_FLOOR_KIND
+        advance_pose(player, pose_rate_px256(player.vx, steep=steep))
     else:
         player.anim_phase = 0
         player.anim_frame = 0
@@ -881,12 +970,16 @@ def step_player(
     if throw_was_active and player.throw_active:  # the press tick itself does not advance
         _update_throw(player)
     duck_was_shown, tumb_was_active = player.duck_shown, player.tumb_active
+    # The floor latch (0x410C6B-0x410C87): the probe at the new x and the OLD y.
+    probe = level.floor_probe(_feet(player)[0], start_feet[1])
+    player.floor_kind, player.floor_mirror = (0, False) if probe is None else (probe[1], probe[2])
+    _update_tumb(player, inp)
+    if player.tumb_active and not tumb_was_active:
+        emit(SND_TUMBLE, LOCK_TUMBLE)  # 0x410782: tumble start
     _update_duck(player, inp)
     if player.duck_shown and not duck_was_shown:
         emit(SND_DUCK1, 0)  # 0x410A73: duck start
-    _update_tumb(level, player, inp)
-    if player.tumb_active and not tumb_was_active:
-        emit(SND_TUMBLE, LOCK_TUMBLE)  # 0x410782: tumble start
+    _update_dizzy(player, emit)
     _update_idle(player, rand if rand is not None else default_random_bits())
 
 
@@ -1420,6 +1513,13 @@ class Snapshot:
     throw_phase: int = 0
     throw_released: bool = False
     prev_throw: bool = False
+    #: FL41 (§2.26): the floor latch, the TUMB clip position and the post-roll DIZZ counters.
+    floor_kind: int = 0
+    floor_mirror: bool = False
+    tumb_phase: int = 0
+    dizzy_ticks: int = 0
+    dizzy_loops: int = 0
+    dizzy_phase: int = 0
     projectile: dict | None = None
     #: FL15d: killed Henchlemming indices, Generator-spawned placement indices, fired
     #: Generators (placement indices), per-pot ``(exists, state, timer)``, freed-lemming
@@ -1521,6 +1621,12 @@ class Snapshot:
             "throw_phase": self.throw_phase,
             "throw_released": self.throw_released,
             "prev_throw": self.prev_throw,
+            "floor_kind": self.floor_kind,
+            "floor_mirror": self.floor_mirror,
+            "tumb_phase": self.tumb_phase,
+            "dizzy_ticks": self.dizzy_ticks,
+            "dizzy_loops": self.dizzy_loops,
+            "dizzy_phase": self.dizzy_phase,
             "projectile": self.projectile,
             "killed": list(self.killed),
             "generated": list(self.generated),
@@ -1605,6 +1711,12 @@ class Snapshot:
             throw_phase=data.get("throw_phase", 0),
             throw_released=data.get("throw_released", False),
             prev_throw=data.get("prev_throw", False),
+            floor_kind=data.get("floor_kind", 0),
+            floor_mirror=data.get("floor_mirror", False),
+            tumb_phase=data.get("tumb_phase", 0),
+            dizzy_ticks=data.get("dizzy_ticks", 0),
+            dizzy_loops=data.get("dizzy_loops", 0),
+            dizzy_phase=data.get("dizzy_phase", 0),
             projectile=data.get("projectile"),
             killed=tuple(data.get("killed", ())),
             generated=tuple(data.get("generated", ())),
@@ -1698,6 +1810,12 @@ def capture(state: GameState) -> Snapshot:
         throw_phase=state.player.throw_phase,
         throw_released=state.player.throw_released,
         prev_throw=state.player.prev_throw,
+        floor_kind=state.player.floor_kind,
+        floor_mirror=state.player.floor_mirror,
+        tumb_phase=state.player.tumb_phase,
+        dizzy_ticks=state.player.dizzy_ticks,
+        dizzy_loops=state.player.dizzy_loops,
+        dizzy_phase=state.player.dizzy_phase,
         projectile=state.projectile.to_dict() if state.projectile else None,
         **capture_hits(state),
         **capture_ropes(state),
@@ -1768,6 +1886,12 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
         state.player.throw_released = snapshot.throw_released
     state.player.cancel_spin()
     state.player.tumb_active = snapshot.attack == "tumb"
+    state.player.floor_kind = snapshot.floor_kind
+    state.player.floor_mirror = snapshot.floor_mirror
+    state.player.tumb_phase = snapshot.tumb_phase
+    state.player.dizzy_ticks = snapshot.dizzy_ticks
+    state.player.dizzy_loops = snapshot.dizzy_loops
+    state.player.dizzy_phase = snapshot.dizzy_phase
     if snapshot.attack == "spin":
         state.player.spin_air = snapshot.attack_air
         state.player.spin_ground = snapshot.attack_ground

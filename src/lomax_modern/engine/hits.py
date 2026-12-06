@@ -55,7 +55,7 @@ GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
 
 RULES_LINE = (
     "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming, Pots and hanging Moneybags "
-    "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger without slide, Pots "
+    "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger, Pots "
     "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, pot coins go straight to "
     "the counter (no coin entity), bag and lemming coins are entities (FL19, FL36), the freed "
     "lemming is FL36 (lemming.RULES_LINE), the 50th freed lemming only sets the bonus flag "

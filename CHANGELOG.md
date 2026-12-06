@@ -8,6 +8,14 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Slope movement, steep slide, `TUMB` roll (FL41, §2.26): the hero's movement table gains the
+  shallow (2: −2.0 uphill / +3.5 downhill), steep (3: slides to 4.0, run 7: 5.0) and dying (9) rows
+  with the mirror rule, selected by the floor kind latched at the end of the previous tick;
+  `Down` no longer zeroes `vx` (a duck skids at 0.09375/tick, left/right ignored); `Down` on a
+  steep cell is a `TUMB` roll that outlives the key until its clip wraps, then the `DIZZ` stand
+  (3 loops, sound `0x07`); new clips `TUMB`, `RU45`, `DIZZ`; `slice` prints `slope:` peak speeds
+  and `tumb:` spans when the run had them. Row 9 is in the table but not wired (the dying hero
+  does not run `step_player`).
 - Research (FL39, §2.25, §2.26; docs only): what each L1 `Pots` holds (p1: helmet, 5 coins, helmet; the engine matches), when the content leaves the pot (at the hop landing, as entities), how a `Generator` pot appears (clipped at its placement y, plus a 16-chunk `ROCK` burst, sound `0x3D`), the hero's slope rows (uphill 2.0 / downhill 3.5 on shallow, a 4.0 slide on steep), `TUMB` as the roll on a steep downhill, and a correction of §2.24's `CLAY` pose numbering. New open questions Q73, Q74.
 - Pots in play (FL38, §2.24): a closed `Pots` hops (63-tick cycle, `CLAY` lid-bearing poses, sound `0x3E` per bounce; flag-`0x2000` pots rise from 40 px below, first bounce at tick 41), the hit stops the hop, spawns the flying `LID` (`Krug` `LID`, vy −6, vx ±2, drawn in front of the pot) and switches the pot to the open keyframe 1; "visible at rest, lid opens after the attack" is the maintainer's ground truth [M] (Q71). New `slice` lines `pots: pose p, hop cycle ok` and `lid: spawned at tick N`. Snapshots carry the hop and lids (old ones load with defaults).
 - Freed lemming on enemy defeat (FL36, §2.23): a `SPIN`/helmet/`TUMB` kill now spawns the
