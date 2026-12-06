@@ -193,6 +193,8 @@ def _key(state: GameState, enemies: bool, goal: int | None, lives0: int) -> tupl
         tuple((q.state, q.exists) for q in state.entities.pots),
         _fx_key(state),
         entry_key(state),  # FL30: only while the entry still runs
+        # FL35: the death burst (PLOP, confetti, its own rand stream) is left out on
+        # purpose: it reads and writes nothing the hero, enemies or rules use (§2.22.g).
     )
     if enemies:
         cam = state.camera

@@ -12,6 +12,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from random import Random
 
+from .confetti import (  # hotspot: FL35 death burst
+    CONFETTI_SEED,
+    DeathBurst,
+    MsvcRand,
+    capture_burst,
+    restore_burst,
+    step_burst,
+)
 from .contact import end_hurt_tick, step_contact, step_dying, step_hurt
 from .critters import (
     Critters,
@@ -968,6 +976,12 @@ class GameState:
 
     #: FL29: ambient critters (own object, own random stream); built from the level when ``None``.
     critters: Critters | None = None
+    # hotspot: FL35 (§2.22): the death burst, its own MSVC rand() stream (never ``rand``)
+    # and the ticks of the last burst / hiding (-1 = none) for the slice report.
+    death_burst: DeathBurst | None = None
+    confetti_rand: MsvcRand = field(default_factory=MsvcRand)
+    burst_tick: int = -1
+    hidden_tick: int = -1
 
     def __post_init__(self) -> None:
         if self.camera is None:
@@ -991,6 +1005,7 @@ class GameState:
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
+            step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
             was_hurt = self.hurt_timer > 0 and self.death_timer == 0
             if self.entry is not None and self.entry.frozen:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
@@ -1122,6 +1137,8 @@ class GameState:
         self.camera = CameraRig.snap(self.level, self.player)
         self.hurt_timer = self.death_timer = 0
         self.hurt_by = -1
+        self.player.hidden = False  # hotspot: FL35 the rebuild shows the hero again
+        self.death_burst = None
 
     def _check_fail(self) -> None:
         """Fail rule [H]: the box bottom reaches the plane's bottom edge."""
@@ -1333,6 +1350,13 @@ class Snapshot:
     lorocks: tuple[tuple, ...] = ()
     #: FL30: the :class:`~lomax_modern.engine.entry.EntryState` fields (``None`` = no entry).
     entry: dict | None = None
+    #: FL35 (§2.22): the burst (:func:`confetti.capture_burst`), the confetti stream state,
+    #: the hero's hidden flag and the report ticks.  Defaults let old saves load.
+    death_burst: dict | None = None
+    confetti_rng: int = CONFETTI_SEED
+    hidden: bool = False
+    burst_tick: int = -1
+    hidden_tick: int = -1
 
     def to_dict(self) -> dict:
         return {
@@ -1404,6 +1428,11 @@ class Snapshot:
             "coin_sources": dict(self.coin_sources),
             "lorocks": [list(lorock) for lorock in self.lorocks],
             "entry": self.entry,
+            "death_burst": self.death_burst,
+            "confetti_rng": self.confetti_rng,
+            "hidden": self.hidden,
+            "burst_tick": self.burst_tick,
+            "hidden_tick": self.hidden_tick,
         }
 
     @classmethod
@@ -1478,6 +1507,11 @@ class Snapshot:
             coin_sources=dict(data.get("coin_sources", {})),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
             entry=data.get("entry"),
+            death_burst=data.get("death_burst"),
+            confetti_rng=data.get("confetti_rng", CONFETTI_SEED),
+            hidden=data.get("hidden", False),
+            burst_tick=data.get("burst_tick", -1),
+            hidden_tick=data.get("hidden_tick", -1),
         )
 
 
@@ -1545,6 +1579,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_critters(state),
         **capture_lorocks(state),
         **capture_entry(state),
+        **capture_burst(state),  # hotspot: FL35
     )
 
 
@@ -1623,3 +1658,4 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_critters(state, snapshot)
     restore_lorocks(state, snapshot)
     restore_entry(state, snapshot)
+    restore_burst(state, snapshot)  # hotspot: FL35
