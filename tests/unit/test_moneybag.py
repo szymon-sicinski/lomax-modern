@@ -529,9 +529,9 @@ def test_coin_sources(tmp_path: Path) -> None:
     pot = Pot(index=0, gnmy_index=0, x=1, y=0, p1=-5, exists=True)
     _release_pot(state, pot)
     e = Henchlemming(index=0, place_x=0, place_y=0, flags=0, x=3, y=0)
-    kill_enemy(state, e, "spin")  # odd x: one coin
-    assert state.coin_sources == {"bags": 0, "pots": 5, "enemies": 1}
-    assert state.coins == 6
+    kill_enemy(state, e, "spin")  # odd x: FL36 makes a coin *entity*, not a direct +1
+    assert state.coin_sources == {"bags": 0, "pots": 5, "enemies": 0}
+    assert state.coins == 5 and len(state.entities.coins) == 1
 
 
 # --- snapshot --------------------------------------------------------------------

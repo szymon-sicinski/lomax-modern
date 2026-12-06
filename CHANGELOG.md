@@ -8,6 +8,16 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Freed lemming on enemy defeat (FL36, §2.23): a `SPIN`/helmet/`TUMB` kill now spawns the
+  `Classic` lemming (jump, 7-tick squat, 40-103 ground ticks at 2.5 px/tick, hops over steps and
+  off ledges, then a `CLA1` leave and the `CLA6` umbrella at 2.0 px/tick, released by the class-1
+  window), a real coin entity for an odd enemy x (the coin counter moves on pickup only, replacing
+  the direct `+1`), the `PLOP` corpse with its 32 sparkles, and a live HUD: the freed digits show
+  the counter and `Display` `DREI` keyframe 1 (thumbs-up) is drawn for 60 ticks from the kill
+  tick. Own random stream (`LEMMING_SEED`, never the hero's), 61-slot pool shared with coins and
+  `Ufos` bugs (full: no lemming, sounds or coin), all of it in `Snapshot`. `slice` prints
+  `lemming: freed at tick ...`, `lemming: left at tick ...` and the coin line per kill. The 50th
+  freed lemming sets `bonus_flag` only; the bonus level is not modelled.
 - Hero death burst (FL35, §2.22): OHNO plays until the burst tick (engine T+50; the original's T+49, recorded not changed), then the hero is hidden (entity flag 0x4) until the respawn, the `Hero` `PLOP` sprite (5 poses, 18 visible ticks) and 6 x 16 = 96 `Confetti` `CON1`-`CON8` particles spawn (own MSVC `rand()` stream, seed [H], in `Snapshot`, never the gameplay RNG; new `engine/confetti.py`) and `DIEXPLOS` is emitted. `slice` prints `death: burst at tick N, 96 particles` and `death: hero hidden at tick N`. Art is read from the user's `MAIN.WLD` at run time only.
 
 - `play` sound effects (FL34, §2.21.g): the engine's sound events are played through SDL2_mixer

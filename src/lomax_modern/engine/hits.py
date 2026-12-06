@@ -24,15 +24,14 @@ from .entities import (
     Henchlemming,
     Pot,
 )
+from .lemming import spawn_corpse, spawn_freed
 from .level import GENERATOR_SPAWNED_FLAG
 from .moneybag import HANG_BOX, hit_bag
 from .sound import (
     SND_1UP,
-    SND_DIEXPLOS,
     SND_FANFARE,
     SND_HELMHIT1,
     SND_POTBREAK,
-    SND_YIPPEE,
 )
 
 if TYPE_CHECKING:
@@ -56,9 +55,10 @@ GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
 RULES_LINE = (
     "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming, Pots and hanging Moneybags "
     "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger without slide, Pots "
-    "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, pot and lemming coins go "
-    "straight to the counter (no coin entity; bag coins are entities, FL19), Lemming PLOP effect not drawn, Generator firing "
-    "box and re-spawn windows [H]; no score [V]"
+    "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, pot coins go straight to "
+    "the counter (no coin entity), bag and lemming coins are entities (FL19, FL36), the freed "
+    "lemming is FL36 (lemming.RULES_LINE), the 50th freed lemming only sets the bonus flag "
+    "(bonus section 21 not modelled), Generator firing box and re-spawn windows [H]; no score [V]"
 )
 
 
@@ -161,7 +161,8 @@ def step_generators(state: GameState) -> None:
 
 
 def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
-    """``0x42CD00`` + ``0x430320`` (§2.14.h): gone for good, counters, odd-x coin."""
+    """``0x42CD00`` + ``0x430320`` (§2.14.h, §2.23.b): gone for good, counters, flash, the freed
+    lemming with its sounds and odd-x coin entity (:mod:`lemming`), then the corpse."""
     e.spawned = False
     e.released = False
     e.killed = True  # +0x4 := 0: never respawns
@@ -170,15 +171,19 @@ def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
         state.bonus_flag = True
         state.freed_lemmings = 0
     state.flash_timer = FLASH_TICKS
-    state.emit_sound(SND_DIEXPLOS, (e.x, e.y))  # 0x42CDD1
-    state.emit_sound(SND_YIPPEE, (e.x, e.y))  # 0x42CDDC
-    effect = "freed lemming +1"
-    if e.x & 1:
-        state._add_coins(1, source="enemies")
-        effect += ", coin +1"
+    hero_vx16 = int(state.player.vx * 65536)  # C truncation; the hero's vx even for a helmet kill
+    coin_line = spawn_freed(state, e, hero_vx16)  # lemming, DIEXPLOS, YIPPEE, odd-x coin entity
+    spawn_corpse(state, e, hero_vx16)
+    effect = "freed lemming +1" + (", coin entity" if coin_line and "coin at" in coin_line else "")
     state.hit_log.append(
         f"kill at tick {state.tick_count}: henchlemming {e.index} by {source}, effect {effect}"
     )
+    if coin_line is not None:
+        state.hit_log.append(
+            f"lemming: freed at tick {state.tick_count} (henchlemming {e.index}), "
+            f"counter {state.freed_lemmings}, thumbs-up until tick {state.tick_count + FLASH_TICKS}"
+        )
+        state.hit_log.append(coin_line)
 
 
 def _content_text(pot: Pot) -> str:
