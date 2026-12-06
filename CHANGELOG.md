@@ -8,6 +8,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Hero helmet hurt (FL43, §2.27): `OUCH` is one-shot (holds pose 2) and ends at touchdown, which negates
+  the 180-tick timer (input live again, `LND1` via state bit 0x2, counts up to 0, contact still skipped);
+  facing is frozen in flight; the hero blinks (`blink_frames`, `hero_blink_hidden`) while the timer is
+  negative; the slice report prints one `hurt:` line per hurt. Death/`OHNO` unchanged.
 - Research (FL42, §2.27; docs only): the helmet hurt in the original — `OUCH` is one-shot and air-only, touchdown negates the 180-tick timer (input back, `LND1`), invulnerable for 180 ticks with a post-landing blink; the engine loops `OUCH` for the whole window (builder list with known-answer tests).
 - Slope movement, steep slide, `TUMB` roll (FL41, §2.26): the hero's movement table gains the
   shallow (2: −2.0 uphill / +3.5 downhill), steep (3: slides to 4.0, run 7: 5.0) and dying (9) rows

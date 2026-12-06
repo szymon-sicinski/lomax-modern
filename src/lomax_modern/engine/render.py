@@ -44,6 +44,7 @@ from .backdrop_geom import (
     trunc_div,
 )
 from .confetti import draw_burst
+from .contact import hero_blink_hidden
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
 from .entry import _blit_layers, apply_fade, draw_banner, draw_puff, draw_trapdoor
@@ -915,6 +916,8 @@ def render_tiles(
     if state.player.hidden:
         # hotspot: FL35 (§2.22.a): flag 0x4 skips the hero; the burst takes its depth slot.
         draw_burst(fb, state, sprite_palette, cam_x, cam_y)
+    elif pose is not None and hero_blink_hidden(state.blink_frames):
+        pass  # §2.27.a blink: the sprite is skipped on some render frames
     elif pose is not None:
         # One whole-body sprite per pose (anim_clip.resolve_body_poses).  The
         # clip stores a single facing (+x), so left is a horizontal flip of the
