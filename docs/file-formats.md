@@ -557,12 +557,19 @@ showed a global setting — is retracted. Reproduce: `env PYTHONPATH=src python3
 anim_fields.py "$LOMAX_GAME_DIR" MAIN MEDIEVAL BONUS ED HAUNTED MAP TITLE
 VILLAGE WEST` (scratch script, histogram of the field per world).
 
-The engine: `art.SPRITE_PALETTE_SLOT` hard-codes 0 for the sprite paths
-(`engine.render_tiles`'s sprite blits, `anim_clip.pose_rgba_frames`, the
-`anim-clip` CLI), while tiles stay on `art.DEFAULT_PALETTE_SLOT` (1). That is
-right for the hero's chunks but not for the 53 other `MAIN` chunks or for level
-sprites; adopting the header field is engine follow-up work, not part of this
-pass. Which HEAD's palette set colours the `MAIN`-bank sprites is Q53. `Cset`
+The engine: `art.SPRITE_PALETTE_SLOT` (0) is the hero's slot and the fallback
+(`anim_clip.pose_rgba_frames`, the `anim-clip` CLI), while tiles stay on
+`art.DEFAULT_PALETTE_SLOT` (1). **Placed and entity sprites follow the header
+field `[V]`** (FIX-F): every placed layer (`PlacedSprite.palette_slot`), every
+`PAD` pose layer, the pot (`Krug` `CLAY`), the fallen bag (`Moneybag` `JUMP`)
+and the coin (`Items` `COIN`) are blitted through their own `ANIM` chunk's
+`flags & 0x7FFF` (≥ 10 → slot 0), like the critters and `Lorock` `STAR`.
+Measured slots [M]: `VILLAGE` `Jumppad` `PAD` 6, `Rope` `ROPE` 6, `Moneybag`
+`HANG` 6 and `JUMP` 6; `MAIN` `Krug` `CLAY`/`LID`/`BOOM`/`ROCK` 6, `Items`
+`COIN` 0, `Items` `STAR` 9, `Items` `UP` 7. Still drawn through slot 0: the hero
+(correct, slot 0), the `Henchlemming` and helmet clips, the `Lorock` hat/wizard
+clips, `Trapdoor`, `PUFF`, the banner, the `Cset` font and the HUD — their
+slots are not measured here (follow-up). Which HEAD's palette set colours the `MAIN`-bank sprites is Q53. `Cset`
 (`CSET`/`PINK`/`BLUE`/`GREE`/`RED`) is the candidate for the player's colour
 *swap*, not the default selection [H].
 
@@ -1818,7 +1825,8 @@ different type.)
   21) → slot 7. The hero (`MAIN.WLD` ANIM 26 and 32) → slot 0; across all 566
   `ANIM` chunks the field is 0–9 and varies per chunk (`MAIN`: 95 of 148 carry
   0), so the slot is per chunk (§2.6), so the engine's fixed
-  `SPRITE_PALETTE_SLOT = 0` is right for the hero's chunks only. Which HEAD colours
+  `SPRITE_PALETTE_SLOT = 0` is right for the hero's chunks only (placed and entity
+  sprites now use the field, see the engine note after §2.6's slot paragraph). Which HEAD colours
   `MAIN`-bank sprites — `MAIN`'s own (loaded by `0x40836A`, with `MAIN`
   palettes always loading) or the level's — is new **Q53**; `MAIN` HEAD 0 slot
   0 and `MEDIEVAL` HEAD 0 slot 0 differ in 9 of 256 entries [M].
@@ -2916,7 +2924,14 @@ placement origin in `play`/`slice`. The non-art contact keyframe (sprite 169, st
 is dropped, so pose 0 is the first art keyframe (step 3, 36x28). **Superseded by §2.24.a:** that
 frame is the open, lid-less pot; the original never leaves it static (the hop of `0x42C060`), and
 the lid is baked into the other `CLAY` poses. The hop/squash, the LID fly-off, ROCK and the BOOM
-debris are not drawn.
+debris are not drawn. It is drawn through `CLAY`'s own palette slot (6 [M], §2.11.e).
+
+Drawing the bag and the coins (FIX-F): a bag that no longer hangs is drawn as its
+record's `JUMP` clip (from the level world, rate 128), pose `min(+0x6A >> 8, last)`, with
+top-left = (bag x, bag y) + (dx, dy) — that the bag position is the clip origin is [H];
+each coin is `Items` `COIN` (MAIN, 8 keyframes, slot 0 [M]) at (coin x, coin y) + (dx, dy),
+all coins on one phase (`tick × rate >> 8`, looped) [H]. The orange/yellow markers remain
+only when a clip does not resolve.
 
 - **`Henchlemming`** (`0x42DDE7`): defeat `0x42CD00` then `0x430320`, y − 10
   (§2.13.g). `0x42CD00`: a `MAIN` `Classic` lemming (string `0x466984`) in
@@ -3476,6 +3491,15 @@ engine's existing one, which reads the hold counter **before** the tick's rise, 
 launch SPIN opens on tick **4**, not 3 as derived above (the same one-tick lag applies to every
 launch kind; ticks 1–2 are blocked as specified); `PAD` is drawn per pose only when its nine
 poses resolve, else pose 0 stays; the pad does not read `+0x58` spawn/despawn windows.
+
+**`PAD` poses group by the `0x80` flag `[M]`** (FIX-F, the §2.6.2 d rule): `VILLAGE`
+`Jumppad` `PAD` has 19 keyframes of one sprite (sprite 18; sub-frame = `step`; flag word
+`0x600`, `0x680` on each pose's last keyframe) but only 7 distinct steps, so grouping by
+`step` cannot give 9 poses, and "every keyframe sharing the first keyframe's step" took
+keyframes 0, 7, 13 and 17 (all step 2) and drew the pad up to four times. The `0x80` runs
+give exactly **9 poses**: keyframes 0–1, 2–3, 4–6, 7–8, 9–10, 11–12, 13–14, 15–16, 17–18.
+Both the idle (pose 0 = keyframes 0–1) and the animated poses use this grouping; the slice
+report prints `pad poses N/9`.
 
 #### §2.15.j What stays open
 
@@ -5262,7 +5286,26 @@ followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
   0 and 30 (`0x40DA4D`–`0x40DA85`), gated by `UseAmbient` `0x461CF0`, faded by `0x40DAF0` each
   tick. Out of scope here; for a later card.
 
-#### §2.21.g Builder list: the engine's audio layer [design; nothing here is built]
+#### §2.21.g Builder list: the engine's audio layer [implemented (FL34)]
+
+**Built (FL34)**: items 2–4 and 6 (`engine/sound.py`, `GameState.sounds`, `slice` lines), and
+items 1 and 5 in `src/lomax_modern/audio.py`, wired into `play` via `run_slice(sound=…)`.
+SDL2_mixer through ctypes opens at 22,050 Hz S16LSB stereo with a 512-sample buffer. All
+**16** channels are allocated (`Mix_AllocateChannels(16)`, one per voice slot of §2.21.d).
+The 8/4 mixed-voice limit (`--4channels`) is applied in software, which differs from item 1's
+`Mix_AllocateChannels(8)`. A one-shot takes the first free channel, and when all 16 are busy
+the new sound is dropped. Loops are only `0x13`/`0x42` (keys `helmet`/`heli`): they are
+gated by §2.21.c at the start, then play at the table volume × master / 100, centred. The
+rate is resampled once per id at load (linear, clamped 16–1024). Each stem is loaded lazily
+and cached, and checked with `wave` like `0x4382D0`: a failed file gives one warning and is
+then silent. `--no-sound` turns sound off. A missing library, device or `SFX` folder prints
+one `sound: disabled (…)` line.
+**Still [H]**: the pan law (linear: left = 255·(30 − p)/15, right = 255·p/15, each clipped to
+255), the volume curve (linear 0..255 → 0..128), and the voices beyond the mixed-voice limit
+(they keep playing muted; only the oldest N active ones are audible). The plane depth of an
+event comes from §2.11.a's table in load order, with no zoom [derived]. The fade uses the
+entry counter, because the level-end fade is not modelled. The looped voices' per-tick mute
+states (`0x40DAF0`, §2.21.d) are not modelled.
 
 1. **Library**: `pyproject.toml` has `dependencies = []` and `play` uses ctypes + SDL2
    (`sdl_window.py`); there is no `pygame`. Use **SDL2_mixer through ctypes** the same way

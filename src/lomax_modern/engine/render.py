@@ -230,10 +230,8 @@ def draw_moneybag_markers(
 ) -> None:
     """Markers for the bags and coins (FL19): orange 10 px square per bag, yellow 4 px per coin.
 
-    The geometric frame draws every bag (``hanging=True``); the sprite frame draws its placed
-    ``HANG`` sprite for a hanging bag and a marker for a bag that is not hanging, and a marker
-    for every coin, because the ``JUMP`` clip of the bag and the ``COIN`` clip of the items sheet
-    are not resolved by the level loader [H].
+    Used by the geometric frame, which draws every bag (``hanging=True``); the sprite frame
+    uses :func:`draw_moneybags` (clips, with these markers only when a clip does not resolve).
     """
     for bag in state.entities.moneybags:
         if bag.released or (bag.state == HANG and not hanging):
@@ -241,6 +239,63 @@ def draw_moneybag_markers(
         fb.fill_rect(bag.x - cam_x - 5, bag.y - cam_y - 10, 10, 10, COLOUR_COLLECTIBLE)
     for coin in state.entities.coins:
         fb.fill_rect(coin.x - cam_x - 2, coin.y - cam_y - 8, 4, 4, COLOUR_COIN)
+
+
+def slot_palettes(head, default):
+    """``slot -> Palette565`` for ``head``, built once per slot; ``None`` -> ``default``.
+
+    The one sprite colour rule (§2.11.e [V]): a layer is drawn through its ``ANIM``
+    chunk's own palette slot.  Without a ``head`` every slot maps to ``default``.
+    """
+    cache: dict = {None: default}
+
+    def palette(slot):
+        pal = cache.get(slot)
+        if pal is None:
+            pal = cache[slot] = default if head is None else head_palette565(head, slot)
+        return pal
+
+    return palette
+
+
+def _clip_pose(clip, index: int):
+    return clip.poses[min(max(index, 0), len(clip.poses) - 1)]
+
+
+def draw_moneybags(fb, level, state: GameState, palettes, cam_x: int, cam_y: int) -> None:
+    """The fallen bags and the coins from their clips (FL19), markers only without a clip.
+
+    A bag that no longer hangs (and is not released) is the ``JUMP`` clip's pose
+    ``min(anim >> 8, last)`` at ``(bag.x, bag.y) + (dx, dy)`` — the placement rule; that
+    ``(x, y)`` is the clip origin is [H].  A coin is ``Items`` ``COIN`` at ``(coin.x, coin.y)``
+    + ``(dx, dy)``, all coins on one phase: pose = ``tick * rate >> 8`` looped [H].
+    """
+    bag_clip = level.moneybag_clip if level is not None else None
+    coin_clip = level.coin_clip if level is not None else None
+    for bag in state.entities.moneybags:
+        if bag.released or bag.state == HANG:
+            continue
+        if bag_clip is None or not bag_clip.poses:
+            fb.fill_rect(bag.x - cam_x - 5, bag.y - cam_y - 10, 10, 10, COLOUR_COLLECTIBLE)
+            continue
+        _blit_layers(
+            fb,
+            _clip_pose(bag_clip, bag.anim >> 8),
+            palettes(bag_clip.palette_slot),
+            bag.x - cam_x,
+            bag.y - cam_y,
+        )
+    if not state.entities.coins:
+        return
+    if coin_clip is None or not coin_clip.poses:
+        for coin in state.entities.coins:
+            fb.fill_rect(coin.x - cam_x - 2, coin.y - cam_y - 8, 4, 4, COLOUR_COIN)
+        return
+    rate = coin_clip.rate if coin_clip.rate > 0 else 256
+    pose = coin_clip.poses[(state.tick_count * rate >> 8) % len(coin_clip.poses)]
+    pal = palettes(coin_clip.palette_slot)
+    for coin in state.entities.coins:
+        _blit_layers(fb, pose, pal, coin.x - cam_x, coin.y - cam_y)
 
 
 def overlay_gnmy(
@@ -269,13 +324,20 @@ def overlay_gnmy(
 
 
 def draw_placed_sprites(
-    fb: Framebuffer, sprites, palette, cam_x: int, cam_y: int, skip_henc: bool = False
+    fb: Framebuffer,
+    sprites,
+    palette,
+    cam_x: int,
+    cam_y: int,
+    skip_henc: bool = False,
+    palettes=None,
 ) -> None:
     """Blit the load-time resolved placement sprites that overlap the viewport.
 
     Off-screen sprites are culled before any pixel work; index 0 is transparent.
     ``skip_henc`` leaves out ``Henc*`` placements (drawn live by
-    :func:`draw_enemies`).
+    :func:`draw_enemies`).  ``palettes`` (:func:`slot_palettes`) maps a sprite's
+    ``palette_slot`` to its palette; without it every sprite uses ``palette``.
     """
     if skip_henc:
         sprites = [sp for sp in sprites if (sp.entry.name or "")[:4] != "Henc"]
@@ -283,12 +345,17 @@ def draw_placed_sprites(
         return
     vw, vh = fb.width, fb.height
     pix = fb.pixels
-    words = [palette.word(i) for i in range(256)]
+    by_slot: dict = {}
     for sp in sprites:
         sx = sp.x - cam_x
         sy = sp.y - cam_y
         if sx >= vw or sy >= vh or sx + sp.width <= 0 or sy + sp.height <= 0:
             continue
+        slot = sp.palette_slot if palettes is not None else None
+        words = by_slot.get(slot)
+        if words is None:
+            pal = palette if slot is None else palettes(slot)
+            words = by_slot[slot] = [pal.word(i) for i in range(256)]
         x0 = max(0, -sx)
         x1 = min(sp.width, vw - sx)
         for y in range(max(0, -sy), min(sp.height, vh - sy)):
@@ -331,10 +398,13 @@ def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) ->
 
     Opened pots (state 1/2) stay at pose 0; the lid fly-off, stretch/squash hop, ROCK and
     BOOM debris are not drawn [H].  Nothing is drawn without the clip or once shattered.
+    ``palette`` is a palette or a :func:`slot_palettes` map; the clip's own slot is used.
     """
     clip = level.pot_clip
     if clip is None or not clip.poses:
         return
+    if callable(palette):
+        palette = palette(clip.palette_slot)
     for pot in state.entities.pots:
         if not pot.exists or pot.state == 3:  # hits.POT_SHATTERED
             continue
@@ -759,6 +829,8 @@ def render_tiles(
     # See ``art.SPRITE_PALETTE_SLOT`` — the hero's true colours live in slot 0.
     tile_palette = head_palette565(section.head, DEFAULT_PALETTE_SLOT)
     sprite_palette = head_palette565(section.head, SPRITE_PALETTE_SLOT)
+    # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
+    palettes = slot_palettes(section.head, sprite_palette)
 
     fb = Framebuffer(vw, vh, fill=COLOUR_SKY)
     if level.backdrops:
@@ -795,10 +867,11 @@ def render_tiles(
         cam_x,
         cam_y,
         skip_henc=bool(level.enemy_clips),
+        palettes=palettes,
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
-    draw_pots(fb, level, state, sprite_palette, cam_x, cam_y)
-    draw_moneybag_markers(fb, state, cam_x, cam_y)
+    draw_pots(fb, level, state, palettes, cam_x, cam_y)
+    draw_moneybags(fb, level, state, palettes, cam_x, cam_y)
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)

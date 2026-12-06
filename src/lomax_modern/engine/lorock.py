@@ -31,6 +31,7 @@ from .entities import (
     VIEW_H,
     VIEW_W,
 )
+from .sound import SND_LOROKZIP, SND_TDOREXPL
 
 if TYPE_CHECKING:
     from ..renderer import Framebuffer, Palette565
@@ -107,7 +108,7 @@ RULES_LINE = (
     "[H]: the random source (own LCG), the language (0), spawn/despawn reuse the Henchlemming "
     "window (spawn every 4th tick within 80 px of the view, hat despawn beyond 160 x 110; the "
     "wizard is never despawned; a released one re-appears only outside [cam x-40, cam x+360] x "
-    "[cam y-30, cam y+270]), the PUFF effect only (no star burst, no sound), the leave test and "
+    "[cam y-30, cam y+270]), the PUFF effect only (no star burst), the leave test and "
     "the idle chatter are skipped while DISA plays, a STAY pick keeps the clip but sets the "
     "timer during BLAH, draws counted per tick, pose counts of EXHA/TALK/STAY/BLAH when their "
     "clips do not resolve, box geometry per Q65: grey translucent fill [X-8, X+200) x "
@@ -389,6 +390,8 @@ def _step_hat(state: GameState, lor: Lorock) -> None:
         part[1] += vy
     if _touching(state, lor):
         lor.puff_age, lor.puff_x, lor.puff_y = 0, hx, hy
+        # the puff 0x42B2D0, called at 0x433AB4
+        state.emit_sound(SND_TDOREXPL, (hx, hy))
         lor.y16 += HOP_DROP_PX << 16
         lor.vy16 = HOP_VY16
         lor.state = HOP
@@ -472,6 +475,7 @@ def _step_talk(state: GameState, lor: Lorock) -> None:
         lor.state = DISA
         lor.box_alive = lor.box_visible = False
         lor.left_tick = state.tick_count
+        state.emit_sound(SND_LOROKZIP, (lor.x, lor.y))  # 0x433D77
 
 
 def _draw_phase(state: GameState, lor: Lorock) -> None:

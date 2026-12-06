@@ -6,6 +6,14 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `play` sound effects (FL34, §2.21.g): the engine's sound events are played through SDL2_mixer
+  (ctypes, no new dependency) from the install's `SFX/*.WAV`, read-only and loaded on first use,
+  with the §2.21.c volume/pan rule, 16 voices and no stealing, the two loops, and the rate
+  resampled at load. New switches `--no-sound` and `--4channels`. A missing library, device or
+  `SFX` folder prints one `sound: disabled (...)` line and play continues silently.
+
 ### Changed
 
 - `play` runs until Esc or window close instead of auto-exiting after 60 s or at game over /
@@ -21,6 +29,13 @@ Versioning: [Semantic Versioning](https://semver.org/).
 - Wizard-hat sparkles (`Lorock` `STAR`) now use their own blue palette slot and the original's
   draw origin (frame `d`/`e` instead of keyframe `dx`/`dy`), moving them ~7 px right and ~8 px
   down relative to before.
+- Placed and entity sprites are drawn through their own `ANIM` palette slot (`flags & 0x7FFF`)
+  instead of slot 0: the Jumppad, Rope, hanging Moneybag and pots now come out brown, not red.
+- The Jumppad is drawn once per frame: `PAD` poses are grouped by the `0x80` keyframe flag
+  (9 poses), so the idle pose no longer stacks four keyframes and the animated poses resolve.
+- A hit Moneybag is drawn from its `JUMP` clip (falling, landed, until released) and coins from
+  the `Items` `COIN` clip; the orange/yellow markers remain only when a clip does not resolve.
+  The slice report adds `drawn clips: moneybag fall …, coin …, pad poses N/9`.
 
 ### Added
 

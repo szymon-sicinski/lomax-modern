@@ -35,6 +35,7 @@ from .level import (
     PLAYER_CLIMB_START_ANIM,
     PLAYER_THROW_CLIMB_ANIM,
 )
+from .sound import SND_ROPECLIM
 
 if TYPE_CHECKING:
     from .level import Level
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
 
 #: Pose position unit: 256 per pose (the 8.8 position of ``0x4161B0``; ``state.POSE_PHASE``).
 _POSE = 256
+#: The CLIM pose positions at which the climb requests ``ROPECLIM`` (§2.21.e) [V].
+ROPE_CLIMB_SOUND_POSITIONS = (0x300, 0xB00)
 
 RULES_LINE = (
     "rope rules [V §2.15]: grab = airborne, not hurt/dying, |feet x - rope x| <= 2, rope y + 20 "
@@ -53,8 +56,9 @@ RULES_LINE = (
     "(hurt timer > 0) blocks a grab until it ends (the landing negation is not modelled); the "
     "leftover 0x1000 after a hurt release is dropped (no hop quirk, no CLI4 in the air); no "
     "slope touchdown while held; ropes are always live (spawn/despawn class 1/2 windows not "
-    "applied) and idle ropes are not tested while held; rope sounds and the Exit freeze are "
-    "not modelled (the grab clears the Jumppad flag); tick convention: a newly set clip draws pose 0, the next "
+    "applied) and idle ropes are not tested while held; the Exit freeze is not modelled (the "
+    "grab clears the Jumppad flag); sounds: hop 0x16 and climb 0x27 at CLIM 0x300/0xB00 are "
+    "logged as events, the grab has none; tick convention: a newly set clip draws pose 0, the next "
     "tick advances it; ropes are drawn by the placed-sprite layer (keyframe 0 stacked p1 "
     "times at 32 px, then keyframe 1, 0x42A280)"
 )
@@ -269,6 +273,12 @@ def step_hero_on_rope(state: GameState, inp: Input) -> None:
     if player.throw_active:
         return  # row 4 (THR3) outranks row 13
     wrapped = throw_ended or _advance_clip(player)
+    if (
+        player.rope_clip == PLAYER_CLIMB_ANIM
+        and (player.rope_up or player.rope_down)
+        and player.rope_frame * _POSE + player.rope_phase in ROPE_CLIMB_SOUND_POSITIONS
+    ):
+        state.emit_sound(SND_ROPECLIM, 0)  # 0x4117F1 (up) / 0x411894 (down)
     _select_clip(player, wrapped)
 
 

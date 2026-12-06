@@ -53,7 +53,7 @@ PLOP_RATE = 70  # [M] clips.py
 PLOP_POSES = 5  # [M] clips.py; released on the wrap (0x42FD20)
 POSE_UNIT = 256
 #: Sound ``0x43`` ``DIEXPLOS`` at the burst (0x430017-0x43001B) [V].
-#: TODO(FL34): emit through ``GameState.sounds`` once FL34 (PR #129) lands; not emitted here.
+#: Emitted by contact.step_dying through ``state.emit_sound(SND_DIEXPLOS, 0)`` (FL34).
 SOUND_DIEXPLOS = 0x43
 #: [H] the view the end rule tests (§2.22.c item 8: "no particle drawn on screen").
 VIEW_W, VIEW_H = 320, 240

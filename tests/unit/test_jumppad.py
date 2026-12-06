@@ -540,7 +540,8 @@ def test_slice_report_marks_a_pad_never_launched(tmp_path: Path) -> None:
 
 
 def _drawn_world(tmp_path: Path, *, poses: int = 9) -> Path:
-    # One ANIM chunk with ``poses`` frames, each frame one pixel with a distinct index.
+    # One ANIM chunk with ``poses`` frames, each frame one pixel with a distinct index;
+    # every keyframe closes a pose (0x80, §2.6.2 d).
     sprite = anim_frames_payload(
         0, tuple(bytes([i + 1]) for i in range(poses)), width=1, height=1
     )
@@ -548,7 +549,7 @@ def _drawn_world(tmp_path: Path, *, poses: int = 9) -> Path:
         (
             "Jumppad",
             0,
-            (("PAD", tuple((1, step, 0, 0, 0) for step in range(1, poses + 1))),),
+            (("PAD", tuple((1, step, 0, 0, 0x80) for step in range(1, poses + 1))),),
         ),
     )
     data = backdrop_world(

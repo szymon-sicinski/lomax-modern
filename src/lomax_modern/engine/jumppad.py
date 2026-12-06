@@ -28,6 +28,7 @@ from .entities import (
     Jumppad,
     Player,
 )
+from .sound import LOCK_PAD_LAUNCH, SND_POTBNCE1, SND_WOOAAH
 
 if TYPE_CHECKING:
     from .level import Level
@@ -47,7 +48,7 @@ RULES_LINE = (
     "[H]: predicted feet y = int(box bottom + vy) of the engine's box; 'last tick's surface' is "
     "the pad's own previous surface (the original reads the claimed platform 0x59C750); the "
     "platform-riding flag is set only when the hero ends the tick grounded on the pad; a hurt "
-    "or dying hero or one on a rope does not touch a pad; sounds 0x3F/0x35 are not played; the "
+    "or dying hero or one on a rope does not touch a pad; sounds 0x3F/0x35 are logged as events; the "
     "SPIN gate is the engine's (it reads the hold counter before the tick's rise, so the first "
     "spin tick after the launch is 4, not 3); PAD is drawn per pose when its nine poses "
     "resolve, else pose 0 stays"
@@ -95,6 +96,7 @@ def _launch(state: GameState, pad: Jumppad) -> None:
     pad.launches += 1
     pad.tracking = True
     pad.apex_y = 1 << 30  # lowered by finish_jumppads
+    state.emit_sound(SND_WOOAAH, 0, LOCK_PAD_LAUNCH)  # 0x433FDE
 
 
 def step_jumppads(state: GameState) -> tuple[int | None, int]:
@@ -123,7 +125,8 @@ def step_jumppads(state: GameState) -> tuple[int | None, int]:
             continue
         player.jump_hold = 0  # [V] 0x59E94C := 0 every standing tick
         if pad.armed:
-            pad.armed = False  # sound 0x3F is not played [H]
+            pad.armed = False
+            state.emit_sound(SND_POTBNCE1, (pad.x, pad.y))  # 0x433F7A: first touch tick
         if not pad.animating:
             pad.animating = True
             pad.pos = 0
