@@ -165,6 +165,8 @@ from .pot_hop import (  # hotspot: FL38 pots in play
     restore_pot_hops,
     step_pots_in_play,
 )
+from .pot_items import capture_pot_items, restore_pot_items, step_pot_items
+from .rock import ROCK_SEED, RockBurst, capture_rocks, restore_rocks, step_rocks
 from .rope import (
     capture_ropes,
     new_ropes,
@@ -1123,6 +1125,11 @@ class GameState:
     # and the ticks of the last burst / hiding (-1 = none) for the slice report.
     death_burst: DeathBurst | None = None
     confetti_rand: MsvcRand = field(default_factory=MsvcRand)
+    #: FL40 (§2.25.e): the pots' ROCK bursts, their own stream (never ``rand``) and the tick
+    #: of the first burst (-1 = none) for the slice report.
+    rock_bursts: list[RockBurst] = field(default_factory=list)
+    rock_rand: MsvcRand = field(default_factory=lambda: MsvcRand(ROCK_SEED))
+    rock_tick: int = -1
     burst_tick: int = -1
     hidden_tick: int = -1
     #: FL31 (§2.21.g.3): the sound requests, logged unfiltered.  Output like a log: the
@@ -1146,8 +1153,10 @@ class GameState:
             if self.flash_timer > 0:
                 self.flash_timer -= 1
             step_enemies(self)  # original order: spawn -> entity updates -> hero
+            step_rocks(self)  # FL40: a burst made on tick K first updates on K + 1
             step_pots(self)
             step_pots_in_play(self)  # hotspot: FL38 lids, then the hop (stops once hit)
+            step_pot_items(self)  # FL40: the released HELM / UP
             step_freed(self)  # before the hits: a lemming made on tick K first updates on K + 1
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
@@ -1574,6 +1583,11 @@ class Snapshot:
     #: FL38 (§2.24): per pot the hop tuple and the live lids (:func:`pot_hop.capture_pot_hops`).
     pot_hops: tuple[tuple[int, ...], ...] = ()
     lids: tuple[tuple[int, ...], ...] = ()
+    #: FL40 (§2.25): the ROCK bursts, their stream and tick, and the flying pot items.
+    rock_bursts: tuple = ()
+    rock_rng: int = ROCK_SEED
+    rock_tick: int = -1
+    pot_items: tuple[tuple[int, ...], ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1661,6 +1675,12 @@ class Snapshot:
             "sound_locks": [list(pair) for pair in self.sound_locks],
             "pot_hops": [list(h) for h in self.pot_hops],
             "lids": [list(lid) for lid in self.lids],
+            "rock_bursts": [
+                [line, age, [list(p) for p in parts]] for line, age, parts in self.rock_bursts
+            ],
+            "rock_rng": self.rock_rng,
+            "rock_tick": self.rock_tick,
+            "pot_items": [list(i) for i in self.pot_items],
         }
 
     @classmethod
@@ -1751,6 +1771,13 @@ class Snapshot:
             sound_locks=tuple((int(i), int(n)) for i, n in data.get("sound_locks", ())),
             pot_hops=tuple(tuple(h) for h in data.get("pot_hops", ())),
             lids=tuple(tuple(lid) for lid in data.get("lids", ())),
+            rock_bursts=tuple(
+                (line, age, tuple(tuple(p) for p in parts))
+                for line, age, parts in data.get("rock_bursts", ())
+            ),
+            rock_rng=data.get("rock_rng", ROCK_SEED),
+            rock_tick=data.get("rock_tick", -1),
+            pot_items=tuple(tuple(i) for i in data.get("pot_items", ())),
         )
 
 
@@ -1827,6 +1854,8 @@ def capture(state: GameState) -> Snapshot:
         **capture_entry(state),
         **capture_burst(state),  # hotspot: FL35
         **capture_pot_hops(state),  # hotspot: FL38
+        **capture_rocks(state),  # FL40
+        **capture_pot_items(state),
         sound_locks=tuple(sorted(state.sound_locks.items())),
     )
 
@@ -1915,4 +1944,6 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_entry(state, snapshot)
     restore_burst(state, snapshot)  # hotspot: FL35
     restore_pot_hops(state, snapshot)  # hotspot: FL38
+    restore_rocks(state, snapshot)  # FL40
+    restore_pot_items(state, snapshot)
     state.sound_locks = dict(snapshot.sound_locks)

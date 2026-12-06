@@ -4,15 +4,15 @@ Implements ``docs/file-formats.md`` §2.24.a/b.  Grades: [V] exe, [derived] exac
 arithmetic from [V] numbers, [H] hypothesis, [M] maintainer ground truth.  All motion is
 16.16 integers; a pose offset in pixels is ``value >> 16`` (floor).
 
-CLAY keyframe numbering (§2.24.a): pose 0 is the contact keyframe (nothing drawn), pose
-``k >= 1`` is ``pot_clip.poses[k - 1]`` (the loader drops keyframe 0).  A closed pot is drawn
-with the lid-bearing poses 2-7, 9, 11 and the squash 10; keyframe 1 (``poses[0]``) is the open
-pot, drawn once the pot is hit.  [M] "the lid opens after attack on the pot".
+CLAY pose numbering (§2.25.g, FL40; corrects §2.24.a): ``hop_pose`` is a *pose* number and
+``pot_clip.poses[hop_pose]`` is drawn.  Pose 0 is the open pot (36x28), not "nothing"; the
+lid-bearing art is poses 1-3, 5, 6 and the squashed 8-10, the open art also appears in pose 7.
 """
 
 from __future__ import annotations
 
 from .entities import Lid, Pot
+from .rock import rock_report
 from .sound import SND_POTBNCE0
 
 ONE = 1 << 16
@@ -23,7 +23,7 @@ HOP_LAND_TIMER = 24  # [V] +0x80
 RISE_START_PX = 40  # [V] 0x42C00C-0x42C020 (flag 0x2000)
 HOP_CYCLE = 63  # [derived] ticks from bounce to bounce
 
-#: timer value -> CLAY keyframe (other timer values keep the pose), [V] table 0x42C224.
+#: timer value -> CLAY pose (other timer values keep the pose), [V] table 0x42C224.
 TIMER_POSES = {24: 7, 20: 8, 16: 9, 12: 10, 8: 0, 4: 1}
 
 # --- lid (0x42C0C9-0x42C132, 0x42C5F0) ----------------------------------------------
@@ -48,12 +48,17 @@ def pose_for_vy(vy: int) -> int:
     return 6
 
 
-def step_hop(pot: Pot) -> bool:
-    """One tick of the hop; ``True`` on the tick the pot lands (the bounce sound)."""
+def start_hop(pot: Pot) -> None:
+    """The init values of ``0x42BEE0``: v0 -4.0, 40 px below the line for a flag-0x2000 pot."""
     if not pot.hop_started:
         pot.hop_started = True
         pot.hop_dy = RISE_START_PX * ONE if pot.rising else 0
         pot.hop_vy, pot.hop_timer, pot.hop_pose = HOP_START_VY, 0, 2
+
+
+def step_hop(pot: Pot) -> bool:
+    """One tick of the hop; ``True`` on the tick the pot lands (the bounce sound)."""
+    start_hop(pot)
     pot.hop_age += 1
     if pot.hop_timer > 0:  # landed: no motion, the pose follows the timer
         pot.hop_pose = TIMER_POSES.get(pot.hop_timer, pot.hop_pose)
@@ -85,12 +90,12 @@ def pot_offset(pot: Pot) -> int:
 def pot_art(pot: Pot, pose_count: int) -> tuple[int | None, int]:
     """``(index into pot_clip.poses or None, y offset px)`` for a live pot.
 
-    Opened pots (state 1/2) draw keyframe 1 (``poses[0]``) at the placement; a closed pot
-    draws its hop pose at the hop y (pose 0, the contact keyframe, draws nothing).
+    A closed pot draws ``poses[hop_pose]`` at the hop y; an opened one (state 1/2) draws pose 0,
+    the open pot, at the y it has kept moving to since the hit (§2.25.c; 0 once released).
     """
     if pot.state != 0:
-        return (0, 0) if pose_count else (None, 0)
-    k = pot.hop_pose - 1
+        return (0 if pose_count else None), pot_offset(pot)
+    k = pot.hop_pose
     return (k if 0 <= k < pose_count else None), pot_offset(pot)
 
 
@@ -141,8 +146,12 @@ def step_pots_in_play(state) -> None:
         step_lid(lid)
     ents.lids = [lid for lid in ents.lids if not _lid_gone(state, lid)]
     for pot in ents.pots:
-        if pot.exists and pot.state == 0 and step_hop(pot):
-            state.emit_sound(SND_POTBNCE0, (pot.x, pot.y))
+        if pot.exists and pot.state == 0:
+            first = not pot.hop_started
+            if step_hop(pot):
+                state.emit_sound(SND_POTBNCE0, (pot.x, pot.y))
+            if first and pot.rising:
+                pot.grow_tick = state.tick_count  # rows first drawn (13 of the 49 at n = 1)
 
 
 def draw_lids(fb, level, state, palette, cam_x: int, cam_y: int) -> None:
@@ -180,7 +189,17 @@ def pots_report(state) -> str:
     )
     ticks = [p.lid_tick for p in pots if p.lid_tick >= 0]
     lid = f"lid: spawned at tick {min(ticks)}" if ticks else "lid: none"
-    return f"pots: pose {pose}, {cycle}\n{lid}"
+    grow = [p.grow_tick for p in pots if p.grow_tick >= 0]
+    rel = [p.release_tick for p in pots if p.release_tick >= 0]
+    return "\n".join(
+        (
+            f"pots: pose {pose}, {cycle}",
+            lid,
+            f"pot: grows at tick {min(grow)}" if grow else "pot: no rise",
+            rock_report(state),
+            f"pot: released at tick {min(rel)}" if rel else "pot: not released",
+        )
+    )
 
 
 def capture_pot_hops(state) -> dict:
@@ -198,6 +217,8 @@ def capture_pot_hops(state) -> dict:
                 p.last_bounce,
                 p.bad_gap,
                 p.lid_tick,
+                p.grow_tick,
+                p.release_tick,
             )
             for p in ents.pots
         ),
@@ -209,6 +230,8 @@ def restore_pot_hops(state, snapshot) -> None:
     ents = state.entities
     if len(snapshot.pot_hops) == len(ents.pots):
         for pot, h in zip(ents.pots, snapshot.pot_hops):
+            if len(h) == 10:  # saves from before FL40
+                h = (*h, -1, -1)
             (
                 started,
                 pot.hop_dy,
@@ -220,6 +243,8 @@ def restore_pot_hops(state, snapshot) -> None:
                 pot.last_bounce,
                 pot.bad_gap,
                 pot.lid_tick,
+                pot.grow_tick,
+                pot.release_tick,
             ) = h
             pot.hop_started = bool(started)
     ents.lids = [Lid(*lid) for lid in snapshot.lids]

@@ -19,18 +19,24 @@ from .attack import attack_sources
 from .contact import boxes_overlap, enemy_box, hero_box
 from .enemies import init_enemy
 from .entities import (
-    MAX_LIVES,
     Generator,
     Henchlemming,
     Pot,
 )
 from .lemming import spawn_corpse, spawn_freed
 from .level import GENERATOR_SPAWNED_FLAG
-from .moneybag import HANG_BOX, hit_bag
-from .pot_hop import spawn_lid
+from .moneybag import (
+    COIN_DELAY_TICKS,
+    COIN_POOL,
+    COIN_VELOCITIES16,
+    HANG_BOX,
+    Coin,
+    hit_bag,
+)
+from .pot_hop import spawn_lid, start_hop
+from .pot_items import HELM, UP, spawn_item
+from .rock import spawn_rock
 from .sound import (
-    SND_1UP,
-    SND_FANFARE,
     SND_HELMHIT1,
     SND_POTBREAK,
 )
@@ -44,7 +50,10 @@ FREED_BONUS_AT = 50  # [V] 0x42CD1B-0x42CD37: at 50 the bonus flag is set, count
 FLASH_TICKS = 60  # [V] HUD flash timer 0x52C700 := 60
 
 # --- Pots (0x42C067, §2.14.h) ---------------------------------------------------
-POT_DELAY_TICKS = 40  # [V] 0x42C0A0-0x42C0BF
+#: [V] 0x42C0A0-0x42C0BF: the *shatter* delay (+0x80) only; the release is the landing (FL40)
+POT_DELAY_TICKS = 40
+POT_GRAVITY = 0x6000  # [V] 0.375, the post-hit update 0x42C2E0
+POT_COIN_DY = -16  # [V] 0x42C240: coin y := pot y - 16
 POT_EMPTY = -200  # [V] 0x42C56B
 POT_CLOSED, POT_OPENING, POT_OPEN, POT_SHATTERED = 0, 1, 2, 3
 
@@ -56,8 +65,10 @@ GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
 RULES_LINE = (
     "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming, Pots and hanging Moneybags "
     "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger, Pots "
-    "helmet = pick_up_helmet, UP = +1 life, weapon icons ignored, pot coins go straight to "
-    "the counter (no coin entity), bag and lemming coins are entities (FL19, FL36), the freed "
+    "released on landing (vy >= 0 and y >= rest, 7-26 ticks after the hit): HELM and UP are flying "
+    "items picked up by touch after 40 ticks (helmet = pick_up_helmet, UP = +1 life), pot coins "
+    "are coin entities (table 0x4645E8), weapon icons ignored; a second hit shatters only 40 ticks "
+    "after the first; bag and lemming coins are entities (FL19, FL36), the freed "
     "lemming is FL36 (lemming.RULES_LINE), the 50th freed lemming only sets the bonus flag "
     "(bonus section 21 not modelled), Generator firing box and re-spawn windows [H]; no score [V]"
 )
@@ -116,6 +127,8 @@ def _spawn_placement(state: GameState, index: int) -> None:
     ents.generated.add(index)
     for pot in ents.pots:
         if pot.gnmy_index == index:
+            if not pot.exists and pot.rising:
+                spawn_rock(state, pot)  # 0x42BFFE: the ROCK burst of a Generator pot
             pot.exists = True
     for e in ents.enemies:
         if e.gnmy_index == index and not e.killed:
@@ -204,12 +217,13 @@ def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
     if source == "helmet":  # 0x42C07A-0x42C087: only a hitter that is not the hero
         state.emit_sound(SND_HELMHIT1, (pot.x, pot.y))
     if pot.state == POT_CLOSED:
-        pot.state, pot.timer = POT_OPENING, POT_DELAY_TICKS
+        start_hop(pot)  # a pot hit before its first update keeps the init v0 / rise
+        pot.state, pot.timer, pot.hop_pose = POT_OPENING, POT_DELAY_TICKS, 0
         spawn_lid(state, pot)  # FL38 (§2.24.b): the lid flies off
         state.hit_log.append(
             f"opened: pots {pot.index} at tick {state.tick_count}, {_content_text(pot)}"
         )
-    elif pot.state == POT_OPEN:  # shatter (0x42C575-0x42C5DB)
+    elif pot.state == POT_OPEN and pot.timer <= 0:  # shatter (0x42C575-0x42C5DB)
         pot.state = POT_SHATTERED
         state.emit_sound(SND_POTBREAK, (pot.x, pot.y))  # 0x42C5CD
         coin = pot.x & 1
@@ -221,24 +235,45 @@ def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
 
 
 def _release_pot(state: GameState, pot: Pot) -> None:
-    """The content after the 40-tick delay (``0x42C34D``-``0x42C56B``)."""
+    """The content on the landing tick (``0x42C359``-``0x42C56B``), as entities (§2.25.c)."""
+    pot.release_tick = state.tick_count
     if pot.p1 < 0 and pot.p1 != POT_EMPTY:
-        state._add_coins(-pot.p1, source="pots")
+        coins = state.entities.coins
+        for n in range(min(-pot.p1, len(COIN_VELOCITIES16)) - 1, -1, -1):  # n - 1 down to 0
+            if len(coins) >= COIN_POOL:
+                continue
+            vx16, vy16 = COIN_VELOCITIES16[n]
+            coins.append(
+                Coin(
+                    pot.x << 16,
+                    (pot.y + POT_COIN_DY) << 16,
+                    vx16,
+                    vy16,
+                    COIN_DELAY_TICKS,
+                    source="pots",
+                )
+            )
     elif pot.p1 == 0:
-        state.pick_up_helmet()  # [H] the item is not a flying entity; picked up at once
-        state.emit_sound(SND_FANFARE, (pot.x, pot.y))  # Items HELM, 0x42C8E0
+        spawn_item(state, pot, HELM)
     elif pot.p1 == 1:
-        state.lives = min(state.lives + 1, MAX_LIVES)  # [H] UP = one life
-        state.emit_sound(SND_1UP, (pot.x, pot.y))  # Items UP, 0x42CA45
-    pot.state = POT_OPEN
+        spawn_item(state, pot, UP)
+    pot.state = POT_OPEN  # weapon icons (p1 >= 2) are not modelled [H]
 
 
 def step_pots(state: GameState) -> None:
+    """The post-hit update ``0x42C2E0`` of an opened pot and the shatter-delay countdown."""
     for pot in state.entities.pots:
-        if pot.state == POT_OPENING:
+        if pot.state not in (POT_OPENING, POT_OPEN):
+            continue
+        if pot.timer > 0:
             pot.timer -= 1
-            if pot.timer <= 0:
-                _release_pot(state, pot)
+        if pot.state != POT_OPENING:
+            continue
+        pot.hop_vy += POT_GRAVITY
+        pot.hop_dy += pot.hop_vy
+        if pot.hop_vy >= 0 and pot.hop_dy >= 0:
+            pot.hop_dy = pot.hop_vy = 0
+            _release_pot(state, pot)
 
 
 def step_attack_hits(state: GameState) -> None:

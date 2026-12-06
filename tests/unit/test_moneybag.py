@@ -351,7 +351,9 @@ def test_burst_coins_use_consecutive_table_pairs(tmp_path: Path) -> None:
         (0.5625, -4.9375),
         (-1.1875, -5.25),
     ]
-    assert [(vx / ONE, vy / ONE) for vx, vy in mb.COIN_VELOCITIES16] == table
+    # FL40: entries 6-7 exist for the pots (§2.25.c); the bag still uses entries 0-5 only.
+    assert [(vx / ONE, vy / ONE) for vx, vy in mb.COIN_VELOCITIES16[:6]] == table
+    assert len(mb.COIN_VELOCITIES16) == 8
     seen = set()
     for i in range(6):
         sub = tmp_path / str(i)
@@ -530,8 +532,10 @@ def test_coin_sources(tmp_path: Path) -> None:
     _release_pot(state, pot)
     e = Henchlemming(index=0, place_x=0, place_y=0, flags=0, x=3, y=0)
     kill_enemy(state, e, "spin")  # odd x: FL36 makes a coin *entity*, not a direct +1
-    assert state.coin_sources == {"bags": 0, "pots": 5, "enemies": 0}
-    assert state.coins == 5 and len(state.entities.coins) == 1
+    # FL40: a pot's coins are entities too (source "pots", credited at the pick-up)
+    assert state.coin_sources == {"bags": 0, "pots": 0, "enemies": 0}
+    assert state.coins == 0 and len(state.entities.coins) == 6
+    assert [c.source for c in state.entities.coins].count("pots") == 5
 
 
 # --- snapshot --------------------------------------------------------------------
