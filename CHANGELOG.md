@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research (FL42, §2.27; docs only): the helmet hurt in the original — `OUCH` is one-shot and air-only, touchdown negates the 180-tick timer (input back, `LND1`), invulnerable for 180 ticks with a post-landing blink; the engine loops `OUCH` for the whole window (builder list with known-answer tests).
 - Slope movement, steep slide, `TUMB` roll (FL41, §2.26): the hero's movement table gains the
   shallow (2: −2.0 uphill / +3.5 downhill), steep (3: slides to 4.0, run 7: 5.0) and dying (9) rows
   with the mirror rule, selected by the floor kind latched at the end of the previous tick;

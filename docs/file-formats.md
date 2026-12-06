@@ -6568,6 +6568,47 @@ Q74: (a) the uphill cap 2.0 on a recording (L1 start slope: a rising shallow cel
 height rule when `|vx|` > 4 (the landing gates, §2.9.d); (c) which level and plane `vB.webm` is, and
 whether its branch is one 12-cell run; (d) the DIZZ counter's reaction to a second roll.
 
+### 2.27 The hero's helmet hurt (`OUCH`): one-shot in the air, then a blinking invulnerability (2026-12-06, FL42)
+
+Maintainer playtest 2026-12-05: "the hurt animation loops the same way the die animation was looping". Unlike `OHNO` (§2.22, which does loop in the original), `OUCH` does **not**. Evidence: `LOMAX.EXE` disassembly (`objdump -d -M intel`), graded [V]/[M]/[derived]; the recording is *our* engine (`vC_hurt_loop.webm`, kept outside Git).
+
+#### §2.27.a Verdict [V unless marked]
+
+- **One timer, two phases.** `0x59E938` is set to **180** by the helmet hurt (§2.10.d, `0x412F05`). While it is **> 0** the input is cleared and it counts down (`0x4100D0`–`0x4100E7`). **Touchdown negates it** (`0x410EC8`–`0x410ED3`: `> 0` → `neg`), after which it counts **up** to 0 (`0x4100EF`–`0x4100F9`) and the input is live again. So the whole window is **180 ticks from the hit** (elapsed + remaining) [derived], but only the **airborne part is input-locked and shows `OUCH`**.
+- **`OUCH` is one-shot [V].** Selector row 10 (`0x41173E`–`0x411766`, air branch, `0x59E938 > 0`) selects `OUCH` with `0x416110` and then sets entity flag `0x1` (`0x41175F`), the one-shot flag; the advance `0x4161B0` holds the last pose instead of wrapping (`0x4161D3`–`0x4161DF`; contrast `OHNO`, §2.22.a). `OUCH` has 3 poses at rate 34/256 per tick (§2.6.2 row 10): the last pose is reached after 2 × 256/34 ≈ **15 ticks** and held [derived]. The row needs `0x59E938 > 0` and the air branch, so **it ends at touchdown** (timer negative); the ground branch runs as usual.
+- **After touchdown [V code, derived timing].** The hurt sets state `|= 0x3` (§2.10.d), so bit `0x2` ("straight jump") is set and touchdown arms the landing counter `0x59F1CC` := 10 (`0x410E96`–`0x410EB4`, §2.9): the hero shows **`LND1` for up to 10 ticks** (cut short by left/right, row 26), then the normal ground clips. No `OUCH` is drawn on the ground.
+- **Knockback [V].** vx := ∓2.5 away from the source (`0x412F1E`–`0x412F3C`, unless state `0x200`), vy := −5.0 (`0x412F05`–`0x412F14`). Flight is ordinary air physics: gravity 0.125 (§2.9) and, with no key, the air row 0 decays `|vx|` by 0.03125 per tick (§2.17.d), so 2.5 reaches 0 in **80 ticks** — the flight time of a −5.0 launch on level ground, 2 × 5.0 / 0.125 = 80 ticks, ≈ 100 px of travel [derived]. **Facing does not change during the flight**: the facing update (`0x4104B9`–`0x41050A`) is jumped over while `0x59E938 > 0` (`0x4104B0`–`0x4104B7`), so a hero knocked backwards keeps looking at the enemy [V by branch].
+- **Invulnerability [V].** The hurt routine refuses while `0x59E938 ≠ 0` (`0x412E3F`–`0x412E46`, both signs) and the contact loop is skipped while it is `≠ 0` (`0x40FEB5`–`0x40FEBC`): **no contact hurts for the whole 180 ticks**, in flight and after landing. Not covered: the **pit** (`0x4101B4`–`0x410216` reads no timer, so a fall still kills) and the water rule (§2.10.d). Handlers that write the 300 death timer themselves gate on `> 0` only (`Airs` `0x41BE45`, `Forc` `0x41C0A3`; none in L1), so they can kill in the negative (post-landing) phase [V by address]. A rope grab is blocked only while `> 0` (`0x413D7E`–`0x413D85`, §2.15).
+- **Blink [V code; rate is display-bound].** While the timer is **< 0** the hero's entity word `+0x78` gets `0x2000` every tick (`0x40F150`–`0x40F163`; cleared when the timer ≥ 0, `0x40F16A`). The actor blit counts that word up once per **rendered** frame (not on catch-up ticks, `0x461C8C` ≠ 0; `0x40C2E1`–`0x40C2EF`) and skips the sprite on some counts: with the measured frame rate `0x461C60` **≥ 30** it is hidden when bit `0x2` of the count is set (2 shown, 2 hidden: 15 Hz at 60 fps), below 30 when bit `0x1` is set (alternate frames) (`0x40C2FA`–`0x40C314`; the skip flag is read at `0x40C626`). The blink therefore covers only the **grounded** remainder, is absent in flight, and is tied to the display, not the logic tick.
+- **Sound [V].** Sound `0x22` (`OUCH`) once, on the hit tick (`0x412EE0`–`0x412EE4`); the engine already plays it (`contact.py`).
+
+#### §2.27.b Our engine against it [V code, M recording]
+
+| | Original | Engine (`engine/contact.py`, `state.py`) |
+|---|---|---|
+| Clip | `OUCH` one-shot (holds pose 2 after ≈ 15 ticks), in the air only | `hurt_clip` = `OUCH` for the **whole 180 ticks**; `hurt_phase` advances every tick and the pose index wraps → loops |
+| Input | cleared until touchdown | cleared for all 180 ticks (`step_hurt` feeds `Input()`): the hero stands helpless on the ground |
+| Landing | timer negated, input back, `LND1` ≤ 10 ticks | no negation, no hurt `LND1` |
+| Invulnerability | 180 ticks total | 180 ticks total (matches) |
+| Blink | after landing, display-bound | none |
+| Facing in flight | frozen | not checked [H] |
+
+Recording [M, `vC_hurt_loop.webm`, 9.4 s, window title `fps=48.4`]: from t ≈ 6.6 s to ≈ 9.3 s (≥ 2.7 s) the hero stands on the ground by a pot and cycles a 3-pose hunch (head forward, head back, face turned) — the `OUCH` loop on the ground — and leaves it at ≈ 9.3 s, when another pose appears (the window ending). The hit instant could not be read off 5–10 fps crops (the camera scrolls), so the in-air duration is **not measured**; the grounded loop is the defect and the code explains it.
+
+#### §2.27.c Builder list (FL42 build card), known-answer tests
+
+1. **`OUCH` is one-shot**: pose = `min(phase >> 8, 2)`; known answer: `phase = 34 × 15` → pose 2 and still 2 on any later tick (a wrap to 0 fails).
+2. **End `OUCH` at touchdown**: on landing with `hurt_timer > 0` set `hurt_timer := −hurt_timer`, clear `hurt_clip`, give the input back; known answer: a hit on level ground at tick 0 → `hurt_clip == ""` from the landing tick (≈ 80, ± 2), `hurt_timer` < 0 until it reaches 0 at tick 180 (± 1); a `Right` held from tick 81 moves the hero.
+3. **Count up while negative**, contact still skipped (`≠ 0`): a contact at tick 120 → no effect; at tick 181 → hurt again.
+4. **`LND1` after the hurt landing** (state bit `0x2` is set by the hurt): `LND1` ≤ 10 ticks, 1 tick with `Left` held (§2.9).
+5. **Blink**: while `hurt_timer < 0`, skip the sprite on a render-frame counter (2 shown / 2 hidden at ≥ 30 fps, alternate below); no gameplay effect. The count starts after `0x2000` is set, first rendered frame n = 1 is shown (≥ 30 fps).
+6. **Facing frozen** while `hurt_timer > 0`: hit from the right while facing right → knocked left, `facing` stays right.
+7. The pit stays lethal in the window (already true).
+
+#### §2.27.d What stays open (Q75)
+
+(a) The hit instant and in-air duration of the recording (needs a tick-stamped capture); (b) a hurt while standing on a slope (same floor test, not run); (c) the order of the touchdown negation against the `0x4100D0` decrement (± 1 tick); (d) the retail blink count (needs a retail capture).
+
 ## 6. `GAME.TXT` **[V shape, V markers]**
 
 Localised strings with `@`, `#` and `&` markers, loaded once at startup `[S2]`.
