@@ -72,8 +72,11 @@ COIN_VELOCITIES16 = tuple(
         (-1.0, -5.5),
         (0.5625, -4.9375),
         (-1.1875, -5.25),
+        (0.875, -5.625),  # entries 6-7: only a pot with p1 <= -7 reads them (§2.25.c)
+        (-1.4375, -5.125),
     )
 )
+BAG_TABLE_ENTRIES = 6  # [V] the Moneybag uses entries 0-5 only (s, s+1, s+2 mod 6)
 
 # --- class 2 despawn window (§2.16.d, §2.13.f) ------------------------------------------
 DESPAWN_X = (-340, 660)  # [V] relative to the camera x
@@ -168,6 +171,8 @@ class Coin:
     vx16: int
     vy16: int
     delay: int = COIN_DELAY_TICKS
+    #: Which counter the pick-up credits (``state.coin_sources``): bags, pots, ...
+    source: str = "bags"
 
     @property
     def x(self) -> int:
@@ -266,7 +271,7 @@ def _burst(state: GameState, bag: Moneybag) -> None:
     for k in range(MONEYBAG_BURST_COINS):
         if len(coins) >= COIN_POOL:
             continue  # [V] a full pool skips the coin (0x428351)
-        vx16, vy16 = COIN_VELOCITIES16[(start + k) % len(COIN_VELOCITIES16)]
+        vx16, vy16 = COIN_VELOCITIES16[(start + k) % BAG_TABLE_ENTRIES]
         coins.append(Coin(bag.x16, bag.y16 + (BURST_DY << 16), vx16, vy16))
 
 
@@ -332,7 +337,7 @@ def _step_coin(state: GameState, coin: Coin) -> bool:
         player = state.player
         box = hero_box(select_clip(player)[0], player.facing)
         if boxes_overlap(box, _feet(player), COIN_BOX, (coin.x, coin.y)):
-            state._add_coins(1, source=COIN_SOURCE)
+            state._add_coins(1, source=coin.source)
             state.emit_sound(SND_COINS, (coin.x, coin.y), LOCK_COINS)  # 0x42C8D3
             return False
     return True
@@ -411,7 +416,7 @@ def capture_moneybags(state: GameState) -> dict:
             for b in ents.moneybags
         ),
         "coins_live": tuple(
-            (c.x16, c.y16, c.vx16, c.vy16, c.delay) for c in ents.coins
+            (c.x16, c.y16, c.vx16, c.vy16, c.delay, c.source) for c in ents.coins
         ),
         "coin_sources": dict(state.coin_sources),
     }

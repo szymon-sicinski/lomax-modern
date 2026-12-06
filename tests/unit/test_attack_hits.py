@@ -302,13 +302,17 @@ def test_pots_first_hit_opens_and_releases_five_coins(tmp_path: Path) -> None:
     _spin(state)
     state.tick(IDLE)
     assert state.hit_log == ["opened: pots 0 at tick 0, +5"]
-    assert state.coins == 0  # released after the 40-tick delay
-    for _ in range(38):
+    assert state.coins == 0 and state.entities.coins == []
+    # FL40 (§2.25.c): released when the pot lands (7-26 ticks after the hit, not after a flat
+    # 40), as five coin entities; the counter only moves at the pick-up, 40 ticks later.
+    pot = state.entities.pots[0]
+    for _ in range(30):
         state.tick(IDLE)
-    assert state.coins == 0
-    state.tick(IDLE)
-    state.tick(IDLE)
-    assert state.coins == 5 and state.entities.pots[0].state == 2
+        if pot.state == 2:
+            break
+    assert pot.state == 2 and 7 <= pot.release_tick - 0 <= 27
+    assert len(state.entities.coins) == 5 and state.coins == 0
+    assert all(c.source == "pots" and c.delay > 0 for c in state.entities.coins)
 
 
 def test_pots_second_hit_shatters_and_odd_x_drops_a_coin(tmp_path: Path) -> None:
@@ -322,12 +326,13 @@ def test_pots_second_hit_shatters_and_odd_x_drops_a_coin(tmp_path: Path) -> None
         state.tick(IDLE)
         for _ in range(45):
             state.tick(IDLE)
-        assert state.entities.pots[0].state == 2 and state.coins == 5
+        assert state.entities.pots[0].state == 2
+        before = state.coins
         _hero(state, x, _feet(state)[1], ground=True)
         _spin(state)
         state.tick(IDLE)
         assert state.entities.pots[0].state == 3
-        assert state.coins == 5 + coin
+        assert state.coins == before + coin
         assert state.hit_log[-1].endswith(f"coins +{coin}")
 
 
@@ -340,7 +345,13 @@ def test_a_helmet_pot_calls_pick_up_helmet(tmp_path: Path, monkeypatch) -> None:
     assert state.hit_log == ["opened: pots 0 at tick 0, +helmet"] and calls == []
     for _ in range(45):
         state.tick(IDLE)
-    assert len(calls) == 1
+    # FL40: the helmet is a flying item; it is picked up by touch, not at the release tick.
+    assert calls == [] and len(state.entities.pot_items) == 1
+    item = state.entities.pot_items[0]
+    item.delay = 0
+    item.x16, item.y16 = _feet(state)[0] << 16, _feet(state)[1] << 16
+    state.tick(IDLE)
+    assert len(calls) == 1 and state.entities.pot_items == []
 
 
 def test_a_helmet_pot_gives_the_helmet(tmp_path: Path) -> None:
@@ -349,6 +360,10 @@ def test_a_helmet_pot_gives_the_helmet(tmp_path: Path) -> None:
     _spin(state)
     for _ in range(45):
         state.tick(IDLE)
+    item = state.entities.pot_items[0]
+    item.delay = 0
+    item.x16, item.y16 = _feet(state)[0] << 16, _feet(state)[1] << 16
+    state.tick(IDLE)
     assert state.helmet
 
 

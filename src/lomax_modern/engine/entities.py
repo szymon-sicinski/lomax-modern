@@ -505,6 +505,8 @@ class Entities:
     lorocks: list = field(default_factory=list)
     #: FL38: the flying pot lids (§2.24.b).
     lids: list[Lid] = field(default_factory=list)
+    #: FL40: the flying ``HELM`` / ``UP`` contents of opened pots (:mod:`pot_items`).
+    pot_items: list = field(default_factory=list)
 
 
 @dataclass
@@ -538,6 +540,9 @@ class Pot:
     last_bounce: int = -1
     bad_gap: int = 0
     lid_tick: int = -1
+    #: FL40: tick of the first hop update of a rising pot (the first rows drawn) and of the release.
+    grow_tick: int = -1
+    release_tick: int = -1
 
 
 @dataclass
