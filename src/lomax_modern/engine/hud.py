@@ -52,6 +52,8 @@ class HudSprite:
     width: int
     height: int
     indices: tuple[int, ...]
+    #: own ``HEAD`` slot when it differs from the clip's (CLA6: umbrella 8, body 7); else None.
+    palette_slot: int | None = None
 
 
 Pose = tuple[HudSprite, ...]

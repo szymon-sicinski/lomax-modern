@@ -1782,6 +1782,7 @@ different type.)
   it is the palette-source plane mask [V]. Section 0 has A = `0x7` and
   sub-level 0 does not load planes 1 and 2, so **L1's palette set is HEAD 0's
   ten slots** [V rule, M A].
+- **A clip's layers may use different slots** [V]: `Classic` `CLA6` has 24 keyframes = 12 poses of two layers, umbrella slot 8 and body slot 7; `CLA1`-`CLA5` and `Lemming` `PLOP` are slot 7, `EINS`/`ZWEI`/`DREI` slot 9 (all single-slot). Each layer is drawn through its own keyframe's slot.
 - **Colour conversion** [V]: red and blue fields are swapped in place
   (`0x414F24`–`0x414F51`), then each entry is stored as an RGBQUAD whose
   rgbBlue is bits 0–4, rgbGreen bits 5–9 and rgbRed bits 10–14 of the file word

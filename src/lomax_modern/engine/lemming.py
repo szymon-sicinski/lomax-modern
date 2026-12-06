@@ -452,6 +452,7 @@ def _mirrored_layer(layer):
         w,
         layer.height,
         tuple(v for row in rows for v in row),
+        layer.palette_slot,
     )
     _MIRROR_CACHE[id(layer)] = (layer, flipped)
     return flipped
@@ -462,10 +463,11 @@ def _blit_pose(
 ) -> None:
     if not clip.poses:
         return
-    palette = palettes(clip.palette_slot)
     for layer in clip.poses[min(max(pose_index, 0), len(clip.poses) - 1)]:
         if mirrored:
             layer = _mirrored_layer(layer)
+        slot = clip.palette_slot if layer.palette_slot is None else layer.palette_slot
+        palette = palettes(slot)
         fb.blit_sprite(
             layer.indices,
             layer.width,
