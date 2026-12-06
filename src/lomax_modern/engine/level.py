@@ -709,11 +709,16 @@ def _sprite_clip(
         layers = [_keyframe_layer(sprites, kf) for kf in kfs]
         if any(layer is None for layer in layers):
             return None
-        layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+        slots = [_keyframe_slot(sprites, kf) if slot else None for kf in kfs]
+        paired = sorted(
+            zip(layers, slots),
+            key=lambda ls: anim_clip._content_area(ls[0][2]),
+            reverse=True,
+        )
         poses.append(
             tuple(
-                HudSprite(dx, dy, px.width, px.height, tuple(px.indices))
-                for dx, dy, px in layers
+                HudSprite(dx, dy, px.width, px.height, tuple(px.indices), s)
+                for (dx, dy, px), s in paired
             )
         )
     palette_slot = _keyframe_slot(sprites, anim.frames[0]) if slot else None

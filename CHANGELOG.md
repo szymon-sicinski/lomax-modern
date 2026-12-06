@@ -37,6 +37,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Umbrella lemming (`Classic` `CLA6`) is drawn with each layer's own palette slot (umbrella slot 8, body slot 7) instead of the first keyframe's slot for the whole clip (§2.11.e).
 - Palette slots (FL38, §2.24.c): the entry puff (`Trapdoor` `PUFF`) is drawn through slot 7, the `LET'S GO!` banner (`Inserts` `ZWEI`) and the text-box font (`Cset` `CSET`) through slot 6, each from its `ANIM` chunk.
 - HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
   parts; maintainer direction, not original draw order).
