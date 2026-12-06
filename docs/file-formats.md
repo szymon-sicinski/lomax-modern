@@ -2919,8 +2919,8 @@ Update `0x42F660` per tick [V]:
 
 #### §2.14.h What a hit does [V unless marked]
 
-Drawing [H]: a live `Pots` (not shattered) is drawn as `Krug` `CLAY` pose 0 at the
-placement origin in `play`/`slice`. The non-art contact keyframe (sprite 169, step 0)
+Drawing [H]: a live `Pots` (not shattered) was drawn as `Krug` `CLAY` pose 0 at the
+placement origin in `play`/`slice` (FL38: only once it is hit; a closed pot hops, §2.24.a). The non-art contact keyframe (sprite 169, step 0)
 is dropped, so pose 0 is the first art keyframe (step 3, 36x28). **Superseded by §2.24.a:** that
 frame is the open, lid-less pot; the original never leaves it static (the hop of `0x42C060`), and
 the lid is baked into the other `CLAY` poses. The hop/squash, the LID fly-off, ROCK and the BOOM
@@ -5997,7 +5997,17 @@ hero 0) [M].
   hops −48 px; one steady cycle 63 ticks with poses {0: 4, 1: 4, 2: 7, 3: 12, 5: 8, 6: 12, 7: 4,
   8: 4, 9: 4, 10: 4} ticks. **`ROCK`**: bounces at 41, 104, 167, … (same cycle). Whether the
   retail pot visibly hops forever on L1 is the one thing no recording here shows: the code has no
-  guard, but a recording is the falsifier (**Q71**).
+  guard. **Visible at rest = [M] (maintainer ground truth, FL38):** a closed pot is on screen with
+  its lid on, and the lid opens after the attack on the pot (Q71 closed on this point; it was a
+  [H] request for a recording). **Implemented in FL38** (`engine/pot_hop.py`), CLAY keyframe index
+  used at each moment: closed pot = the hop pose above (2, 3, 5, 6, 7, 8, 9, 10; keyframe 0 draws
+  nothing, keyframe 1 appears in the cycle at timer 4 as the open-pot frame, as coded); a hit
+  spawns the `LID` and the pot switches to keyframe 1 (`pot_clip.poses[0]`) at the placement,
+  until it shatters. **Sense of the gravity test:** the text above says "y ≥ rest adds gravity";
+  in the engine's screen y (down) the known answers below (dy −4, −23, −30, −4, 0; bounce at tick
+  31) need gravity while the pot is at or above its y (`dy <= 0`) and none while a flag-`0x2000`
+  pot is still rising from 40 px below, which is what is coded. The hit box stays at the
+  placement [H]; the hop stops at the hit.
 - **Depth [V].** Pot: depth index `+0x60` := 0 (`0x42C032`) → plane depth + 3; despawn class
   `+0x62` := 3 at init, 2 after the hit (`0x42BFE0`, `0x42C0A0`). The lid child: depth index 1 →
   plane depth + 4 (`0x42C118`, table `0x464B48` §2.11.a), i.e. **in front of the pot** and not
@@ -6060,6 +6070,9 @@ the banner and the font are the two it did not list.** Mixed-slot clips (`CLA6`)
 per sprite, not per clip (`SpriteClip.palette_slot` holds one).
 
 #### §2.24.d Builder list, fix list and known-answer tests
+
+**FL38 implemented items 1–3 and the tests of item 4** (the three slot mismatches of §2.24.c are
+fixed: `PUFF` 7, banner 6, font 6; the hop, the lid and sound `0x3E` are in `engine/pot_hop.py`).
 
 1. **Pot art** — replace "pose 0" by the 11 art keyframes of §2.24.a, driven by the §2.24.a hop
    (per-tick `vy`/timer → pose index; pose 0 draws nothing); sound `0x3E` per bounce; stop the hop

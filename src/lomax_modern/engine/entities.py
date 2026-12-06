@@ -503,6 +503,8 @@ class Entities:
     coins: list = field(default_factory=list)
     #: FL28: one per ``Lorock`` placement (§2.18); typed in lorock.py.
     lorocks: list = field(default_factory=list)
+    #: FL38: the flying pot lids (§2.24.b).
+    lids: list[Lid] = field(default_factory=list)
 
 
 @dataclass
@@ -521,6 +523,32 @@ class Pot:
     exists: bool = True
     state: int = 0
     timer: int = 0
+    #: FL38 (§2.24.a): hop state, 16.16 offset ``hop_dy`` of the pot from its placement y (up is
+    #: negative), ``hop_vy``, the landing ``hop_timer``, the CLAY keyframe index ``hop_pose``
+    #: (0 = contact, nothing drawn), ticks since the hop started and the bounce bookkeeping
+    #: the slice report reads.  ``rising`` = placement flag 0x2000 (starts 40 px low).
+    rising: bool = False
+    hop_started: bool = False
+    hop_dy: int = 0
+    hop_vy: int = -0x40000
+    hop_timer: int = 0
+    hop_pose: int = 2
+    hop_age: int = 0
+    bounces: int = 0
+    last_bounce: int = -1
+    bad_gap: int = 0
+    lid_tick: int = -1
+
+
+@dataclass
+class Lid:
+    """The ``LID`` child spawned by a hit on a closed pot (§2.24.b); 16.16 position/velocity."""
+
+    x: int
+    y: int
+    vx: int
+    vy: int
+    age: int = 0
 
 
 @dataclass

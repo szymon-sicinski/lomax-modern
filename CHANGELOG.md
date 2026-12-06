@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Pots in play (FL38, §2.24): a closed `Pots` hops (63-tick cycle, `CLAY` lid-bearing poses, sound `0x3E` per bounce; flag-`0x2000` pots rise from 40 px below, first bounce at tick 41), the hit stops the hop, spawns the flying `LID` (`Krug` `LID`, vy −6, vx ±2, drawn in front of the pot) and switches the pot to the open keyframe 1; "visible at rest, lid opens after the attack" is the maintainer's ground truth [M] (Q71). New `slice` lines `pots: pose p, hop cycle ok` and `lid: spawned at tick N`. Snapshots carry the hop and lids (old ones load with defaults).
 - Freed lemming on enemy defeat (FL36, §2.23): a `SPIN`/helmet/`TUMB` kill now spawns the
   `Classic` lemming (jump, 7-tick squat, 40-103 ground ticks at 2.5 px/tick, hops over steps and
   off ledges, then a `CLA1` leave and the `CLA6` umbrella at 2.0 px/tick, released by the class-1
@@ -36,6 +37,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Palette slots (FL38, §2.24.c): the entry puff (`Trapdoor` `PUFF`) is drawn through slot 7, the `LET'S GO!` banner (`Inserts` `ZWEI`) and the text-box font (`Cset` `CSET`) through slot 6, each from its `ANIM` chunk.
 - HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
   parts; maintainer direction, not original draw order).
 - Wizard-hat sparkles (`Lorock` `STAR`) now use their own blue palette slot and the original's

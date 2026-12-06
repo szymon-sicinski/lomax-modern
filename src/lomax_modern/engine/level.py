@@ -818,11 +818,11 @@ def load_text_box_clips(
     records = _records_by_name(world)
     sprites = anim_clip.sprite_map(world)
     font = _sprite_clip(
-        _clip_of(records.get("Cset"), "CSET"), sprites, per_keyframe=True
-    )
+        _clip_of(records.get("Cset"), "CSET"), sprites, per_keyframe=True, slot=True
+    )  # slot 6 [M] §2.24.c
     puff = _sprite_clip(
-        _clip_of(records.get("Trapdoor"), "PUFF"), sprites, per_keyframe=False
-    )
+        _clip_of(records.get("Trapdoor"), "PUFF"), sprites, per_keyframe=False, slot=True
+    )  # slot 7 [M] §2.24.c
     return font, puff
 
 
@@ -845,7 +845,12 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     )
     out: dict[str, SpriteClip] = {}
     for key, record, tag in wanted:
-        clip = _sprite_clip(_clip_of(records.get(record), tag), sprites, per_keyframe=False)
+        clip = _sprite_clip(
+            _clip_of(records.get(record), tag),
+            sprites,
+            per_keyframe=False,
+            slot=key == "BANNER",  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
+        )
         if clip is not None:
             out[key] = clip
     return out
@@ -875,6 +880,20 @@ def load_pot_clip(main_world_path: str | Path) -> SpriteClip | None:
     sprites = anim_clip.sprite_map(world)
     anim = _art_frames(_clip_of(_records_by_name(world).get("Krug"), "CLAY"), sprites)
     return _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+
+
+def load_lid_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Krug`` ``LID`` (the flying pot lid, §2.24.b; 16 single-keyframe poses, slot 6) or ``None``."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    anim = _clip_of(_records_by_name(world).get("Krug"), "LID")
+    return _sprite_clip(anim, sprites, per_keyframe=True, slot=True)
 
 
 def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
@@ -1070,8 +1089,10 @@ class Level:
     #: FL30 (§2.20): ``EINS``/``ZWEI`` (``Trapdoor``) and ``BANNER`` (``Inserts`` ``ZWEI``) from
     #: ``MAIN.WLD``; empty when absent.  Loaded at run time from the user's copy only.
     entry_clips: dict[str, SpriteClip] = field(default_factory=dict)
-    #: ``Krug`` ``CLAY`` from ``MAIN.WLD`` (§2.14.h): a live ``Pots`` is drawn as its pose 0.
+    #: ``Krug`` ``CLAY`` from ``MAIN.WLD`` (§2.14.h): a closed ``Pots`` hops through its poses (FL38), an opened one is pose 0.
     pot_clip: SpriteClip | None = None
+    #: FL38: ``Krug`` ``LID``, the flying lid (§2.24.b), 16 poses, slot 6.
+    lid_clip: SpriteClip | None = None
     #: FL35 (§2.22.c): ``PLOP`` (``Hero``) and ``CON1``-``CON8`` (``Confetti``) by tag; empty
     #: when absent.  Loaded at run time from the user's copy only.
     burst_clips: dict[str, SpriteClip] = field(default_factory=dict)
@@ -1444,6 +1465,7 @@ def load_level(
         puff_clip=puff_clip,
         entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
         pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
+        lid_clip=load_lid_clip(source.parent / "MAIN.WLD"),
         burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
         moneybag_clip=resolve_moneybag_clip(world, gnmy),
         coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),

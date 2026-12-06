@@ -27,6 +27,7 @@ from .entities import (
 from .lemming import spawn_corpse, spawn_freed
 from .level import GENERATOR_SPAWNED_FLAG
 from .moneybag import HANG_BOX, hit_bag
+from .pot_hop import spawn_lid
 from .sound import (
     SND_1UP,
     SND_FANFARE,
@@ -48,7 +49,7 @@ POT_EMPTY = -200  # [V] 0x42C56B
 POT_CLOSED, POT_OPENING, POT_OPEN, POT_SHATTERED = 0, 1, 2, 3
 
 # --- hit boxes of the targets: not read from the exe [H] -----------------------
-POT_BOX = (-14, -30, 14, 0)  # [H] standing on the placement, bottom-anchored
+POT_BOX = (-14, -30, 14, 0)  # [H] standing on the placement, bottom-anchored; FL38: not on the hop [H]
 
 GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
 
@@ -81,6 +82,7 @@ def new_pots(level: Level) -> list[Pot]:
                 y=entry.y,
                 p1=p1,
                 exists=not entry.flags & GENERATOR_SPAWNED_FLAG,
+                rising=bool(entry.flags & GENERATOR_SPAWNED_FLAG),
             )
         )
     return out
@@ -203,6 +205,7 @@ def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
         state.emit_sound(SND_HELMHIT1, (pot.x, pot.y))
     if pot.state == POT_CLOSED:
         pot.state, pot.timer = POT_OPENING, POT_DELAY_TICKS
+        spawn_lid(state, pot)  # FL38 (§2.24.b): the lid flies off
         state.hit_log.append(
             f"opened: pots {pot.index} at tick {state.tick_count}, {_content_text(pot)}"
         )
