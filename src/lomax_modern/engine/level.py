@@ -910,6 +910,35 @@ def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
     return _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
 
 
+#: ``(record, tag)`` of the clips FL36 draws (§2.23.d/e); the dict key is ``record.tag``.
+LEMMING_CLIPS = (
+    *(("Classic", f"CLA{n}") for n in range(1, 7)),
+    *(("Lemming", tag) for tag in ("PLOP", "EINS", "ZWEI", "DREI")),
+)
+
+
+def load_lemming_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
+    """The freed lemming, its corpse and the sparkles' clips from ``MAIN.WLD`` (§2.23);
+    each in its own palette slot; a missing file or clip is simply absent."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return {}
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return {}
+    records = _records_by_name(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[str, SpriteClip] = {}
+    for record, tag in LEMMING_CLIPS:
+        clip = _sprite_clip(
+            _clip_of(records.get(record), tag), sprites, per_keyframe=False, slot=True
+        )
+        if clip is not None:
+            out[f"{record}.{tag}"] = clip
+    return out
+
+
 def resolve_moneybag_clip(
     world: wld.World, entries: Sequence[GnmyEntry]
 ) -> SpriteClip | None:
@@ -1071,6 +1100,9 @@ class Level:
     #: ``None`` when they do not resolve (the bag/coin is then drawn as a marker).
     moneybag_clip: SpriteClip | None = None
     coin_clip: SpriteClip | None = None
+    #: FL36 (§2.23.d/e): ``Classic.CLA1..CLA6`` and ``Lemming.PLOP/EINS/ZWEI/DREI`` from
+    #: ``MAIN.WLD``; empty when absent (nothing is drawn then).
+    lemming_clips: dict[str, SpriteClip] = field(default_factory=dict)
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -1437,4 +1469,5 @@ def load_level(
         burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
         moneybag_clip=resolve_moneybag_clip(world, gnmy),
         coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),
+        lemming_clips=load_lemming_clips(source.parent / "MAIN.WLD"),
     )

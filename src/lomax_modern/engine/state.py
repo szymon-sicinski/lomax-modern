@@ -121,6 +121,7 @@ from .jumppad import (
     restore_jumppads,
     step_jumppads,
 )
+from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
     CELL_PX,
     PLAYER_DUCK_ANIM,
@@ -1022,6 +1023,9 @@ class GameState:
 
     #: FL29: ambient critters (own object, own random stream); built from the level when ``None``.
     critters: Critters | None = None
+    #: FL36 (§2.23): the freed lemmings (``0x42CE30``), and their stream, corpses and sparkles.
+    freed: list[FreedLemming] = field(default_factory=list)
+    lemming_fx: LemmingFx = field(default_factory=LemmingFx)
     # hotspot: FL35 (§2.22): the death burst, its own MSVC rand() stream (never ``rand``)
     # and the ticks of the last burst / hiding (-1 = none) for the slice report.
     death_burst: DeathBurst | None = None
@@ -1051,6 +1055,7 @@ class GameState:
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             step_pots(self)
             step_pots_in_play(self)  # hotspot: FL38 lids, then the hop (stops once hit)
+            step_freed(self)  # before the hits: a lemming made on tick K first updates on K + 1
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
@@ -1450,6 +1455,9 @@ class Snapshot:
     coin_sources: dict = field(default_factory=dict)
     #: FL29: the ambient critters (:func:`critters.capture_critters`); empty loads as fresh.
     critters: dict = field(default_factory=dict)
+    #: FL36: the freed lemmings (:func:`lemming.capture_freed`) and their stream/corpses/sparkles.
+    freed: tuple[tuple, ...] = ()
+    lemming_fx: dict = field(default_factory=dict)
     #: FL28: per Lorock the flat tuple of :func:`lorock.capture_lorocks`.  Defaults let old saves load.
     lorocks: tuple[tuple, ...] = ()
     #: FL30: the :class:`~lomax_modern.engine.entry.EntryState` fields (``None`` = no entry).
@@ -1533,6 +1541,8 @@ class Snapshot:
             "jumppads": [list(p) for p in self.jumppads],
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
+            "freed": [list(f) for f in self.freed],
+            "lemming_fx": self.lemming_fx,
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
             "lorocks": [list(lorock) for lorock in self.lorocks],
@@ -1615,6 +1625,8 @@ class Snapshot:
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
+            freed=tuple(tuple(f) for f in data.get("freed", ())),
+            lemming_fx=data.get("lemming_fx", {}),
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
@@ -1692,6 +1704,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_jumppads(state),
         **capture_moneybags(state),
         **capture_critters(state),
+        **capture_freed(state),
         **capture_lorocks(state),
         **capture_entry(state),
         **capture_burst(state),  # hotspot: FL35
@@ -1773,6 +1786,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_jumppads(state, snapshot)
     restore_moneybags(state, snapshot)
     restore_critters(state, snapshot)
+    restore_freed(state, snapshot)
     restore_lorocks(state, snapshot)
     restore_entry(state, snapshot)
     restore_burst(state, snapshot)  # hotspot: FL35

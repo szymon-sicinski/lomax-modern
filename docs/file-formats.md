@@ -5662,11 +5662,19 @@ reproduced six known answers before its numbers were used (`Hero` `PLOP` 5 poses
 - **The recording agrees [M]** (§2.23.g): counter, thumbs-up, burst and lemming in the same
   frame; thumbs-up for 59–62 ticks; the lemming walks right at ≈ 2.4 px/tick, hops off the
   platform edge and walks on; the coin is picked up 52 ticks after the kill.
-- **Our engine [V, `engine/hits.py` `kill_enemy`, `engine/hud.py`]:** the enemy disappears, the
-  counter and flash timer are bookkeeping only, the odd-x coin is added straight to the coin
-  counter (no coin entity), the HUD shows the initial "0" for ever (`_freed` returns
-  `INITIAL_FREED_LEMMINGS`), `flash_timer` is never decremented and `DREI` keyframe 1 is never
-  drawn, and there is no lemming, burst or sparkle. The builder list is §2.23.i.
+- **Our engine [FL36, `engine/lemming.py`, `engine/hits.py` `kill_enemy`, `engine/hud.py`]:**
+  a defeat spawns the freed lemming (`FreedLemming`, `GameState.freed`, in `Snapshot`) with its
+  two sounds, for odd x a real `moneybag.Coin` (the coin counter moves on pickup, not on the
+  kill), the `PLOP` corpse and the 32 sparkles; `step_freed` runs the §2.23.c update before the
+  hits (a lemming made on tick K first updates on K + 1); the HUD shows the live counter mod 100
+  and `Display` `DREI` keyframe 1 while `flash_timer` > 0 (decremented once per tick in
+  `GameState.tick`). [H]: the walk count and the sparkles draw from the module's own stream
+  `LEMMING_SEED` (Q66), the 61-slot pool counts lemmings + coins + `Ufos` bugs, the despawn test
+  runs every tick, sparkle blocks are released when none of their particles is within 16 px of the
+  view, the 16 sparkle counters are shared by both blocks (145 draws), the kill coin (made inside
+  the hit pass) updates on the kill tick, and a pickup of that coin is booked under `bags` in
+  `coin_sources`. The 50th lemming sets `bonus_flag` only; the bonus section is not modelled. The
+  builder list is §2.23.i.
 
 #### §2.23.b The defeat call, in order (`0x42CD00`, called with the enemy) [V]
 

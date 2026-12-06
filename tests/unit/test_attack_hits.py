@@ -113,7 +113,9 @@ def test_spin_kills_a_henchlemming(tmp_path: Path) -> None:
     state.tick(IDLE)
     assert e.killed and not e.spawned and not e.released
     assert state.hit_log == [
-        "kill at tick 0: henchlemming 0 by spin, effect freed lemming +1"
+        "kill at tick 0: henchlemming 0 by spin, effect freed lemming +1",
+        "lemming: freed at tick 0 (henchlemming 0), counter 1, thumbs-up until tick 60",
+        "lemming: no coin (even x)",
     ]
     assert state.contacts == [] and state.death_timer == 0  # no longer hurts
 
@@ -215,9 +217,10 @@ def test_odd_x_drops_a_coin_even_x_none(tmp_path: Path) -> None:
     _spin(state)
     state.tick(IDLE)
     assert odd.killed and even.killed
-    assert state.coins == 1
-    assert state.hit_log[0].endswith("effect freed lemming +1, coin +1")
-    assert state.hit_log[1].endswith("effect freed lemming +1")
+    # FL36: the odd-x coin is a real entity now (§2.23.b), the count only moves on pickup.
+    assert state.coins == 0 and len(state.entities.coins) == 1
+    assert state.hit_log[0].endswith("effect freed lemming +1, coin entity")
+    assert state.hit_log[3].endswith("effect freed lemming +1")
 
 
 def test_freed_counter_wraps_at_fifty_into_the_bonus_flag(tmp_path: Path) -> None:

@@ -113,7 +113,13 @@ def test_four_elements_three_live_and_extensible(tmp_path: Path) -> None:
     hud = load_hud(_write_main(tmp_path))
     assert hud is not None
     assert len(HUD_ELEMENTS) == 4
-    assert [e.name for e in hud.elements if e.live] == ["weapon", "coins", "lives"]
+    # FL36: the Lemmings counter is live now (freed digits + thumbs-up).
+    assert [e.name for e in hud.elements if e.live] == [
+        "weapon",
+        "lemmings",
+        "coins",
+        "lives",
+    ]
     fifth = HudElement(
         "fifth",
         False,
@@ -123,7 +129,7 @@ def test_four_elements_three_live_and_extensible(tmp_path: Path) -> None:
     bigger = Hud(hud.clips, (*hud.elements, fifth))
     assert len(bigger.elements) == 5
     assert bigger.report(new_game_state(_level(tmp_path))).splitlines()[0] == (
-        "hud: 5 elements, 3 live"
+        "hud: 5 elements, 4 live"
     )
     assert (
         _px(_draw(bigger, new_game_state(_level(tmp_path))), 10, 10) == 0x1000 + EINS_B
@@ -219,7 +225,7 @@ def test_slice_reports_hud_block(tmp_path: Path) -> None:
     (tmp_path / "WORLDS" / "L.WLD").write_bytes(backdrop_world([{"w": 40, "h": 30}]))
     report, _frame = run_slice(tmp_path, worlds=("L",), max_ticks=3)
     lines = report.format().splitlines()
-    i = lines.index("hud: 4 elements, 3 live")
+    i = lines.index("hud: 4 elements, 4 live")
     block = lines[i + 1 : i + 5]
     assert [b.split(":")[0].strip() for b in block] == [
         "weapon",
@@ -227,7 +233,7 @@ def test_slice_reports_hud_block(tmp_path: Path) -> None:
         "coins",
         "lives",
     ]
-    assert "live" in block[0].split(";")[0] and "live" in block[2].split(";")[0]
+    assert all("live" in b.split(";")[0] for b in block)
     assert "hud: weapon FUNF, count 0" in lines
     assert "hud: spare helmet 0" in lines
     assert "lives: 3, coins: 0" in lines  # existing line unchanged
