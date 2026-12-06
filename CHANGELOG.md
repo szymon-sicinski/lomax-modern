@@ -47,6 +47,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Two stale realgame tests (FIX-H, tests only): `test_hud_real` now expects the four live HUD elements (weapon, lemmings, coins, lives) since FL36 (PR #131); `test_render_tiles_scrolls_the_village_playfield` runs 100 ticks and asserts `lives == 3`, because since PR #115 (FL27) the hero loses its first life at tick 135 and the respawn masked the end position.
 - Umbrella lemming (`Classic` `CLA6`) is drawn with each layer's own palette slot (umbrella slot 8, body slot 7) instead of the first keyframe's slot for the whole clip (§2.11.e).
 - Palette slots (FL38, §2.24.c): the entry puff (`Trapdoor` `PUFF`) is drawn through slot 7, the `LET'S GO!` banner (`Inserts` `ZWEI`) and the text-box font (`Cset` `CSET`) through slot 6, each from its `ANIM` chunk.
 - HUD counter digits now draw on top of their icons and frame (digits pass after all sprite
