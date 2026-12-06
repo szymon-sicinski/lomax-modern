@@ -646,7 +646,7 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 | 20 | **`JMP2`** | air, state bit `0x2` **clear** (moving jump): the same chain as 14–19 with `JMP2` / `FLO2` (`0x411AD8`, `0x411B19`, `0x411B3C`, `0x411B8B`, `0x411BBD`, `0x411BD4`) | `0x411AD8` / `0x411BD4` | **[V]** | as 14 / 19 |
 | 21 | **`FLO2`** | air, `0x2` clear, `vy` ≥ 2.5 | `0x411BBD` | **[V]** | 68 |
 | 22 | `TUMB` | ground, state `0x8` | `0x411C5A` | [V] test; meaning [H] | 64 |
-| 23 | `DUCK` | ground, state `0x4`; one-shot (holds its last pose) | `0x411C7A` | [V] test; state `0x4` is set at `0x410A89` together with a facing update from the left/right input bits. **Engine rule [M]/[H]:** this engine selects `DUCK` while grounded and Down is held, one-shot from pose 0 at rate 65, holding its last pose (`engine/state.py`, `_update_duck`); whether the original sets state `0x4` while moving is untraced, and the engine suppresses horizontal input while ducking [H] | 65 |
+| 23 | `DUCK` | ground, state `0x4`; one-shot (holds its last pose) | `0x411C7A` | [V] test; state `0x4` is set at `0x410A89` together with a facing update from the left/right input bits. **Engine rule [M]/[H]:** this engine selects `DUCK` while grounded and Down is held, one-shot from pose 0 at rate 65, holding its last pose (`engine/state.py`, `_update_duck`); the original sets state `0x4` whenever Down is held, grounded, not tumbling/throwing and the floor kind is not 2 (`0x410A47`–`0x410A8C`, FL39 §2.26.c) and does **not** zero `vx` (the left/right keys are ignored and `vx` decays at the no-key rate); the engine's instant stop is [H] and wrong | 65 |
 | 24 | `DIG1` | ground, state `0x1000000`; clears the bit when it ends | `0x411CD1` | [V] | 73 |
 | 25 | `PUSH` | ground, `0x59F1FC` ≠ 0 (an object pointer) and not state `0x200000` | `0x411CFD` | [V] test; "pushing" [H] | 64 |
 | 26 | **`LND1`** | ground, landing counter `0x59F1CC` ≠ 0 (decremented here, `0x411D37`); cancelled by a left/right input (`test 0x464435, 0xA0` at `0x411D50`) | `0x411D3E` | **[V]** | 64 |
@@ -1140,7 +1140,7 @@ The hero tick function starts at `0x40FB70` [V].
   the likely one).
 - What the hero does while **standing on a steep (kind 2) slope** (code from
   `0x410F63`, using `prev_kind` and extra probes at `x ± 1`) was **not traced**
-  [H]; named in Q43.
+  [H]; named in Q43. The horizontal rule on kind 2 is the table row 3/7 (§2.17.d, §2.26.b, FL39); the extra probes of `0x410F63` remain untraced (Q74(b)).
 - **Ledge test `0x413940`** (called once, at `0x411D85`) [V] is a ledge test, not a
   class probe. With no object platform it probes the floor at `x − 7` and `x + 7`
   (`0x4139AC`–`0x413A49`, rows 4); a side counts as "edge" when there is no floor,
@@ -2014,7 +2014,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`); the tip is drawn after `y -= 0x20`, i.e. at +32·(p1 − 1) plus its own dy [V] | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58` (no reader) and are the spawn/despawn class 1/2 (`+0x62`, §2.15.e) [V]; hero side: §2.15 | yes | [V] |
 | `Generator` (4) | 86 → `0x42D0D0` | **invisible spawn trigger** | none (no clips) | `+0x58` \|= `0x4` (`0x42D0E0`); target = the placement's resolved extra word (`0x42D0DA`–`0x42D0E3`), none → removed (`0x42D0F7`); height = p1, or 64 when p1 = 0 (`0x42D10A`–`0x42D11E`); repeat = placement flag bit 0 (`0x42D128`–`0x42D145`). When the hero (same plane) has the generator's x inside its box's x-span and its box's y-span overlaps [y − height, y] (`0x42D18F`–`0x42D1DA`), it spawns the target and then each placement the target's own extra word names, skipping those already spawned (`0x42D228`–`0x42D25E`); a one-shot generator then removes itself (`0x42D287`–`0x42D292`). L1: all four flags `0x8000`, p1 0 → 64 px, one-shot [M/derived]; chains: (424, 560) → `Pots` (521, 560); (1231, 336) → `Henchlemming` (1018, 320); (1129, 544) → `Pots` (1238, 464); (1934, 272) → `Pots` (2032, 240) [M, `gen_chain.py`] | **hidden by design** | [V] |
 | `Jumppad` (3) | 68 → `0x433ED0` | **springboard platform** | `PAD` pose 0, held: the animation advances only while `+0x80` = 1 (`0x433F48`–`0x433F59`) | the hero stands on it (`0x413510` with a per-pose surface-height function `0x433F20`, table `0x466870`; `0x433F5B`–`0x433F69`) → sound `0x3F` once, the pad animates; when its pose (`+0x6A >> 8`) equals the launch pose — poses − 2, or 4 when poses > 5 (`0x433EFC`–`0x433F18`; `PAD` has 9 poses [M] → 4) — the hero gets state \|= `0x403`, **vy := −6.0** (`0xFFFA0000`) and the hold counter `0x59E94C` := `0xA000`, sound `0x35` (`0x433FA0`–`0x433FDE`); at the wrap it re-forces `PAD` and stops (`0x433FF2`–`0x434001`). The normal jump is −4.0 (§2.9) | yes | [V] |
-| `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [H]. **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
+| `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [V + M] (§2.25.d: the generic draw clips the pot at its placement y, and the same call throws a 16-chunk `ROCK` burst, sound `0x3D`, §2.25.e). **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
 | `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings, turning at ±400 (`0x428226`–`0x428280`; from the first tick, amplitude ±805…±1025, period 168–186 ticks, §2.16.b) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h); in L1 that is after 4–5 landings, when it drops into a pit (§2.16.c). Only a `SPIN`/`TUMB` overlap or the helmet's mark starts the fall, and only while it hangs (Q63, §2.16.a) | yes | [V] |
 | `Exit` (1) | 2 → `0x427670` | level end (§2.10.b) | `EXIT` | §2.10.b: the last 50 px of the plane at its height | yes | [V] |
 | `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally, or \|wizard y − hero y − 20\| > 80 → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`); the removal re-arms the placement. Full behaviour, the text box and the builder list: §2.18. **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
@@ -2903,8 +2903,7 @@ Update `0x42F660` per tick [V]:
   `0x46AB4C` counts 180 down (`0x4107D0`–`0x4107E1`).
 - **Motion:** state `0x8` is read only by the trigger and the clip selector
   (`0x410778`, `0x411C56`) [V by scan] — TUMB has **no motion of its own**;
-  any slide is the steep-slope ground behaviour, which is untraced (§2.9,
-  "Still [H]" 1).
+  any slide is the steep-slope ground behaviour: row 3 (run: 7) of the movement table, §2.17.d, traced in §2.26 (FL39).
 - **Hit box:** `TUMB`'s box (−12, −41, 12, −9) [M]; same test and the same
   contact protection as SPIN (§2.14.c).
 - **L1 [M, `l1_attack.py`]:** 18 `0xF0` cells in three 6-cell runs: x
@@ -2916,7 +2915,7 @@ Update `0x42F660` per tick [V]:
   the projectile or the targets. What is *not* cheap — the steep-slope ground
   motion while tumbling — is FL7's open item, not TUMB's: FL15d can port the
   TUMB hit and leave the slide to whatever FL7 does on `0xF0` cells, labelled
-  [H].
+  [H] (resolved in §2.26: it is the steep row of the table).
 
 #### §2.14.h What a hit does [V unless marked]
 
@@ -3920,7 +3919,7 @@ carries ±2–3 ticks.
 #### §2.17.d Horizontal movement and air control [V unless marked] (Q51)
 
 At the start of the tick (`0x40FC2D`–`0x40FC8D`) the hero picks one row of a table at
-**`0x464450`**: 9 rows of six `s32` in 16.16. `0x40FC86` is the table's only reference
+**`0x464450`**: 10 rows of six `s32` in 16.16 (row 9, FL39, is the dying hero, §2.26.b). `0x40FC86` is the table's only reference
 (`lea edx,[eax*8+0x464450]`, stride 24); no store to it was found. Row index: 8 when
 `0x59F1FC` ≠ 0 (an object being pushed, the `PUSH` clip, §2.6.2); else 0 when airborne;
 else floor kind (`0x52C574`) + 1. Add 4 when held bits `0x000A` are set (`0x40FC65`). Bit
@@ -3937,6 +3936,7 @@ else floor kind (`0x52C574`) + 1. Add 4 when held bits `0x000A` are set (`0x40FC
 | 5, 6 | flat / shallow, run | −4.0 / +4.0 | 0 | 0.125 | 0.0078125 | 0.125 |
 | 7 | steep, run | +5.0 / +5.0 | +5.0 | 0.125 | 0.0625 | 0.125 |
 | 8 | pushing | −1.0 / +1.0 | 0 | 0.125 | 0.0625 | 0.09375 |
+| 9 | death timer `0x59C708` ≠ 0 (FL39) | −1.0 / +1.0 | 0 | 0.125 | 0.0078125 | 0.09375 |
 
 Update (`0x410356`–`0x4104AB`). The fields are negated, and left and right swapped, when the
 floor mirror `0x52C5B0` is set. A non-zero override `0x49C4B4` replaces the maximum (§2.9).
@@ -5967,6 +5967,8 @@ hero 0) [M].
 
 #### §2.24.a The lid is not an entity at rest: it is baked into `CLAY`'s poses [V + M]
 
+> **Corrected by FL39 (§2.25.g, §2.25.d).** The pose numbers below are *poses* (runs of keyframes ending at flag `0x80`), not keyframe indices: pose 0 = keyframes 0 + 1 = the open pot (it draws, it is not "nothing"), and pose p ≥ 1 is keyframe p + 1. Wherever this subsection says "pose p = keyframe p" or "keyframe 0 draws nothing" read §2.25.g. The flag-`0x2000` rise is clipped at the placement y (§2.25.d) and accompanied by the `ROCK` burst (§2.25.e).
+
 - **The `LID` clip is created once, at the hit.** The string `"LID "` (`0x4C494420`) is pushed
   at exactly one place in the executable, `0x42C0E5` (the child spawned by the hit,
   `0x42C0C9`–`0x42C132`, §2.14.h) [V by scan]. Nothing creates it for an unopened pot, the pot's
@@ -6091,6 +6093,471 @@ fixed: `PUFF` 7, banner 6, font 6; the hop, the lid and sound `0x3E` are in `eng
    at tick 26; back at 0 on tick 54. Slots: every row of §2.24.c with `Krug` = 6, `PUFF` = 7,
    `Inserts` `ZWEI` = 6, `Cset` `CSET` = 6 (the test builds a synthetic `ANIM` header with flags
    `0x0007` and asserts the clip's slot, no game data).
+
+### 2.25 What a `Pots` placement holds, and how a `Generator`-spawned pot appears: the `ROCK` burst (2026-12-06, FL39)
+
+Maintainer playtest 2026-12-05, items 1 and 3 (item 2 is §2.26): *"each pot has a different
+reward, the first a helmet, the others coins"*; *"the pot should be spawned like on the recording:
+I see it come from underneath the level and we are missing the chunks-of-ground animation"*.
+Grades: **[V]** read from `LOMAX.EXE` at the cited VAs (read-only `objdump -d -M intel
+--no-show-raw-insn`, no execution); **[M]** measured from the user's install (a read-only probe
+over `wld.parse_file` + `anim_nmy.decode_nmy`: names and integers only) or from the maintainer's
+recording `vA.webm` (outside Git; 2560×1400, variable frame rate, 99 frames, 3.2 s; my own viewing and a
+scratch colour-mask tracker, no frame is in this repository); **[derived]** exact fixed-point
+arithmetic from [V]/[M] numbers (scratch `rock_sim.py`); **[H]** a hypothesis. PR #132 (FL38) is
+merged and is the baseline: this section does not redo its work, it corrects four statements of
+§2.24 (§2.25.g) and adds what §2.24 had not read (the `ROCK` burst, the ground clip, the release).
+
+**Reproduce** (scratch, outside the repository): `objdump -d -M intel --no-show-raw-insn
+"$LOMAX_GAME_DIR/LOMAX.EXE" > lomax.asm`; `awk '$1=="42bee0:"{p=1} $1=="42c240:"{exit} p'` (pot
+init and update), `0x42C240`–`0x42C660` (coin, release, shatter tail), `0x42BBD0`–`0x42BEDF` (the
+burst), `0x40C270`–`0x40CE77` (the generic sprite draw), `0x40AAA0`–`0x40AD92` (the draw
+primitive); `GNMY` placements through `engine.level._decode_gnmy_per_plane` on `MEDIEVAL.WLD`;
+clips through `anim_nmy.decode_nmy`. It reproduced the known answers first: three `Pots` at
+(521, 560), (1238, 464), (2032, 240) with p1 0, −5, 0 (§2.12.b), `Krug` 4 clips in slot 6 (§2.24.a)
+[M].
+
+#### §2.25.a Verdict
+
+1. **Item 1 — the reward is the placement's first parameter word `p1`, nothing else, and the
+   engine already matches the executable.** L1 (`MEDIEVAL` plane 0) has **three** `Pots`: (521, 560)
+   p1 **0 → a helmet**, (1238, 464) p1 **−5 → five coins**, (2032, 240) p1 **0 → a helmet** (the
+   third is a helmet again, not coins; with the helmet already worn the pick-up sets the *spare*
+   helmet, §2.14.m). No random draw is made in the pot's code (0 calls of `0x43AAD0` in
+   `0x42BEE0`–`0x42C65F` [V by scan]). The maintainer's memory "first helmet, the others coins" is
+   right for the first two and, by the data, wrong for the third [M]. **Not matching (new,
+   §2.25.c):** the content is released when the opened pot **lands** (7–26 ticks after the hit),
+   as **entities** (a flying `HELM`, five flying coins), not after a flat 40-tick delay
+   and not as an instant counter change.
+2. **Item 3 — a `Generator` pot does rise from below, and that is right, but it is cut off at
+   its resting y, and the same call throws 16 rock chunks.** The pot's draw is clipped so that
+   no row lies below its placement y (`+0x7C`, `0x40C6F0`–`0x40C71C`): the pot shows only the
+   part above the ground line, "growing out of the ground"; FL38 draws the whole 40 px under
+   the terrain, which is what the maintainer saw. In the same init (`0x42BFFE`) `0x42BBD0` creates
+   the **burst**: 16 particles of the 4 `ROCK` sprites, sound `0x3D` `ZOMBIE1`, thrown up and out,
+   clipped to the ground line while they rise, drawn unclipped while they fall.
+3. **A correction to §2.24.a (§2.25.g).** The `CLAY` pose number is the *pose* (run of keyframes
+   ending at flag `0x80`), not the keyframe index: pose 0 is the open pot, not "nothing", and
+   every pose `p` ≥ 1 is keyframe `p + 1`. The engine's hop pose is one keyframe off.
+
+#### §2.25.b What decides what a pot holds [V + M]
+
+- **Fields.** Placement (`GNMY` entry, §2.5): type `Pots` (handler 85), `x`, `y`, `flags`,
+  `params[0]` = **p1**. The init `0x42BEE0` reads `p1` as a signed word (`movsx`,
+  `0x42BEED`) and stores it in the pot's `+0xA8`. Flag `0x2000` = "spawned by a `Generator`"
+  (`0x42BFF8`: `test [placement+0x11], 0x20`): ROCK burst and the rise of §2.25.d; it does **not**
+  change the content. Flag bit `0x0001` switches on a one-time gate (`0x42BEFA`–`0x42BFB8`: placement flag `0x1` **and**
+  the type record's word `+0x1A` ≥ 1; the placement's `+0x14` bit 0 marks "created once"): a p1 = 0 pot is not
+  created a second time while a helmet is worn or in flight (`0x52C570`, `0x59E944`); a p1 2–7 pot not a second time
+  while that weapon's count is non-zero; a p1 = 1 or negative pot with the flag is removed at once (no such pot
+  exists in the data) [V by reading]. None of L1's three has the flag (§2.14.h); it occurs in planes 5–7 (below).
+- **Decoding p1** (`0x42C2E0`, §2.14.h, re-read): `−200` empty; `< 0` → `−p1` coins; `0` → one
+  `Items` `HELM`; `1` → `Items` `UP`; `2`–`7` → an `Icons` pick-up of weapon `p1 − 2`
+  (`0x42C4ED`–`0x42C55E`); after the release the content is overwritten with −200
+  (`0x42C56B`). So the "reward" is fully data: p1 in the level file.
+- **Every `Pots` of L1**, with the `Generator` that creates it (all `Generator` flags `0x8000`,
+  p1 0 → 64 px, one-shot, §2.12.b) [M, probe over `MEDIEVAL.WLD` plane 0]:
+
+| placement | pot (x, y), flags | p1 | releases | `Generator` (index, x, y) | engine (`hits.new_pots` / `_release_pot`) |
+|---|---|---|---|---|---|
+| 16 | (521, 560), `0x2000` | 0 | 1 `HELM` | 15, (424, 560) | helmet — matches |
+| 24 | (1238, 464), `0x2000` | −5 (`0xFFFB`) | 5 coins | 25, (1129, 544) | 5 coins — matches (instant, see c) |
+| 36 | (2032, 240), `0x2000` | 0 | 1 `HELM` (a spare helmet if one is worn) | 37, (1934, 272) | helmet — matches |
+
+  (Generator 23 at (1231, 336) belongs to the `Henchlemming` at (1018, 320), not to a pot.) The
+  engine therefore gives the helmet to the right pots and does not give coins where the original
+  gives a helmet.
+- **Census of `MEDIEVAL.WLD`** [M, the same probe over every plane]: 66 `Pots` in planes 0–9 (none in
+  plane 10), `p1` → pots: **0 (helmet) 25**, 1 (`UP`) 9, 3 (weapon icon 1) 4, 5 (weapon icon 3) 13, −4
+  (4 coins) 2, −5 (5 coins) 5, −6 2, **−8 (8 coins) 6**; no −1…−3, no −7, no 2, 4, 6, 7. By plane (p1 →
+  count): 0: 0×2, −5; 1: 0×3, −4×2, −5×2, −8; 2: 0×2, 1×5, 3, −5, −6, −8×4 (three of them,
+  (5103, 368), (4930, 272), (4814, 240), have flags `0x0`: **no `Generator`, present from the start**);
+  3: 0×2; 4: 3, −6; 5: 0, 3; 6: 0×5, 3, 5×8; 7: 0×5, 1, 5×5; 8: 0×3, 1×2, −8; 9: 0×2, 1, −5. The
+  one-time gate (flag `0x0001`) is on 1 pot of plane 5, all 14 of plane 6 and 10 of plane 7. **L1
+  (plane 0) has neither `UP`, nor a weapon pot, nor a gated pot.** The deepest coin pot is −8, which
+  uses all 8 entries of the table `0x4645E8` and no more.
+- **Recording.** `vA.webm` ends in the pot at (521, 560): it is opened by a `SPIN` (the hero
+  curled over it); the content flies out of it after the hop (§2.25.c) [M]. No recording shows
+  the other two pots, so "which pot holds what" is [V] by data and code only.
+
+#### §2.25.c When and how the content leaves the pot [V unless marked]
+
+- **The hit** (`0x42C067`): `0x413E40`; sound `0x11` if the hitter is not the hero; `+0x4` := 0
+  for a Generator pot (never re-spawned, `0x42C08F`–`0x42C099`); despawn class `+0x62` := 2; clip
+  reset to `CLAY` **pose 0 = the open pot** (§2.25.g); update := `0x42C2E0`; `+0x80` := 40
+  (the *shatter* delay, `0x42C0BF`); the `LID` child (§2.24.b). The pot keeps the vy it had.
+- **The post-hit update** `0x42C2E0`, per tick: `vy += 0x6000` (**0.375**), `y += vy`
+  (`0x42C32B`–`0x42C340`); while `vy < 0`, or while y is still above the placement y `+0x7C`, it
+  only runs the shatter tail (`0x42C347`–`0x42C353` → `0x42C575`). **The tick `vy ≥ 0` and
+  `y ≥ +0x7C`** it snaps y := `+0x7C`, vy := 0 and **releases the content** (`0x42C359`–`0x42C56B`).
+  [derived] k = the number of `0x42C2E0` updates after the hit tick; relative to the rest y,
+  y_k = v₀·k + 0.1875·k(k+1) and vy_k = v₀ + 0.375·k. Hit while the pot is in its landing squash
+  (v₀ = −5.0, y at rest): vy ≥ 0 from k = 14 and y ≥ rest first at **k = 26** (y₂₆ = +1.625 px,
+  vy 4.75); hit at rest on the way up (v₀ = −4.0): **k = 21**; hit while the pot is still 40 px
+  below the line on its rise (v₀ = −4.0): **k = 11** (it is released while 20.75 px below the line
+  and snapped to the line, `0x42C359`); a hit at the apex 30 px above (v₀ = 0): k = 13; at 10 px:
+  k = 7 [derived, exact 16.16, `release_sim.py`]. **So the release delay is about 7–26 ticks,
+  never 40**: the 40 is `+0x80`, the delay
+  until the *second* hit may shatter the pot (decremented in `0x42C575`–`0x42C58E`), and the 40-tick
+  pick-up delay of the **coin/item entity** (`+0x80` := 0x28, `0x42C2B6` / `0x42C3EC`). The engine
+  uses one 40-tick delay for both (`hits.POT_DELAY_TICKS`, `_release_pot`).
+- **Coins** (p1 < 0; `0x42C37C`–`0x42C3BE`): `n = −p1` entities from `0x42C240`
+  (coin = `Items` `COIN`, update `0x42C6A0`, draw `0x42C660`, `+0x84` := −1, depth index 1, despawn
+  class 2, y := pot y − 16, `+0x7C` := pot y − 20 → it is also clipped at first, delay 40). The loop
+  runs the table `0x4645E8` **from index n − 1 down to 0** (one entity per entry); the table has **8
+  entries** [M, read from the file, (vx, vy) px/tick]: 0 (1.375, −5.1875), 1 (−0.4375, −5.0),
+  2 (1.125, −5.375), 3 (−1.0, −5.5), 4 (0.5625, −4.9375), 5 (−1.1875, −5.25), 6 (0.875, −5.625),
+  7 (−1.4375, −5.125); entry 8 is (0, 0). The (1238, 464) pot throws 5 coins with entries 4, 3, 2, 1,
+  0 in that order; `Moneybag` uses the same table (§2.16.e, entries 0–5 only: the engine's
+  `moneybag.COIN_VELOCITIES16` lacks entries 6–7, which a pot with p1 ≤ −7 needs: planes 1, 2, 8).
+  Each coin is the §2.16.e entity (gravity 0.25 to 6.0, bounce −5.0, wall bounce, picked up by touch
+  after its 40-tick delay: sound `0x04`/`0x1F` on bounces, counter `0x498F2C` at pick-up).
+- **`HELM`** (p1 = 0; `0x42C3C3`–`0x42C48B`): an `Items` entity, `+0x60` := 1, y := pot y − 16
+  and **`+0x7C` := pot y − 23** (the item is clipped to the pot's mouth until it falls), `+0x80`
+  := 40, `+0x84` := 0, clip `HELM` (15 poses, rate 122, slot 0 [M]), vx **+1.25 if the hero's vx ≥ 0
+  else −1.25** (`0x42C412`–`0x42C425`), **vy −5.5** (`0xFFFA8000`), update `0x42C6A0` (the coin's
+  update: gravity 0.25 cap 6.0, wall bounce, floor bounce −5.0 with sound `0x1F` for an item, the clip
+  of `+0x7C` is removed once vy > 0, `0x42C753`), pick-up by touch after the delay: sound `0x14`
+  `FANFARE`, `0x42FB30`, helmet := 1 (or spare := 1 when one is worn/in flight; `0x42C8DD`–`0x42C915`).
+  `UP` (p1 = 1): update `0x42C970`, vy −0.5 (`0xFFFF8000`), vx wobbling ±0.5 in steps of 0x800,
+  `+0x84` := 0x8000; pick-up: lives (`0x52C56C`) + 1 up to 30, sound `0x03` (`0x42CA32`–`0x42CA4D`).
+  The engine instead calls `pick_up_helmet()` / `lives += 1` at the release tick (§2.14.m "[H] the
+  item is not a flying entity").
+- **The shatter** (second hit after the 40-tick delay) is §2.14.h, unchanged.
+
+#### §2.25.d The `Generator` creates the pot: the order of one tick [V]
+
+The `Generator` update `0x42D160` (§2.12.b) calls `0x4126A0(placement)` for the target and each
+chained placement (`0x42D22E`): the spawn pass allocates the entity, copies `x`, `y`, flags and
+`+0x60`/`+0x62`, then **calls the type handler at once** (`call [idx*4 + 0x4647B8]`, `0x4127CE`;
+`Pots` = 85 → `0x42BEE0`). So **everything below happens on the tick the hero enters the
+generator's box**, inside the generator's update:
+
+1. `+0xA8` := p1 (`0x42BEED`); the gate of §2.25.b (flag `0x1` only).
+2. The record is replaced by `Krug` (`0x4162D0("Krug")`, `0x42BFBC`–`0x42BFC9`), `+0x18` := `0x42C060`, `+0x58`
+   |= `0x10000` (a hittable target), `+0x62` := 3, clip `CLAY` (pose 0) (`0x42BFD5`–`0x42BFE9`).
+3. **`+0x7C` := the placement y** (`mov eax,[esi+0x40]; mov [esi+0x7c],ax`, `0x42BFF1`–`0x42BFF4`) —
+   the *clip line* of the generic draw.
+4. Flag `0x2000` set: **`0x42BBD0(pot, 'ROCK')`** (`0x42BFFE`–`0x42C004`), the burst of §2.25.e,
+   created *before* the pot is moved; then the pot is moved **40 px down** (`+0x40` and `+0x4A` +
+   0x28, `0x42C00C`–`0x42C020`), `+0x84` := 0; flag clear: `+0x84` := 1 (`0x42C025`).
+5. `+0x60` := 0 (depth index 0 → plane depth + 3, §2.24.a), `+0x80` := 0, **vy := −4.0**
+   (`0x42C03C`).
+6. First update (`0x42C060`) on the next entity pass (this tick or the next, [H] — the new entity's
+   slot index decides): `0x413E40` hit test, then the hop (§2.24.a) — with no gravity while y is
+   below `+0x7C`, so **10 ticks of rise at −4.0 px/tick (40 px)**, then gravity 0.25.
+
+**Where "from underneath the level" is wrong in the engine (FL38, `pot_hop.RISE_START_PX` /
+`render.py`):** the engine draws the pot 40 px lower with no clip, so the pot's body is visible
+*over the terrain*. In the original the generic draw `0x40C270` shortens every layer so that its bottom row is
+`≤ +0x7C` — `bottom = y + dy + h − 1; if bottom − (+0x7C) > 0 then h −= bottom − (+0x7C)`
+(`0x40C6F0`–`0x40C71C`) — and the pot's `+0x7C` is its **placement y**: only the part of the
+sprite above the placement y is ever drawn. A pot of pose height H whose origin is d px below the line
+shows `H − d` rows (0 when d ≥ H). It is clipped for the whole rise (d = 40 → 0), then free; the hop
+keeps the bottom row at or above the line, so the clip never bites again. (The `+0x7C` of an opened
+pot stays, so a hit during the rise keeps the clip; `0x42C753` and `0x42C9CE` clear `+0x7C` only for
+the flying items.)
+
+#### §2.25.e The `ROCK` burst `0x42BBD0(owner, tag)` [V unless marked]
+
+Callers: `0x42BFFE` (this pot) and, with other owners, `0x4185EE`, `0x422A7F`, `0x42E513` (not read).
+- **Entity.** `0x412800(owner)` (a child that copies the owner's record, x, y, `+0x5E`, `+0x60`,
+  `+0x62`), a **264-byte particle block** from the 32-block pool `0x499778` (`0x412D10`; none free →
+  the child is removed, `0x42BD1F`), `+0x80` := block, **sound `0x3D` (`ZOMBIE1`, 200/256 §2.21)
+  requested by the child** (`0x42BC03`–`0x42BC0C`), update `0x42BD40`, draw `0x42BDB0`, `+0x62` := 3
+  (despawn class 3), clip `ROCK` (`0x416140`), **`+0x7C` := the owner's y** (`0x42BC2C`–`0x42BC30`)
+  — the placement y again, taken before the 40 px shift. The pot has no `+0x1C` draw, the child draws
+  itself.
+- **Sprites.** For each of the clip's poses (`[clip+0xA]` = number of `0x80`-flagged keyframes,
+  `0x4160E0`; **4** for `ROCK` [M]) it keeps one layer pointer (`0x4163A0`, `+0x6A += 0x100`
+  between calls): particle `i` uses pose `i mod 4` (`idiv [esi+0x84]`, `0x42BE0F`). `ROCK` [M]: 4
+  poses of one keyframe, sprite byte 95 steps 1–4, **20×15, 16×14, 12×9, 8×8**, all palette slot 6;
+  the keyframe offsets (−8, −14), (−6, −13), (−3, −8), (−3, −8) are **not** used by the burst
+  (`0x59F168`/`0x59F16C`, which `0x4163A0` writes, have no reader in `0x42BDB0`): the sprite's
+  **top-left** is the particle position.
+- **Particles** (16, 4 random draws each, `0x43AAD0`, order x, y, vx, vy; `0x42BC7A`–`0x42BD11`):
+  - x = (pot x − 12) + (r & 15) → **[x − 12, x + 3]**, integer px << 16.
+  - y = pot y + (r & 15) → **[y, y + 15]** (at or *below* the placement y).
+  - vx = (r & 15) · 0.25 − 2.0 → **−2.0 … +1.75** in steps of 0.25 (`((r&15) << 14) − 0x20000`).
+  - vy = (−50 − (r & 31)) · 5 · 1024 / 65536 → **−3.90625 … −6.328125**, steps of 0.078125
+    (`0x46441C` = 0 in the file; if it were non-zero: `(−50 − r) << 11) · 3`).
+- **Per tick** (`0x42BD40`, all 16, no timer): `vx := approach(vx, 0, 0x200)` (1/128 px/tick),
+  `vy += 0x3000` (**0.1875**; `0x4000` if `0x46441C` ≠ 0), then `x += vx`, `y += vy`.
+- **Draw** (`0x42BDB0`, once per tick, each particle through `0x40AA70`, depth bucket = the
+  child's plane depth + `+0x60`): **while vy < 0 the particle is clipped at the placement y**: its
+  rows below `+0x7C − camera y` are not drawn (`0x40AD7F`–`0x40AD8D`, same rule as the generic draw);
+  once vy ≥ 0 it is drawn whole (`0x4E20` = no clip). A particle that starts at y + 15 therefore appears
+  only after it has risen above the line: the chunks "come out of the ground" and then fall in front
+  of the terrain and below it. The clip is on the *particle's top-left row*: rows visible =
+  `+0x7C − y_top + 1`.
+- **Lifetime.** `0x40AA70` returns 0 when the sprite's top-left is outside x ∈ [−32, 352],
+  y ∈ [−32, 272] of the screen (`0x40AD53`–`0x40AD72`), else non-zero (also when clipped to nothing); the child
+  removes itself (`0x412B80`, `0x42BEC5`) on the first tick **no particle drew non-zero**. [derived]
+  a burst lasts until the last chunk has fallen 32 px below the screen: about 60–90 ticks.
+- **Draw order.** The child has the pot's depth index (0) and is created after it; within the
+  bucket the order is the submission order of the sprite queue (`0x40C86E`: head insertion),
+  [H] later = in front, which is what the recording shows (§2.25.f).
+- **[derived] known answers** (scratch `rock_sim.py`, exact fixed point, pot at (521, 560), a tick = one
+  update, tick 0 = the init values): all draws 0: x 509.0, y 560, vx −2.0, vy −3.90625; after
+  tick 1 (507, 556), vy −3.71875; tick 5 (499, 543); tick 10 (489, 531); apex at **tick 21**
+  (rise **39 px**, y 521, vy −0.15625 on tick 20 and +0.03125 on 21); back at y 560 on **tick 41**;
+  tick 60 (403, 668), vy 7.34. r = (15, 15, 15, 31): x 524, y 575, vx +1.75, vy −6.328125; tick 1
+  (525, 568); tick 10 (541, 522); apex tick 34, rise 104 px; **first drawn on tick 3**
+  (y 562 ≤ 560 is false on ticks 0–2: 575, 568, 562); back at its start y on tick 67.
+
+#### §2.25.f What the recording shows next to the code [M]
+
+`vA.webm`, last 1.0 s (frames at 60 Hz time stamps t, ticks = 60·Δt):
+- The hero is running right and is still well to the left of the pot when it appears (the
+  generator at (424, 560) is 97 px left of the pot at (521, 560), §2.25.b) [M, viewing]. The first
+  frame with any pot pixels is t = 2.389 s; no frame up to t = 2.355 s shows one. The spawn tick is
+  therefore ≈ t = 2.38 s ± 1 tick.
+- **The pot grows out of the ground line.** From t = 2.389 to 2.542 s (9.2 ticks) the mask of the
+  pot's clay colour **keeps its bottom row on one fixed screen row** (row 164 of my 360-px-wide
+  re-scale = the placement-y line) while its height grows 2.7 → 42.7 px (game px, ±1): 40 px in
+  9.2 ticks = −4.3 px/tick, the code's −4.0 for 10 ticks [V/derived]. Only then (t = 2.577 s) does the
+  bottom row leave the line. **That is the clipped rise of §2.25.d.**
+- **Chunks start with the pot.** Grey chunks are on screen in the first frames that show the pot
+  (t = 2.41 s), thrown up and out on both sides of it, four different sprites in several sizes,
+  falling past and below the grass line by the last frame (t = 3.2 s, ≈ 50 ticks); several are drawn
+  **in front of the pot's edge** and in front of the stump art. About 10–12 are seen at once (16 minus
+  those not yet above the line or already off-screen).
+- **Pose sequence of the first hop** (height of the clay-colour mask, game px; the mask misses the
+  dark rim, bias ≈ −5 px on the tallest): 62, 59, 60, 60, 60 at t = 2.577, 2.611, 2.646, 2.716, 2.736 s (the
+  65-px pose), then 43.6, 42.7, 42.7 at 2.757, 2.827, 2.861 s (the 49-px pose), 33.8, 33.8 at 2.896, 2.931 s (the
+  40-px pose), 29.3 at 2.966 s (the 28-px pose). So the pot is **thinnest and tallest while it rises, then
+  49, 40, 28 px tall while it falls**: pose 3 (`CLAY` keyframe 4, 20×65) while vy < 0, pose 5 (kf 6,
+  28×49), pose 6 (kf 7, 32×40), pose 7 (kf 8, 36×28), which is the pose-number reading of §2.25.g. The
+  keyframe-index reading of §2.24.a predicts the opposite order (40–49 while rising, 65 while falling) [M].
+- **Hop height and timing disagree with the derived first hop** [M vs derived; open, Q73(b)]: the
+  measured landing is at ≈ 37–41 ticks after the spawn (derived 41 ✓), but the measured apex is only
+  **≈ 11–16 px above the line** (bottom row 18 rows = 16 px; true bottom ≈ 6 rows lower) at t = 2.72–2.74
+  s, 21 ticks after the spawn, against 30 px at tick 26 derived from `vy` −4.0 at the line and gravity 0.25.
+  Mask bias, the colour threshold and the camera (y moves ≤ 3 px) do not explain a factor 2; a
+  native-resolution track of a second recording is the test.
+
+#### §2.25.g Corrections to §2.24.a: the `CLAY` pose number [V + M]
+
+- **Rule.** The pose byte (`+0x6B`) is a *pose* number; `0x416210` converts it to the keyframe
+  index by counting keyframes whose flag word has bit `0x80` (`0x41629A`–`0x4162C1`: walk forward, `dec di` per
+  flagged keyframe; pose 0 is special-cased to index 0, `0x416230`–`0x4162C1`), and the draw `0x40C270`
+  draws **every keyframe from that index up to and including the next flagged one** (`0x40CE57`–`0x40CE6A`).
+  The number of poses is `[clip+0xA]` = the count of `0x80` flags (`0x4160E0`) — **11** for `CLAY`.
+- **`CLAY` keyframe 0** (sprite byte 169, step 0, flags `0x0002`) has **no** `0x80` flag, so it is the
+  first keyframe *of pose 0*, together with keyframe 1 (36×28, flags `0x0680`): **pose 0 = the open pot**
+  (36×28, offset (−15, −27)), not "the contact keyframe: nothing drawn". Pose `p` ≥ 1 = keyframe `p + 1`.
+- **So the hop poses of §2.24.a draw** [derived]: vy < −3.0 → pose 2 = kf 3 (28×49, (−11, −48));
+  vy < 0 → pose 3 = kf 4 (**20×65**, (−9, −64)); vy < 2.0 → pose 5 = kf 6 (28×49); else pose 6 = kf 7
+  (32×40, (−14, −39)); the landing timer: 24 → pose 7 = kf 8 (36×28, open art); 20 → pose 8 = kf 9
+  (44×27); 16 → pose 9 = kf 10 (**60×17**, flat); 12 → pose 10 = kf 11 (44×27); 8 → pose 0 = kf 1 (36×28,
+  open art); 4 → pose 1 = kf 2 (32×40). The squash then stretch is monotone in width/height, with
+  no empty frame; §2.24.a had an empty frame (pose 0) every cycle.
+- **What was wrong in FL38** (`pot_hop.pot_art`): `k = hop_pose − 1` picks `clip.poses[k]`
+  where `poses[j]` is **pose j** (the loader drops the non-art keyframe 0 and groups by `0x80`), so
+  it draws pose `hop_pose − 1`, and pose 0 draws nothing. The fix is `index = hop_pose` (no `− 1`,
+  and pose 0 draws `poses[0]`, the open pot).
+- **Caveat on the maintainer's FL38 ground truth** "a closed pot has its lid on": the lid-bearing art
+  is poses 1–3, 5, 6 (kf 2–4, 6, 7) and the squashed 8–10; the **open art appears in poses 0 and 7**,
+  i.e. for 4 + 4 of the 63 ticks of a steady cycle (ticks 32–35 and 48–51), when the hero sees the
+  open pot hop. Whether the lid is really absent in that frame is the maintainer's to check [H].
+
+#### §2.25.h Builder list (FL39 build card), fix list and known-answer tests
+
+Items are ordered by value; none changes the file format; every number is above.
+
+1. **Pot art (a one-line fix + a test)** — `pot_hop.pot_art`: `index = pot.hop_pose` (pose 0 draws
+   `clip.poses[0]`); all other hop arithmetic stays.
+2. **Ground clip** — a rising (`rising`) pot is drawn with every row below its placement y removed
+   (`y_row ≤ pot.y`); implement as a clip line in `render.draw_pots` (and keep it for a hit during
+   the rise). Without it the pot appears over the terrain.
+3. **`ROCK` burst** — on the tick a flag-`0x2000` pot is created (`hits._spawn_placement`),
+   create one burst of 16 particles with the §2.25.e distributions; its own random stream (like
+   `LEMMING_SEED`, never the hero's; the original's `0x43AAD0` stays unported), per tick
+   `vx → 0 by 1/128`, `vy += 0.1875`, `x += vx`, `y += vy`; draw the 4 sprites `i mod 4` (slot 6) at
+   the top-left, clipped at the placement y while vy < 0; remove when no particle is in
+   x ∈ [−32, 352], y ∈ [−32, 272] of the screen; sound `0x3D` (`ZOMBIE1`) once, on the spawn tick; draw
+   the burst after the pot in the same depth bucket (the recording shows chunks in front). Entities
+   count into the shared pool (§2.23.b); a full pool → no burst.
+4. **Pot release** — replace `POT_DELAY_TICKS` for the release by the post-hit physics of §2.25.c
+   (`vy += 0.375`, land on `vy ≥ 0 and y ≥ rest`, release on that tick); keep 40 for the shatter
+   delay only; spawn the content as entities: the coins of §2.16.e with the `0x4645E8` table
+   (extend `COIN_VELOCITIES16` to 8 entries), coin loop index `n − 1 … 0`, y − 16; a `HELM` item
+   (vx ±1.25 by hero vx sign, vy −5.5, delay 40, clipped to pot y − 23 until it falls, pick-up
+   sound `0x14`; helmet or spare helmet at the pick-up) and an `UP` item (vy −0.5, pick-up sound
+   `0x03`).
+5. **Sound** — `ZOMBIE1` (`0x3D`) at the burst; the helmet/coin/UP pick-up sounds above.
+6. **Known-answer tests** [derived unless marked]:
+   - `new_pots(level)` on L1 yields p1 `[0, −5, 0]` and `exists` False for all three until the
+     generators 15, 25, 37 fire (existing); a synthetic level with p1 = 1 → `UP`, p1 = −8 → 8 coins
+     with table entries 7…0.
+   - Rise: pot placement y 560, spawn tick 0: rows visible of the 28×49 pose at tick n = clip of
+     `49 − (40 − 4n)` for n = 1…10 (13, 17, 21, …, 49); 0 rows is not reached (d = 36 at n = 1); **bottom
+     row ≤ 560 on every tick** [V clip rule]; vy −4.0 until tick 10; y = 560 on tick 10; first gravity on tick 11
+     (`vy` −3.75); apex 30 px above rest on tick 26; first bounce tick 41 (§2.24.d).
+   - Release (`release_sim.py`, k = updates after the hit tick): v₀ −5.0 at rest → k = 26; v₀ −4.0
+     at rest → 21; v₀ −4.0, 40 px below the line → 11 (the pot snaps to the line); v₀ 0, 30 px above →
+     13; the coins/`HELM` exist from that tick and cannot be picked up for 40 more ticks.
+   - Burst: the §2.25.e known answers: particle (0,0,0,0): (509, 560) → tick 1 (507, 556), tick 10
+     (489, 531), apex tick 21 at y 521, back at 560 on tick 41; particle (15,15,15,31): first drawn on
+     tick 3; apex tick 34 (104 px); `i mod 4` sprite sizes 20×15, 16×14, 12×9, 8×8; init ranges
+     x ∈ [x−12, x+3], y ∈ [y, y+15], vx ∈ [−2.0, 1.75], vy ∈ [−6.328125, −3.90625] over 10⁴ seeds;
+     the sound is requested once; the child ends the tick after the last particle left the window.
+   - Pose: after fix 1, with a ROCK pot, ticks 1–13 draw pose 2 (28×49), 14–25 pose 3 (20×65), 26–33
+     pose 5 (28×49), 34–41 pose 6 (32×40), 42–45 pose 7 (36×28), 46–49 pose 8 (44×27), 50–53 pose 9
+     (60×17) [derived; ROCK shifts the FL37 table by the 10-tick rise].
+
+#### §2.25.i What stays open
+
+Q73: (a) the update order of a freshly created entity (same tick or the next); (b) the apex of the
+first hop (11–16 px measured vs 30 px derived; §2.25.f); (c) whether the lidless open art of poses 0/7
+really appears in the hop on the recording (a native-resolution crop); (d) the other three callers of
+`0x42BBD0` (`0x4185EE`, `0x422A7F`, `0x42E513`) and what `0x42BFFE`'s `ROCK` shares with them; (e) the
+pick-up of the weapon icon (p1 ≥ 2), which L1 does not use.
+
+### 2.26 Hero speed on slopes and the steep-slope slide with `Down` (2026-12-06, FL39)
+
+Maintainer playtest 2026-12-05, item 2: *"Walking uphill should be slower than normal; when going
+down and pressing crouch there is an animation (in the recording)."* Grades as §2.25. `vB.webm`
+(5.3 s, 144 frames) is the recording; my own viewing and a scratch tracker (SAD block matching of the
+foreground between consecutive frames, 1.125 px per game px; ±0.9 px/tick) are the [M].
+
+#### §2.26.a Verdict
+
+1. **Both are in the executable, and the engine models neither.** The hero's horizontal rule is
+   the table at `0x464450` (§2.17.d), indexed by the **floor kind** the probe found at the end of
+   the previous tick (`0x52C574`: 0 flat, 1 shallow, 2 steep) and by the **mirror bit**
+   (`0x52C5B0`: the cell rises to the right). The engine only ever selects the flat and air rows
+   (`entities.py`: "NOT modelled: rows 2, 3, 6, 7").
+2. **Uphill is slower, downhill faster [V]:** shallow (kind 1) cells, walking: flat 3.0 px/tick,
+   **uphill 2.0, downhill 3.5**; with the run key (held bits `0x000A`) shallow = flat = ±4.0, no
+   penalty. Steep (kind 2, 45°) cells: **the hero cannot walk up** — whichever key is held, `vx` is pulled to
+   the downhill speed **4.0** (5.0 with run), 0.09375/tick with no key, 0.125 with the downhill key,
+   0.0625 with the uphill key.
+3. **The "crouch animation on a downhill" is `TUMB` (§2.14.g), the roll**: `Down` held on the
+   ground with the floor kind 2 sets state `0x8` instead of the duck (`DUCK` is refused on kind 2,
+   `0x410A5C`–`0x410A64`). The slide itself is not part of `TUMB`: it is the steep row's automatic
+   slide, which the hero does with or without `Down` (then with the `RU45` clip). Our engine zeroes
+   `vx` whenever `Down` is held on the ground (`state.step_player`: "[H] Holding Down on the ground
+   suppresses horizontal input"), so it cannot slide at all.
+
+#### §2.26.b Which row, which direction, which speed [V]
+
+- **Row choice** (`0x40FC2D`–`0x40FC8D`): 9 if the death timer `0x59C708` ≠ 0 (a 10th row at
+  `0x464528`: −1.0 / +1.0, rest 0, accel 0.125, decay 0.0078125 / 0.09375; **the table has 10 rows**,
+  §2.17.d said 9); 8 if pushing; else 0 airborne, else `0x52C574 + 1`; +4 when held bits `0x000A`.
+  `0x52C574` and `0x52C5B0` are latched at `0x410C6B`–`0x410C87` from the probe `0x413B90` at the
+  new x and the old y: **the row at tick n uses the kind found at the end of tick n − 1.**
+- **Mirror.** For a mirrored cell (rises to the right; `0xD8`/`0xE8`/`0xF8`) fields 0 and 8 are swapped
+  and negated, and the rest target `+4` is negated (`0x410392`–`0x4103B0`, `0x410443`–`0x41045F`).
+  Unmirrored rows:
+
+  | | max left | max right | rest target | accel | over-speed decay | no-key decay |
+  |---|---|---|---|---|---|---|
+  | 1 flat | −3.0 | +3.0 | 0 | 0.125 | 0.0078125 | 0.09375 |
+  | **2 shallow ↘** (`0xD0`/`0xE0`) | **−2.0** (uphill) | **+3.5** (downhill) | 0 | 0.125 | 0.0078125 | 0.09375 |
+  | **3 steep ↘** (`0xF0`) | **+4.0** | **+4.0** | **+4.0** | 0.125 | 0.0625 | 0.09375 |
+  | 5, 6 run, flat or shallow | −4.0 | +4.0 | 0 | 0.125 | 0.0078125 | 0.125 |
+  | 7 run, steep | +5.0 | +5.0 | +5.0 | 0.125 | 0.0625 | 0.125 |
+
+  So on a shallow ↗ cell (mirror) walking right is capped at 2.0 and walking left at 3.5.
+- **The rule** (`0x410356`–`0x4104AB`, §2.17.d): left held and not ducking: if `vx` < max-left, `vx :=
+  approach(vx, rest, over-speed decay)`, else `vx := max(vx − accel, max-left)`; right mirrored; neither
+  (or ducking): `vx := approach(vx, rest, no-key decay)`. **On a steep row max-left = max-right = rest =
+  +4.0**: from rest, `vx` < max-left, so even with the uphill key the hero *approaches +4.0* at the over-speed
+  decay 0.0625 (with the downhill key `vx := min(vx + 0.125, 4.0)`, with no key
+  `approach(vx, 4.0, 0.09375)`).
+- **Over-speed carries on.** A hero that reaches a shallow uphill cell at 3.0 is above its new
+  maximum 2.0, so the slow decay 0.0078125/tick applies: it needs 128 ticks to fall to 2.0. L1's shallow
+  slopes are 32 px long (§2.9.b, kind-1 cells `0xD0`/`0xE0` in pairs), so **uphill slowness shows
+  only when starting from rest or after a stop on the slope** [derived].
+- **No geometry scaling.** `x += vx` (`0x410C24`–`0x410C37`) whatever the slope; y follows the floor
+  probe (`0x410F09`–`0x410F5E`). On a 45° cell at 4.0 px/tick the speed along the slope is 4·√2 =
+  5.66 px/tick [derived].
+- **Steep cells in `MEDIEVAL`** [M]: plane 0 has three 6-cell (96 px) runs `0xF0` descending right, at
+  (1648, 272), (2128, 272), (2688, 288); the longest runs elsewhere are 9 cells (plane 1), 12 cells
+  (plane 2, x 2496, y 400) and none in planes 3, 4, 6, 9, 10.
+
+#### §2.26.c `Down` on a slope: `DUCK` or `TUMB` [V]
+
+- **`DUCK`** (`0x410A47`–`0x410AC1`): `Down` held (`0x464435` bit `0x40`), state `& 0x109` = 0 (not
+  airborne, not tumbling, not throwing) and **floor kind ≠ 2**: sound `0x09` on the first tick, state
+  `0x4` set, facing from the left/right bits; releasing `Down` clears it at once unless state
+  `0x100`. **While `0x4` is set the left/right keys are ignored** (`0x410362`–`0x41036D`: the first branch
+  needs state `0x4` clear), so `vx` takes the no-key path: **it decays by 0.09375 per tick on flat
+  ground** (a 3.0 hero skids ≈ 32 ticks), it is **not zeroed**. The engine's `vx = 0` is wrong
+  (§2.26.e item 3) for every floor.
+- **`TUMB`** (`0x410757`–`0x4107AB`): `Down`, not airborne (`0x1` clear), kind = 2: sound `0x33` with
+  lock 30 on entering (not on re-arm), `0x46AB4C` := 180, `0x4770B0` := 3, state `0x8` set. **State `0x8` has no
+  motion of its own** (read only by `0x410778` and the clip selector `0x411C56`: `TUMB`, 9 poses, rate 64 → 36
+  ticks per loop [M/derived]). Leaving: not (`Down` and kind 2) → cleared when the clip wraps or the hero is
+  airborne (`0x4107AD`–`0x4107C9`): the roll plays to the end of its loop after `Down` is released, and
+  keeps sliding.
+- **The slide** is therefore row 3 (or 7): from the first tick on a steep cell `vx` rises toward +4.0
+  (mirror: −4.0) with no key at 0.09375, with the downhill key at 0.125 [V]; speed tick-by-tick [derived]:
+  no key from rest, `vx` = 0.09375·n (n = 1 → 0.09375, n = 10 → 0.9375, n = 42 → 3.9375), **4.0 on tick 43**
+  (approach does not overshoot); distance after 43 ticks 4 + 0.09375·(1 + … + 42) = **88.66 px**; a
+  6-cell run (96 px) is left on tick 45 at 4.0 px/tick. With the downhill key: 4.0 on tick 32, distance
+  after 32 ticks 0.125·(1 + … + 32) = 66 px. On the flat after the run, no key: 4.0 → 0 at 0.09375/tick takes 43
+  ticks and ≈ 83 px (Σ over ticks 1–42 of 4.0 − 0.09375·j).
+- **While not tumbling on a steep cell** (`Down` not held, `|vx|` ≠ 0): clip `RU45` (8 poses, rate
+  73, but overridden to **`|vx| / 0x900`** per tick = 113 at 4.0, `0x411F1B`–`0x411F47`) [V].
+- **After a roll** `0x4770B0` = 3 gives `DIZZ` (8 poses, rate 76 → 27 ticks per loop) while standing still,
+  decremented at each wrap (`0x411DF4`), so three loops (≈ 81 ticks) unless `0x46AB4C` (180, counted
+  down from the last roll tick, `0x4107D0`–`0x4107E1`) reaches 0 first; sound `0x07` (`DIZZY`) with lock
+  60 at pose 3 (`0x411E1B`–`0x411E35`). [V]
+- **Which sound and what else:** TUMBLE `0x33` only; nothing is spawned.
+
+#### §2.26.d The recording [M]
+
+`vB.webm`: the hero stands at the top of a long diagonal branch (t ≤ 1.73 s), starts to move at t = 1.76 s
+and leaves at 4.0 px/tick:
+
+| t (s) | 1.76 | 1.85 | 1.94 | 2.04 | 2.15 | 2.25 | 2.32–2.46 (mean of 5 frames) | 2.46–2.99 (mean) | 2.99–3.30 |
+|---|---|---|---|---|---|---|---|---|---|
+| speed (px/tick) | 0 | 0.4 | 1.7 | 2.6 | 3.0 | 3.4 | **4.1** | 3.4 | 2.1 → 0.5 |
+
+- It **accelerates from 0 to ≈ 4.0 in ≈ 31 ticks** (0.12–0.16 px/tick²; model: 0.125 with the
+  downhill key, 0.09375 without, 43 ticks), then holds **4.0–4.2**; **the cap is 4.0 and not 5.0 or 3.0** [M ±10 %].
+  The camera's dy follows dx at 45° (0.6–1.0 of dx), so the slope is steep (kind 2) [derived].
+- From t ≈ 2.04 s (frame 46) the hero is in a rolling, scarf-trailing pose through t ≈ 3.06 s
+  (≈ 61 ticks ≈ 1.7 loops of `TUMB`'s 36), then rises to the platform and stands. The pose sequence is the
+  `TUMB` roll [M, viewing], the start matching "`Down` pressed on the slope".
+- The slide covers ≥ 240 game px of dx, more than L1's 96 px runs (plane 0): the recording is
+  **not** the first steep run of plane 0; planes 1 and 2 have 9- and 12-cell runs [derived; which one is
+  unidentified]. Flat coasting after a run adds ≈ 83 px (§2.26.c), so a 96-px run plus coasting is ≈ 180 px, still short of 240: the branch has more than one steep run, or the coasting is longer with a key held.
+- **Uphill was not recorded.** `vA.webm` crosses L1's start slopes (shallow ↘ at x 160–352) and shows a
+  steady **3.0–3.4 px/tick** over 45 ticks (mean 3.3, ±10 %), consistent with flat 3.0 and shallow-down 3.5
+  but not separable. The uphill 2.0 cap is [V] only; **Q74(a)**.
+
+#### §2.26.e Builder list (FL39 build card), fix list and known-answer tests
+
+1. **Latch the floor state** — at the end of `step_player` keep `floor_kind` (0/1/2) and `mirror`
+   (cell rises to the right) of the probe at the new x and old y (`level.floor_probe`), and use
+   them at the start of the next tick (grounded rows only; airborne = row 0/4).
+2. **Rows 2, 3, 6, 7, 9** in `entities.py` (the 6-value rows of §2.26.b plus the rest target), and the
+   mirror rule (swap and negate fields 0/8 and the rest target); `MoveRow` gains `rest`. Row 5/6 are
+   the same for flat and shallow; row 3/7 are the steep rows.
+3. **Remove `vx = 0` on `Down`** (`state.step_player`) and implement the duck as state `0x4`: ignore the
+   left/right keys while ducking, no-key decay; `Down` on a steep cell is `TUMB`, not duck (the existing
+   `_update_tumb` already tests kind 2; it needs the clip-wrap exit and the 180-tick/3-loop dizzy).
+4. **`RU45`** clip on steep ground with `|vx|` ≠ 0 and no tumble (rate `|vx|/0x900`); **`DIZZ`** after a roll
+   (3 loops, sound `0x07` at pose 3, lock 60); `TUMB` loops until the wrap after `Down` is released.
+5. **Floor following on steep cells** — the hero already follows `floor_at`; check that the 45° cells keep
+   it grounded at 4.0 px/tick (probe `rows = 4`, snap ≤ 18 px, §2.9.d).
+6. **Known-answer tests** [derived, exact fixed point]: from rest on a flat cell with Right held `vx` =
+   0.125·n, 3.0 on tick 24; on a shallow ↗ cell (mirror) Right held: 2.0 on tick 16, then constant; Left
+   held on it: −3.5 on tick 28; on a steep ↘ cell from rest: no key 0.09375·n, 4.0 on tick 43,
+   x = 88.66 px after 43 ticks; Right held 0.125·n, 4.0 on tick 32; Left held (uphill) 0.0625·n, **never
+   negative** (the hero cannot climb); run key: row 7, 5.0, no-key 0.125·n; ducking from 3.0 on flat:
+   `vx` 3.0 → 0 in 32 ticks (0.09375/tick), not 0 at once; `Down` on a steep cell: state `0x8`, sound `0x33`
+   once, 180 → `DIZZ` counters; row 9 −1.0/+1.0 while the death timer runs; the latch: a hero stepping
+   from flat onto a shallow cell uses row 1 for that tick and row 2 from the next.
+
+#### §2.26.f What stays open
+
+Q74: (a) the uphill cap 2.0 on a recording (L1 start slope: a rising shallow cell); (b) the steep-cell
+height rule when `|vx|` > 4 (the landing gates, §2.9.d); (c) which level and plane `vB.webm` is, and
+whether its branch is one 12-cell run; (d) the DIZZ counter's reaction to a second roll.
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 
