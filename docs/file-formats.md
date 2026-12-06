@@ -6584,14 +6584,16 @@ Maintainer playtest 2026-12-05: "the hurt animation loops the same way the die a
 
 #### §2.27.b Our engine against it [V code, M recording]
 
-| | Original | Engine (`engine/contact.py`, `state.py`) |
+| | Original | Engine (`engine/contact.py`, `state.py`) since FL43 |
 |---|---|---|
-| Clip | `OUCH` one-shot (holds pose 2 after ≈ 15 ticks), in the air only | `hurt_clip` = `OUCH` for the **whole 180 ticks**; `hurt_phase` advances every tick and the pose index wraps → loops |
-| Input | cleared until touchdown | cleared for all 180 ticks (`step_hurt` feeds `Input()`): the hero stands helpless on the ground |
-| Landing | timer negated, input back, `LND1` ≤ 10 ticks | no negation, no hurt `LND1` |
-| Invulnerability | 180 ticks total | 180 ticks total (matches) |
-| Blink | after landing, display-bound | none |
-| Facing in flight | frozen | not checked [H] |
+| Clip | `OUCH` one-shot (holds pose 2), in the air only | `OUCH` one-shot: pose `min(phase >> 8, 2)`, cleared at touchdown [V] |
+| Input | cleared until touchdown | cleared until touchdown; live from the next tick [V] |
+| Landing | timer negated, input back, `LND1` ≤ 10 ticks | timer negated (`touch_down_hurt`), `jump_straight` set by the hit so `LND1` ≤ 10 ticks [V] |
+| Invulnerability | 180 ticks total | 180 ticks total: counts down while > 0, up while < 0 [V] |
+| Blink | after landing, display-bound | `blink_frames` +1 per tick while the timer is < 0; `hero_blink_hidden` (2 shown / 2 hidden ≥ 30 fps, alternate below), no gameplay effect [H]: assumes one render per tick, the real rate is display-bound |
+| Facing in flight | frozen | frozen (`step_player` skips the facing update while `hurt_clip` is set) [V by branch] |
+
+Flight time: the engine's air gravity is **0.375** (§2.9), so the −5.0 launch lands on level ground after 2 × 5.0 / 0.375 ≈ 27 ticks (measured: tick 26 on a synthetic floor) [derived], not the 80 ticks §2.27.a derives with 0.125 (the death-hop gravity); the knockback vx also holds 2.5 until touchdown in the engine (no 0.03125 decay). Not reconciled here (Q75).
 
 Recording [M, `vC_hurt_loop.webm`, 9.4 s, window title `fps=48.4`]: from t ≈ 6.6 s to ≈ 9.3 s (≥ 2.7 s) the hero stands on the ground by a pot and cycles a 3-pose hunch (head forward, head back, face turned) — the `OUCH` loop on the ground — and leaves it at ≈ 9.3 s, when another pose appears (the window ending). The hit instant could not be read off 5–10 fps crops (the camera scrolls), so the in-air duration is **not measured**; the grounded loop is the defect and the code explains it.
 

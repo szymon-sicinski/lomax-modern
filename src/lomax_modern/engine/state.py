@@ -20,7 +20,7 @@ from .confetti import (  # hotspot: FL35 death burst
     restore_burst,
     step_burst,
 )
-from .contact import end_hurt_tick, step_contact, step_dying, step_hurt
+from .contact import end_hurt_tick, step_contact, step_dying, step_hurt, touch_down_hurt
 from .critters import (
     Critters,
     capture_critters,
@@ -388,6 +388,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     ``player.facing``).
     """
     if player.hurt_clip:  # OUCH / OHNO (FL15, §2.13.g): the hurt clip outranks the rest
+        if player.hurt_clip == "OUCH":  # one-shot (§2.27.a): holds the last of 3 poses
+            return player.hurt_clip, min(player.hurt_phase >> 8, 2)
         return player.hurt_clip, player.hurt_phase >> 8
     if player.throw_active:  # THR1/THR2/THR3 (FL15c, §2.14.d): row 4 outranks SPIN (row 7)
         last = THROW_POSES[player.throw_clip] - 1
@@ -890,8 +892,8 @@ def step_player(
     # (``pose_rate_px256``).  The facing follows the held direction key, else the
     # sign of the current velocity, and is kept when the player stops, so a standing
     # player still faces where they were going; the pose resets when they stop.
-    if (player.vx != 0.0 or key_dir) and not player.spin_active:
-        # facing is frozen while spinning [V] §2.14.c
+    if (player.vx != 0.0 or key_dir) and not player.spin_active and not player.hurt_clip:
+        # facing is frozen while spinning [V] §2.14.c and while hurt (0x4104B0, §2.27.a)
         player.facing = key_dir or (1 if player.vx > 0 else -1)
     if player.vx != 0.0:
         steep = grounded_at_start and player.floor_kind == TUMB_FLOOR_KIND
@@ -1096,6 +1098,10 @@ class GameState:
     death_timer: int = 0
     hurt_by: int = -1
     contacts: list[str] = field(default_factory=list)
+    #: FL43 (§2.27): per-hurt ``[contact tick, landing tick, invulnerable-until tick]`` and the
+    #: render-frame counter of the post-landing blink (0 outside the window).
+    hurt_log: list[list[int | None]] = field(default_factory=list)
+    blink_frames: int = 0
     #: FL15b: ``attack at tick N: spin`` log, and whether the hero's clip at the start
     #: of this tick was SPIN (targets and the contact loop see the previous clip).
     attacks: list[str] = field(default_factory=list)
@@ -1166,13 +1172,15 @@ class GameState:
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
-            was_hurt = self.hurt_timer > 0 and self.death_timer == 0
+            was_hurt = self.hurt_timer != 0 and self.death_timer == 0
             if self.entry is not None and self.entry.frozen:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
             elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
                 step_hurt(self)
+                if self.player.on_ground:
+                    touch_down_hurt(self)  # §2.27.a: input back from the next tick
             elif self.player.on_rope:
                 step_hero_on_rope(self, inp)
             else:
@@ -1202,6 +1210,7 @@ class GameState:
             self._check_fail()
             if was_hurt:
                 end_hurt_tick(self)
+            self.blink_frames = self.blink_frames + 1 if self.hurt_timer < 0 else 0
             if not self.game_over and not (self.entry is not None and self.entry.frozen):
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
@@ -1346,6 +1355,7 @@ class GameState:
         self._return_helmet()
         self.camera = CameraRig.snap(self.level, self.player)
         self.hurt_timer = self.death_timer = 0
+        self.blink_frames = 0
         self.hurt_by = -1
         self.player.hidden = False  # hotspot: FL35 the rebuild shows the hero again
         self.death_burst = None
@@ -1502,6 +1512,7 @@ class Snapshot:
     hurt_phase: int = 0
     knockback_vx: float = 0.0
     hurt_by: int = -1
+    blink_frames: int = 0
     #: FL15b SPIN: ``"spin"`` while active, else ``""``; air flag, ground counter,
     #: loop position (1/256 pose); ``attack_cooldown`` is always 0 [V] (no timer);
     #: ``prev_jump`` is the jump-edge memory.  Defaults let old saves load.
@@ -1620,6 +1631,7 @@ class Snapshot:
             "hurt_phase": self.hurt_phase,
             "knockback_vx": self.knockback_vx,
             "hurt_by": self.hurt_by,
+            "blink_frames": self.blink_frames,
             "attack": self.attack,
             "attack_air": self.attack_air,
             "attack_ground": self.attack_ground,
@@ -1716,6 +1728,7 @@ class Snapshot:
             hurt_phase=data.get("hurt_phase", 0),
             knockback_vx=data.get("knockback_vx", 0.0),
             hurt_by=data.get("hurt_by", -1),
+            blink_frames=data.get("blink_frames", 0),
             attack=data.get("attack", ""),
             attack_air=data.get("attack_air", False),
             attack_ground=data.get("attack_ground", 0),
@@ -1820,6 +1833,7 @@ def capture(state: GameState) -> Snapshot:
         hurt_phase=state.player.hurt_phase,
         knockback_vx=state.player.knockback_vx,
         hurt_by=state.hurt_by,
+        blink_frames=state.blink_frames,
         attack="spin"
         if state.player.spin_active
         else ("tumb" if state.player.tumb_active else ""),
@@ -1895,6 +1909,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.hurt_timer = snapshot.hurt_timer
     state.death_timer = snapshot.death_timer
     state.hurt_by = snapshot.hurt_by
+    state.blink_frames = snapshot.blink_frames
     state.player.hurt_clip = snapshot.hurt_clip
     state.player.hurt_phase = snapshot.hurt_phase
     state.player.knockback_vx = snapshot.knockback_vx

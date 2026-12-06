@@ -167,7 +167,9 @@ def step_contact(state: GameState) -> None:
             state.hurt_timer = HELMET_HURT_TIMER
             player.vy = HELMET_VY
             player.on_ground = False
+            player.jump_straight = True  # [V] 0x412F05: state |= 0x3, touchdown arms LND1 (§2.27)
             player.hurt_clip, player.hurt_phase = HURT_CLIP_HELMET, 0
+            state.hurt_log.append([state.tick_count, None, None])
             player.knockback_vx = _knockback(player, feet[0], e)
             effect = EFFECT_HELMET
         else:
@@ -203,9 +205,30 @@ def step_hurt(state: GameState) -> None:
     advance_hurt_pose(state.player)
 
 
+def hero_blink_hidden(blink_frames: int, fps: float = 60.0) -> bool:
+    """Whether the blink skips the hero sprite on render-frame count ``blink_frames``.
+
+    [V code, §2.27.a] ``0x40C2FA``-``0x40C314``: at >= 30 fps hidden when bit 0x2 of
+    the count is set (2 shown / 2 hidden), below 30 fps when bit 0x1 is set.
+    """
+    if blink_frames <= 0:
+        return False
+    return bool(blink_frames & (2 if fps >= 30.0 else 1))
+
+
+def touch_down_hurt(state: GameState) -> None:
+    """Touchdown ends the input lock and the OUCH clip: the timer is negated (§2.27.a)."""
+    player = state.player
+    state.hurt_timer = -state.hurt_timer
+    player.hurt_clip, player.hurt_phase, player.knockback_vx = "", 0, 0.0
+    if state.hurt_log and state.hurt_log[-1][1] is None:
+        # the end-of-tick count-up follows: 0 is reached at tick + |timer| - 1
+        state.hurt_log[-1][1:] = [state.tick_count, state.tick_count - state.hurt_timer - 1]
+
+
 def end_hurt_tick(state: GameState) -> None:
-    """Count the helmet-lost window down by one (end of a tick that began hurt)."""
-    state.hurt_timer -= 1
+    """Count the hurt window by one: down while > 0, up while < 0 (§2.27.a)."""
+    state.hurt_timer += 1 if state.hurt_timer < 0 else -1
     if state.hurt_timer == 0:
         player = state.player
         player.hurt_clip, player.hurt_phase, player.knockback_vx = "", 0, 0.0
@@ -248,5 +271,13 @@ def contact_report(state: GameState) -> str:
         lines += [f"  {c}" for c in state.contacts]
     else:
         lines = [f"contacts: none in {state.tick_count} ticks"]
+    for contact_tick, landed, until in state.hurt_log:
+        if landed is None:
+            lines.append(f"  hurt: ouch at tick {contact_tick}, landed at tick -")
+        else:
+            lines.append(
+                f"  hurt: ouch at tick {contact_tick}, landed at tick {landed}, "
+                f"control at tick {landed + 1}, invulnerable until tick {until}"
+            )
     lines.append(f"  {RULES_LINE}")
     return "\n".join(lines)

@@ -449,7 +449,7 @@ def test_knockback_clears_on_landing(tmp_path: Path) -> None:
         if state.player.on_ground:
             break
     assert state.player.on_ground and state.player.knockback_vx == 0.0
-    assert state.hurt_timer > 0  # still inside the window, no longer pushed
+    assert state.hurt_timer < 0  # landing negates the window (§2.27): no longer pushed
 
 
 # --- determinism, snapshot, report -----------------------------------------------
