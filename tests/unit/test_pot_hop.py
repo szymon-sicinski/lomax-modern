@@ -87,10 +87,10 @@ def test_hop_stops_at_the_hit_and_the_lid_spawns_exactly_once(tmp_path: Path) ->
     _spin(state)
     state.tick(IDLE)
     assert pot.state == 1 and pot.lid_tick >= 0
-    frozen = (pot.hop_age, pot.hop_dy, pot.hop_pose)
+    frozen = (pot.hop_age, pot.hop_pose)  # FL40: y itself follows the post-hit physics
     for _ in range(10):
         state.tick(IDLE)
-    assert (pot.hop_age, pot.hop_dy, pot.hop_pose) == frozen
+    assert (pot.hop_age, pot.hop_pose) == frozen
     assert len(state.entities.lids) == 1
     for _ in range(45):
         state.tick(IDLE)
@@ -160,13 +160,17 @@ def test_lid_pose_spins_at_96_per_256() -> None:
 
 def test_pots_report_lines(tmp_path: Path) -> None:
     state = _fresh(_settled(tmp_path, [_e(POTS, 64, FLOOR_Y)]))
-    assert pots_report(state) == "pots: pose 2, hop cycle ok\nlid: none"
+    assert pots_report(state) == (
+        "pots: pose 2, hop cycle ok\nlid: none\npot: no rise\nrock: none\npot: not released"
+    )
     pot = state.entities.pots[0]
     pot.bad_gap = 60
     assert "hop cycle MISMATCH" in pots_report(state)
     pot.bad_gap, pot.state, pot.lid_tick = 0, 1, 12
     assert (
-        pots_report(state) == "pots: pose none, hop cycle ok\nlid: spawned at tick 12"
+        pots_report(state)
+        == "pots: pose none, hop cycle ok\nlid: spawned at tick 12\n"
+        "pot: no rise\nrock: none\npot: not released"
     )
 
 
@@ -221,16 +225,18 @@ def test_lid_is_drawn_after_the_pot(tmp_path: Path) -> None:
     lid_clip = SpriteClip(0, ((HudSprite(0, 0, 4, 4, (9,) * 16),),))
     level = dataclasses.replace(state.level, pot_clip=pot_clip, lid_clip=lid_clip)
     pot = state.entities.pots[0]
-    pot.hop_pose = 3
+    pot.hop_pose = 1
     state.entities.lids.append(Lid(x=pot.x << 16, y=pot.y << 16, vx=0, vy=0))
     both = render_tiles(level, state)
     only_pot = render_tiles(dataclasses.replace(level, lid_clip=None), state)
     only_lid = render_tiles(dataclasses.replace(level, pot_clip=None), state)
-    changed = {
+    neither = render_tiles(dataclasses.replace(level, pot_clip=None, lid_clip=None), state)
+    lid_cells = {
         (x, y)
         for y in range(both.height)
         for x in range(both.width)
-        if both.pixel(x, y) != only_pot.pixel(x, y)
+        if only_lid.pixel(x, y) != neither.pixel(x, y)
     }
-    assert changed  # the lid draws over the pot (same cells: the lid wins)
-    assert all(both.pixel(x, y) == only_lid.pixel(x, y) for x, y in changed)
+    assert lid_cells  # the lid is drawn over the pot (same cells: the lid wins)
+    assert all(both.pixel(x, y) == only_lid.pixel(x, y) for x, y in lid_cells)
+    assert only_pot is not None

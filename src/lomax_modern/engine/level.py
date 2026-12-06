@@ -901,6 +901,29 @@ def load_lid_clip(main_world_path: str | Path) -> SpriteClip | None:
     return _sprite_clip(anim, sprites, per_keyframe=True, slot=True)
 
 
+def _load_krug_item_clip(main_world_path: str | Path, record: str, tag: str) -> SpriteClip | None:
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    anim = _clip_of(_records_by_name(world).get(record), tag)
+    return _sprite_clip(anim, sprites, per_keyframe=True, slot=True)
+
+
+def load_rock_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Krug`` ``ROCK`` (the 4 chunk sprites of the pot's burst, §2.25.e) or ``None``."""
+    return _load_krug_item_clip(main_world_path, "Krug", "ROCK")
+
+
+def load_pot_item_clip(main_world_path: str | Path, tag: str) -> SpriteClip | None:
+    """``Items`` ``HELM`` / ``UP`` (the flying pot contents, §2.25.c; one pose per keyframe [H])."""
+    return _load_krug_item_clip(main_world_path, "Items", tag)
+
+
 def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
     """``Items`` ``COIN`` from ``MAIN.WLD`` (§2.16.e; 8 keyframes, slot 0 [M]) or ``None``."""
     source = Path(main_world_path)
@@ -1098,6 +1121,10 @@ class Level:
     pot_clip: SpriteClip | None = None
     #: FL38: ``Krug`` ``LID``, the flying lid (§2.24.b), 16 poses, slot 6.
     lid_clip: SpriteClip | None = None
+    #: FL40 (§2.25.e/c): ``Krug`` ``ROCK`` (the burst's chunks) and ``Items`` ``HELM`` / ``UP``.
+    rock_clip: SpriteClip | None = None
+    helm_item_clip: SpriteClip | None = None
+    up_item_clip: SpriteClip | None = None
     #: FL35 (§2.22.c): ``PLOP`` (``Hero``) and ``CON1``-``CON8`` (``Confetti``) by tag; empty
     #: when absent.  Loaded at run time from the user's copy only.
     burst_clips: dict[str, SpriteClip] = field(default_factory=dict)
@@ -1471,6 +1498,9 @@ def load_level(
         entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
         pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
         lid_clip=load_lid_clip(source.parent / "MAIN.WLD"),
+        rock_clip=load_rock_clip(source.parent / "MAIN.WLD"),
+        helm_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "HELM"),
+        up_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "UP"),
         burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
         moneybag_clip=resolve_moneybag_clip(world, gnmy),
         coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),

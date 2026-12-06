@@ -1,7 +1,7 @@
 """FIX-A: a live ``Pots`` is drawn from ``Krug`` ``CLAY`` (§2.14.h).  Synthetic only.
 
-FL38: an opened pot is ``poses[0]`` (keyframe 1); a closed one draws its hop pose, which at tick 0
-is keyframe 2 = ``poses[1]``, so these expectations pick the pose by the pot's state.
+FL40 (§2.25.g): an opened pot is ``poses[0]`` (the open pot); a closed one draws
+``poses[hop_pose]``, pose 2 at tick 0, so these expectations pick the pose by the pot's state.
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ CLIP = SpriteClip(
             HudSprite(-1, -2, 3, 2, (5, 5, 5, 5, 5, 5)),
             HudSprite(4, -4, 1, 1, (6,)),
         ),
-        (HudSprite(0, 0, 1, 1, (7,)),),  # pose 1: the closed pot's hop pose 2 at tick 0
+        (HudSprite(0, 0, 1, 1, (8,)),),  # pose 1
+        (HudSprite(0, 0, 1, 1, (7,)),),  # pose 2: the closed pot's hop pose at tick 0
     ),
 )
 
@@ -70,9 +71,9 @@ def _expected(state, pot):
     return {
         (
             pot.x + lay.dx - cam_x + i % lay.width,
-            pot.y + (0 if pot.state else pot.hop_dy >> 16) + lay.dy - cam_y + i // lay.width,
+            pot.y + (pot.hop_dy >> 16) + lay.dy - cam_y + i // lay.width,
         )
-        for lay in (CLIP.poses[0] if pot.state else CLIP.poses[pot.hop_pose - 1])
+        for lay in (CLIP.poses[0] if pot.state else CLIP.poses[pot.hop_pose])
         for i in range(len(lay.indices))
     }
 
@@ -127,7 +128,13 @@ def test_spin_opens_a_helmet_pot_which_stays_drawn_and_a_throw_works(
     assert pot.state == 1 and _diff(state, CLIP) == _expected(state, pot)
     for _ in range(45):
         state.tick(IDLE)
-    assert pot.state == 2 and state.helmet
+    # FL40: the helmet is a flying item (picked up by touch after its 40-tick delay)
+    assert pot.state == 2 and not state.helmet and len(state.entities.pot_items) == 1
+    item = state.entities.pot_items[0]
+    item.delay = 0
+    item.x16, item.y16 = _feet(state)[0] << 16, _feet(state)[1] << 16
+    state.tick(IDLE)
+    assert state.helmet
     assert _diff(state, CLIP) == _expected(state, pot)
     for _ in range(40):
         state.tick(Input(throw=True))

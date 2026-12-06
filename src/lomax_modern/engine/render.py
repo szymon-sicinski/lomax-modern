@@ -53,6 +53,8 @@ from .level import CELL_PX, Level
 from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
 from .pot_hop import draw_lids, pot_art
+from .pot_items import draw_pot_items
+from .rock import blit_layers_clipped, draw_rocks
 from .state import CameraRig, GameState, select_clip
 
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
@@ -398,8 +400,8 @@ def draw_enemies(
 def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) -> None:
     """Blit each live ``Pots`` as ``Krug`` ``CLAY`` pose 0 at its placement origin (§2.14.h).
 
-    A closed pot draws its hop pose at the hop y (FL38, §2.24.a; pose 0 draws nothing); opened
-    pots (state 1/2) draw keyframe 1 (``poses[0]``, the open pot) at the placement; the lid
+    A closed pot draws ``poses[hop_pose]`` at the hop y (FL38/FL40, §2.25.g); opened
+    pots (state 1/2) draw pose 0 (the open pot) at their post-hit y; the lid
     flight is :func:`pot_hop.draw_lids`.  BOOM debris is not drawn [H].  Nothing is drawn
     without the clip or once shattered.
     ``palette`` is a palette or a :func:`slot_palettes` map; the clip's own slot is used.
@@ -414,7 +416,11 @@ def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) ->
             continue
         index, dy = pot_art(pot, len(clip.poses))
         if index is not None:
-            _blit_layers(fb, clip.poses[index], palette, pot.x - cam_x, pot.y + dy - cam_y)
+            # FL40 (§2.25.d): a flag-0x2000 pot keeps every row below its placement y undrawn
+            line = pot.y - cam_y if pot.rising else None
+            blit_layers_clipped(
+                fb, clip.poses[index], palette, pot.x - cam_x, pot.y + dy - cam_y, line
+            )
 
 
 def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: int) -> None:
@@ -877,6 +883,8 @@ def render_tiles(
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_pots(fb, level, state, palettes, cam_x, cam_y)
+    draw_rocks(fb, level, state, palettes, cam_x, cam_y)  # FL40: in front of the pot
+    draw_pot_items(fb, level, state, palettes, cam_x, cam_y)
     draw_lids(fb, level, state, palettes, cam_x, cam_y)  # FL38: in front of the pot
     draw_moneybags(fb, level, state, palettes, cam_x, cam_y)
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero

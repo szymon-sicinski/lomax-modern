@@ -167,7 +167,7 @@ def _draw_kind(kind: str, level, state, fb) -> set[int]:
         return {50}
     assert kind == "pots"
     pots = SimpleNamespace(
-        entities=SimpleNamespace(pots=[SimpleNamespace(exists=True, state=0, x=9, y=9, hop_pose=1, hop_dy=0, hop_started=True, rising=False)])
+        entities=SimpleNamespace(pots=[SimpleNamespace(exists=True, state=0, x=9, y=9, hop_pose=0, hop_dy=0, hop_started=True, rising=False)])
     )
     draw_pots(fb, level, pots, pals, 0, 0)
     return {70}

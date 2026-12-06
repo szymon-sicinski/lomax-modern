@@ -6406,6 +6406,8 @@ Items are ordered by value; none changes the file format; every number is above.
      pose 5 (28×49), 34–41 pose 6 (32×40), 42–45 pose 7 (36×28), 46–49 pose 8 (44×27), 50–53 pose 9
      (60×17) [derived; ROCK shifts the FL37 table by the 10-tick rise].
 
+**Implemented in FL40** (`engine/rock.py`, `engine/pot_items.py`, `engine/hits.py`, `engine/pot_hop.py`, `engine/render.py`): items 1-5 above and the known answers of item 6 as unit tests (`tests/unit/test_rock.py`). No layout claim changed. Not in the exe port and so [H]: the burst's seed (`rock.ROCK_SEED`), the item pick-up box, the `UP` wobble turn-around, the coin's own initial clip at pot y - 20 (not drawn), and the burst/items taking slots of the shared pool.
+
 #### §2.25.i What stays open
 
 Q73: (a) the update order of a freshly created entity (same tick or the next); (b) the apex of the
