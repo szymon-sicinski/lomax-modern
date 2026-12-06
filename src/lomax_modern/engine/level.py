@@ -903,6 +903,41 @@ def resolve_moneybag_clip(
     return _sprite_clip(anim, anim_clip.sprite_map(world), per_keyframe=False, slot=True)
 
 
+def _anim_slot(anim, sprites) -> int | None:
+    """The ``HEAD`` slot of the clip's first art keyframe (``ANIM`` ``flags & 0x7FFF``, §2.11.e)."""
+    for kf in anim.frames:
+        chunk = anim_clip.sprite_for(sprites, kf[0])
+        if chunk is not None:
+            slot = chunk.flags & 0x7FFF
+            return slot if slot < art.PALETTE_SLOT_COUNT else art.SPRITE_PALETTE_SLOT
+    return None
+
+
+def load_burst_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
+    """FL35 (§2.22.c): ``Hero`` ``PLOP`` and ``Confetti`` ``CON1``-``CON8`` from ``MAIN.WLD``.
+
+    Keyed by tag; each clip carries its palette slot.  A missing file or clip is simply
+    absent (the burst then draws nothing for it).  Read from the user's copy at run time.
+    """
+    source = Path(main_world_path)
+    if not source.is_file():
+        return {}
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return {}
+    records = _records_by_name(world)
+    sprites = anim_clip.sprite_map(world)
+    wanted = [("Hero", "PLOP")] + [("Confetti", f"CON{n}") for n in range(1, 9)]
+    out: dict[str, SpriteClip] = {}
+    for record, tag in wanted:
+        anim = _art_frames(_clip_of(records.get(record), tag), sprites)
+        clip = _sprite_clip(anim, sprites, per_keyframe=False)
+        if clip is not None and clip.poses:
+            out[tag] = replace(clip, palette_slot=_anim_slot(anim, sprites))
+    return out
+
+
 @dataclass(frozen=True)
 class EnemyClip:
     """One Henchlemming clip, resolved once at load (§2.13.b).
@@ -1008,6 +1043,9 @@ class Level:
     entry_clips: dict[str, SpriteClip] = field(default_factory=dict)
     #: ``Krug`` ``CLAY`` from ``MAIN.WLD`` (§2.14.h): a live ``Pots`` is drawn as its pose 0.
     pot_clip: SpriteClip | None = None
+    #: FL35 (§2.22.c): ``PLOP`` (``Hero``) and ``CON1``-``CON8`` (``Confetti``) by tag; empty
+    #: when absent.  Loaded at run time from the user's copy only.
+    burst_clips: dict[str, SpriteClip] = field(default_factory=dict)
     #: FL19: the fallen bag's ``JUMP`` clip (level world) and ``Items`` ``COIN`` (``MAIN.WLD``);
     #: ``None`` when they do not resolve (the bag/coin is then drawn as a marker).
     moneybag_clip: SpriteClip | None = None
@@ -1374,6 +1412,7 @@ def load_level(
         puff_clip=puff_clip,
         entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
         pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
+        burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
         moneybag_clip=resolve_moneybag_clip(world, gnmy),
         coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),
     )

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from .confetti import start_burst
 from .entities import SPIN_BOX, Henchlemming, Input, Player
 from .sound import (
     LOOP_HELMET,
@@ -212,7 +213,7 @@ def end_hurt_tick(state: GameState) -> None:
 
 def step_dying(state: GameState) -> None:
     """One tick of the death sequence; the pit rule is suppressed meanwhile."""
-    from .state import _resolve_x
+    from .state import _feet, _resolve_x
 
     player = state.player
     state.death_timer -= 1
@@ -224,9 +225,15 @@ def step_dying(state: GameState) -> None:
         player.x += player.vx
         _resolve_x(state.level, player)
     if state.death_timer == DEATH_LIFE_LOST_AT:
+        # FL35 (§2.22.b): the burst tick.  The engine counts from the tick after the
+        # contact, so this lands on T+50 against the original's T+49 (recorded, not changed).
         state.emit_sound(SND_DIEXPLOS, 0)  # the death burst, 0x43001B (§2.22)
         player.vx = player.vy = player.knockback_vx = 0.0  # the body freezes
         state._take_life(f" (henchlemming {state.hurt_by} contact)")
+        player.hidden = True  # entity flag 0x4: no hero sprite until the respawn
+        player.hurt_clip, player.hurt_phase = "", 0  # no OHNO pose after the burst
+        state.hidden_tick = state.tick_count
+        start_burst(state, _feet(player))
     if state.death_timer == DEATH_GAME_OVER_AT and state.lives <= 0:
         state.game_over = True
         state.events.append(f"game over at tick {state.tick_count}")

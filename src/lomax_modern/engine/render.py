@@ -43,6 +43,7 @@ from .backdrop_geom import (
     scroll_map_params,
     trunc_div,
 )
+from .confetti import draw_burst
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
 from .entry import _blit_layers, apply_fade, draw_banner, draw_puff, draw_trapdoor
@@ -895,7 +896,10 @@ def render_tiles(
             indices, height, y = indices[cut * width :], height - cut, y + cut
         fb.blit_sprite(indices, width, height, sprite_palette, x, y)
 
-    if pose is not None:
+    if state.player.hidden:
+        # hotspot: FL35 (§2.22.a): flag 0x4 skips the hero; the burst takes its depth slot.
+        draw_burst(fb, state, sprite_palette, cam_x, cam_y)
+    elif pose is not None:
         # One whole-body sprite per pose (anim_clip.resolve_body_poses).  The
         # clip stores a single facing (+x), so left is a horizontal flip of the
         # pixels.  Placement is the original's verified rule: top-left =

@@ -18,6 +18,7 @@ from typing import Callable, Protocol
 from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
 from .attack import attack_report
+from .confetti import death_report
 from .contact import contact_report
 from .critters import critters_report
 from .enemies import enemies_report
@@ -183,6 +184,9 @@ class SliceReport:
     enemies: str = ""
     #: The ``contacts:`` block (:func:`lomax_modern.engine.contact.contact_report`).
     contacts: str = ""
+    #: FL35: the ``death: burst at tick N, 96 particles`` / ``death: hero hidden at tick N``
+    #: lines (:func:`lomax_modern.engine.confetti.death_report`); empty without a burst.
+    death: str = ""
     #: The ``attacks:`` block (:func:`lomax_modern.engine.attack.attack_report`).
     attacks: str = ""
     #: The ``helmet:`` block (:func:`lomax_modern.engine.helmet.helmet_report`).
@@ -319,6 +323,8 @@ class SliceReport:
             lines.append(self.enemies)
         if self.contacts:
             lines.append(self.contacts)
+        if self.death:
+            lines.append(self.death)
         if self.attacks:
             lines.append(self.attacks)
         if self.helmet:
@@ -491,7 +497,7 @@ def run_slice(
             sound.update(state)
         state.sounds.clear()
         tag, _pose_index = select_clip(state.player)
-        if tag in clip_ticks:
+        if tag in clip_ticks and not state.player.hidden:  # FL35: a hidden hero draws no clip
             clip_ticks[tag] += 1
         if on_frame is not None:
             captured = render_tiles(level, state)
@@ -571,6 +577,7 @@ def run_slice(
         hud=hud_report(level.hud, state),
         enemies=enemies_report(state),
         contacts=contact_report(state),
+        death=death_report(state),
         attacks=attack_report(state),
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),

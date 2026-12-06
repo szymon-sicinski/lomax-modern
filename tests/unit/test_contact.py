@@ -318,9 +318,12 @@ def test_respawn_exactly_214_ticks_after_the_hit(tmp_path: Path) -> None:
     state, e = _side_hit(tmp_path)
     _park(e, 300, FLOOR_Y)
     _tick_n(state, 213)
-    assert state.death_timer == 87 and state.player.hurt_clip == "OHNO"
+    # FL35 (§2.22.a): OHNO stops at the burst (tick 50); the hero stays hidden till here.
+    assert state.death_timer == 87 and state.player.hurt_clip == ""
+    assert state.player.hidden and state.death_burst is not None
     state.tick(Input())
     p = state.player
+    assert not p.hidden and state.death_burst is None
     assert state.death_timer == 0 and state.hurt_timer == 0
     assert (p.hurt_clip, p.knockback_vx, p.vx, p.vy) == ("", 0.0, 0.0, 0.0)
     assert (p.x + p.width / 2, p.y + p.height) == (64, START_FEET_Y)  # the Start respawn

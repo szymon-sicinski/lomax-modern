@@ -345,6 +345,8 @@ class Player:
     hurt_clip: str = ""
     hurt_phase: int = 0
     knockback_vx: float = 0.0
+    #: FL35 (§2.22.a): entity flag 0x4, set at the death burst; the hero is not drawn.
+    hidden: bool = False
     # FL15b SPIN (engine/state.py ``_update_spin``): the air flag 0x59F164, the ground
     # counter 0x498F70 (ticks, held at 1 until the loop wraps), the clip's 1/256-pose
     # position, and the previous tick's jump flag (``Input.jump`` is level).
