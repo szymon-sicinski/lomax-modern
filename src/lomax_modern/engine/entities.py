@@ -33,23 +33,68 @@ WALK_SPEED = 2.0
 class MoveRow:
     """One row of the hero's horizontal-movement table (16.16 values as px/tick)."""
 
-    max_left: float  # table field 0 (negative)
+    max_left: float  # table field 0 (negative on flat rows)
     max_right: float  # table field 8
     accel: float  # +0xC
     over_speed_decay: float  # +0x10: |vx| beyond the maximum approaches the rest target
     no_key_decay: float  # +0x14: neither direction held
+    rest: float = 0.0  # table field +4: the speed the decays approach
 
 
-#: The hero's movement table at VA ``0x464450`` (9 rows of six ``s32``, stride 24,
-#: ``docs/file-formats.md`` §2.17.d), only the rows this engine can select.  The
-#: rest target (+4) is 0 in all four.  Row index: air 0 / flat floor 1, plus 4 when
-#: the run button (held mask ``0x000A``, ``0x40FC65``) is down.  NOT modelled: rows
-#: 2, 3, 6, 7 (slopes; the engine hero has no slope state) and row 8 (pushing an
-#: object; no push state).
+#: The hero's movement table at VA ``0x464450`` (10 rows of six ``s32``, stride 24,
+#: ``docs/file-formats.md`` §2.17.d, §2.26.b).  Row index: dying 9 (death timer
+#: ``0x59C708`` != 0); airborne 0; else floor kind + 1 (flat 1, shallow 2, steep 3); plus 4
+#: when the run button (held mask ``0x000A``, ``0x40FC65``) is down.  Rows 2, 3, 7 are for
+#: a cell that falls to the right; :func:`mirror_row` gives the mirrored cell.  NOT
+#: modelled: row 8 (pushing an object; no push state) and, in ``step_player``, row 9
+#: (the dying hero runs ``step_dying``, not ``step_player``).
 MOVE_ROW_AIR = MoveRow(-3.0, 3.0, 0.125, 0.03125, 0.03125)  # row 0
 MOVE_ROW_FLAT = MoveRow(-3.0, 3.0, 0.125, 0.0078125, 0.09375)  # row 1
+MOVE_ROW_SHALLOW = MoveRow(-2.0, 3.5, 0.125, 0.0078125, 0.09375)  # row 2
+MOVE_ROW_STEEP = MoveRow(4.0, 4.0, 0.125, 0.0625, 0.09375, rest=4.0)  # row 3
 MOVE_ROW_AIR_RUN = MoveRow(-3.0, 3.0, 0.125, 0.0625, 0.0625)  # row 4
 MOVE_ROW_FLAT_RUN = MoveRow(-4.0, 4.0, 0.125, 0.0078125, 0.125)  # row 5
+MOVE_ROW_SHALLOW_RUN = MOVE_ROW_FLAT_RUN  # row 6: the same values as row 5
+MOVE_ROW_STEEP_RUN = MoveRow(5.0, 5.0, 0.125, 0.0625, 0.125, rest=5.0)  # row 7
+MOVE_ROW_DYING = MoveRow(-1.0, 1.0, 0.125, 0.0078125, 0.09375)  # row 9
+
+
+def mirror_row(row: MoveRow) -> MoveRow:
+    """The row for a cell that rises to the right: fields 0 and 8 swapped and negated,
+    the rest target negated (``0x410392``-``0x4103B0``, §2.26.b)."""
+    return MoveRow(
+        -row.max_right,
+        -row.max_left,
+        row.accel,
+        row.over_speed_decay,
+        row.no_key_decay,
+        -row.rest if row.rest else 0.0,
+    )
+
+
+def select_move_row(
+    airborne: bool,
+    floor_kind: int,
+    mirror: bool,
+    run: bool,
+    dying: bool = False,
+) -> MoveRow:
+    """The movement-table row (``0x40FC2D``-``0x40FC8D``, §2.26.b); pushing (row 8) is absent.
+
+    ``floor_kind`` is the kind latched at the end of the previous tick (0 flat, 1
+    shallow, 2 steep) and ``mirror`` the cell's rises-to-the-right bit.
+    """
+    if dying:
+        return MOVE_ROW_DYING
+    if airborne:
+        return MOVE_ROW_AIR_RUN if run else MOVE_ROW_AIR
+    rows = (
+        (MOVE_ROW_FLAT, MOVE_ROW_SHALLOW, MOVE_ROW_STEEP),
+        (MOVE_ROW_FLAT_RUN, MOVE_ROW_SHALLOW_RUN, MOVE_ROW_STEEP_RUN),
+    )[1 if run else 0]
+    if floor_kind not in (1, 2):
+        return rows[0]
+    return mirror_row(rows[floor_kind]) if mirror else rows[floor_kind]
 
 
 def approach(a: float, b: float, c: float) -> float:
@@ -236,6 +281,17 @@ SPIN_COOLDOWN_TICKS = 0  # [V] §2.14.c "Cooldown": none
 SPIN_BOX = (-7, -50, 7, -8)  # [M] left, top, right, bottom around the feet; not mirrored
 SPIN_LOOP = SPIN_POSES * 256  # the clip loop in 1/256 poses
 TUMB_BOX = (-12, -41, 12, -9)  # [M] §2.14.g, around the feet; not mirrored
+#: TUMB clip (§2.26.c): 9 poses at rate 64 = 36 ticks per loop [M/derived]; DIZZ: 8 poses at
+#: rate 76 = 27 ticks per loop, 3 loops, 180-tick counter, sound at pose 3 [V].
+TUMB_RATE = 64
+TUMB_POSES = 9
+DIZZ_RATE = 76
+DIZZ_POSES = 8
+DIZZ_LOOPS = 3  # 0x4770B0 := 3
+DIZZ_TICKS = 180  # 0x46AB4C := 180
+DIZZ_SOUND_POSE = 3  # 0x411E1B-0x411E35
+#: RU45 pose rate is ``|vx|`` (16.16) // 0x900 (``0x411F1B``-``0x411F47``): 113 at 4.0.
+RU45_RATE_DIVISOR = 0x900
 
 #: Rope (FL17, docs/file-formats.md §2.15).  Grades: [V] verified in the exe, [H] hypothesis.
 ROPE_SPAN_PER_P1 = 32  # [V] 0x429F9A-0x429FA1: span L = p1 * 32 px
@@ -355,9 +411,20 @@ class Player:
     spin_phase: int = 0
     prev_jump: bool = False
     spin_started: bool = False  # transient: this step_player call began a fresh spin
-    #: FL15d TUMB (§2.14.g, state 0x8): Down held on the ground on a steep cell [H: no
-    #: slide, no clip drawn]; recomputed every tick by ``step_player``.
+    #: FL15d TUMB (§2.14.g, §2.26.c, state 0x8): Down on a steep cell; held until the clip
+    #: wraps once Down is released.  No motion of its own (the slide is the steep row).
     tumb_active: bool = False
+    tumb_phase: int = 0  # TUMB clip position in 1/256 poses
+    #: After a roll (§2.26.c): ``0x46AB4C`` ticks left, ``0x4770B0`` DIZZ loops left, the
+    #: DIZZ clip position, and whether this tick drew DIZZ.
+    dizzy_ticks: int = 0
+    dizzy_loops: int = 0
+    dizzy_phase: int = 0
+    dizzy_shown: bool = False
+    #: The floor probe latched at the end of the last tick (``0x52C574``/``0x52C5B0``,
+    #: §2.26.b): kind 0 flat / 1 shallow / 2 steep, and the cell rises to the right.
+    floor_kind: int = 0
+    floor_mirror: bool = False
     # FL15c helmet throw (engine/helmet.py): state bit 0x100, the THR clip being drawn,
     # its 1/256-pose position, whether the event keyframe has fired, the previous tick's
     # throw flag, and two transients set by ``step_player``.

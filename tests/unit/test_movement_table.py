@@ -194,11 +194,13 @@ def test_over_speed_decays_at_the_row_rate_while_the_key_is_held(tmp_path) -> No
     assert air.vx == 4.0 - 0.03125  # air row 0's over-speed decay
 
 
-def test_crouch_on_the_ground_still_zeroes_vx(tmp_path) -> None:
+def test_crouch_on_the_ground_skids_instead_of_zeroing_vx(tmp_path) -> None:
+    """FL41 (§2.26.c): the duck ignores left/right and takes the no-key decay 0.09375; the
+    old ``vx = 0`` on Down was wrong, so this test no longer asserts a zero."""
     level = _flat(tmp_path)
     hero = _hero(vx=3.0)
     step_player(level, hero, Input(right=True, down=True))
-    assert hero.vx == 0.0
+    assert hero.vx == 3.0 - 0.09375
 
 
 @pytest.mark.parametrize(("hold", "travel"), [(1, 73.5), (60, 133.5)])

@@ -6555,6 +6555,13 @@ and leaves at 4.0 px/tick:
    once, 180 → `DIZZ` counters; row 9 −1.0/+1.0 while the death timer runs; the latch: a hero stepping
    from flat onto a shallow cell uses row 1 for that tick and row 2 from the next.
 
+**Implemented in FL41** (`tests/unit/test_slopes.py`): items 1–4 and 6 and the floor-following check of item 5
+(a 45° ramp at 4.0 and 5.0 px/tick stays grounded each tick). Rows 2, 3, 6, 7 and 9 are in `entities.py`
+with the mirror rule; row 9 is not selected by `step_player` (the dying hero runs `step_dying`). The
+duck, tumb and dizzy decisions use the floor kind latched in the same call (probe at the new x and the old y), not
+the previous tick's. `RU45` pose rate is `|vx| // 0x900` (113 at 4.0). Not checked against the original: the
+`DIZZ` counter on a second roll (Q74 d).
+
 #### §2.26.f What stays open
 
 Q74: (a) the uphill cap 2.0 on a recording (L1 start slope: a rising shallow cell); (b) the steep-cell

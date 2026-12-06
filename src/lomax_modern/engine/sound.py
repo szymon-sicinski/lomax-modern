@@ -85,6 +85,7 @@ SND_BOUNCE3 = 0x02
 SND_1UP = 0x03
 SND_COINBNCE = 0x04
 SND_COINS = 0x05
+SND_DIZZY = 0x07
 SND_DUCK1 = 0x09
 SND_FALL1 = 0x0C
 SND_FALL2 = 0x0D
@@ -118,6 +119,7 @@ SND_BAGLAND = 0x4A  # alias of POTBNCE2 at rate 300
 #: Retrigger locks (``0x40D570``) of the modelled emit sites, in ticks (§2.21.e).
 LOCK_SPIN = 30
 LOCK_TUMBLE = 30
+LOCK_DIZZY = 60
 LOCK_COINS = 10
 LOCK_PAD_LAUNCH = 40
 

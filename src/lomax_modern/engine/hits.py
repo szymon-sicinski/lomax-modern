@@ -64,7 +64,7 @@ GENERATOR_DEFAULT_HEIGHT = 64  # [V] 0x42D10A-0x42D11E: p1 == 0 -> 64
 
 RULES_LINE = (
     "hit rules: SPIN/TUMB/helmet boxes vs living Henchlemming, Pots and hanging Moneybags "
-    "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger without slide, Pots "
+    "(a falling, landing or released bag ignores hits; D9/§2.16.a reverse D8); Pots box, TUMB trigger, Pots "
     "released on landing (vy >= 0 and y >= rest, 7-26 ticks after the hit): HELM and UP are flying "
     "items picked up by touch after 40 ticks (helmet = pick_up_helmet, UP = +1 life), pot coins "
     "are coin entities (table 0x4645E8), weapon icons ignored; a second hit shatters only 40 ticks "

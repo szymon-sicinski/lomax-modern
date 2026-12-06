@@ -190,6 +190,9 @@ class SliceReport:
     death: str = ""
     #: The ``attacks:`` block (:func:`lomax_modern.engine.attack.attack_report`).
     attacks: str = ""
+    #: FL41 (§2.26): the ``slope:`` lines (peak ``|vx|`` per slope class seen) and the
+    #: ``tumb:`` roll spans; empty when the run had neither.
+    slope: str = ""
     #: The ``helmet:`` block (:func:`lomax_modern.engine.helmet.helmet_report`).
     helmet: str = ""
     #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
@@ -330,6 +333,8 @@ class SliceReport:
             lines.append(self.death)
         if self.attacks:
             lines.append(self.attacks)
+        if self.slope:
+            lines.append(self.slope)
         if self.helmet:
             lines.append(self.helmet)
         if self.hits:
@@ -389,6 +394,34 @@ def _prefix_script(
         return Input() if tick < prefix else script(tick - prefix, state)
 
     return delayed, max_ticks + prefix if extend else max_ticks, note
+
+
+def _note_slope(
+    player, tick: int, peaks: dict[str, float], spans: list[list[int]]
+) -> None:
+    """Book this tick's grounded ``|vx|`` to its slope class and extend the roll spans (FL41)."""
+    if player.on_ground and player.vx != 0.0 and player.floor_kind in (1, 2):
+        if player.floor_kind == 2:
+            name = "steep slide"
+        else:  # a mirrored cell rises to the right: moving right is uphill
+            name = "uphill" if (player.vx > 0) == player.floor_mirror else "downhill"
+        peaks[name] = max(peaks.get(name, 0.0), abs(player.vx))
+    if player.tumb_active:
+        if spans and spans[-1][1] == tick - 1:
+            spans[-1][1] = tick
+        else:
+            spans.append([tick, tick])
+
+
+def _slope_report(peaks: dict[str, float], spans: list[list[int]]) -> str:
+    """The ``slope: ...`` and ``tumb: ...`` lines; empty when the run had none."""
+    lines = [
+        f"slope: {name} speed {peaks[name]}"
+        for name in ("uphill", "downhill", "steep slide")
+        if name in peaks
+    ]
+    lines += [f"tumb: roll from tick {first} to {last}" for first, last in spans]
+    return "\n".join(lines)
 
 
 def run_slice(
@@ -494,6 +527,8 @@ def run_slice(
     # stable across runs and diffs read as data ("which clip, how many ticks").
     clip_ticks = {tag: 0 for tag in level.clips}
     sound_lines: list[str] = []
+    slope_peaks: dict[str, float] = {}  # FL41: class -> peak |vx| seen on the ground
+    tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
         state.tick(script(tick, state))
         ticks += 1
@@ -501,6 +536,7 @@ def run_slice(
         if sound is not None:
             sound.update(state)
         state.sounds.clear()
+        _note_slope(state.player, tick, slope_peaks, tumb_spans)
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks and not state.player.hidden:  # FL35: a hidden hero draws no clip
             clip_ticks[tag] += 1
@@ -584,6 +620,7 @@ def run_slice(
         contacts=contact_report(state),
         death=death_report(state),
         attacks=attack_report(state),
+        slope=_slope_report(slope_peaks, tumb_spans),
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),
         pots=pots_report(state),

@@ -20,7 +20,7 @@ RULES_LINE = (
     "8-pose loop at rate 128, 15-17 ground ticks, no LND1, contact skipped [V §2.14.c]; "
     f"cooldown none ({SPIN_COOLDOWN_TICKS}) [V]; box (-7,-50,7,-8) not mirrored [M]; "
     "ground-phase off-by-one (wrap tick drawn as SPIN) and sound 0x2B not played [H]; "
-    "kill = FL15d (see hits); TUMB = Down on a steep cell, box (-12,-41,12,-9) [M], no slide [H]"
+    "kill = FL15d (see hits); TUMB = Down on a steep cell, box (-12,-41,12,-9) [M], held until the clip wraps, slide = steep movement row [V §2.26]"
 )
 
 
