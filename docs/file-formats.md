@@ -5292,8 +5292,9 @@ followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
 
 **Built (FL34)**: items 2–4 and 6 (`engine/sound.py`, `GameState.sounds`, `slice` lines), and
 items 1 and 5 in `src/lomax_modern/audio.py`, wired into `play` via `run_slice(sound=…)`.
-SDL2_mixer through ctypes opens at 22,050 Hz S16LSB stereo with a 512-sample buffer. All
-**16** channels are allocated (`Mix_AllocateChannels(16)`, one per voice slot of §2.21.d).
+SDL2_mixer through ctypes opens at 44,100 Hz S16LSB stereo with a 512-sample buffer (22,050 Hz
+before FL54; the effects are converted once at load). **17** channels are allocated: one per voice
+slot of §2.21.d (**16**) and one for CD music ([`music.md`](music.md)).
 The 8/4 mixed-voice limit (`--4channels`) is applied in software, which differs from item 1's
 `Mix_AllocateChannels(8)`. A one-shot takes the first free channel, and when all 16 are busy
 the new sound is dropped. Loops are only `0x13`/`0x42` (keys `helmet`/`heli`): they are
