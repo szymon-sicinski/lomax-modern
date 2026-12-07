@@ -200,6 +200,13 @@ from .sound import (
     STOP_LOOP,
     SoundEvent,
 )
+from .thief import (
+    capture_thieves,
+    follow_hero,
+    new_thieves,
+    restore_thieves,
+    step_thieves,
+)
 
 #: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
 EmitSound = Callable[[int, int], None]
@@ -1123,6 +1130,8 @@ class GameState:
     hit_log: list[str] = field(default_factory=list)
     #: FL17: ``rope: grabbed/released`` event log (§2.15).
     rope_log: list[str] = field(default_factory=list)
+    #: FL50 (§2.30): the ``thief:`` event lines.
+    thief_log: list[str] = field(default_factory=list)
     #: FL19: where the coin counter's coins came from (``bags``/``pots``/``enemies``).
     coin_sources: dict[str, int] = field(
         default_factory=lambda: {"bags": 0, "pots": 0, "enemies": 0}
@@ -1187,6 +1196,7 @@ class GameState:
             step_freed(self)  # before the hits: a lemming made on tick K first updates on K + 1
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
+            step_thieves(self)  # FL50: after the coins; a flung coin moves next tick
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
             step_lorocks(self)  # so does the wizard's hat (FL28)
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
@@ -1232,6 +1242,7 @@ class GameState:
             if was_hurt and self.hurt_timer:  # 0: a pit rebuild ended the window
                 end_hurt_tick(self)
             self.blink_frames = self.blink_frames + 1 if self.hurt_timer < 0 else 0
+            follow_hero(self)  # FL50: a clinging Thief sits on the hero
             if not self.game_over and not (self.entry is not None and self.entry.frozen):
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
@@ -1388,7 +1399,7 @@ class GameState:
         streams stay.  Called by :meth:`respawn` and the pit path only.
 
         The logged "re-created" count is enemies and pots that exist now, plus all moneybags,
-        generators, ropes, jumppads, lorocks, birds, ``Ufos`` spawners and beestjes.
+        thieves, generators, ropes, jumppads, lorocks, birds, ``Ufos`` spawners and beestjes.
         "Cleared" is coins, lids, pot items, freed lemmings, corpses, sparkle particles,
         ``ROCK`` and ``BOOM`` pieces and the projectile.
 
@@ -1432,6 +1443,7 @@ class GameState:
             len(objects)
             for objects in (
                 ents.moneybags,
+                ents.thieves,
                 ents.generators,
                 ents.ropes,
                 ents.jumppads,
@@ -1475,6 +1487,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "ropes": new_ropes(level),
         "jumppads": new_jumppads(level),
         "moneybags": new_moneybags(level),
+        "thieves": new_thieves(level),  # FL50
         "lorocks": new_lorocks(level),
     }
 
@@ -1674,6 +1687,9 @@ class Snapshot:
     moneybags: tuple[tuple, ...] = ()
     coins_live: tuple[tuple[int, ...], ...] = ()
     coin_sources: dict = field(default_factory=dict)
+    #: FL50: per Thief its ``thief.STATE_FIELDS``, and the event lines.
+    thieves: tuple[tuple, ...] = ()
+    thief_log: tuple[str, ...] = ()
     #: FL55 (§2.32): per live coin and per fading trail ``(x, y, ((x16, y16, age), ...))``,
     #: and the report counters.  Defaults let old saves load (fresh trails).
     coin_trails: tuple[tuple, ...] = ()
@@ -1792,6 +1808,8 @@ class Snapshot:
             "lemming_fx": self.lemming_fx,
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
+            "thieves": [list(t) for t in self.thieves],
+            "thief_log": list(self.thief_log),
             "coin_trails": [[x, y, [list(p) for p in ps]] for x, y, ps in self.coin_trails],
             "fading_trails": [
                 [x, y, [list(p) for p in ps]] for x, y, ps in self.fading_trails
@@ -1901,6 +1919,8 @@ class Snapshot:
             lemming_fx=data.get("lemming_fx", {}),
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
+            thieves=tuple(tuple(t) for t in data.get("thieves", ())),
+            thief_log=tuple(data.get("thief_log", ())),
             coin_trails=_freeze_tuple(data.get("coin_trails", ())),
             fading_trails=_freeze_tuple(data.get("fading_trails", ())),
             trail_spawns=data.get("trail_spawns", 0),
@@ -2011,6 +2031,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_rocks(state),  # FL40
         **capture_booms(state),  # FL47
         **capture_pot_items(state),
+        **capture_thieves(state),  # FL50
         sound_locks=tuple(sorted(state.sound_locks.items())),
     )
 
@@ -2103,4 +2124,5 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_rocks(state, snapshot)  # FL40
     restore_booms(state, snapshot)  # FL47: after restore_hits (pots)
     restore_pot_items(state, snapshot)
+    restore_thieves(state, snapshot)  # FL50
     state.sound_locks = dict(snapshot.sound_locks)
