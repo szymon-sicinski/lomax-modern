@@ -120,6 +120,7 @@ from .hits import (
     capture_hits,
     new_generators,
     new_pots,
+    pot_withheld,
     restore_hits,
     step_attack_hits,
     step_generators,
@@ -1154,6 +1155,9 @@ class GameState:
     #: FL31 (§2.21.g.3): the sound requests, logged unfiltered.  Output like a log: the
     #: caller clears it; not in :class:`Snapshot` or the solver's dedupe key.
     sounds: list[SoundEvent] = field(default_factory=list)
+    #: FL49 (§2.31): one ``(tick, entities re-created, children cleared, coins kept)`` per
+    #: level rebuild.  A log like ``events``: not in :class:`Snapshot` or the solver key.
+    rebuilds: list[tuple[int, int, int, int]] = field(default_factory=list)
     #: The per-id retrigger lock of ``0x40D570`` (id -> ticks left, absent = 0).  State: it
     #: decides which later requests are emitted, so it is in :class:`Snapshot`.
     sound_locks: dict[int, int] = field(default_factory=dict)
@@ -1222,7 +1226,7 @@ class GameState:
             self._collect_and_exit()
             self._touch_revives()
             self._check_fail()
-            if was_hurt:
+            if was_hurt and self.hurt_timer:  # 0: a pit rebuild ended the window
                 end_hurt_tick(self)
             self.blink_frames = self.blink_frames + 1 if self.hurt_timer < 0 else 0
             if not self.game_over and not (self.entry is not None and self.entry.frozen):
@@ -1362,17 +1366,78 @@ class GameState:
         return player
 
     def respawn(self) -> None:
-        """Put a fresh hero at the respawn point and clear all hurt/death state."""
+        """Put a fresh hero at the respawn point, clear hurt/death state, rebuild."""
         self.player, _feet_origin = self._respawn_player()
         if self.entry is not None:
             respawn_standing(self, self.player)
-        self._return_helmet()
+        self.rebuild_level()
         self.camera = CameraRig.snap(self.level, self.player)
         self.hurt_timer = self.death_timer = 0
         self.blink_frames = 0
         self.hurt_by = -1
         self.player.hidden = False  # hotspot: FL35 the rebuild shows the hero again
+
+    def rebuild_level(self) -> None:
+        """The level rebuild after a lost life (``0x40F670`` / ``0x4123A0``, §2.31).
+
+        Every placement-derived object is created again and every child of a placement is
+        dropped; hero counters, ``revives``/``touched_revive``, ``exits`` and the random
+        streams stay.  Called by :meth:`respawn` and the pit path only.
+
+        The logged "re-created" count is enemies and pots that exist now, plus all moneybags,
+        generators, ropes, jumppads, lorocks, birds, ``Ufos`` spawners and beestjes.
+        "Cleared" is coins, lids, pot items, freed lemmings, corpses, sparkle particles,
+        ``ROCK`` and ``BOOM`` pieces and the projectile.
+
+        Not modelled [H]: the pending 100-coin life ``0x59E770`` (:meth:`_add_coins` grants
+        at once), the 5-tick spawn-window exclusion, and the restart of the spawn phases.
+        """
+        ents = self.entities
+        cleared = (
+            len(ents.coins)
+            + len(ents.lids)
+            + len(ents.pot_items)
+            + len(self.freed)
+            + len(self.lemming_fx.corpses)
+            + sum(len(block.parts) for block in self.lemming_fx.blocks)
+            + sum(len(burst.particles) for burst in self.rock_bursts)
+            + sum(len(burst.pieces) for burst in self.boom_bursts)
+            + (self.projectile is not None)
+        )
+        self._return_helmet()  # 0x40F741: before the spawn pass, the pots read the helmet
+        self.projectile = None
+        created = {p.gnmy_index for p in ents.pots if p.persist_bit or p.exists}
+        for name, objects in _placement_entities(self.level).items():
+            setattr(ents, name, objects)
+        for pot in ents.pots:
+            pot.persist_bit = pot.gnmy_index in created
+            if pot_withheld(self, pot):
+                pot.exists = False
+        ents.generated = set()
+        ents.coins, ents.lids, ents.pot_items = [], [], []
+        self.freed = []
+        self.lemming_fx = LemmingFx(rng=self.lemming_fx.rng)
+        self.rock_bursts, self.boom_bursts = [], []
         self.death_burst = None
+        critter_rng = self.critters.rng.state
+        self.critters = new_critters(self.level)
+        self.critters.rng.state = critter_rng
+        recreated = sum(not e.static_fallback for e in ents.enemies)
+        recreated += sum(p.exists for p in ents.pots)
+        recreated += sum(
+            len(objects)
+            for objects in (
+                ents.moneybags,
+                ents.generators,
+                ents.ropes,
+                ents.jumppads,
+                ents.lorocks,
+                self.critters.birds,
+                self.critters.spawners,
+                self.critters.beestjes,
+            )
+        )
+        self.rebuilds.append((self.tick_count, recreated, cleared, self.coins))
 
     def _check_fail(self) -> None:
         """Fail rule [H]: the box bottom reaches the plane's bottom edge."""
@@ -1391,8 +1456,32 @@ class GameState:
             self.player = player
             if self.entry is not None:
                 respawn_standing(self, player)
-            self._return_helmet()
+            self.hurt_timer = self.blink_frames = 0  # the hero build, §2.31.b
+            self.hurt_by = -1
+            self.rebuild_level()
             self.camera = CameraRig.snap(self.level, player)
+
+
+def _placement_entities(level: Level) -> dict[str, list]:
+    """The :class:`Entities` lists created from placements: level start and rebuild."""
+    return {
+        "enemies": new_enemies(level),
+        "pots": new_pots(level),
+        "generators": new_generators(level),
+        "ropes": new_ropes(level),
+        "jumppads": new_jumppads(level),
+        "moneybags": new_moneybags(level),
+        "lorocks": new_lorocks(level),
+    }
+
+
+def rebuild_report(state: GameState) -> str:
+    """One ``respawn: rebuild`` line per level rebuild; empty without one."""
+    return "\n".join(
+        f"respawn: rebuild at tick {tick}, {recreated} entities re-created, "
+        f"{cleared} children cleared, coins {coins} kept"
+        for tick, recreated, cleared, coins in state.rebuilds
+    )
 
 
 def new_game_state(
@@ -1454,13 +1543,7 @@ def new_game_state(
         entities=Entities(
             exits=list(exits),
             revives=list(revives),
-            enemies=new_enemies(level),
-            pots=new_pots(level),
-            generators=new_generators(level),
-            ropes=new_ropes(level),
-            jumppads=new_jumppads(level),
-            moneybags=new_moneybags(level),
-            lorocks=new_lorocks(level),
+            **_placement_entities(level),
         ),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
@@ -1619,6 +1702,8 @@ class Snapshot:
     boom_tick: int = -1
     boom_coined: bool = False
     pot_hit_vx: tuple[int, ...] = ()
+    #: FL49 (§2.31.c): ``gnmy`` indices of the pots whose persistent bit is set.
+    pot_persist: tuple[int, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1718,6 +1803,7 @@ class Snapshot:
             "boom_tick": self.boom_tick,
             "boom_coined": self.boom_coined,
             "pot_hit_vx": list(self.pot_hit_vx),
+            "pot_persist": list(self.pot_persist),
         }
 
     @classmethod
@@ -1824,6 +1910,7 @@ class Snapshot:
             boom_tick=data.get("boom_tick", -1),
             boom_coined=data.get("boom_coined", False),
             pot_hit_vx=tuple(data.get("pot_hit_vx", ())),
+            pot_persist=tuple(data.get("pot_persist", ())),
         )
 
 

@@ -79,6 +79,11 @@ def _signed16(value: int) -> int:
     return value - 0x10000 if value >= 0x8000 else value
 
 
+#: Pot content p1 -> ``weapon_counts`` index.  The jump table ``0x42C048`` gives the count
+#: word per p1 (§2.31.c); ``weapon_counts`` is in the order of ``0x466830`` (§2.14.f).
+ONE_TIME_WEAPON_SLOT = {2: 3, 3: 4, 4: 5, 5: 0, 6: 1, 7: 2}
+
+
 def new_pots(level: Level) -> list[Pot]:
     """One :class:`Pot` per ``Pots`` placement; flag ``0x2000`` ones start nonexistent."""
     out: list[Pot] = []
@@ -95,6 +100,7 @@ def new_pots(level: Level) -> list[Pot]:
                 p1=p1,
                 exists=not entry.flags & GENERATOR_SPAWNED_FLAG,
                 rising=bool(entry.flags & GENERATOR_SPAWNED_FLAG),
+                one_time=bool(entry.flags & 1),
             )
         )
     return out
@@ -120,6 +126,16 @@ def new_generators(level: Level) -> list[Generator]:
     return out
 
 
+def pot_withheld(state: GameState, pot: Pot) -> bool:
+    """§2.31.c: a one-time pot created before is not created while its item is owned."""
+    if not (pot.one_time and pot.persist_bit):
+        return False
+    if pot.p1 == 0:
+        return state.helmet or state.helmet_flying
+    slot = ONE_TIME_WEAPON_SLOT.get(pot.p1)
+    return slot is not None and state.weapon_counts[slot] != 0
+
+
 # --- Generators ----------------------------------------------------------------
 
 
@@ -127,7 +143,7 @@ def _spawn_placement(state: GameState, index: int) -> None:
     ents = state.entities
     ents.generated.add(index)
     for pot in ents.pots:
-        if pot.gnmy_index == index:
+        if pot.gnmy_index == index and not pot_withheld(state, pot):
             if not pot.exists and pot.rising:
                 spawn_rock(state, pot)  # 0x42BFFE: the ROCK burst of a Generator pot
             pot.exists = True
@@ -356,6 +372,7 @@ def capture_hits(state: GameState) -> dict:
         "freed_lemmings": state.freed_lemmings,
         "bonus_flag": state.bonus_flag,
         "flash_timer": state.flash_timer,
+        "pot_persist": tuple(p.gnmy_index for p in ents.pots if p.persist_bit),
     }
 
 
@@ -366,6 +383,8 @@ def restore_hits(state: GameState, snapshot: Snapshot) -> None:
     if len(snapshot.pots) == len(ents.pots):
         for pot, (exists, pstate, timer) in zip(ents.pots, snapshot.pots):
             pot.exists, pot.state, pot.timer = bool(exists), pstate, timer
+    for pot in ents.pots:
+        pot.persist_bit = pot.gnmy_index in snapshot.pot_persist
     ents.generators = new_generators(state.level)
     fired = set(snapshot.generators_fired)
     for g in ents.generators:

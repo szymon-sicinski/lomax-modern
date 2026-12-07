@@ -2585,7 +2585,7 @@ every `spawned`, non-`static_fallback` enemy is tested against the hero (§2.13.
 
 `[H]` items (Q59): the open-interval edge convention; the `STA1` fallback box for clips without a
 read row; knockback persistence (applied while airborne, cleared on landing and at the end of the
-hurt window); enemies are not reset on respawn (**the original rebuilds every placement on a death: §2.31, Q79**); the stomp's `PLO2` effect (7 ticks) and sound 2 are
+hurt window); every placement is rebuilt after a lost life, as in the original (§2.31, FL49); the stomp's `PLO2` effect (7 ticks) and sound 2 are
 not drawn/played; the `SPIN`/`TUMB` clips, in which the original makes no contact, do not exist yet
 (`contact.hero_box` is where they would opt out).
 
@@ -6883,6 +6883,8 @@ Maintainer playtest 2026-12-07: "after dying we should reset pots, Moneybags and
 All worlds, all planes, `GNMY` `Pots` with flag bit 0: **90 of 268** (`BONUS` 18, `ED` 8, `HAUNTED` 22, `MEDIEVAL` 25 — planes 5, 6, 7 only, `VILLAGE` 8, `WEST` 9 [M]); p1 ∈ {0, 2, 3, 4, 5, 6, 7} (0 = the helmet pot, 2…7 = the weapon pickups `p1 − 2`, §2.25.b). §2.25.b already read this gate ("created once", FL39); what is new here is that the bit lives in the low byte that **survives** a death, so the gate is exactly what decides whether such a pot returns. L1 (`MEDIEVAL` plane 0) has three pots, flags `0x2000` ×3, p1 = 0, −5, 0 → **none is one-time**; they all reset. The init also requires the type record's word `+0x1A` ≥ 1 (`0x42BEFA`, §2.25.b); what that word means is not identified [H] (Q79 c).
 
 #### §2.31.f The engine today [V by reading `engine/state.py`, `entities.py`, `enemies.py`, `hits.py`, `moneybag.py`]
+
+**Since FL49 the engine rebuilds** (`GameState.rebuild_level()`, called by `respawn()` and the pit path). The ✗ marks of §2.31.c and the bullets below describe the engine before FL49. Still not modelled [H]: the pending 100-coin life, the restart of the spawn/despawn phases (the engine keys them on `tick_count`; no 16-tick rule exists yet), the 5-tick window exclusion and the type word `+0x1A`. Pots have no camera-window spawn in the engine, so a non-`Generator` one-time pot counts as created from the level start. For the one-time gate, `p1` = 2…7 reads `weapon_counts` index 3, 4, 5, 0, 1, 2 (the jump-table words in the `0x466830` order, §2.14.f) [derived].
 
 - `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none yet).
 - `contact.py:80` lists "enemy reset on respawn" as an `[H]` gap; it is now `[V]` and applies to **all** kinds above.

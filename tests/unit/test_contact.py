@@ -331,11 +331,13 @@ def test_respawn_exactly_214_ticks_after_the_hit(tmp_path: Path) -> None:
     assert len(state.events) == 1  # no second life lost
 
 
-def test_enemies_are_not_reset_on_respawn(tmp_path: Path) -> None:
+def test_enemies_are_rebuilt_on_respawn(tmp_path: Path) -> None:
     state, e = _side_hit(tmp_path)
     _park(e, 300, FLOOR_Y)
-    _tick_n(state, 214)
-    assert e.spawned and (e.x, e.y) == (300, FLOOR_Y)
+    _tick_n(state, 213)
+    assert state.entities.enemies == [e]
+    state.tick(Input())
+    assert state.entities.enemies == []  # the level has no Henc placement
 
 
 def test_game_over_at_zero_lives_150_ticks_after_the_hit(tmp_path: Path) -> None:
