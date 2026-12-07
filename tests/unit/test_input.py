@@ -28,6 +28,7 @@ from lomax_modern.input import (
     Keymap,
     controls_hint,
     keymap_for,
+    scancode_key,
 )
 
 
@@ -152,10 +153,10 @@ def test_bindings_are_coerced_to_frozenset() -> None:
 
 
 def test_default_keymap_bindings() -> None:
-    assert DEFAULT_KEYMAP.left == frozenset({SDLK_LEFT, SDLK_a})
-    assert DEFAULT_KEYMAP.right == frozenset({SDLK_RIGHT, SDLK_d})
+    assert DEFAULT_KEYMAP.left == frozenset({SDLK_LEFT, SDLK_a, scancode_key(4)})
+    assert DEFAULT_KEYMAP.right == frozenset({SDLK_RIGHT, SDLK_d, scancode_key(7)})
     assert DEFAULT_KEYMAP.jump == frozenset({SDLK_SPACE})
-    assert DEFAULT_KEYMAP.up == frozenset({SDLK_UP, SDLK_w})
+    assert DEFAULT_KEYMAP.up == frozenset({SDLK_UP, SDLK_w, scancode_key(26)})
     assert DEFAULT_KEYMAP == _default()
 
 

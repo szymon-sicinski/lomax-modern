@@ -8,7 +8,8 @@ sets: it reads no SDL events and depends on no SDL library, so it is
 unit-testable with no display and no pad attached.
 
 The keycodes are SDL *keysym* values (``SDL_keycode.h``) — the same values
-``sdl_window._decode_event`` already yields.  A caller maintains two sets per
+``sdl_window._decode_event`` already yields — plus, for the letter bindings,
+:func:`scancode_key` ids of the physical keys.  A caller maintains two sets per
 tick:
 
 * ``held`` — every keycode currently down, and
@@ -54,10 +55,28 @@ SDLK_LEFT = 0x40000050  # 1073741904
 SDLK_RIGHT = 0x4000004F  # 1073741903
 SDLK_RCTRL = 0x400000E4  # 1073742052; the original's held bit 0x0008 (§2.17.d)
 
+#: Letters bind the physical key too (SDL2's public ``SDL_scancode.h`` values), so
+#: a layout or IME that reports another keysym still works.  The flag keeps
+#: scancode ids apart from every 32-bit keysym.
+SCANCODE_FLAG = 1 << 32
+SDL_SCANCODE_A = 4
+SDL_SCANCODE_D = 7
+SDL_SCANCODE_E = 8
+SDL_SCANCODE_Q = 20
+SDL_SCANCODE_S = 22
+SDL_SCANCODE_W = 26
+
+
+def scancode_key(scancode: int) -> int:
+    """The held-set id of a physical key."""
+    return SCANCODE_FLAG | scancode
+
+
 __all__ = [
     "DEFAULT_KEYMAP",
     "Keymap",
     "ORIGINAL_KEYMAP",
+    "SCANCODE_FLAG",
     "SDLK_DOWN",
     "SDLK_LEFT",
     "SDLK_RCTRL",
@@ -69,8 +88,15 @@ __all__ = [
     "SDLK_e",
     "SDLK_s",
     "SDLK_w",
+    "SDL_SCANCODE_A",
+    "SDL_SCANCODE_D",
+    "SDL_SCANCODE_E",
+    "SDL_SCANCODE_Q",
+    "SDL_SCANCODE_S",
+    "SDL_SCANCODE_W",
     "controls_hint",
     "keymap_for",
+    "scancode_key",
 ]
 
 
@@ -107,13 +133,13 @@ class Keymap:
         helmet (§2.28.b).
         """
         return cls(
-            left=(SDLK_LEFT, SDLK_a),
-            right=(SDLK_RIGHT, SDLK_d),
+            left=(SDLK_LEFT, SDLK_a, scancode_key(SDL_SCANCODE_A)),
+            right=(SDLK_RIGHT, SDLK_d, scancode_key(SDL_SCANCODE_D)),
             jump=(SDLK_SPACE,),
-            down=(SDLK_DOWN, SDLK_s),
-            up=(SDLK_UP, SDLK_w),
+            down=(SDLK_DOWN, SDLK_s, scancode_key(SDL_SCANCODE_S)),
+            up=(SDLK_UP, SDLK_w, scancode_key(SDL_SCANCODE_W)),
             run=(SDLK_RCTRL,),
-            throw=(SDLK_e,),
+            throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
         )
 
     @classmethod
@@ -122,11 +148,11 @@ class Keymap:
         return cls(
             left=(SDLK_LEFT,),
             right=(SDLK_RIGHT,),
-            jump=(SDLK_w,),
+            jump=(SDLK_w, scancode_key(SDL_SCANCODE_W)),
             down=(SDLK_DOWN,),
             up=(SDLK_UP,),
             run=(SDLK_RCTRL,),
-            throw=(SDLK_e,),
+            throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
