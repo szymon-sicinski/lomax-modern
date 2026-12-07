@@ -568,6 +568,8 @@ class Entities:
     jumppads: list[Jumppad] = field(default_factory=list)
     #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
     moneybags: list = field(default_factory=list)
+    #: FL50: one per ``Thief`` placement (§2.30); typed in thief.py.
+    thieves: list = field(default_factory=list)
     coins: list = field(default_factory=list)
     #: Sparkle trails of picked-up coins, still fading (§2.32); not pool users.
     fading_trails: list = field(default_factory=list)

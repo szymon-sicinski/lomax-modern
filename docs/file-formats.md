@@ -2681,8 +2681,8 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
   the hero bits, the clips, the projectile, `0x413E40`/`0x414130` and the
   three L1 targets (`Henchlemming`, `Moneybag`, `Pots`); no other enemy's code
   is reached. In L1 the `Thief` (44) also has `0x10000` and would react to a
-  hit (knock-away, §2.12.b) — out of scope per plan 47 §2.3: an attack that
-  hits it does nothing in this milestone (the full handler is §2.30). The weapon modes other than the
+  hit (knock-away, §2.12.b) — out of scope for FL15; ported later in FL50: an
+  attack that hits it knocks it away (the full handler is §2.30). The weapon modes other than the
   plain throw (bomb, helicopter, glide, `BUI1`, `DREI` throw) are unreachable
   in L1 (their counts are 0 and nothing in L1 raises them, §2.14.f) — so no
   maintainer decision is needed (no R10 block).
@@ -2714,7 +2714,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
 | Cooldown | None as a timer: a new spin needs a new airborne re-press; spinning again while spinning only re-sets `0x59F164` | — | [V] |
 | Cancelled by | A hurt (zeroes both), death and level entry, a rope grab, a new jump launch | `0x412E86`, `0x412E8C`; `0x410255`/`0x41025A`, `0x40F9B4`/`0x40F9BA`; `0x413E18`/`0x413E27`; `0x410710` | [V] |
 | Hit box | The hero's current clip box, i.e. `SPIN`'s box (−7, −50, 7, −8) around the hero's feet origin; it is **not mirrored** by facing (the hero box is used as is, the target box mirrored when the target's `0x8` is set) | `0x413E86`–`0x413FCB` | [V]; box [M] |
-| What it hits | Every entity whose update calls `0x413E40` and has `0x10000`: in L1 the `Henchlemming`, `Moneybag`, `Pots` (and the `Thief`, out of scope); same plane (`+0x5E` = `0x59F25E`), `0x52C568` = 0, boxes overlap. The test stores the hero's vx in the target's `+0x54` and the hitter `0x59F200` in `+0x14` | `0x413E86`–`0x413FCB`; `0x413F43`, `0x413F4C` | [V] |
+| What it hits | Every entity whose update calls `0x413E40` and has `0x10000`: in L1 the `Henchlemming`, `Moneybag`, `Pots` (and the `Thief`: knock-away only, FL50, §2.30); same plane (`+0x5E` = `0x59F25E`), `0x52C568` = 0, boxes overlap. The test stores the hero's vx in the target's `+0x54` and the hitter `0x59F200` in `+0x14` | `0x413E86`–`0x413FCB`; `0x413F43`, `0x413F4C` | [V] |
 | Timing | Targets update before the hero (§2.13.f), so a target sees the clip selected on the previous tick | — | [derived] |
 | Protection | While the hero's clip is `SPIN` or `TUMB` the contact loop skips that entity — no hurt and no stomp. So a spinning hero touching a `Henchlemming` kills it and is not hurt | `0x40FF28`–`0x40FF3C` → `0x4100A2` | [V] |
 
@@ -2987,7 +2987,7 @@ only when a clip does not resolve.
   pot when the hero already has a helmet" rule (`0x42BEFA`–`0x42BFB8`)
   applies only to placements with flag bit `0x0001`; L1's three have
   `0x2000` [M] → not applied.
-- **`Thief`** (out of scope): knocked away (§2.12.b row `Thief`).
+- **`Thief`**: knocked away, no kill or reward (§2.12.b row `Thief`); ported in FL50 (§2.30), with a placeholder hit box [H].
 
 #### §2.14.i The helmet-less L1 start [V + M]
 
@@ -3166,7 +3166,7 @@ numbers and verdicts are recorded; the witness JSON and frames are kept outside 
   landing**, released by the class-2 window, never respawned); `Pots` (open,
   contents, 5 coins at (1238, 464), the helmet at (521, 560) and (2032,
   240), the second hit shatters it, with one coin if its x is odd); TUMB hit (cheap; the slide is FL7's
-  `[H]`). The `Thief` is not hit-tested. `[H]` fallback: if the window is not
+  `[H]`). The `Thief` was not hit-tested by FL15d; since FL50 it is (knock-away only, §2.30). `[H]` fallback: if the window is not
   ported, stop a bag after a named number of bursts and say so in `slice`.
 - **FL15e (HUD):** the weapon icon `Icons` clip by selection (`FUNF` for 1)
   at (27, 30) and the count of the selected weapon at (35, 41)/(30, 41),
@@ -6825,6 +6825,8 @@ None of the maintainer's originals shows an empty pot breaking: `playtest-1205/v
 
 Maintainer playtest 2026-12-07: "this character does not move. It should attach to Lomax and steal his coins." Evidence outside Git: `playtest-1207/ours_static_thief.jpg` (our render). Method: read-only `objdump -d -M intel --no-show-raw-insn LOMAX.EXE` (line reader over `4249D0`–`424F2F`, `414450`–`4147DC`, `413A80`–`413AA3`, `414750`–`414770`, `42C240`–`42C2DF`, `42C6A0`–`42C96F`), `bytes`-style reads of `0x4645E8` (16 × `i32`) and a read-only probe of `MEDIEVAL.WLD` (placement list, floor probe, `Thief` clip keyframes and the `ANIM` chunk flags, integers only; no pixels). Grades: **[V]** read in code this session, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** not read or not compared with a recording. No recording of the `Thief` exists in the repo's evidence; nothing below was compared with pixels.
 
+**Status:** implemented in `engine/thief.py` (FL50). The "no handler" line of §2.30.a describes the engine before FL50. The hit box it uses is an engine placeholder, not read from the file (§2.30.h (c)) [H]. The `0x52C568` = 0 condition of `0x413E40` is not modelled for any hit target, the `Thief` included (older than FL50; open).
+
 #### §2.30.a Identification [V + M]
 
 - **It is the `Thief` placement** (`GNMY` type index 49 in `MEDIEVAL`, table index 44 → handler `0x4249D0`, §2.12.b) and the only one in L1: `Thief` at **(2298, 538), flags 0x0000, no parameters** (`MEDIEVAL` plane 0 [M]). `MEDIEVAL` planes 2, 3 and 4 and `BONUS` plane 4 have more; plane 3's has flag `0x2000` (spawned by a `Generator`) [M].
@@ -6986,9 +6988,9 @@ All worlds, all planes, `GNMY` `Pots` with flag bit 0: **90 of 268** (`BONUS` 18
 
 #### §2.31.f The engine today [V by reading `engine/state.py`, `entities.py`, `enemies.py`, `hits.py`, `moneybag.py`]
 
-**Since FL49 the engine rebuilds** (`GameState.rebuild_level()`, called by `respawn()` and the pit path). The ✗ marks of §2.31.c and the bullets below describe the engine before FL49. Still not modelled [H]: the pending 100-coin life, the restart of the spawn/despawn phases (the engine keys them on `tick_count`; no 16-tick rule exists yet), the 5-tick window exclusion and the type word `+0x1A`. Pots have no camera-window spawn in the engine, so a non-`Generator` one-time pot counts as created from the level start. For the one-time gate, `p1` = 2…7 reads `weapon_counts` index 3, 4, 5, 0, 1, 2 (the jump-table words in the `0x466830` order, §2.14.f) [derived].
+**Since FL49 the engine rebuilds** (`GameState.rebuild_level()`, called by `respawn()` and the pit path). The ✗ marks of §2.31.c and the bullets below describe the engine before FL49. Still not modelled [H]: the pending 100-coin life, the restart of the spawn/despawn phases (the engine keys them, and the `Thief`'s 16-tick rules of FL50, on `tick_count`), the 5-tick window exclusion and the type word `+0x1A`. Pots have no camera-window spawn in the engine, so a non-`Generator` one-time pot counts as created from the level start. For the one-time gate, `p1` = 2…7 reads `weapon_counts` index 3, 4, 5, 0, 1, 2 (the jump-table words in the `0x466830` order, §2.14.f) [derived].
 
-- `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none yet).
+- `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none then; since FL50 `rebuild_level()` re-creates `entities.thieves` with the other placement lists).
 - `contact.py:80` lists "enemy reset on respawn" as an `[H]` gap; it is now `[V]` and applies to **all** kinds above.
 - `Entities.revives`/`touched_revive`, coins, lives, freed counter, bonus flag, weapons and helmet already persist ✓.
 - The engine's pit path respawns **immediately** (no 212-tick delay); the contact path respawns at its modelled T+214 [derived]. Both go through `respawn()`.
