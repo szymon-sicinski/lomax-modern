@@ -6,6 +6,10 @@ stealing, loops, the mixed-voice limit, lazy loading and the ``0x4382D0`` header
 talks to a small backend interface, so the logic is testable with a fake backend and no
 audio library.  :class:`SDLMixerBackend` is the real one.
 
+FL54: the device opens at :data:`MIXER_RATE` (CD-DA) so that music can be queued raw on the
+extra channel :data:`MUSIC_CHANNEL` (``music.py``); ``Mix_LoadWAV_RW`` converts each
+22,050 Hz mono effect once, at load.
+
 Read-only: ``SFX/<STEM>.WAV`` files are opened for reading on the first request of each
 stem and never written, copied or hashed.  No sample data is in this repository.
 
@@ -43,8 +47,13 @@ WAV_RATE = 22050
 WAV_CHANNELS = 1
 WAV_SAMPWIDTH = 2
 
+#: FL54: the device rate (CD-DA); the effects stay :data:`WAV_RATE` files.
+MIXER_RATE = 44100
+
 #: §2.21.d: 16 voice slots [V]; mixed-voice limit 8, or 4 with ``4Channels`` [V].
 VOICES = 16
+#: FL54: the channel after the 16 voices, reserved for music.
+MUSIC_CHANNEL = VOICES
 MIX_LIMIT_DEFAULT = 8
 MIX_LIMIT_4CHANNELS = 4
 
@@ -175,6 +184,10 @@ class MixerBackend(Protocol):
         right: int,
     ) -> bool: ...
 
+    def play_raw(
+        self, channel: int, pcm: bytes, *, loop: bool, volume: int
+    ) -> bool: ...
+
     def playing(self, channel: int) -> bool: ...
 
     def set_volume(self, channel: int, volume: int) -> None: ...
@@ -201,8 +214,10 @@ class SoundMixer:
         mixed_limit: int = MIX_LIMIT_DEFAULT,
         master: int = 100,
         warn: Warn = _stderr,
+        owns_backend: bool = True,
     ) -> None:
         self.backend = backend
+        self.owns_backend = owns_backend
         self.sfx_dir = Path(sfx_dir)
         self.mixed_limit = mixed_limit
         self.master = master
@@ -335,7 +350,14 @@ class SoundMixer:
         self._apply_mix_limit()
 
     def close(self) -> None:
-        self.backend.close()
+        """Close an owned backend; on a shared one only halt this mixer's voices."""
+        if self.owns_backend:
+            self.backend.close()
+            return
+        for channel in self._voices:
+            self.backend.halt(channel)
+        self._voices.clear()
+        self._loops.clear()
 
 
 def _plane_depth(state: object, plane: int | None) -> int:
@@ -394,6 +416,8 @@ class SDLMixerBackend:
         except OSError as exc:
             raise AudioError(f"cannot load SDL2_mixer: {exc}") from exc
         self._chunks: list[int] = []
+        #: channel -> (chunk, buffer); SDL does not own a ``QuickLoad_RAW`` buffer.
+        self._raw: dict[int, tuple[int, ctypes.Array]] = {}
         self._opened = False
         self._bind()
 
@@ -409,6 +433,18 @@ class SDLMixerBackend:
         sdl.SDL_RWFromConstMem.restype = c_void_p
         mix.Mix_OpenAudio.argtypes = [c_int, ctypes.c_uint16, c_int, c_int]
         mix.Mix_OpenAudio.restype = c_int
+        mix.Mix_OpenAudioDevice.argtypes = [
+            c_int, ctypes.c_uint16, c_int, c_int, ctypes.c_char_p, c_int,
+        ]  # fmt: skip
+        mix.Mix_OpenAudioDevice.restype = c_int
+        mix.Mix_QuerySpec.argtypes = [
+            ctypes.POINTER(c_int),
+            ctypes.POINTER(ctypes.c_uint16),
+            ctypes.POINTER(c_int),
+        ]
+        mix.Mix_QuerySpec.restype = c_int
+        mix.Mix_QuickLoad_RAW.argtypes = [c_void_p, ctypes.c_uint32]
+        mix.Mix_QuickLoad_RAW.restype = c_void_p
         mix.Mix_AllocateChannels.argtypes = [c_int]
         mix.Mix_AllocateChannels.restype = c_int
         mix.Mix_LoadWAV_RW.argtypes = [c_void_p, c_int]
@@ -433,14 +469,35 @@ class SDLMixerBackend:
         return raw.decode("utf-8", "replace") if raw else "unknown error"
 
     def open(self, voices: int) -> None:
+        """Open the device once (later calls do nothing), music channel included."""
+        if self._opened:
+            return
         if self._sdl.SDL_InitSubSystem(SDL_INIT_AUDIO) != 0:
             raise AudioError(f"SDL audio init failed: {self._error()}")
-        if self._mix.Mix_OpenAudio(WAV_RATE, AUDIO_S16LSB, 2, 512) != 0:
+        failed = self._mix.Mix_OpenAudio(MIXER_RATE, AUDIO_S16LSB, 2, 512) != 0
+        if not failed and self.spec() != (MIXER_RATE, AUDIO_S16LSB, 2):
+            # Mix_OpenAudio lets the device pick another rate or channel count; raw CD
+            # PCM would then play wrong, so reopen and let SDL do the conversion.
+            self._mix.Mix_CloseAudio()
+            failed = (
+                self._mix.Mix_OpenAudioDevice(MIXER_RATE, AUDIO_S16LSB, 2, 512, None, 0)
+                != 0
+            )
+        if failed:
             error = self._error()
             self._sdl.SDL_QuitSubSystem(SDL_INIT_AUDIO)
             raise AudioError(f"cannot open the audio device: {error}")
         self._opened = True
-        self._mix.Mix_AllocateChannels(voices)
+        self._mix.Mix_AllocateChannels(max(voices, VOICES) + 1)
+
+    def spec(self) -> tuple[int, int, int] | None:
+        """The mixer's ``(rate, format, channels)``, or ``None`` when it is not open."""
+        rate, fmt, channels = ctypes.c_int(), ctypes.c_uint16(), ctypes.c_int()
+        if not self._mix.Mix_QuerySpec(
+            ctypes.byref(rate), ctypes.byref(fmt), ctypes.byref(channels)
+        ):
+            return None
+        return rate.value, fmt.value, channels.value
 
     def load(self, sound_id: int, pcm: bytes) -> object | None:
         data = wav_bytes(pcm)
@@ -470,6 +527,25 @@ class SDLMixerBackend:
             self._mix.Mix_PlayChannelTimed(channel, chunk, -1 if loop else 0, -1) >= 0
         )
 
+    def play_raw(self, channel: int, pcm: bytes, *, loop: bool, volume: int) -> bool:
+        """Play device-format PCM (44,100 Hz S16LSB stereo) with no conversion."""
+        self.halt(channel)
+        buf = ctypes.create_string_buffer(pcm, len(pcm))
+        chunk = self._mix.Mix_QuickLoad_RAW(buf, len(pcm))
+        if not chunk:
+            return False
+        self._raw[channel] = (chunk, buf)
+        self._mix.Mix_Volume(channel, volume)
+        if self._mix.Mix_PlayChannelTimed(channel, chunk, -1 if loop else 0, -1) < 0:
+            self.halt(channel)
+            return False
+        return True
+
+    def _free_raw(self, channel: int) -> None:
+        held = self._raw.pop(channel, None)
+        if held is not None:
+            self._mix.Mix_FreeChunk(held[0])
+
     def playing(self, channel: int) -> bool:
         return bool(self._mix.Mix_Playing(channel))
 
@@ -478,6 +554,7 @@ class SDLMixerBackend:
 
     def halt(self, channel: int) -> None:
         self._mix.Mix_HaltChannel(channel)
+        self._free_raw(channel)
 
     def close(self) -> None:
         if not self._opened:
@@ -486,10 +563,17 @@ class SDLMixerBackend:
         for chunk in self._chunks:
             self._mix.Mix_FreeChunk(chunk)
         self._chunks.clear()
+        for channel in list(self._raw):
+            self._free_raw(channel)
         self._mix.Mix_CloseAudio()
         self._mix.Mix_Quit()
         self._sdl.SDL_QuitSubSystem(SDL_INIT_AUDIO)
         self._opened = False
+
+
+def new_backend(finder: Callable[[], str | None] | None = None) -> SDLMixerBackend:
+    """An unopened :class:`SDLMixerBackend` (raises :class:`AudioError`)."""
+    return SDLMixerBackend(finder or _find_sdl2_mixer)
 
 
 def open_sound(
@@ -498,18 +582,29 @@ def open_sound(
     mixed_limit: int = MIX_LIMIT_DEFAULT,
     finder: Callable[[], str | None] | None = None,
     warn: Warn = _stderr,
+    backend: MixerBackend | None = None,
 ) -> SoundMixer | None:
-    """The ``play`` mixer, or ``None`` (silent) after ONE ``sound: disabled (...)`` line."""
+    """The ``play`` mixer, or ``None`` (silent) after ONE ``sound: disabled (...)`` line.
+
+    A passed ``backend`` is shared (with music): the caller closes it.
+    """
     sfx_dir = find_sfx_dir(root)
     if sfx_dir is None:
         warn(f"sound: disabled (no SFX folder under {root})")
         return None
-    backend: SDLMixerBackend | None = None
+    own: MixerBackend | None = None
     try:
-        backend = SDLMixerBackend(finder or _find_sdl2_mixer)
-        return SoundMixer(backend, sfx_dir, mixed_limit=mixed_limit, warn=warn)
+        if backend is None:
+            backend = own = new_backend(finder)
+        return SoundMixer(
+            backend,
+            sfx_dir,
+            mixed_limit=mixed_limit,
+            warn=warn,
+            owns_backend=own is not None,
+        )
     except (AudioError, OSError, AttributeError) as exc:
-        if backend is not None:
-            backend.close()
+        if own is not None:
+            own.close()
         warn(f"sound: disabled ({exc})")
         return None

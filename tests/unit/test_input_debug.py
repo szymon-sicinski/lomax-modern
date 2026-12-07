@@ -170,6 +170,7 @@ def test_play_wires_debug_input(tmp_path, monkeypatch, capsys, flag) -> None:
 
     expected = [
         "debug-input: on (stderr)",
+        "music: use --music-track N",
         "key down sym=0x65 (E) scancode=8",
         "input: throw",
         "throw: ignored (no helmet)",

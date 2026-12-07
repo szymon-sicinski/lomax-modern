@@ -73,10 +73,11 @@ $HOME/projects/
                              DEMOS/, GAME.TXT  (an unpacked install)
 ```
 
-One slot, because the project has one input: an unpacked directory. A disc image
-is not an input anywhere in this project — there is no image slot, no mounting
-step and no extraction step (see the [runbook](runbook.md) §3 and
-`docs/roadmap/15-strategy-report.md` §8).
+One slot, because the game data has one input: an unpacked directory. A disc image
+is not a source of game data — there is no image slot, no mounting step and no
+extraction step (see the [runbook](runbook.md) §3 and
+`docs/roadmap/15-strategy-report.md` §8). The one exception reads in place: the
+user's own cue/bin for CD-audio music ([music.md](music.md)).
 
 Create a slot for a new project (never inside a checkout):
 

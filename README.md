@@ -20,8 +20,8 @@ the game's own data on a modern screen.
 | Conformance harness: depth 16 vs 24, transparency, integer scale | **works**, `PASS 10/10` |
 | A window you can watch | **works** (`window`) — a live SDL2 window that letterboxes the 60 Hz frame with a HUD |
 | Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump, `E` to throw the helmet; gamepad and rebinding are still M5 / v0.7 |
-| Audio playback (ambience, jingles, SFX) | **not yet** (M6) — decoded, not played |
-| Music | **never** — the PC build's soundtrack was CD audio, absent from a disc-less install |
+| Sound effects | **works** (`play`) from your install's `SFX/*.WAV`; ambience and jingles are **not yet** played |
+| Music | **opt-in** (`play --music-track N`) from your own cue/bin disc image; none is bundled |
 
 ## Why this exists
 
@@ -50,8 +50,8 @@ today, and which improvements are still missing?* The headline answer is in
 - A C compiler only if you want to build the native renderer
   (`make -C native`); the Python package does not need one.
 
-This project ships **no game data**, contains no ISO handling, and has no path
-that reads a disc image.
+This project ships **no game data** and contains no ISO handling. The only disc
+image it reads is your own cue/bin, for the CD-audio tracks (see **Music** below).
 
 ## Install
 
@@ -192,10 +192,10 @@ never read the keyboard. Gamepad support and rebinding remain M5.
 If a key does nothing, run `play ... --debug-input` and send the lines it prints
 (key names, scancodes, `input:` and `throw:` lines).
 
-**There is no music track.** The PC soundtrack was CD audio and a disc-less
-install has none: ambience, jingles and SFX only. Nothing is bundled, downloaded
-or extracted. `play` plays the sound effects (see **Sound** below); every other
-command is silent.
+**An unpacked install has no music.** The PC soundtrack was CD audio on the disc.
+Nothing is bundled, downloaded or extracted. `play` plays the sound effects (see
+**Sound** below) and, on request, a CD track (see **Music**); every other command
+is silent.
 
 ### Sound
 
@@ -209,7 +209,7 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
   the level entry, the wizard, checkpoints), with the original's volume, distance
   falloff and pan rules (`docs/file-formats.md` §2.21).
-- **What does not:** no music (CD audio), no ambience, no jingles. There are no
+- **What does not:** no ambience, no jingles (music is separate, below). There are no
   footsteps and no level-end sound: the original requests none.
 - `--no-sound` plays silently. `--4channels` mixes at most 4 voices instead of 8
   (the original's `4Channels` option).
@@ -220,6 +220,26 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   folder, `play` prints one `sound: disabled (...)` line and carries on silently.
   A file that is not mono 22,050 Hz 16-bit PCM is skipped with one warning.
 - Headless/CI: `SDL_AUDIODRIVER=dummy` (with `SDL_VIDEODRIVER=dummy`).
+
+### Music
+
+Music comes from **your own** `Lomax.cue`/`.bin` disc image (the CD-audio tracks,
+02–26). It is never distributed or bundled, and the image is only read.
+
+```bash
+lomax-modern cdinfo --cd-image /path/to/Lomax.cue          # list the tracks
+lomax-modern play "/path/to/Lomax" --music-track 2 --cd-image /path/to/Lomax.cue
+```
+
+- **Default: no music.** Which track belongs to which level is not established
+  yet, so you pick one; it loops until you quit.
+- `--music-track N`, `--music-volume 0..128` (default 128), `--no-music`.
+- Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
+  folder, its parent or a sibling folder `Game files`.
+- The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once
+  when first loaded ([`docs/music.md`](docs/music.md)).
+- A problem (no image, missing `.bin`, not an audio track, no SDL2_mixer) prints
+  one `music: disabled (...)` line and the game carries on.
 
 **The three-minute demo.** [`docs/demo.md`](docs/demo.md) is the alpha's whole
 capability in seven commands with the output they really printed, and
@@ -312,6 +332,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
 | `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, `E` to throw the helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |
 | `anim-nmy <dir>` | Decode the recovered `ANIM`/`NMY` framings; report per-world counts. |
