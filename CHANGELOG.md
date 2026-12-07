@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research FL51 (docs only, §2.32, Q80): the coin's sparkle trail is the `TAIL` emitter (`0x42B910`/`0x42B9B0`/`0x42BAD0`): 4 world-fixed fading sparkles per coin, spawned at (x − 8, y − 10) every 6 ticks, 24-tick life, run from creation and up to 25 ticks past pickup, no pool slots; builder list with known-answer tests.
 - Level rebuild on a lost life (FL49, §2.31): `GameState.rebuild_level()` re-creates enemies, pots, `Moneybag`s, `Generator`s, ropes, pads, `Lorock`s and critters from the placements and drops their children (coins, lids, pot items, freed lemmings, `ROCK`/`BOOM` pieces, projectile); coins, lives, helmet, weapons, freed count and touched `Revive` persist; one-time pots (placement flag bit 0) stay away while their item is owned. `slice` prints one `respawn: rebuild at tick …` line per rebuild. Snapshots carry the pots' persistent bit (old ones load with defaults).
 - Changed: placed objects are no longer left as they were after a death (killed enemies and opened pots come back), and a pit death during a helmet-hurt knockback now ends the hurt window.
 - `play`: the letter keys (`A`, `D`, `S`, `W`, `E`) now also bind by physical position (scancode), so they work when the layout or IME reports another keysym; `play --debug-input` prints key events, input changes and why a throw was ignored to stderr.
