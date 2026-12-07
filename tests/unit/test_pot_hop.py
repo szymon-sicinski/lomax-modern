@@ -161,7 +161,8 @@ def test_lid_pose_spins_at_96_per_256() -> None:
 def test_pots_report_lines(tmp_path: Path) -> None:
     state = _fresh(_settled(tmp_path, [_e(POTS, 64, FLOOR_Y)]))
     assert pots_report(state) == (
-        "pots: pose 2, hop cycle ok\nlid: none\npot: no rise\nrock: none\npot: not released"
+        "pots: pose 2, hop cycle ok\nlid: none\npot: no rise\nrock: none\n"
+        "pot: not broken\npot: no coin\npot: not released"
     )
     pot = state.entities.pots[0]
     pot.bad_gap = 60
@@ -170,7 +171,7 @@ def test_pots_report_lines(tmp_path: Path) -> None:
     assert (
         pots_report(state)
         == "pots: pose none, hop cycle ok\nlid: spawned at tick 12\n"
-        "pot: no rise\nrock: none\npot: not released"
+        "pot: no rise\nrock: none\npot: not broken\npot: no coin\npot: not released"
     )
 
 

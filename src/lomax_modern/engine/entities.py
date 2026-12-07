@@ -592,6 +592,9 @@ class Pot:
     exists: bool = True
     state: int = 0
     timer: int = 0
+    #: FL47 (§2.29.a): hero vx (16.16) of the opening hit, 0 for a helmet; a helmet
+    #: shatter reads this stale value.
+    hit_vx: int = 0
     #: FL38 (§2.24.a): hop state, 16.16 offset ``hop_dy`` of the pot from its placement y (up is
     #: negative), ``hop_vy``, the landing ``hop_timer``, the CLAY keyframe index ``hop_pose``
     #: (0 = contact, nothing drawn), ticks since the hop started and the bounce bookkeeping

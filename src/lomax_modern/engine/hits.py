@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
 from .attack import attack_sources
+from .boom import spawn_boom, trunc_div
 from .contact import boxes_overlap, enemy_box, hero_box
 from .enemies import init_enemy
 from .entities import (
@@ -23,7 +24,7 @@ from .entities import (
     Henchlemming,
     Pot,
 )
-from .lemming import spawn_corpse, spawn_freed
+from .lemming import COIN_VY16, spawn_corpse, spawn_freed
 from .level import GENERATOR_SPAWNED_FLAG
 from .moneybag import (
     COIN_DELAY_TICKS,
@@ -216,7 +217,10 @@ def _content_text(pot: Pot) -> str:
 def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
     if source == "helmet":  # 0x42C07A-0x42C087: only a hitter that is not the hero
         state.emit_sound(SND_HELMHIT1, (pot.x, pot.y))
+    # +0x54 is written by a hero overlap only (0x413F43); C truncation
+    hero_vx16 = None if source == "helmet" else int(state.player.vx * 65536)
     if pot.state == POT_CLOSED:
+        pot.hit_vx = hero_vx16 or 0
         start_hop(pot)  # a pot hit before its first update keeps the init v0 / rise
         pot.state, pot.timer, pot.hop_pose = POT_OPENING, POT_DELAY_TICKS, 0
         spawn_lid(state, pot)  # FL38 (§2.24.b): the lid flies off
@@ -226,12 +230,32 @@ def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
     elif pot.state == POT_OPEN and pot.timer <= 0:  # shatter (0x42C575-0x42C5DB)
         pot.state = POT_SHATTERED
         state.emit_sound(SND_POTBREAK, (pot.x, pot.y))  # 0x42C5CD
-        coin = pot.x & 1
-        if coin:
-            state._add_coins(1, source="pots")
+        hvx16 = pot.hit_vx if hero_vx16 is None else hero_vx16
+        coin = _drop_shatter_coin(state, pot, hvx16) if pot.x & 1 else 0
+        spawn_boom(state, pot, hvx16)  # 0x42C5DB: after the coin
+        if state.boom_tick < 0:
+            state.boom_tick, state.boom_coined = state.tick_count, bool(coin)
         state.hit_log.append(
             f"shattered: pots {pot.index} at tick {state.tick_count}, coins +{coin}"
         )
+
+
+def _drop_shatter_coin(state: GameState, pot: Pot, hvx16: int) -> int:
+    """The odd-x coin entity of ``0x42C59D`` (§2.29.a); returns the number made (0: pool full)."""
+    coins = state.entities.coins
+    if len(coins) >= COIN_POOL:
+        return 0
+    coins.append(
+        Coin(
+            pot.x << 16,
+            (pot.y + POT_COIN_DY) << 16,
+            trunc_div(2 * hvx16, 3),
+            COIN_VY16,
+            COIN_DELAY_TICKS,
+            source="pots",
+        )
+    )
+    return 1
 
 
 def _release_pot(state: GameState, pot: Pot) -> None:

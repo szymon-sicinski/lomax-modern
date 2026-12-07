@@ -17,6 +17,7 @@ from lomax_modern.input import (
     SDLK_SPACE,
     Keymap,
     SDLK_s,
+    scancode_key,
 )
 from tests.fixtures.synth import (
     build_container,
@@ -82,7 +83,7 @@ def test_default_keymap_binds_down_arrow_and_s() -> None:
     keymap = Keymap.default()
     assert keymap.update({SDLK_DOWN}, ()) == Input(down=True)
     assert keymap.update({SDLK_s}, ()) == Input(down=True)
-    assert DEFAULT_KEYMAP.down == frozenset({SDLK_DOWN, SDLK_s})
+    assert DEFAULT_KEYMAP.down == frozenset({SDLK_DOWN, SDLK_s, scancode_key(22)})
 
 
 def test_down_is_level_triggered() -> None:

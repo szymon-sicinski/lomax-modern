@@ -166,6 +166,7 @@ def pool_used(state: GameState) -> int:
     """Slots of the shared 61-slot pool in use [H: lemmings + coins + Ufos bugs]."""
     used = len(state.freed) + len(state.entities.coins)
     used += len(state.rock_bursts) + len(state.entities.pot_items)  # FL40
+    used += len(state.boom_bursts)  # FL47
     if state.critters is not None:
         used += len(state.critters.bugs)
     return used

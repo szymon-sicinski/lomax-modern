@@ -327,12 +327,14 @@ def test_pots_second_hit_shatters_and_odd_x_drops_a_coin(tmp_path: Path) -> None
         for _ in range(45):
             state.tick(IDLE)
         assert state.entities.pots[0].state == 2
-        before = state.coins
+        before, entities = state.coins, len(state.entities.coins)
         _hero(state, x, _feet(state)[1], ground=True)
         _spin(state)
         state.tick(IDLE)
         assert state.entities.pots[0].state == 3
-        assert state.coins == before + coin
+        # FL47 (§2.29): the coin is an entity; the counter moves at the pick-up
+        assert state.coins == before
+        assert len(state.entities.coins) == entities + coin
         assert state.hit_log[-1].endswith(f"coins +{coin}")
 
 
