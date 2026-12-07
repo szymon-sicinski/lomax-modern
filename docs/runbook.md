@@ -10,8 +10,8 @@ Two statements up front, because they shape everything below:
 - **This project ships no game data.** No world files, no audio, no sprites, no
   executable, no disc images. It reads *your* copy in place and writes nothing
   into it.
-- **There is no music track.** It is not missing by accident and it cannot be
-  downloaded here — see [§7](#7-audio-ambience-jingles-and-sfx--and-no-music).
+- **An unpacked install has no music.** It cannot be downloaded here; `play` can
+  loop a CD track from your own disc image — see [§7](#7-audio-sfx-and-optional-cd-music).
 
 ## 1. What you need
 
@@ -259,26 +259,24 @@ the install gate:
 - The config is **refused inside the game folder** (`--config` elsewhere), and it
   is written atomically — a half-written config would break the next run.
 
-## 7. Audio: ambience, jingles and SFX — and no music
+## 7. Audio: SFX and optional CD music
 
-**There is no music track, and this project will not ship one.** The retail PC
-build's soundtrack was CD audio (MCI `cdaudio`); the installed data contains no
-CD-DA, MP3, OGG or MOD file of any kind. A disc-less copy therefore has
-**ambience, jingles and sound effects — and no music**. That is a property of the
-data you own, not a feature that is "coming later".
+**This project ships no audio.** The retail PC build's soundtrack was CD audio
+(MCI `cdaudio`); the installed data contains no CD-DA, MP3, OGG or MOD file of
+any kind.
 
 What *is* on disk (measured, 82 RIFF/WAVE files, mono 22,050 Hz 16-bit):
 
-| Folder | Files | Role in the plan |
+| Folder | Files | In this build |
 |---|---|---|
-| `SFX/` | 67 | sound effects, played as-is |
-| `AMBIENT/` | 12 | 6 worlds × a stereo `_L`/`_R` pair — the per-world bed that replaces music |
-| `JINGLES/` | 3 | `LEVELEND`, `GAMEOVER`, `WORLDEND` on transitions |
+| `SFX/` | 67 | sound effects, played by `play` (`--no-sound` to mute) |
+| `AMBIENT/` | 12 | 6 worlds × a stereo `_L`/`_R` pair — not played yet |
+| `JINGLES/` | 3 | `LEVELEND`, `GAMEOVER`, `WORLDEND` — not played yet |
 
-The audio layer is **M6** (release v0.7); this build's presenter is silent. No
-audio is bundled, downloaded or extracted — the files are read from your folder
-when that layer lands. An optional *user-supplied* music folder is a possible
-later feature, not part of v0.1, and it would still never ship audio.
+Music is opt-in: `play --music-track N` loops a CD-audio track read from your own
+cue/bin disc image (`--cd-image /path/to/Lomax.cue` or `$LOMAX_CD_IMAGE`);
+`cdinfo` lists the tracks. See [`music.md`](music.md). `present`, `window` and
+`slice` are silent.
 
 ## 8. When data is missing or wrong
 
