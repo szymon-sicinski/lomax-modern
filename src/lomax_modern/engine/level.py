@@ -1151,6 +1151,8 @@ class Level:
     #: ``STAY``/``JUMP`` clips of the playfield's ``Henc*`` record (§2.13.b);
     #: empty when the record or its clips do not resolve.
     enemy_clips: dict[str, EnemyClip] = field(default_factory=dict)
+    #: FL50: the ``Thief`` clips by tag (:func:`resolve_thief_clips`).
+    thief_clips: dict[str, SpriteClip] = field(default_factory=dict)
     #: ``Helmet`` ``EINS`` from ``MAIN.WLD`` (FL15c); ``None`` when it does not resolve.
     helmet_clip: EnemyClip | None = None
     #: FL29: record name (``Birds``/``Ufos``/``Beestjes``) -> clip tag -> :class:`CritterClip`,
@@ -1360,6 +1362,25 @@ def resolve_critter_clips(world: wld.World) -> dict[str, dict[str, CritterClip]]
     return out
 
 
+def resolve_thief_clips(world: wld.World) -> dict[str, SpriteClip]:
+    """The resolvable ``STAY``/``WALK``/``JUMP``/``GRAB`` clips of ``Thief`` (§2.30.a)."""
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    records = decoded[0] if decoded else ()
+    record = next((r for r in records if r.name == "Thief"), None)
+    if record is None:
+        return {}
+    sprites = anim_clip.sprite_map(world)
+    out: dict[str, SpriteClip] = {}
+    for anim in record.anims:
+        tag = anim_tag_name(anim.tag).strip()
+        if tag in ("STAY", "WALK", "JUMP", "GRAB"):
+            clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+            if clip is not None:
+                out[tag] = clip
+    return out
+
+
 def resolve_enemy_clips(
     world: wld.World, entries: Sequence[GnmyEntry]
 ) -> dict[str, EnemyClip]:
@@ -1548,6 +1569,7 @@ def load_level(
         pad_poses=pad_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),
+        thief_clips=resolve_thief_clips(world),
         helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),
         critter_clips=resolve_critter_clips(world),
         lorock_clips=resolve_lorock_clips(world, gnmy),

@@ -567,6 +567,8 @@ class Entities:
     jumppads: list[Jumppad] = field(default_factory=list)
     #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
     moneybags: list = field(default_factory=list)
+    #: FL50: one per ``Thief`` placement (§2.30); typed in thief.py.
+    thieves: list = field(default_factory=list)
     coins: list = field(default_factory=list)
     #: FL28: one per ``Lorock`` placement (§2.18); typed in lorock.py.
     lorocks: list = field(default_factory=list)

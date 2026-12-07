@@ -6723,6 +6723,8 @@ None of the maintainer's originals shows an empty pot breaking: `playtest-1205/v
 
 Maintainer playtest 2026-12-07: "this character does not move. It should attach to Lomax and steal his coins." Evidence outside Git: `playtest-1207/ours_static_thief.jpg` (our render). Method: read-only `objdump -d -M intel --no-show-raw-insn LOMAX.EXE` (line reader over `4249D0`–`424F2F`, `414450`–`4147DC`, `413A80`–`413AA3`, `414750`–`414770`, `42C240`–`42C2DF`, `42C6A0`–`42C96F`), `bytes`-style reads of `0x4645E8` (16 × `i32`) and a read-only probe of `MEDIEVAL.WLD` (placement list, floor probe, `Thief` clip keyframes and the `ANIM` chunk flags, integers only; no pixels). Grades: **[V]** read in code this session, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** not read or not compared with a recording. No recording of the `Thief` exists in the repo's evidence; nothing below was compared with pixels.
 
+**Status:** implemented in `engine/thief.py` (FL50). The "no handler" line of §2.30.a describes the engine before FL50. The hit box it uses is an engine placeholder, not read from the file (§2.30.h (c)) [H].
+
 #### §2.30.a Identification [V + M]
 
 - **It is the `Thief` placement** (`GNMY` type index 49 in `MEDIEVAL`, table index 44 → handler `0x4249D0`, §2.12.b) and the only one in L1: `Thief` at **(2298, 538), flags 0x0000, no parameters** (`MEDIEVAL` plane 0 [M]). `MEDIEVAL` planes 2, 3 and 4 and `BONUS` plane 4 have more; plane 3's has flag `0x2000` (spawned by a `Generator`) [M].

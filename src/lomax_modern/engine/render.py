@@ -58,6 +58,7 @@ from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .state import CameraRig, GameState, select_clip
+from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
 VIEWPORT_WIDTH = 320
@@ -877,11 +878,15 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        beestje_draw_sprites(
-            bag_draw_sprites(
-                lorock_draw_sprites(level, state, pad_draw_sprites(level, state)), state
+        thief_draw_sprites(
+            level,
+            beestje_draw_sprites(
+                bag_draw_sprites(
+                    lorock_draw_sprites(level, state, pad_draw_sprites(level, state)),
+                    state,
+                ),
+                state,
             ),
-            state,
         ),
         sprite_palette,
         cam_x,
@@ -896,6 +901,7 @@ def render_tiles(
     draw_pot_items(fb, level, state, palettes, cam_x, cam_y)
     draw_lids(fb, level, state, palettes, cam_x, cam_y)  # FL38: in front of the pot
     draw_moneybags(fb, level, state, palettes, cam_x, cam_y)
+    draw_thieves(fb, level, state, palettes, cam_x, cam_y)  # FL50: depth index 2
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
@@ -980,6 +986,8 @@ def render_tiles(
 
     draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_FRONT)  # FL36: the umbrella, depth 154
+    origin = pose_origin(state.player)  # FL50: depth key 1000, over the hero
+    draw_clinging_thieves(fb, level, state, palettes, origin, cam_x, cam_y)
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     # FL28: the wizard's text box, in screen space, before the HUD.

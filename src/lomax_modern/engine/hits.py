@@ -41,6 +41,7 @@ from .sound import (
     SND_HELMHIT1,
     SND_POTBREAK,
 )
+from .thief import generate_thief
 
 if TYPE_CHECKING:
     from .level import Level
@@ -135,6 +136,7 @@ def _spawn_placement(state: GameState, index: int) -> None:
         if e.gnmy_index == index and not e.killed:
             e.static_fallback = False
             init_enemy(e)
+    generate_thief(state, index)  # FL50
 
 
 def step_generators(state: GameState) -> None:

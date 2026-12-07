@@ -43,6 +43,7 @@ from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
 from .state import POSE_PHASE, GameState, new_game_state, pose_rate_px256, select_clip
+from .thief import thief_report
 
 #: A script turns the current tick and state into one tick of input.
 InputScript = Callable[[int, GameState], Input]
@@ -215,6 +216,8 @@ class SliceReport:
     #: (:mod:`lomax_modern.engine.moneybag`).
     coins_report: str = ""
     moneybags_report: str = ""
+    #: FL50: the ``thief:`` lines (:func:`lomax_modern.engine.thief.thief_report`).
+    thief: str = ""
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
     life_lost: tuple[int, int] | None = None
@@ -347,6 +350,8 @@ class SliceReport:
             lines.append(self.jumppads)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
+        if self.thief:
+            lines.append(self.thief)
         if self.critters:
             lines.append(self.critters)
         if self.lorock:
@@ -600,6 +605,7 @@ def run_slice(
         final_position=(state.player.x, state.player.y),
         coins_report=coins_line(state),
         moneybags_report=moneybags_report(state),
+        thief=thief_report(state),
         clean_exit=True,
         gnmy_entries=len(level.gnmy),
         gnmy_roles=dict(gnmy_roles),
