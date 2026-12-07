@@ -402,7 +402,9 @@ def coins_line(state: GameState) -> str:
     src = state.coin_sources
     return (
         f"coins: {state.coins} (from bags {src.get('bags', 0)}, pots {src.get('pots', 0)}, "
-        f"enemies {src.get('enemies', 0)})"
+        f"enemies {src.get('enemies', 0)}"
+        + (f", thief {src['thief']}" if src.get("thief") else "")
+        + ")"
     )
 
 
