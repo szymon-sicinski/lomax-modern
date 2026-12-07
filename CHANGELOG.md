@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Empty pot shatter (FL47, §2.29): a shattered pot now breaks into its 7 `BOOM` pieces (own random stream, plus a third of the hitter's vx, gravity 0.1875, no ground clip, gone when all are off-screen; one slot of the shared 61-slot pool). The odd-x coin is now a coin entity (vx 2/3 of the hitter's vx, vy −6; counted on pick-up, not at the hit). `slice` prints `pot: broken at tick N, 7 pieces` / `pot: not broken` and a coin line. Snapshots carry the debris (old ones load with defaults).
 - Research FL45 (docs only, §2.29, Q77): the empty pot's shatter is the pot itself turning into 7 `BOOM` pieces (`0x430690`/`0x430840`/`0x4308F0`): launch law, gravity 0.1875, no ground clip, lifetime, odd-x coin, 40-update delay, `SPIN`/`TUMB`/projectile hitters; builder list and known answers.
 - Helmet throw key and the worn helmet (FL46, §2.28): `play` now throws with `E`, prints one
   controls line at start and takes `--keys original` (arrows, `W` jump, `E` throw, Right Ctrl run);

@@ -60,6 +60,7 @@ def _fake_state(pots=(), **kw):
         rock_bursts=[],
         rock_rand=MsvcRand(rock.ROCK_SEED),
         rock_tick=-1,
+        boom_bursts=[],
         tick_count=7,
         player=SimpleNamespace(vx=1.0),
         camera=SimpleNamespace(cam_x=0, cam_y=0),

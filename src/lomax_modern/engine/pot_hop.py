@@ -11,6 +11,7 @@ lid-bearing art is poses 1-3, 5, 6 and the squashed 8-10, the open art also appe
 
 from __future__ import annotations
 
+from .boom import boom_report
 from .entities import Lid, Pot
 from .rock import rock_report
 from .sound import SND_POTBNCE0
@@ -197,6 +198,7 @@ def pots_report(state) -> str:
             lid,
             f"pot: grows at tick {min(grow)}" if grow else "pot: no rise",
             rock_report(state),
+            boom_report(state),
             f"pot: released at tick {min(rel)}" if rel else "pot: not released",
         )
     )
