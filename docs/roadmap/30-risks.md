@@ -182,6 +182,7 @@ Companion documents: [`00-research-plan.md`](00-research-plan.md),
 
 ### P2 — No music track
 
+- **Update 2026-12-07.** the maintainer's own disc image carries the CD-DA tracks and `file-formats.md` §2.34 (FL53) records which track the original plays when; music from the user's disc is a later optional layer, the no-music statement below still holds for a user without a disc.
 - **What.** The data carries 67 SFX, 12 ambient loops (6 worlds × a stereo
   `_L`/`_R` pair) and 3 jingles, but **no music**: the soundtrack was CD-DA on
   the disc. The engine has ambience and jingles but no music track.

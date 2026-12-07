@@ -198,6 +198,7 @@ abandoned).
 
 ## M6 — Audio (ambience + jingles + SFX)
 
+- **Update 2026-12-07.** the maintainer's own disc image carries the CD-DA tracks and `file-formats.md` §2.34 (FL53) records which track the original plays when; music from the user's disc is a later optional layer, the no-music statement below still holds for a user without a disc.
 - **Goal.** Play the on-disk audio: the ambient L/R pair as the per-world bed,
   jingles on transitions, SFX as-is. There is **no music track** (the soundtrack
   was CD-DA on the disc) — no ripping, no bundled audio.
