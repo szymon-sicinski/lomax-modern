@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research (FL52, §2.33, Q80): the hero's ledge teeter — clip `EDGE` (10 poses, rate 68), the ledge probe `0x413940` (`x ± 7`, drop > 10, kind 2, object-platform ± 8), the facing it sets, the one-pass flag `0x46ABB4`, sound `0x35`, known-answer table and builder list; the recording's ≈ 2× span is recorded as Q80. Docs only.
 - Level rebuild on a lost life (FL49, §2.31): `GameState.rebuild_level()` re-creates enemies, pots, `Moneybag`s, `Generator`s, ropes, pads, `Lorock`s and critters from the placements and drops their children (coins, lids, pot items, freed lemmings, `ROCK`/`BOOM` pieces, projectile); coins, lives, helmet, weapons, freed count and touched `Revive` persist; one-time pots (placement flag bit 0) stay away while their item is owned. `slice` prints one `respawn: rebuild at tick …` line per rebuild. Snapshots carry the pots' persistent bit (old ones load with defaults).
 - Changed: placed objects are no longer left as they were after a death (killed enemies and opened pots come back), and a pit death during a helmet-hurt knockback now ends the hurt window.
 - `play`: the letter keys (`A`, `D`, `S`, `W`, `E`) now also bind by physical position (scancode), so they work when the layout or IME reports another keysym; `play --debug-input` prints key events, input changes and why a throw was ignored to stderr.
