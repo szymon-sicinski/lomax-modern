@@ -7125,4 +7125,4 @@ Two findings. (1) The sequence ends in the frozen `STA1` stance, as the code pre
 2. Add the `0x46ABB4` "teetered" flag to the player and its snapshot: set on the wrap tick of `EDGE`; cleared on `|vx|` ≠ 0, state `0x1`/`0x4` and level (re)load.
 3. `select_clip`: insert row 27 between `LND1` and the idle rows: still, grounded, no wall, flag clear, probe true → `EDGE` (rate 68, 10 poses, wrap-terminated); set or clear the mirrored bit toward the drop; request `0x35` with lock 40 on the changing tick only; keep the idle counter at 0 while it plays.
 4. No timer and no `STA1` precondition; do not make the clip hold its last pose.
-5. Settle Q80 (the extra ≈ 40 ticks) before tuning the on-screen length.
+5. Settle Q81 (the extra ≈ 40 ticks) before tuning the on-screen length.
