@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research FL48 (docs only, §2.30–§2.31, Q78, Q79): (1) the L1 `Thief` (the static tree-creature in sunglasses) is a full handler in the original — near test with hysteresis, chase at ≤ 2.0 px/tick, ledge back-off, lunge, a 30-tick cling at the hero with a coin flung out every 16th tick (≤ 10, recoverable), released by `SPIN`/hurt/pad; knock-away only, no kill; builder list and known answers. (2) A lost life rebuilds every placement-derived object (pots, `Moneybag`s, enemies, `Generator`s, children), keeping only the hero-global counters, the respawn point and the one-time pots' gate bit; the engine resets none of the objects. Corrects "never respawns" wording to "within the life" and closes the hidden-flag store of §2.22.
 - Research FL45 (docs only, §2.29, Q77): the empty pot's shatter is the pot itself turning into 7 `BOOM` pieces (`0x430690`/`0x430840`/`0x4308F0`): launch law, gravity 0.1875, no ground clip, lifetime, odd-x coin, 40-update delay, `SPIN`/`TUMB`/projectile hitters; builder list and known answers.
 - Helmet throw key and the worn helmet (FL46, §2.28): `play` now throws with `E`, prints one
   controls line at start and takes `--keys original` (arrows, `W` jump, `E` throw, Right Ctrl run);
