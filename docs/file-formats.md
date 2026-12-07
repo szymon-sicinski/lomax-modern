@@ -7145,7 +7145,7 @@ byte" are the section entry's `+0x09` / `+0x08` (§2.34.h).
 **Counts [M].** 47 sub-levels, 46 `Music` placements in the section table's planes (+1 in `MAIN`); distinct `p1` used by the data: 1–14, 16, 18,
 19, 20, 22, 23 (the `MAIN` plane carries 22; see §2.34.e); `p1` **15, 17, 21 (code only), 24, 25
 are never requested by any placement** (disc tracks 16 `AMAZON1`, 18 `AMAZON3`, 25 `WESTWLD4`,
-26 unnamed) — Q82. `MEDIEVAL` sections 0 and 3 share backdrop planes but not cues. `MEDIEVAL`
+26 unnamed) — Q83. `MEDIEVAL` sections 0 and 3 share backdrop planes but not cues. `MEDIEVAL`
 section 0 sub-level 0 (plane 0, `Music` at (117, 407), flags `0x4001`, `p1` = 1) plays **disc track
 2** = `MEDI1`.
 
@@ -7162,7 +7162,7 @@ section 0 sub-level 0 (plane 0, `Music` at (117, 407), flags `0x4001`, `p1` = 1)
 | Attract demo, playlist entry 7 | 21 → 22 `TRAINING` | the demo overlay's init `0x41C870` calls `0x40E0B0(0x15)` (`0x41C9C4`) when the playlist index `0x46AB50` = 7; entry 7 is section 16 sub-level 0 (`0x466410`, §2.10.a); other entries get the level's own cue. Whether the overlay's call lands before or after the level's `Music` spawn is not traced | [V call, H order] |
 | Level complete, world end, game over | **no track**: three jingles (§2.34.f), music fades out | banner routine `0x427940` | [V] |
 | Boss / end-of-world levels | 13 `EOL2`, 12 `EOL1`, 14 `EOL3`, 19 `SHOWDOWN` | sub-level 1 of sections 5, 12, 17, 20 | [V] cue, [H] "boss" |
-| Credits / ending | **no request site found** — the strings (`0x463850`–`0x4638B8`) sit in a pointer table at `0x464970` referenced from `0x464AF4`, indexed, so what plays then is whatever cue is running | Q82 | [H] |
+| Credits / ending | **no request site found** — the strings (`0x463850`–`0x4638B8`) sit in a pointer table at `0x464970` referenced from `0x464AF4`, indexed, so what plays then is whatever cue is running | Q83 | [H] |
 
 #### §2.34.e When the music starts and stops [V unless marked]
 
@@ -7232,7 +7232,7 @@ tick (n = 1 → volume 0); **level end** and **world end** duck it linearly over
 jingle plays. The jingle is *not* a CD track; no CD track plays during it, and the music is not
 resumed until the next level's counter-60 restore (or the selector's stop). Preload: `GAMEOVER` at
 start-up (`0x403631`); the section entry's byte `+0x08` bit 1 → `WORLDEND`, else bit 0 →
-`LEVELEND` (`0x417D8A`–`0x417DBB`); the byte's bit 2 (values 5, 6) is unexplained (Q81).
+`LEVELEND` (`0x417D8A`–`0x417DBB`); the byte's bit 2 (values 5, 6) is unexplained (Q82).
 Observed values: 1 (sections 0–4, 7, 13–16, 23), 2 (5, 12, 17), 5 (6, 8–11, 18, 19, 21, 22), 6 (20).
 
 #### §2.34.g When the disc is absent [V]
@@ -7293,7 +7293,7 @@ Known-answer tests (all synthetic or arithmetic; no game bytes):
    per track: minutes, seconds, frames as `i16`).
 2. **File offset.** Track N's audio begins at byte `INDEX01(N) · 2352` in `Lomax.bin`; the ISO
    file system's `MUSIC/*.DAT` start sector is that sector + 150 (track 2: file sector 14 563,
-   ISO sector 14 713, byte 34 253 376 [derived]).
+   ISO sector 14 713, byte 34 252 176 [derived]).
 3. **Cue → track.** `MEDIEVAL` plane 0 → `p1` 1 → disc track 2; `MEDIEVAL` plane 1 → 3 → 4;
    `HAUNTED` plane 24 → 12 → 13; `ED` plane 13 → 19 → 20; `MAP` plane 0 → 18 → 19; `BONUS`
    planes 0–4 → 23 → 24; `TITLE` plane 0 → 20 → 21; `TITLE` plane 4 → no cue. Every row of §2.34.c.
