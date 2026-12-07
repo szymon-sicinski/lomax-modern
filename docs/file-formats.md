@@ -6711,7 +6711,7 @@ None of the maintainer's originals shows an empty pot breaking: `playtest-1205/v
 1. On the shatter hit (§2.29.b): play `POTBREAK`; coin if `x & 1` (vx 2·hvx/3, vy −6.0); remove the pot body at once; create **7 pieces** from `BOOM` pose 0 (keyframe order, `Krug` slot 6) at (pot x + dx, pot y + dy), top-left anchored, in front of the terrain, **no ground clip**.
 2. Per piece, draws in the order vx, vy: vx = (r&31)·0.125 − 2.0 + trunc(hvx/3); vy = −(50 + (r&31))·5120/65536; per tick `vx → 0` by 1/256, `vy += 0.1875`, then move; remove the entity when no piece is on screen ([−32, 352] × [−32, 272]).
 3. Known answers, pot at (521, 560), hvx = 0, piece 2 (dx 1, dy −27): r = (0, 0): start (522, 533), vx −2.0, vy −3.90625; tick 1: vx −1.99609375, vy −3.71875, position (520.00390625, 529.28125). r = (31, 31): vx +1.875, vy −6.328125. hvx = 2.5 adds `trunc(0x28000 / 3)` = 0xD555 (0.833328). Piece extents (dx+w, dy+h), keyframes 0–6: (14, −3), (4, −5), (21, −3), (6, −1), (4, −5), (5, 1), (16, 1).
-4. Engine hook (not done here): the second hit in `hits.py` currently removes the pot silently; replace by the above.
+4. Engine hook: implemented in `engine/boom.py` (FL47); the shatter branch of `hits.py` drops the coin entity and calls `spawn_boom`.
 
 #### §2.29.e What stays open (Q77)
 

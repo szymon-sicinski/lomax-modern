@@ -12,6 +12,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from random import Random
 
+from .boom import (
+    BOOM_SEED,
+    BoomBurst,
+    capture_booms,
+    restore_booms,
+    step_booms,
+)
 from .confetti import (  # hotspot: FL35 death burst
     CONFETTI_SEED,
     DeathBurst,
@@ -1136,6 +1143,12 @@ class GameState:
     rock_bursts: list[RockBurst] = field(default_factory=list)
     rock_rand: MsvcRand = field(default_factory=lambda: MsvcRand(ROCK_SEED))
     rock_tick: int = -1
+    #: FL47 (§2.29): the shatter debris, its own stream, and the tick / coin of the first
+    #: shatter (-1 = none) for the slice report.
+    boom_bursts: list[BoomBurst] = field(default_factory=list)
+    boom_rand: MsvcRand = field(default_factory=lambda: MsvcRand(BOOM_SEED))
+    boom_tick: int = -1
+    boom_coined: bool = False
     burst_tick: int = -1
     hidden_tick: int = -1
     #: FL31 (§2.21.g.3): the sound requests, logged unfiltered.  Output like a log: the
@@ -1160,6 +1173,7 @@ class GameState:
                 self.flash_timer -= 1
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             step_rocks(self)  # FL40: a burst made on tick K first updates on K + 1
+            step_booms(self)  # FL47: likewise
             step_pots(self)
             step_pots_in_play(self)  # hotspot: FL38 lids, then the hop (stops once hit)
             step_pot_items(self)  # FL40: the released HELM / UP
@@ -1599,6 +1613,12 @@ class Snapshot:
     rock_rng: int = ROCK_SEED
     rock_tick: int = -1
     pot_items: tuple[tuple[int, ...], ...] = ()
+    #: FL47 (§2.29): the shatter debris, its stream, tick, coin flag and the pots' hit vx.
+    boom_bursts: tuple = ()
+    boom_rng: int = BOOM_SEED
+    boom_tick: int = -1
+    boom_coined: bool = False
+    pot_hit_vx: tuple[int, ...] = ()
 
     def to_dict(self) -> dict:
         return {
@@ -1693,6 +1713,11 @@ class Snapshot:
             "rock_rng": self.rock_rng,
             "rock_tick": self.rock_tick,
             "pot_items": [list(i) for i in self.pot_items],
+            "boom_bursts": [[list(p) for p in pieces] for pieces in self.boom_bursts],
+            "boom_rng": self.boom_rng,
+            "boom_tick": self.boom_tick,
+            "boom_coined": self.boom_coined,
+            "pot_hit_vx": list(self.pot_hit_vx),
         }
 
     @classmethod
@@ -1791,6 +1816,14 @@ class Snapshot:
             rock_rng=data.get("rock_rng", ROCK_SEED),
             rock_tick=data.get("rock_tick", -1),
             pot_items=tuple(tuple(i) for i in data.get("pot_items", ())),
+            boom_bursts=tuple(
+                tuple(tuple(p) for p in pieces)
+                for pieces in data.get("boom_bursts", ())
+            ),
+            boom_rng=data.get("boom_rng", BOOM_SEED),
+            boom_tick=data.get("boom_tick", -1),
+            boom_coined=data.get("boom_coined", False),
+            pot_hit_vx=tuple(data.get("pot_hit_vx", ())),
         )
 
 
@@ -1869,6 +1902,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_burst(state),  # hotspot: FL35
         **capture_pot_hops(state),  # hotspot: FL38
         **capture_rocks(state),  # FL40
+        **capture_booms(state),  # FL47
         **capture_pot_items(state),
         sound_locks=tuple(sorted(state.sound_locks.items())),
     )
@@ -1960,5 +1994,6 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_burst(state, snapshot)  # hotspot: FL35
     restore_pot_hops(state, snapshot)  # hotspot: FL38
     restore_rocks(state, snapshot)  # FL40
+    restore_booms(state, snapshot)  # FL47: after restore_hits (pots)
     restore_pot_items(state, snapshot)
     state.sound_locks = dict(snapshot.sound_locks)
