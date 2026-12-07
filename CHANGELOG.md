@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research FL51 (docs only, §2.32, Q80): the coin's sparkle trail is the `TAIL` emitter (`0x42B910`/`0x42B9B0`/`0x42BAD0`): 4 world-fixed fading sparkles per coin, spawned at (x − 8, y − 10) every 6 ticks, 24-tick life, run from creation and up to 25 ticks past pickup, no pool slots; builder list with known-answer tests.
 - Research FL45 (docs only, §2.29, Q77): the empty pot's shatter is the pot itself turning into 7 `BOOM` pieces (`0x430690`/`0x430840`/`0x4308F0`): launch law, gravity 0.1875, no ground clip, lifetime, odd-x coin, 40-update delay, `SPIN`/`TUMB`/projectile hitters; builder list and known answers.
 - Helmet throw key and the worn helmet (FL46, §2.28): `play` now throws with `E`, prints one
   controls line at start and takes `--keys original` (arrows, `W` jump, `E` throw, Right Ctrl run);
