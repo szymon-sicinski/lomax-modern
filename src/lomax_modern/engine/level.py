@@ -188,6 +188,34 @@ def load_clip_table(
     return table
 
 
+def load_overlay_table(
+    main_world_path: str | Path,
+    clips: dict[str, tuple[anim_clip.BodyPose, ...]],
+) -> dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]]:
+    """The worn-helmet layers of ``clips``, pose for pose (§2.28.c).
+
+    Entry ``i`` of a tag belongs to ``clips[tag][i]`` (matched by ``step``), ``()``
+    if that step has none; a tag with no overlay at all is absent.  A missing or
+    unparsable file yields ``{}``, as :func:`load_clip_table` does.
+    """
+    source = Path(main_world_path)
+    if not source.is_file():
+        return {}
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return {}
+    table: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = {}
+    for tag, poses in clips.items():
+        layers = anim_clip.resolve_overlay_layers(
+            world, record_name=PLAYER_NMY_NAME, clip_tag=tag
+        )
+        per_pose = tuple(layers.get(pose.step, ()) for pose in poses)
+        if any(per_pose):
+            table[tag] = per_pose
+    return table
+
+
 def _play_order(
     world: wld.World, clip_tag: str, poses: tuple[anim_clip.BodyPose, ...]
 ) -> tuple[anim_clip.BodyPose, ...]:
@@ -1098,6 +1126,11 @@ class Level:
     #: when ``MAIN.WLD`` is absent or the clips do not resolve; the renderer then
     #: falls back to the standing sprite, and to the marker without that.
     clips: dict[str, tuple[anim_clip.BodyPose, ...]] = field(default_factory=dict)
+    #: The worn-helmet layers parallel to ``clips`` (:func:`load_overlay_table`);
+    #: drawn over the body only while ``GameState.helmet``.
+    overlays: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = field(
+        default_factory=dict
+    )
     #: Backdrop planes requested from :func:`load_level`, decoded only.
     backdrops: tuple[BackdropPlane, ...] = ()
     #: Playfield placements resolved to idle-clip sprite layers
@@ -1163,6 +1196,15 @@ class Level:
         poses = self.clips.get(tag, ())
         if not poses:
             return None
+        return poses[pose_index % len(poses)]
+
+    def clip_overlay(
+        self, tag: str, pose_index: int
+    ) -> tuple[anim_clip.OverlayLayer, ...]:
+        """The overlay layers of :meth:`clip_pose`'s pose; ``()`` if none."""
+        poses = self.overlays.get(tag, ())
+        if not poses:
+            return ()
         return poses[pose_index % len(poses)]
 
     @property
@@ -1493,6 +1535,7 @@ def load_level(
         gnmy=gnmy,
         player_sprite=stand_poses[0].pixels if stand_poses else None,
         clips=clips,
+        overlays=load_overlay_table(source.parent / "MAIN.WLD", clips),
         backdrops=tuple(backdrops),
         placed_sprites=placed,
         placement_report=placement_report,

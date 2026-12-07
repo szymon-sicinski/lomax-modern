@@ -19,7 +19,7 @@ the game's own data on a modern screen.
 | Fold a frame sequence into one looping animated GIF | **works** (`gif`) |
 | Conformance harness: depth 16 vs 24, transparency, integer scale | **works**, `PASS 10/10` |
 | A window you can watch | **works** (`window`) — a live SDL2 window that letterboxes the 60 Hz frame with a HUD |
-| Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump live; gamepad and rebinding are still M5 / v0.7 |
+| Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump, `E` to throw the helmet; gamepad and rebinding are still M5 / v0.7 |
 | Audio playback (ambience, jingles, SFX) | **not yet** (M6) — decoded, not played |
 | Music | **never** — the PC build's soundtrack was CD audio, absent from a disc-less install |
 
@@ -169,13 +169,25 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 `--ticks N` sets how long the headless engine runs (300 = 5 s at 60 Hz).
 
 **Controls.** `lomax-modern play "<install>"` opens the same window as `window`
-and reads the keyboard every tick: arrows or WASD to move, Space / ↑ / `W` to
-jump, ↓ / `S` to duck. It runs until you press Esc or close the window (it stays
+and reads the keyboard every tick (it prints the active controls at start):
+
+| Action | Keys |
+|---|---|
+| Move | ← / → or `A` / `D` |
+| Jump | Space (original layout: `W`) |
+| Spin | jump again in the air |
+| Throw helmet | `E` — needs a worn helmet (in L1 from a `Pots` pot) |
+| Run | Right Ctrl |
+| Duck | ↓ or `S` |
+| Climb rope | ↑ or `W` |
+| Quit | Esc |
+
+`--keys original` switches to the retail layout: arrows only to move, climb and
+duck, `W` to jump, `E` to throw, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);
 `--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
 `window` stay scripted — they run the engine's built-in walk-right input and
-never read the keyboard. Gamepad support and rebinding remain M5; the engine's
-actions are left, right, jump and down.
+never read the keyboard. Gamepad support and rebinding remain M5.
 
 **There is no music track.** The PC soundtrack was CD audio and a disc-less
 install has none: ambience, jingles and SFX only. Nothing is bundled, downloaded
@@ -296,7 +308,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, `E` to throw the helmet; `--keys original` for the retail layout). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |
 | `anim-nmy <dir>` | Decode the recovered `ANIM`/`NMY` framings; report per-world counts. |

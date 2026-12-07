@@ -145,6 +145,22 @@ class BodyPose:
     pixels: AnimPixels
 
 
+@dataclass(frozen=True)
+class OverlayLayer:
+    """One slot-1 keyframe: the hero's worn helmet at one ``step`` (§2.28.c).
+
+    ``palette_slot`` is the layer's own ``ANIM`` chunk's ``flags & 0x7FFF``.
+    """
+
+    step: int
+    sprite_index: int
+    sub_frame: int
+    dx: int
+    dy: int
+    pixels: AnimPixels
+    palette_slot: int
+
+
 def sprite_map(world: wld.World) -> dict[int, AnimDecode]:
     """Map each ``ANIM`` chunk's ``type_index`` to its decoded chunk."""
     result: dict[int, AnimDecode] = {}
@@ -409,6 +425,41 @@ def resolve_body_poses(
         )
         poses.append(BodyPose(step, sprite, sub, dx, dy, pixels))
     return tuple(poses)
+
+
+def resolve_overlay_layers(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> dict[int, tuple[OverlayLayer, ...]]:
+    """The clip's slot-1 keyframes (``flags & 7 == 1``), keyed by ``step``.
+
+    The original skips a keyframe whose slot bit is set in the actor's mask, and
+    the hero's bit 1 is set while no helmet is worn (§2.28.c [V]).  Layers keep
+    file order; identical repeats of one keyframe within a ``step`` are listed
+    once.  Step 0 and keyframes that do not resolve are skipped.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return {}
+    sprites = sprite_map(world)
+    layers: dict[int, list[OverlayLayer]] = {}
+    for sprite, step, w2, w3, flags in anim.frames:
+        if flags & 7 != 1:
+            continue
+        chunk = sprite_for(sprites, sprite)
+        sub = frame_for_step(step, chunk.frame_count) if chunk is not None else None
+        if chunk is None or sub is None:
+            continue
+        pixels = decode_anim_pixels(chunk, sub)
+        if pixels is None:
+            continue
+        slot = chunk.flags & 0x7FFF
+        if slot >= art.PALETTE_SLOT_COUNT:
+            slot = art.SPRITE_PALETTE_SLOT
+        layer = OverlayLayer(step, sprite, sub, _signed(w2), _signed(w3), pixels, slot)
+        found = layers.setdefault(step, [])
+        if layer not in found:
+            found.append(layer)
+    return {step: tuple(found) for step, found in layers.items()}
 
 
 @dataclass(frozen=True)

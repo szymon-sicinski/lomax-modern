@@ -19,7 +19,7 @@ import pytest
 from lomax_modern import cli, sdl_window
 from lomax_modern.cli import _cmd_play, build_parser, main
 from lomax_modern.engine.entities import Input
-from lomax_modern.input import SDLK_RIGHT, SDLK_SPACE
+from lomax_modern.input import SDLK_RIGHT, SDLK_SPACE, SDLK_e, SDLK_w, controls_hint
 from lomax_modern.sdl_window import MISSING_SDL2_MESSAGE, SDL2MissingError
 from tests.fixtures.install import build_install
 
@@ -281,3 +281,39 @@ def test_play_command_runs_headless(tmp_path, monkeypatch, capsys) -> None:
     assert "120 frames" in out  # 2 seconds * 60 Hz, no early exit on the synthetic world
     assert "fps=" in out  # at least one HUD line within the 2 s run
     assert _install_snapshot(root) == before
+
+
+def test_play_help_lists_keys(capsys) -> None:
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["play", "--help"])
+    assert "--keys {default,original}" in capsys.readouterr().out
+    assert build_parser().parse_args(["play", "/tmp/game"]).keys == "default"
+
+
+@pytest.mark.parametrize(
+    ("argv", "keys", "expected"),
+    [
+        ([], "default", Input(up=True, throw=True)),
+        (["--keys", "original"], "original", Input(jump=True, throw=True)),
+    ],
+)
+def test_play_keys_selects_layout_and_prints_it(
+    tmp_path, monkeypatch, capsys, argv, keys, expected
+) -> None:
+    root = build_install(tmp_path / "game")
+    captured = {}
+
+    class PlayWindow(_FakeWindow):
+        def poll_input(self):
+            return frozenset({SDLK_w, SDLK_e}), frozenset(), False
+
+    def stub_run_slice(*args, **kwargs):
+        captured["script"] = kwargs["script"]
+        return (None, None)
+
+    monkeypatch.setattr(cli, "Window", PlayWindow)
+    monkeypatch.setattr(cli, "run_slice", stub_run_slice)
+
+    assert main(["play", str(root), "--seconds", "1", *argv]) == 0
+    assert capsys.readouterr().out.splitlines().count(controls_hint(keys)) == 1
+    assert captured["script"](0, None) == expected

@@ -18,10 +18,16 @@ tick:
 :meth:`Keymap.update` folds those two sets into one
 :class:`~lomax_modern.engine.entities.Input`.  ``left``/``right`` are
 level-triggered and mutually exclusive (both held ⇒ neutral), ``down`` is
-level-triggered too (true while any down key is held), and so is ``jump``: it is
-the held button (the original's ``0x464434``, ``docs/file-formats.md`` §2.17).  A
-held jump key does not re-jump on landing because the engine's hold counter gates
-the launch, not the keymap — the ``Input.jump`` contract (``engine/entities.py``).
+level-triggered too (true while any down key is held), and so are ``throw`` and
+``jump``: ``jump`` is the held button (the original's ``0x464434``,
+``docs/file-formats.md`` §2.17).  A held jump key does not re-jump on landing
+because the engine's hold counter gates the launch, not the keymap — the
+``Input.jump`` contract (``engine/entities.py``).  The engine likewise derives
+the throw's press edge itself.
+
+Two layouts exist (:func:`keymap_for`, ``play --keys``): ``default`` (arrows and
+WASD, Space jumps) and ``original`` (the retail defaults the engine has inputs
+for, §2.28.a: arrows only, ``W`` jumps).  Both throw the helmet with ``E``.
 """
 
 from __future__ import annotations
@@ -31,7 +37,7 @@ from typing import Iterable
 
 from .engine.entities import Input
 
-#: SDL keysym values for the keys the default mapping binds.  These are
+#: SDL keysym values for the keys the mappings bind.  These are
 #: SDL2's public ``SDL_keycode.h`` constants (a system library, not game
 #: data); letters are their ASCII values and the arrows are the scancode
 #: ``| 0x40000000`` encoding.  Pinned here as plain ints so the mapping stays
@@ -39,6 +45,7 @@ from .engine.entities import Input
 SDLK_SPACE = 0x20  # 32
 SDLK_a = 0x61  # 97
 SDLK_d = 0x64  # 100
+SDLK_e = 0x65  # 101
 SDLK_s = 0x73  # 115
 SDLK_w = 0x77  # 119
 SDLK_UP = 0x40000052  # 1073741906
@@ -50,6 +57,7 @@ SDLK_RCTRL = 0x400000E4  # 1073742052; the original's held bit 0x0008 (§2.17.d)
 __all__ = [
     "DEFAULT_KEYMAP",
     "Keymap",
+    "ORIGINAL_KEYMAP",
     "SDLK_DOWN",
     "SDLK_LEFT",
     "SDLK_RCTRL",
@@ -58,8 +66,11 @@ __all__ = [
     "SDLK_UP",
     "SDLK_a",
     "SDLK_d",
+    "SDLK_e",
     "SDLK_s",
     "SDLK_w",
+    "controls_hint",
+    "keymap_for",
 ]
 
 
@@ -67,10 +78,10 @@ __all__ = [
 class Keymap:
     """Bindings from keycodes to the ``Input`` axes.
 
-    ``left``/``right``/``jump``/``down`` are keycode sets.  ``update`` is level-triggered
-    on every axis, ``jump`` included, as documented at the module level.
-    Constructing one with lists or sets coerces them to ``frozenset`` so the value
-    stays hashable and immutable.
+    Every field is a keycode set.  ``update`` is level-triggered on every axis,
+    ``jump`` included, as documented at the module level.  Constructing one with
+    lists or sets coerces them to ``frozenset`` so the value stays hashable and
+    immutable.
     """
 
     left: frozenset[int] = field(default_factory=frozenset)
@@ -79,9 +90,10 @@ class Keymap:
     down: frozenset[int] = field(default_factory=frozenset)
     up: frozenset[int] = field(default_factory=frozenset)
     run: frozenset[int] = field(default_factory=frozenset)
+    throw: frozenset[int] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        for name in ("left", "right", "jump", "down", "up", "run"):
+        for name in ("left", "right", "jump", "down", "up", "run", "throw"):
             binding = getattr(self, name)
             if not isinstance(binding, frozenset):
                 object.__setattr__(self, name, frozenset(binding))
@@ -91,7 +103,8 @@ class Keymap:
         """Arrow keys and WASD: Space jumps, Up / W climb a rope, Down / S duck or descend.
 
         Up / W are the original's held ``Up`` (a rope climb, FL17 §2.15.i), not jump: a jump
-        press on a rope releases it.  Right Ctrl is the run button (§2.17.d; the name is [H]).
+        press on a rope releases it.  Right Ctrl is the run button and ``E`` throws the
+        helmet (§2.28.b).
         """
         return cls(
             left=(SDLK_LEFT, SDLK_a),
@@ -100,6 +113,20 @@ class Keymap:
             down=(SDLK_DOWN, SDLK_s),
             up=(SDLK_UP, SDLK_w),
             run=(SDLK_RCTRL,),
+            throw=(SDLK_e,),
+        )
+
+    @classmethod
+    def original(cls) -> Keymap:
+        """The retail defaults (§2.28.a): arrows move, ``W`` jumps, ``E`` throws."""
+        return cls(
+            left=(SDLK_LEFT,),
+            right=(SDLK_RIGHT,),
+            jump=(SDLK_w,),
+            down=(SDLK_DOWN,),
+            up=(SDLK_UP,),
+            run=(SDLK_RCTRL,),
+            throw=(SDLK_e,),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -107,9 +134,9 @@ class Keymap:
 
         ``held`` is every keycode currently down; ``pressed`` is the subset
         whose press landed this tick.  ``left``/``right`` are set when only
-        one side is held (both ⇒ neutral); ``jump``, ``down``, ``up`` and ``run``
-        are level-triggered: set while any such key is in ``held``.  ``pressed`` is
-        accepted but unused.
+        one side is held (both ⇒ neutral); ``jump``, ``down``, ``up``, ``run``
+        and ``throw`` are level-triggered: set while any such key is in ``held``.
+        ``pressed`` is accepted but unused.
         """
         held_keys = frozenset(held)
         left_held = bool(self.left & held_keys)
@@ -121,8 +148,33 @@ class Keymap:
             down=bool(self.down & held_keys),
             up=bool(self.up & held_keys),
             run=bool(self.run & held_keys),
+            throw=bool(self.throw & held_keys),
         )
 
 
-#: The arrow-keys-and-WASD layout, shared by the ``play`` presenter (P4).
+#: The arrow-keys-and-WASD layout, ``play``'s default (P4).
 DEFAULT_KEYMAP = Keymap.default()
+#: The retail layout, ``play --keys original``.
+ORIGINAL_KEYMAP = Keymap.original()
+
+
+def keymap_for(name: str) -> Keymap:
+    """The layout named ``"default"`` or ``"original"``; ``ValueError`` otherwise."""
+    if name == "default":
+        return DEFAULT_KEYMAP
+    if name == "original":
+        return ORIGINAL_KEYMAP
+    raise ValueError(f"unknown key layout: {name!r}")
+
+
+def controls_hint(keys: str) -> str:
+    """The one controls line ``play`` prints for the layout ``keys``."""
+    if keymap_for(keys) is ORIGINAL_KEYMAP:
+        return (
+            "controls (original layout): arrows move, W jump (again in air = SPIN), "
+            "E throw helmet, Right Ctrl run, Down duck, Up climb rope, Esc quit"
+        )
+    return (
+        "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
+        "Right Ctrl run, Down/S duck, Up/W climb rope, Esc quit"
+    )
