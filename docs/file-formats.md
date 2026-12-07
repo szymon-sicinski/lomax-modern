@@ -2018,7 +2018,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings, turning at ±400 (`0x428226`–`0x428280`; from the first tick, amplitude ±805…±1025, period 168–186 ticks, §2.16.b) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h); in L1 that is after 4–5 landings, when it drops into a pit (§2.16.c). Only a `SPIN`/`TUMB` overlap or the helmet's mark starts the fall, and only while it hangs (Q63, §2.16.a) | yes | [V] |
 | `Exit` (1) | 2 → `0x427670` | level end (§2.10.b) | `EXIT` | §2.10.b: the last 50 px of the plane at its height | yes | [V] |
 | `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally, or \|wizard y − hero y − 20\| > 80 → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`); the removal re-arms the placement. Full behaviour, the text box and the builder list: §2.18. **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
-| `Music` (1) | 37 → `0x423A60` | **music cue** | none | at spawn: p1 > 0 → `0x40E0B0(p1)` (`0x423A65`–`0x423A6E`; "plays track p1" [H]); flag bit 0 with K ≥ 1 → `0x59F170` := 1, else 0 (`0x423A76`–`0x423A92`) — the `Exit` copies it to `0x59E75C` (`0x42774E`); then removes itself (`0x423AA1`). L1: p1 1, flags `0x4001` (spawned at load) | **hidden by design** | [V] |
+| `Music` (1) | 37 → `0x423A60` | **music cue** | none | at spawn: p1 > 0 → `0x40E0B0(p1)` (`0x423A65`–`0x423A6E`; "plays track p1" is **[V]**: disc track = p1 + 1, §2.34); flag bit 0 with K ≥ 1 → `0x59F170` := 1, else 0 (`0x423A76`–`0x423A92`) — the `Exit` copies it to `0x59E75C` (`0x42774E`); then removes itself (`0x423AA1`). L1: p1 1, flags `0x4001` (spawned at load) | **hidden by design** | [V] |
 | `Parallax` (1) | 88 → `0x42D460` | foreground backdrop layer (§2.11.c) | `PARA`, own draw `0x42D6B0`, screen-space flag `0x40` (`0x42D490`) | none | drawn as a tiled layer (§2.11.c), not as a sprite at its placement | [V] |
 | `Revive` (1) | 3 → `0x427760` | checkpoint (§2.10.b) | `EINS`; `ZWEI` once touched | §2.10.b | yes | [V] |
 | `Start` (1) | 0 → `0x42A780` | hero entry point (§2.10.c) | record replaced by `MAIN`'s `Trapdoor` (`0x42A780`–`0x42A791`); fresh entry forces `EINS` and sets `+0x58` \|= `0x4` (`0x42AC46`–`0x42AC62`), timer 240; at 120 it calls `0x42B2D0(4)` (`0x42B163`–`0x42B16B`; four `Trapdoor` `STA1`/`STA2` star bursts, a `PUFF` and sound `0x2F`, §2.18.c), at 104 it clears `0x4` (`0x42B179`–`0x42B184`) | the shared init also **creates the HUD** (`0x42A862` → `0x42A2F0`) unless the demo flag `0x52C6D0` is set (`0x42A859`) | **hidden for the first 136 ticks** of a fresh entry [derived: 240 − 104], then `Trapdoor` `EINS`; also hidden on the after-`Exit` walk-in (`0x42AA1A`–`0x42AA20`) and on a `Revive` respawn when the node's bit 0 is set (`0x42AB57`–`0x42AB5D`) | [V] |
@@ -5280,9 +5280,11 @@ followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
   (vol 255), file `JINGLES\%s.WAV` (`0x4634DC`), loaded **on demand** by `0x40D8E0`: `GAMEOVER` at
   start-up (`0x403631`), and per map the selector frees 1 and 2 and loads `WORLDEND` (map-table
   byte `0x466458` bit 1) or `LEVELEND` (bit 0) (`0x417D8A`–`0x417DBB`). Played only by
-  `0x40D860`, whose single caller requests index 2 (`0x427BF9`); it sets `0x52C594` (1 or `0x20`)
-  which ducks the CD-music volume while it counts down (`0x40F530`). That `LEVELEND` and
-  `GAMEOVER` are loaded but never requested is [V by scan]; why is Q68.
+  `0x40D860`, whose single call (`0x427BFB`) is reached from **three** pushes — `GAMEOVER` (`0x427AA5`,
+  banner kind 2), `LEVELEND` (`0x427B68`, kind 4) and `WORLDEND` (`0x427BF9`, kind 6); it sets
+  `0x52C594` (1 or `0x20`) which ducks the CD-music volume while it counts down (`0x40F530`).
+  *Correction (FL53, §2.34.f):* the first version of this note saw only the `push 2` and claimed
+  `LEVELEND` and `GAMEOVER` were never requested; all three jingles are played.
 - **Ambience** [V]: table `0x462508`, six stems `MEDIEV`, `VILLAG`, `HAUNTD`, `CANYON`, `EDWORL`,
   `AMAZON`, files `AMBIENT\%s_L.WAV` / `_R.WAV`, started by `0x40D9A0` as two looped voices panned
   0 and 30 (`0x40DA4D`–`0x40DA85`), gated by `UseAmbient` `0x461CF0`, faded by `0x40DAF0` each
@@ -5372,6 +5374,14 @@ its length counts 2048 bytes per sector while audio sectors are 2352 bytes. A
 file-system copy therefore keeps bytes 24–2071 of every sector and silently
 drops 13% of the audio `[S3]`. Extract from the raw image, not from a mounted
 disc.
+
+**Measured (FL53, 2026-12-07) [M].** The maintainer's `Lomax.bin` ISO directory lists 24 `MUSIC/*.DAT`
+files (names, sectors and sizes read; no audio byte): each starts at the first sector of one
+CD-DA track (`ISO sector = cue INDEX 01 sector + 150`, the `PREGAP` of track 2 being virtual) and
+is 150 sectors shorter than the track. They name tracks 2–25 (`MEDI1`–`MEDI3`, `HAUNTED1`–`3`,
+`WESTWLD1`–`3`, `EDWRLD1`–`2`, `EOL1`–`3`, `AMAZON1`–`3`, `MAPLEVEL`, `SHOWDOWN`, `TITLES`,
+`TRAINING`, `CONTINU2`, `BONUS`, `WESTWLD4`); track 26 has no file. The retail EXE reads none of
+these files — it plays the tracks by number with MCI. The level → track rule is §2.34.
 
 ## 5. `DEMOS/DEMOxxNy.DAT` **[V sizes, D layout]**
 
@@ -6846,7 +6856,7 @@ Maintainer playtest 2026-12-07: "after dying we should reset pots, Moneybags and
 | the 60-tick lock | the `Start` (flag `0x4000`, spawned by the pass) takes the respawn branch (§2.20.e): hero at `0x46AB44`/`0x46AB48`, state 0, camera as on entry, fade-in +64, `+0x90` = 60 locked ticks, then sound `0x1A` and the banner | `0x42AAB9`–`0x42AB9F` |
 
 - **Why the spawned bit matters [V].** An entity detaches from its placement on a "never respawns" event by `+0x4` := 0 (a defeated `Henchlemming` `0x42CD18`; a hit `Moneybag` `0x428297`; a coin; a pit-released `Thief`) so the placement's spawned bit stays set and the window never re-creates it **within the life**. §2.13.g / §2.16 / §2.23 therefore say "never respawns" — that is true until the next rebuild, which clears the bit for every node (`0x412416`). Those sentences are corrected in place (§2.13.g, §2.14.h, §2.16.c, §2.22.b and §2.23).
-- **Which placements spawn in the pass itself:** those with flag `0x4000` (`0x41241C`). In L1: `Start` (0x4000), `Music` (0x4001), `Parallax` (0x4C00) [M, §2.12.b]; the `Music` cue therefore **runs again at every rebuild** (§2.12.b row `Music`; that the track restarts from its beginning is [H]).
+- **Which placements spawn in the pass itself:** those with flag `0x4000` (`0x41241C`). In L1: `Start` (0x4000), `Music` (0x4001), `Parallax` (0x4C00) [M, §2.12.b]; the `Music` cue therefore **runs again at every rebuild** (§2.12.b row `Music`) — and **the track does not restart**: the repeated request equals the playing cue and `0x40E018` returns (§2.34.e) [V].
 - **The `Generator` chain is re-armed [derived].** A generator is an ordinary node (flag `0x8000`, field 0): after the rebuild its spawned bit is clear, it re-spawns when the camera window reaches it and fires again when the hero is in its zone. Its children (flag `0x2000`) never spawn on their own, so after a death **the `Pots` at (521, 560), (1238, 464), (2032, 240) and the `Henchlemming` at (1018, 320) are absent until their `Generator` fires again**, even if the player opened or killed them before.
 - **Pit deaths [V]:** same timer and path (`0x410238`, §2.22); in a `BONUS` world a pit ends the level instead (§2.22.d).
 
@@ -6913,7 +6923,328 @@ Known answers (synthetic fixtures or the L1 placement list; every number from §
 
 #### §2.31.h What stays open (Q79)
 
-(a) A recording of a respawn that shows an opened pot and a killed enemy back (none exists); (b) the purposes of `0x40F420` and the two stopped sound handles (`0x4645CC`/`0x4645D0`: does the music restart on the `Music` placement's re-spawn?); (c) the meaning of the type record's word `+0x1A` that gates the one-time pots (§2.25.b) and the three other writers of the placements' low byte (`0x42125F`–`0x4212A1`, `0x429485`); (d) whether the count of 99 entity slots is the pool's real size (derived from the loop bounds `0x46AC20`–`0x471B80`); (e) the first-5-ticks window claim is derived from the counter arithmetic, not from a trace.
+(a) A recording of a respawn that shows an opened pot and a killed enemy back (none exists); (b) the purposes of `0x40F420` and the two stopped sound handles (`0x4645CC`/`0x4645D0`; the music-restart half is answered: it does not restart, §2.34.e); (c) the meaning of the type record's word `+0x1A` that gates the one-time pots (§2.25.b) and the three other writers of the placements' low byte (`0x42125F`–`0x4212A1`, `0x429485`); (d) whether the count of 99 entity slots is the pool's real size (derived from the loop bounds `0x46AC20`–`0x471B80`); (e) the first-5-ticks window claim is derived from the counter arithmetic, not from a trace.
+
+### 2.34 How the original plays music: CD-DA cues, loop, pause, fades, jingles (2026-12-07, FL53)
+
+Recovered for the audio milestone after the maintainer supplied his own disc image
+(`Lomax.cue` + `Lomax.bin`, read-only, never copied into the repository). **Inputs:** the
+read-only `objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE"` listing
+(scratch file outside the repo), the nine `WORLDS/*.WLD`, and the disc image's ISO 9660 directory
+(**names, sector numbers and sizes only — no audio byte was read**). Grades as in §2.6.2: **[V]**
+an instruction in `LOMAX.EXE` carries it, **[M]** measured by running a command, **[derived]**
+arithmetic on graded numbers, **[H]** a guess. Track numbers below are the disc's, 1-based:
+track 1 is the data track, tracks 2–26 are audio.
+
+**Answer in one paragraph.** The music is **Red Book CD audio played through MCI `cdaudio`**.
+Each level's track is stored in the **level itself**: the `Music` placement (name-table index 37,
+handler `0x423A60`) has one parameter `p1`, and at spawn the handler calls `0x40E0B0(p1)` which
+issues `play cdaudio from p1+1 to p1+2 notify` — **disc track = `p1` + 1** [V]. There is exactly
+one `Music` placement per sub-level (46 of the 47 sub-levels of the 24 sections; the exception is
+`TITLE` sub-level 0, which has none [M]), so *no EXE table maps section → track*; the table in §2.34.c is a decode of the WLD data. Playback loops
+(the `MM_MCINOTIFY` handler restarts the same cue), is a no-op when the same cue is requested
+again, survives sub-level advances and deaths, stops when the selector loads a new section / the
+title / the map / a bonus, pauses (stop + remembered position) when the window is deactivated,
+and fades through an *aux-device volume* control, never through MCI. All three jingles **are**
+played (this corrects §2.21.f). Without a disc the game is silent and keeps running.
+
+#### §2.34.a The API [V]
+
+All calls are `mciSendStringA` through the import slot `0x5A8AA4`; **no return value of a playback
+command is ever read**. Command strings (data VAs): `open cdaudio` `0x46265C` (`0x4034CF`),
+`close cdaudio` `0x462798` (`0x403F0B`), `set cdaudio time format tmsf` `0x463514`,
+`play cdaudio from %d to %d notify` `0x463534`, `stop cdaudio` `0x463558`,
+`status cdaudio position` `0x463568`, `play cdaudio from %s to %d notify` `0x463580`,
+`status cdaudio length track %d` `0x4635D0` (the disc check, §2.34.g). The notify window is the
+main window `0x46A218`. Volume is **not** MCI: it is `auxSetVolume` on the aux device found at
+start-up (`0x466B68`, `0x438460`), the original level is read back with `auxGetVolume`
+(`0x4384E0`) at start (`0x4034EA`–`0x4034FB`, stored in `0x461CDC`) and restored at shutdown
+(`0x403F16`–`0x403F1C`). Globals: `0x461C7C` CD device opened, `0x461CF4` **UseCD** (profile),
+`0x464574` **CD-Volume** 0–100 (profile), `0x52C518` the cue now playing (−1 = none), `0x461CFC`
+the last cue requested (kept even when nothing could play).
+
+| Routine | VA | What it does |
+|---|---|---|
+| request cue | `0x40DFF0` (wrapper `0x40E0B0`) | stores the cue in `0x461CFC` (`0x40DFFC`); returns if no CD (`0x461C7C`) or UseCD off (`0x461CF4`) (`0x40E003`–`0x40E012`); **returns if cue = `0x52C518`** (`0x40E018`–`0x40E021`); else `0x52C518` := cue, `sprintf("play cdaudio from %d to %d notify", cue+1, cue+2)` (`0x40E028`–`0x40E03E`), set `tmsf`, send with the window handle (`0x40E052`–`0x40E069`); then, if the mute flag `0x498F6C` is 0, volume := `CD-Volume·255/100` (`0x40E06B`–`0x40E08B`) |
+| restart on end | `0x40E0C0` | `0x52C518` := −1 and request the old cue again |
+| stop | `0x40E0E0` | `stop cdaudio`, `0x52C518` := −1, then jumps to `0x40DA90`, which stops the ambient voices |
+| pause | `0x40E110` | `status cdaudio position` into the buffer `0x46A848`, then `stop` |
+| resume | `0x40E150` | `play cdaudio from <buffer> to cue+2 notify` (`0x40E167`–`0x40E1A5`) |
+
+**Volume curve [V, derived numbers].** `0x438460(v)`, `v` a byte: control value
+`trunc(65535 · log(1 + v/255) / log 2)` in both halves of the word (`0x4384C8`–`0x4384CF`; the
+constants at `0x45A000`/`0x45A008`/`0x45A010` are 255.0, 1.0, 65535.0 and `0x43ACFA` is the CRT
+`log`, name string `0x46815A`). From a percentage: `v = (pct·256 − pct) / 100` (integer,
+`0x40E07B`–`0x40E082`). Known answers: pct 0 → v 0 → 0; 25 → 63 → 20874; 50 → 127 → 38211;
+75 → 191 → 52857; 100 → 255 → 65535 [derived]. That the device scales its output linearly in
+the 16-bit control is [H] (it is the Windows aux contract, not read from the binary).
+
+#### §2.34.b Where the track number is stored
+
+The level's `Music` placement is the only source of a level track [V]: `0x423A60` reads
+`movsx eax, [placement+0x1A]` (= `p1`, the first `GNMY` parameter, §2.5) at `0x423A65`; if
+`p1 > 0` it calls `0x40E0B0` (`0x423A6E`); then removes itself (`0x423AA1`). **`p1` ≤ 0 or no
+placement = no request: whatever plays keeps playing.** The placement's flags carry two bits
+that matter: `0x4000` = spawned by the build pass (`0x41241C`), so the cue fires at level build
+(before the entry sequence, §2.20); `0x2000` = never spawned by the pass (only the `TITLE` one has
+it). **Flag bit 0 (`0x4001`)** with the record's `K ≥ 1` sets `0x59F170` := 1 (`0x423A76`–`0x423A92`);
+the `Exit` copies it to `0x59E75C` (`0x42774E`) — the **fade-on-exit** bit of §2.34.f. Measured:
+the 12 placements with the bit are exactly the 12 sub-levels that are followed, in the same
+section, by a sub-level with a **different** cue (12/12; no other sub-level is followed by a
+different cue) [M, table †] — so the bit means "this sub-level's music fades out at its `Exit`
+because new music follows" (the reading is [H], the rule is [V]).
+
+**The disc side [M].** The ISO 9660 directory of `Lomax.bin` lists `MUSIC/*.DAT`, 24 files; each
+starts at the first sector of a CD-DA track (`LBA = INDEX 01 of the cue + 150`; the cue's
+`PREGAP 00:02:00` on track 2 is virtual, not in the `.bin`) and is 150 sectors shorter than its
+track. The file names therefore label the tracks (§4 said "`MEDI1.DAT` = track 2 … `WESTWLD4.DAT`
+= track 25 `[S3]`"; the whole map is now measured):
+
+| Disc track | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `p1` | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+| stem | `MEDI1` | `MEDI2` | `MEDI3` | `HAUNTED1` | `HAUNTED2` | `HAUNTED3` | `WESTWLD1` | `WESTWLD2` | `WESTWLD3` | `EDWRLD1` | `EDWRLD2` | `EOL1` |
+
+| Disc track | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `p1` | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 |
+| stem | `EOL2` | `EOL3` | `AMAZON1` | `AMAZON2` | `AMAZON3` | `MAPLEVEL` | `SHOWDOWN` | `TITLES` | `TRAINING` | `CONTINU2` | `BONUS` | `WESTWLD4` | *(no file)* |
+
+The stems agree with the data: `p1` 4–6 are used only by `HAUNTED`, 7–9 only by `WEST`, 10–11 and
+19 only by `ED`, 16 only by the `AMAZON` ambience section, 18 by `MAP`, 20 by `TITLE`, 23 by
+`BONUS` [M]. The three `EOL` tracks and `SHOWDOWN` are the last sub-level of `MEDIEVAL` (13),
+`HAUNTED` (12), `WEST` (14) and `ED` (19) — the end-of-world levels. That `EOL` means "end of
+level" and `SHOWDOWN` is the final boss is [H] (names only).
+
+#### §2.34.c The level → track table (`p1` per sub-level) [V decode, M run]
+
+Sections and sub-levels are the 24-entry table at `0x466450` (§2.10.a, plan 47 §1.2); the playfield
+plane of each sub-level is the one carrying the `Music` placement (the shared backdrop planes carry
+none). `†` = flags `0x4001` (fade on exit), `‡` = flags `0x2000`. Columns "Ambient" and "Jingle
+byte" are the section entry's `+0x09` / `+0x08` (§2.34.h).
+
+| Section | World file | Ambient (`+0x09`) | Jingle byte (`+0x08`) | Sub-level → playfield plane → cue `p1` → disc track (stem) |
+|---:|---|---|:-:|---|
+| 0 | MEDIEVAL | MEDIEV | 1 | 0: plane 0 → **1** → 2 `MEDI1`†<br>1: plane 1 → **3** → 4 `MEDI3`<br>2: plane 2 → **3** → 4 `MEDI3` |
+| 1 | MEDIEVAL | MEDIEV | 1 | 0: plane 3 → **2** → 3 `MEDI2`<br>1: plane 4 → **2** → 3 `MEDI2`†<br>2: plane 5 → **3** → 4 `MEDI3` |
+| 2 | VILLAGE | MEDIEV | 1 | 0: plane 0 → **1** → 2 `MEDI1`†<br>1: plane 2 → **2** → 3 `MEDI2` |
+| 3 | MEDIEVAL | AMAZON | 1 | 0: plane 6 → **16** → 17 `AMAZON2`<br>1: plane 7 → **16** → 17 `AMAZON2`†<br>2: plane 8 → **3** → 4 `MEDI3` |
+| 4 | VILLAGE | MEDIEV | 1 | 0: plane 11 → **2** → 3 `MEDI2` |
+| 5 | MEDIEVAL | MEDIEV | 2 | 0: plane 9 → **3** → 4 `MEDI3`†<br>1: plane 10 → **13** → 14 `EOL2` |
+| 6 | HAUNTED | HAUNTD | 5 | 0: plane 0 → **4** → 5 `HAUNTED1`<br>1: plane 1 → **4** → 5 `HAUNTED1` |
+| 7 | HAUNTED | EDWORL | 1 | 0: plane 2 → **5** → 6 `HAUNTED2`<br>1: plane 3 → **5** → 6 `HAUNTED2` |
+| 8 | HAUNTED | HAUNTD | 5 | 0: plane 4 → **6** → 7 `HAUNTED3` |
+| 9 | HAUNTED | HAUNTD | 5 | 0: plane 7 → **4** → 5 `HAUNTED1`†<br>1: plane 8 → **5** → 6 `HAUNTED2` |
+| 10 | HAUNTED | HAUNTD | 5 | 0: plane 9 → **6** → 7 `HAUNTED3` |
+| 11 | HAUNTED | HAUNTD | 5 | 0: plane 20 → **4** → 5 `HAUNTED1`†<br>1: plane 22 → **5** → 6 `HAUNTED2` |
+| 12 | HAUNTED | HAUNTD | 2 | 0: plane 23 → **5** → 6 `HAUNTED2`†<br>1: plane 24 → **12** → 13 `EOL1` |
+| 13 | WEST | CANYON | 1 | 0: plane 0 → **7** → 8 `WESTWLD1`†<br>1: plane 1 → **8** → 9 `WESTWLD2` |
+| 14 | WEST | EDWORL | 1 | 0: plane 2 → **9** → 10 `WESTWLD3` |
+| 15 | WEST | CANYON | 1 | 0: plane 5 → **7** → 8 `WESTWLD1`†<br>1: plane 6 → **8** → 9 `WESTWLD2` |
+| 16 | WEST | EDWORL | 1 | 0: plane 7 → **9** → 10 `WESTWLD3` |
+| 17 | WEST | CANYON | 2 | 0: plane 10 → **7** → 8 `WESTWLD1`†<br>1: plane 11 → **14** → 15 `EOL3` |
+| 18 | ED | EDWORL | 5 | 0: plane 0 → **10** → 11 `EDWRLD1`<br>1: plane 1 → **10** → 11 `EDWRLD1` |
+| 19 | ED | EDWORL | 5 | 0: plane 2 → **11** → 12 `EDWRLD2` |
+| 20 | ED | EDWORL | 6 | 0: plane 12 → **11** → 12 `EDWRLD2`†<br>1: plane 13 → **19** → 20 `SHOWDOWN` |
+| 21 | BONUS | — | 5 | 0: plane 0 → **23** → 24 `BONUS`<br>1: plane 1 → **23** → 24 `BONUS`<br>2: plane 2 → **23** → 24 `BONUS`<br>3: plane 3 → **23** → 24 `BONUS`<br>4: plane 4 → **23** → 24 `BONUS` |
+| 22 | MAP | — | 5 | 0: plane 0 → **18** → 19 `MAPLEVEL` |
+| 23 | TITLE | MEDIEV | 1 | 0: plane 4 → *no `Music` placement* (silence)<br>1: planes 0–3 → plane 0 → **20** → 21 `TITLES`‡ (started by the title entity, not by the pass; §2.34.e) |
+
+**Counts [M].** 47 sub-levels, 46 `Music` placements in the section table's planes (+1 in `MAIN`); distinct `p1` used by the data: 1–14, 16, 18,
+19, 20, 22, 23 (the `MAIN` plane carries 22; see §2.34.e); `p1` **15, 17, 21 (code only), 24, 25
+are never requested by any placement** (disc tracks 16 `AMAZON1`, 18 `AMAZON3`, 25 `WESTWLD4`,
+26 unnamed) — Q82. `MEDIEVAL` sections 0 and 3 share backdrop planes but not cues. `MEDIEVAL`
+section 0 sub-level 0 (plane 0, `Music` at (117, 407), flags `0x4001`, `p1` = 1) plays **disc track
+2** = `MEDI1`.
+
+#### §2.34.d What each other state plays
+
+| State | Cue `p1` → disc track | Where | Grade |
+|---|---|---|---|
+| Title screen (`TITLE` sub-level 1) | 20 → 21 `TITLES`, **after 240 ticks** of silence | the title entity (init `0x41D010`, `+0x88` := 240 at `0x41D05B`; update `0x41D1A0`): while `+0x88` > 0 it forces volume 0 and the mute flag `0x498F6C` := 1 (`0x41D1FF`–`0x41D212`); when it reaches 0 it clears `0x52C518` and the mute flag and calls `0x40E0B0(0x14)` (`0x41D1BA`–`0x41D1D0`). The placement itself (flags `0x2000`) is never spawned | [V] |
+| Title sub-level 0 | none | no `Music` placement | [M] |
+| Map | 18 → 19 `MAPLEVEL` | the `MAP` plane's placement, flags `0x5C00` (spawned at build) | [V] |
+| Bonus (5 sub-levels) | 23 → 24 `BONUS` | each sub-level's placement | [V] |
+| Bonus tally | music **paused** while the count runs, resumed after | `0x430C67` pause, `0x430D56` resume, both only when the section's world-file index (`+0x0A`) is 5 = `BONUS` | [V] |
+| Continue / `MAIN` plane 0 | 22 → 23 `CONTINU2` | `MAIN.WLD` plane 0 holds a `Music` (flags `0x4000`); that plane is the continue screen is [H] (the stem; `MAIN` is not in the section table) | [H] |
+| Attract demo, playlist entry 7 | 21 → 22 `TRAINING` | the demo overlay's init `0x41C870` calls `0x40E0B0(0x15)` (`0x41C9C4`) when the playlist index `0x46AB50` = 7; entry 7 is section 16 sub-level 0 (`0x466410`, §2.10.a); other entries get the level's own cue. Whether the overlay's call lands before or after the level's `Music` spawn is not traced | [V call, H order] |
+| Level complete, world end, game over | **no track**: three jingles (§2.34.f), music fades out | banner routine `0x427940` | [V] |
+| Boss / end-of-world levels | 13 `EOL2`, 12 `EOL1`, 14 `EOL3`, 19 `SHOWDOWN` | sub-level 1 of sections 5, 12, 17, 20 | [V] cue, [H] "boss" |
+| Credits / ending | **no request site found** — the strings (`0x463850`–`0x4638B8`) sit in a pointer table at `0x464970` referenced from `0x464AF4`, indexed, so what plays then is whatever cue is running | Q82 | [H] |
+
+#### §2.34.e When the music starts and stops [V unless marked]
+
+- **Start.** The cue fires in the level-build pass (`0x4123A0` spawns every flag-`0x4000`
+  placement), i.e. at level *load*, before the fade-in completes and before the trapdoor sequence
+  (§2.20): the first level's `MEDI1` is already playing when the box drops. The volume is the
+  user's `CD-Volume` at that moment; at the transition counter `0x52C5F4` = 60 (`0x40F5BD`) the
+  volume is set to `CD-Volume·255/100` again (`0x40F5E0`–`0x40F5F9`).
+- **Loop.** `MM_MCINOTIFY` (`0x3B9`, compare at `0x404495`) with `wParam` = 1
+  (`MCI_NOTIFY_SUCCESSFUL`, `0x404949`) calls `0x40E0C0`, which re-requests the same cue: the track
+  repeats from its first sample forever. A superseded or aborted play (stop, a different cue)
+  does not restart [V by the `wParam` test].
+- **Same cue again = nothing.** `0x40E018`–`0x40E021`.
+- **Change of cue inside a running game.** A new `play` supersedes the old one at once; there
+  is no crossfade. Section changes go through the selector instead (below).
+- **Stop.** `0x40E0E0` is called from exactly four places: start-up (`0x403639`), shutdown
+  (`0x403EA1`), turning UseCD off in the options dialog (`0x40E471`) and the **section selector**
+  (`0x417CFD`, runs on every load of a new section, the title, the map, a bonus or a demo). It
+  is **not** called by the sub-level advance (`0x40F670`/`0x40EB80(0)`), by the death rebuild, or
+  by the banner routine.
+- **Sub-level advance.** The music keeps playing; the next sub-level's cue replaces it only if
+  it differs (e.g. section 0: sub-level 0 `MEDI1` → sub-level 1 `MEDI3`; section 6: both
+  `HAUNTED1`, so the track does not restart) [V]. A fade-on-exit cue (†) is faded out over the
+  64-tick transition first (§2.34.f).
+- **Death and respawn [V; answers Q79 b].** A lost life neither stops nor fades the music
+  (the fade flag `0x59E75C` is set only when the *last* life goes: `0x41016D`, `0x410302`). The
+  rebuild runs the build pass again, the `Music` placement fires `0x40E0B0(p1)` again and the
+  same-cue test returns — **the track keeps playing without restarting** (§2.31 said the restart
+  was [H]; it does not happen). The volume is re-asserted at counter 60 of the next start.
+- **Pause / resume.** The pause routine `0x4049D0` stops the ambient loops, sets the pause flag
+  `0x52C5F8`, raises the pause banner and calls `0x40E110` (`0x404A2A`): the position is saved and
+  the CD stops. Triggers: **the `P` key** (input bit `0x0800`, `0x403F40`–`0x403F8E`, §2.28; it
+  toggles, and is ignored during the level-start/-end transitions), `WM_ACTIVATE` (`6`) with the
+  active word 0 (`0x40452A`) and `WM_ACTIVATEAPP` (`0x1C`) with 0 (`0x40461F`), and one menu
+  command (`0x40E8E1`). The resume routine `0x404A40` runs only while the main window is the
+  active window (`GetActiveWindow` compare, `0x404A4A`–`0x404A56`): it clears the flag and
+  `0x404A88` → `0x40E150` restarts the CD **from the saved position**. The routine is also called
+  at start-up/after dialogs (`0x4035BD`, `0x403625`, `0x40E2A5`, `0x417A3E`).
+- **UseCD toggled in the options dialog** (`0x40E2C0`, applied at `0x40E45C`/`0x40E471`): off → stop;
+  on → the last requested cue (`0x461CFC`) is requested again **from its beginning**.
+- **Shutdown** closes the device (`0x403F0B`) and restores the aux volume.
+
+#### §2.34.f Fades and jingles [V]
+
+State: `0x498F6C` mute flag, `0x52C594` jingle duck counter, `0x59E75C` fade-on-exit flag
+(cleared at every level init, `0x40FA5B`/`0x40FA61`/`0x40FA79`/`0x40FA7F`), `0x52C5F4` transition
+counter (+64 at a start, −64 at an end, §2.10). Per-tick routine `0x40F530`:
+
+| Rule | Formula | Site |
+|---|---|---|
+| **Jingle duck** while `0x52C594` = n > 0 and not muted | n := n − 1 each tick; volume byte := `CD-Volume · n · 8 / 100` (integer) | `0x40F551`–`0x40F56C` |
+| Fade of a **fade-on-exit** level end | counter −64…−1, only if no jingle ran (`0x52C594` = 0 and `0x59E75C` ≠ 0): volume byte := `CD-Volume · e · 4 / (−100)`, e = counter (negative); i.e. linear over 64 ticks, 252/255 of the volume at the first tick | `0x40F60B`–`0x40F640` |
+| Restore | counter = 60 at the next start: volume byte := `CD-Volume·255/100` | `0x40F5BD`–`0x40F5F9` |
+
+`0x59E75C` is raised by: the last life lost (`0x41016D`, `0x410302`), a bonus level's end
+(`0x41020A`), banner kinds 2–6 (`0x427A96`, `0x427AEA`, `0x427B44`, `0x427B92`, `0x427BE2`), the
+demo-end paths (`0x419E11`, `0x41B483`) and the `Exit` when the `Music` flag bit 0 was set
+(`0x42774E`).
+
+**The jingles are played [V; corrects §2.21.f and the Q68 residual].** One routine `0x40D860(id)`
+(single call `0x427BFB`) plays `JINGLES\<stem>.WAV` through DirectSound and starts the duck:
+`0x52C594` := 1 for id 0, `0x20` for ids 1 and 2 (`0x40D88E`–`0x40D89C`). The call is reached from
+three `push` sites, not one: `push 0` at `0x427AA5` (banner kind 2 = game over → `GAMEOVER`),
+`push 1` at `0x427B68` (kind 4 = the `Finish` lift → `LEVELEND`) and `push 2` at `0x427BF9` (kind 6
+→ `WORLDEND`; this is the only one §2.21.f saw). So: **game over** mutes the music on the next
+tick (n = 1 → volume 0); **level end** and **world end** duck it linearly over 32 ticks while the
+jingle plays. The jingle is *not* a CD track; no CD track plays during it, and the music is not
+resumed until the next level's counter-60 restore (or the selector's stop). Preload: `GAMEOVER` at
+start-up (`0x403631`); the section entry's byte `+0x08` bit 1 → `WORLDEND`, else bit 0 →
+`LEVELEND` (`0x417D8A`–`0x417DBB`); the byte's bit 2 (values 5, 6) is unexplained (Q81).
+Observed values: 1 (sections 0–4, 7, 13–16, 23), 2 (5, 12, 17), 5 (6, 8–11, 18, 19, 21, 22), 6 (20).
+
+#### §2.34.g When the disc is absent [V]
+
+- **No CD device** (`open cdaudio` fails, `0x4034D4`–`0x4034DA`): `0x461C7C` := 0 and the start-up
+  runs a modal dialog loop (`0x403508`–`0x403536`; class constructor `0x402B00`, result 2 =
+  cancel → shutdown `0x403573`). So a machine with no CD audio device never reaches the game.
+- **A device, no or wrong disc**: `open` succeeds, every later `mciSendString` fails and its
+  result is ignored → **silence, no message, the game runs normally**. The verification routine
+  `0x40E900` is called at `0x40353B` (sets `tmsf`, queries `status cdaudio length track N` for
+  N = 2…24 and compares minutes/seconds/frames with a 23-entry table at `0x4625A0`), but **in
+  this executable the verdict is not branched on**: `0x403542` is an unconditional `jmp`
+  (`EB 79`) to the start-up continuation. Measured: all 23 table entries equal the lengths derived
+  from the cue's `INDEX 01` differences (`INDEX(N+1) − INDEX(N)`), so the cue's numbering and
+  offsets are the executable's MCI numbering [M, §2.34.i test 1]. Tracks 25 and 26 are not checked
+  and not requested.
+- Our engine's equivalent is "no `Lomax.cue`/`Lomax.bin` configured → no music, no message".
+
+#### §2.34.h Ambience and the other two section bytes [V]
+
+The section entry's `+0x09` (signed) selects the **ambience loop pair** (not music): index into the
+six-entry table `0x462508`: 0 `MEDIEV`, 1 `VILLAG`, 2 `HAUNTD`, 3 `CANYON`, 4 `EDWORL`, 5 `AMAZON`
+(−1 or ≥ 6 = none), started by `0x40DE90` (`0x417DD4`, `0x40368E`) as two looped `_L`/`_R` voices
+when `UseAmbient` is on. Measured per section in the table of §2.34.c; `VILLAG` is never selected
+by any section. It is independent of the CD music and uses `Ambient-Volume`.
+
+#### §2.34.i Builder list and known-answer tests
+
+Builder items (card FL54 owns the disc reader; this list is the policy layer):
+
+1. **Cue source.** On level build, read `p1` from the playfield plane's `Music` placement; request
+   the cue only if `p1 > 0`; disc track = `p1 + 1`. No EXE table, no hard-coded map — keep §2.34.c
+   as a cross-check test only.
+2. **Request semantics.** `request(cue)`: remember it; if audio is unavailable or UseCD is off
+   → nothing; if it equals the playing cue → nothing; else start the track from its first sample,
+   superseding the old one.
+3. **Loop.** At the end of the track start it again (same cue); a stop/supersede must not restart.
+4. **Stop** on a section/title/map/bonus/demo load and at quit; **keep** across sub-level advance and
+   the death rebuild (the rebuild's repeated request is a no-op).
+5. **Pause/resume** on the `P` key and on focus loss/gain: keep the position, resume from it.
+6. **Volume and fades** per §2.34.a/f: user percent, jingle duck 32 ticks (id 0: mute next tick),
+   fade-on-exit over 64 ticks when the `Music` flag bit 0 is set, restore at counter 60.
+7. **Title:** silence for 240 ticks after the title screen appears, then cue 20.
+8. **Jingles:** play `GAMEOVER`/`LEVELEND`/`WORLDEND` on banner kinds 2/4/6 (separate from the CD
+   reader; they are on-disk WAVs under `JINGLES/`).
+9. **Absent disc/config:** silent, no error beyond a log line.
+10. **Do not** ship, convert or cache any decoded audio; read the user's disc image at run time.
+
+Known-answer tests (all synthetic or arithmetic; no game bytes):
+
+1. **Track geometry.** From the cue's `INDEX 01` times in 75-frame sectors, track N's length is
+   `INDEX(N+1) − INDEX(N)` (the last track runs to the end of the `.bin`: 294 388 sectors =
+   692 400 576 / 2352). Expected `m:s:f`: 2 → 2:58:58, 3 → 3:03:08, 4 → 2:58:42, 5 → 3:01:39,
+   6 → 2:58:14, 7 → 2:46:14, 8 → 3:06:62, 9 → 3:06:48, 10 → 3:07:60, 11 → 2:44:66, 12 → 3:18:19,
+   13 → 1:07:27, 14 → 1:08:07, 15 → 1:06:14, 16 → 2:59:07, 17 → 3:01:63, 18 → 2:51:25, 19 → 1:50:08,
+   20 → 1:45:43, 21 → 1:54:69, 22 → 2:43:19, 23 → 1:12:33, 24 → 1:01:01, 25 → 3:06:62,
+   26 → 3:12:17. Tracks 2–24 equal the 23-entry table in `LOMAX.EXE` at `0x4625A0` (6 bytes
+   per track: minutes, seconds, frames as `i16`).
+2. **File offset.** Track N's audio begins at byte `INDEX01(N) · 2352` in `Lomax.bin`; the ISO
+   file system's `MUSIC/*.DAT` start sector is that sector + 150 (track 2: file sector 14 563,
+   ISO sector 14 713, byte 34 253 376 [derived]).
+3. **Cue → track.** `MEDIEVAL` plane 0 → `p1` 1 → disc track 2; `MEDIEVAL` plane 1 → 3 → 4;
+   `HAUNTED` plane 24 → 12 → 13; `ED` plane 13 → 19 → 20; `MAP` plane 0 → 18 → 19; `BONUS`
+   planes 0–4 → 23 → 24; `TITLE` plane 0 → 20 → 21; `TITLE` plane 4 → no cue. Every row of §2.34.c.
+4. **Command string.** Cue 1 → `play cdaudio from 2 to 3 notify`; cue 20 → `… from 21 to 22 …`;
+   resume of cue 4 at saved position `P` → `play cdaudio from P to 6 notify`.
+5. **Same cue.** `request(1)`, `request(1)` → one play command. `request(1)`, `request(3)`,
+   `request(1)` → three.
+6. **Loop.** After `request(1)`, a successful end-of-track notification issues a second identical
+   play command; an aborted/superseded notification issues none.
+7. **Death.** `request(1)` … lose a life (rebuild issues `request(1)`) → still one play command,
+   no stop; losing the *last* life raises the fade flag.
+8. **Sub-level advance.** Section 6 sub 0 → sub 1: no new command; section 0 sub 0 → sub 1: one
+   new command (cue 3).
+9. **Section load.** The selector's stop precedes the new section's cue: `stop` then `play`.
+10. **Disabled and re-enabled.** UseCD off while cue 3 is requested → no command; on again → one
+    command for cue 3 from the start.
+11. **Volume.** Percent 0/25/50/75/100 → byte 0/63/127/191/255 → control 0/20874/38211/52857/65535.
+12. **Fades.** Jingle duck from `CD-Volume` 100: bytes 248, 240, … at ticks 1, 2, … (`100·n·8/100`
+    with n = 31, 30, …); game over: 0 at tick 1. Exit fade (flag set, no jingle) at `CD-Volume`
+    100: bytes 252 at counter −63, 128 at −32, 4 at −1.
+13. **Title.** No cue for ticks 0–239 after the title entity appears (volume 0, mute flag set);
+    at tick 240 one request for cue 20 and the mute flag cleared.
+14. **Absent disc.** No configured image → no command, no exception, `request` returns normally.
+15. **No game bytes in the repo.** `grep -rniE '[0-9a-f]{64}' docs tests` stays empty; the track
+    lengths above are arithmetic on public cue numbers and do not identify audio.
+
+**Reproduce (scratch scripts outside the repository):**
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/fl53/lomax.asm
+python3 -I names.py "$LOMAX_GAME_DIR/LOMAX.EXE"                  # 0x464650 / 0x4647B8: index 37 'Musi' → 0x423A60
+env PYTHONPATH=src python3 -I music_by_plane.py "$LOMAX_GAME_DIR"  # every plane of every WLD: Music p1 + flags (§2.34.c)
+python3 -I section_table.py "$LOMAX_GAME_DIR/LOMAX.EXE"          # 0x466450 selector decode → planes → p1 (the table)
+python3 -I iso_music_dir.py Lomax.bin                            # ISO directory only: MUSIC/*.DAT name, sector, size
+python3 -I cue_lengths.py Lomax.cue Lomax.bin                    # INDEX differences vs the 0x4625A0 table: 23/23 equal
+```
+
+Measured outputs: `Music` placements `p1` per plane as in §2.34.c (one per sub-level, 46/47;
+`TITLE` sub-level 0 has none); the
+ISO directory lists 24 `MUSIC/*.DAT` entries whose sectors equal `INDEX 01 + 150` of tracks 2–25
+(24/24) and none for track 26; the `0x4625A0` table equals the cue-derived lengths for tracks
+2–24 (23/23); the four call sites of `0x40E0B0` are `0x40E45C`, `0x41C9C4`, `0x41D1D0`, `0x423A6E`, and the
+four of `0x40E0E0` are `0x403639`, `0x403EA1`, `0x40E471`, `0x417CFD` (whole listing) [M].
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 
