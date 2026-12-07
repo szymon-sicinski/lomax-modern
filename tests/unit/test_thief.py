@@ -7,21 +7,31 @@ never read back from the code under test.  Most tests drive ``step_thieves`` alo
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from lomax_modern import wld
 from lomax_modern.engine import Input, load_level, new_game_state, run_slice
 from lomax_modern.engine import thief as th
+from lomax_modern.engine.entities import Generator
+from lomax_modern.engine.hits import step_generators
+from lomax_modern.engine.hud import HudSprite
+from lomax_modern.engine.level import SpriteClip, resolve_thief_clips
 from lomax_modern.engine.moneybag import Coin
 from lomax_modern.engine.state import CameraRig, Snapshot, capture, restore
+from lomax_modern.renderer import Framebuffer
 from tests.fixtures.synth import (
+    anim_payload,
     build_container,
     cell_payload,
     gnmy_entries_payload,
     head_payload,
     map_payload,
     nmy_payload,
+    nmy_records_payload,
     ttab_payload,
 )
 
@@ -339,12 +349,15 @@ def test_release_cause_comes_before_the_coin_and_throws(
 
 
 def test_cling_follows_the_hero_through_real_ticks(state) -> None:
-    t = _cling(state, 5)
-    for _ in range(3):
+    t = _cling(state, 25)  # 40 ticks: neither the budget nor the coins run out
+    start_x = int(state.player.x + state.player.width / 2)
+    for _ in range(40):
         state.tick(Input(right=True))
     p = state.player
+    feet = (int(p.x + p.width / 2), int(p.y + p.height))
+    assert feet[0] != start_x
     assert t.clinging
-    assert (t.x, t.y) == (int(p.x + p.width / 2), int(p.y + p.height))
+    assert (t.x, t.y) == feet
 
 
 # --- hit ------------------------------------------------------------------------------
@@ -377,6 +390,114 @@ def test_clinging_thief_cannot_be_hit(state) -> None:
     state.player.tumb_active = True
     _step(state)
     assert t.clinging
+
+
+# --- generator --------------------------------------------------------------------------
+
+
+def test_generator_firing_initialises_its_thief(state) -> None:
+    (t,) = state.entities.thieves
+    t.static_fallback = True
+    state.entities.generators = [
+        Generator(
+            gnmy_index=0,
+            x=300,
+            y=SURFACE,
+            height=64,
+            repeat=False,
+            target=t.gnmy_index,
+        )
+    ]
+    _hero(state, 300, SURFACE)
+    step_generators(state)
+    assert t.spawned and (t.x, t.y) == (300, SURFACE)
+
+
+def test_generate_thief_matches_the_placement_and_skips_removed(state) -> None:
+    (t,) = state.entities.thieves
+    th.generate_thief(state, t.gnmy_index + 1)
+    assert not t.spawned
+    t.removed = True
+    th.generate_thief(state, t.gnmy_index)
+    assert not t.spawned
+    t.removed = False
+    th.generate_thief(state, t.gnmy_index)
+    assert t.spawned
+
+
+# --- drawing -----------------------------------------------------------------------------
+
+
+def _clip() -> SpriteClip:
+    return SpriteClip(0, ((HudSprite(0, 0, 4, 4, (1,) * 16),),))
+
+
+def _palettes(_slot):
+    return SimpleNamespace(word=lambda _index: 0xFFFF)
+
+
+def _painted(fb: Framebuffer) -> set[tuple[int, int]]:
+    return {(x, y) for y in range(32) for x in range(32) if fb.pixel(x, y) != 0}
+
+
+def _square(x0: int, y0: int) -> set[tuple[int, int]]:
+    return {(x, y) for x in range(x0, x0 + 4) for y in range(y0, y0 + 4)}
+
+
+def test_draw_thieves_paints_only_a_free_thief(state) -> None:
+    level = replace(state.level, thief_clips={"STAY": _clip()})
+    t = _thief(state)
+    fb = Framebuffer(32, 32)
+    th.draw_thieves(fb, level, state, _palettes, t.x - 5, t.y - 6)
+    assert _painted(fb) == _square(5, 6)
+    t.clinging = True
+    fb = Framebuffer(32, 32)
+    th.draw_thieves(fb, level, state, _palettes, t.x - 5, t.y - 6)
+    assert not _painted(fb)
+
+
+def test_draw_clinging_thieves_paints_at_the_origin(state) -> None:
+    level = replace(state.level, thief_clips={"STAY": _clip()})
+    t = _thief(state)
+    fb = Framebuffer(32, 32)
+    th.draw_clinging_thieves(fb, level, state, _palettes, (110, 220), 100, 200)
+    assert not _painted(fb)
+    t.clinging = True
+    th.draw_clinging_thieves(fb, level, state, _palettes, (110, 220), 100, 200)
+    assert _painted(fb) == _square(10, 20)
+
+
+def test_thief_draw_sprites_drops_the_static_placement(state) -> None:
+    thief, other = (
+        SimpleNamespace(entry=SimpleNamespace(name=n)) for n in ("Thief", "Pots")
+    )
+    live = replace(state.level, thief_clips={"STAY": _clip()})
+    assert th.thief_draw_sprites(live, [thief, other]) == [other]
+    bare = replace(state.level, thief_clips={})
+    assert th.thief_draw_sprites(bare, [thief, other]) == [thief, other]
+
+
+# --- clip resolution ---------------------------------------------------------------------
+
+
+def _clip_world(name: str) -> wld.World:
+    keyframes = [(1, 1, 0, 0, 0x80)]  # sprite byte and step are 1-based
+    tags = ("STAY", "WALK", "JUMP", "GRAB", "OUCH")
+    records = [(name, 0, [(tag, keyframes) for tag in tags])]
+    chunks = [
+        ("WRLD", b"PS-X" + b"\0" * 4),
+        ("NMY", nmy_records_payload(records)),
+        ("ANIM", anim_payload(width=4, height=4, pixels=b"\1" * 16)),
+        ("END", b""),
+    ]
+    return wld.parse(build_container(chunks, endian=">"))
+
+
+def test_resolve_thief_clips_by_tag() -> None:
+    clips = resolve_thief_clips(_clip_world("Thief"))
+    assert sorted(clips) == ["GRAB", "JUMP", "STAY", "WALK"]
+    assert clips["STAY"].poses[0][0].width == 4
+    assert resolve_thief_clips(_clip_world("Other")) == {}
 
 
 # --- pit and window --------------------------------------------------------------------
@@ -436,10 +557,19 @@ def test_report_line_formats(state) -> None:
     state.thief_log.clear()
     _cling(state, 2)
     _step(state, 8)
-    assert state.thief_log == [
-        "thief: clung at tick 1000, coin flung at tick 1008 (coins 2 -> 1)"
-    ]
+    assert state.thief_log == ["thief: coin flung at tick 1008 (coins 2 -> 1)"]
     assert th.thief_report(state) == state.thief_log[0]
+
+
+def test_report_shows_a_cling_shaken_off_before_any_coin(state) -> None:
+    t = _grab_try(state, 104, 508)
+    state.player.spin_air = True
+    _step(state)
+    assert not t.clinging and not state.entities.coins
+    assert th.thief_report(state).split("\n")[-2:] == [
+        "thief: clung at tick 1",
+        "thief: released at tick 2 by spin",
+    ]
 
 
 def test_slice_prints_the_thief_lines(tmp_path: Path) -> None:

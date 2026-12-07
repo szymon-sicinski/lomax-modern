@@ -271,6 +271,7 @@ def _step_air(state: GameState, t: Thief, hero_x: int, hero_y: int) -> None:
         t.clinging = True
         t.hold, t.budget = HOLD_TICKS, COIN_BUDGET
         t.grab_tick = state.tick_count
+        state.thief_log.append(f"thief: clung at tick {t.grab_tick}")
 
 
 def _step_ground(
@@ -368,7 +369,7 @@ def _step_cling(state: GameState, t: Thief) -> None:
     state.coins -= 1
     t.budget -= 1
     state.thief_log.append(
-        f"thief: clung at tick {t.grab_tick}, coin flung at tick {state.tick_count} "
+        f"thief: coin flung at tick {state.tick_count} "
         f"(coins {before} -> {state.coins})"
     )
 
