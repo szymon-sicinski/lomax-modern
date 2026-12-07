@@ -44,7 +44,7 @@ from .engine.run import (
 )
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
-from .input import DEFAULT_KEYMAP
+from .input import controls_hint, keymap_for
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
 from .presenter import (
@@ -1164,7 +1164,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
     source_size = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
     surface_size = settings.surface
 
-    keymap = DEFAULT_KEYMAP
+    print(controls_hint(args.keys))
+    keymap = keymap_for(args.keys)
     # The per-tick poll result and live state reference, shared between the
     # pre-tick script and the post-tick sink without copying the window's key
     # state or the whole game state every frame.
@@ -1961,6 +1962,15 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_const",
         const=False,
         help="authentic profile: native 320x240 at 1x",
+    )
+    p_play.add_argument(
+        "--keys",
+        choices=("default", "original"),
+        default="default",
+        help=(
+            "key layout: default (arrows/AD, Space jump) or original (arrows, W jump). "
+            "E throws in both; the throw needs a worn helmet (from a Pots pot)"
+        ),
     )
     p_play.add_argument(
         "--skip-entry",

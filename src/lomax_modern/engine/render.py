@@ -472,9 +472,15 @@ def pose_top_left(player: Player, pose: anim_clip.BodyPose) -> tuple[int, int]:
     ``origin + (dx, dy)``; facing -x mirrors about the origin column,
     ``dx' = 1 - w - dx`` (``0x40C696``).  ``dy`` is applied as-is.
     """
-    dx = pose.dx if player.facing >= 0 else 1 - pose.pixels.width - pose.dx
+    return _layer_top_left(player, pose.dx, pose.dy, pose.pixels.width)
+
+
+def _layer_top_left(player: Player, dx: int, dy: int, width: int) -> tuple[int, int]:
+    """:func:`pose_top_left`'s rule for any layer of a hero pose (body or overlay)."""
+    if player.facing < 0:
+        dx = 1 - width - dx
     ox, oy = pose_origin(player)
-    return ox + dx, oy + pose.dy
+    return ox + dx, oy + dy
 
 
 #: Marks a transparent pixel in a pre-rendered backdrop bitmap (not a colour word).
@@ -905,13 +911,15 @@ def render_tiles(
     clip_top = state.entry.hero_clip_top if state.entry is not None else None
     clip_line = None if clip_top is None else clip_top - cam_y
 
-    def blit_hero(indices, width: int, height: int, x: int, y: int) -> None:
+    def blit_hero(
+        indices, width: int, height: int, x: int, y: int, palette=sprite_palette
+    ) -> None:
         if clip_line is not None and y < clip_line:
             cut = min(clip_line - y, height)
             if cut >= height:
                 return
             indices, height, y = indices[cut * width :], height - cut, y + cut
-        fb.blit_sprite(indices, width, height, sprite_palette, x, y)
+        fb.blit_sprite(indices, width, height, palette, x, y)
 
     if state.player.hidden:
         # hotspot: FL35 (§2.22.a): flag 0x4 skips the hero; the burst takes its depth slot.
@@ -933,6 +941,20 @@ def render_tiles(
         sx -= cam_x
         sy -= cam_y
         blit_hero(pixels.indices, pixels.width, pixels.height, sx, sy)
+        # §2.28.c: the worn helmet is the pose's slot-1 layer, on top of the body.
+        for layer in level.clip_overlay(tag, pose_index) if state.helmet else ():
+            pixels = layer.pixels
+            if state.player.facing < 0:
+                pixels = anim_clip.mirrored(pixels)
+            sx, sy = _layer_top_left(state.player, layer.dx, layer.dy, pixels.width)
+            blit_hero(
+                pixels.indices,
+                pixels.width,
+                pixels.height,
+                sx - cam_x,
+                sy - cam_y,
+                palettes(layer.palette_slot),
+            )
     elif (sprite := level.player_sprite) is not None:
         # The clip table has no pose for the chosen tag (a world whose MAIN.WLD
         # lacks the clip): reuse the standing sprite rather than inventing art.
