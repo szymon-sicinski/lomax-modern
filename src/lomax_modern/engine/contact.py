@@ -77,8 +77,8 @@ EFFECT_HELMET = "helmet lost, 180-tick hurt window"
 RULES_LINE = (
     "contact rules: box overlap -> stomp (bounce, enemy unharmed) / death without helmet "
     "/ helmet lost [V §2.13.g]; hero box = STA1/WALK/JMP1/JMP2/DUCK clip boxes [M], "
-    "other clips (incl. THR1/THR2/THR3) STA1 [H]; knockback persistence, overlap edges, enemy reset on respawn "
-    "[H]; stomp effect PLO2 not drawn [H]; kill by hero attack = FL15d"
+    "other clips (incl. THR1/THR2/THR3) STA1 [H]; knockback persistence, overlap edges "
+    "[H]; a lost life rebuilds the level (§2.31) [V]; stomp effect PLO2 not drawn [H]; kill by hero attack = FL15d"
 )
 
 

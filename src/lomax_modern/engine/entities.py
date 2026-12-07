@@ -516,8 +516,9 @@ class Henchlemming:
     ``x``/``y`` persist after a release so a report can show where it was.
     ``rest`` is ``+0x80`` (-1 = just landed), ``ground`` ``+0x84`` (0 = airborne),
     ``turn_next`` ``+0x88``.  ``pose_phase`` is 8.8 and only advances in ``STAY``.
-    ``hops`` counts take-offs and is not reset on respawn.  A static-fallback
-    enemy (Generator-spawned, flag ``0x2000``) never spawns [H].
+    ``hops`` counts take-offs within one life: the rebuild after a lost life re-creates
+    the enemy (§2.31).  A static-fallback enemy (Generator-spawned, flag ``0x2000``)
+    does not spawn until its Generator fires.
     """
 
     index: int
@@ -575,6 +576,7 @@ class Entities:
     #: FL38: the flying pot lids (§2.24.b).
     lids: list[Lid] = field(default_factory=list)
     #: FL40: the flying ``HELM`` / ``UP`` contents of opened pots (:mod:`pot_items`).
+    #: FL49: a lost life replaces these lists (``GameState.rebuild_level``).
     pot_items: list = field(default_factory=list)
 
 
@@ -615,6 +617,10 @@ class Pot:
     #: FL40: tick of the first hop update of a rising pot (the first rows drawn) and of the release.
     grow_tick: int = -1
     release_tick: int = -1
+    #: FL49 (§2.31.c): placement flag bit 0, and the placement's persistent "created once"
+    #: bit, which survives the rebuild after a lost life.
+    one_time: bool = False
+    persist_bit: bool = False
 
 
 @dataclass
