@@ -473,7 +473,7 @@ the overlay still overlaps the body but partly extends beyond it.* The 0-based r
 engine's moving player still blits the whole-body layer alone
 (`anim_clip.resolve_body_poses`, chosen by content bounding box, not by a
 hard-coded sprite id) because that renders a complete figure on its own; what
-the overlay depicts is open (**Q37**). The `anim-clip` strips composite both
+the overlay depicts is **answered, §2.28.c: the helmet and plume, drawn only while the helmet is worn** (**Q37**). The `anim-clip` strips composite both
 layers (`anim_clip.resolve_poses`), and they too render one coherent character
 per pose. **Which clip the original draws while moving is settled `[V]`
 (§2.6.2 a, Q38):** `cmp esi, 0x20000` / `jg` at VA `0x411F79` with `esi = |vx|`
@@ -1881,8 +1881,8 @@ different type.)
   18 → `0x0020`, 16 → `0x0080`, 57 → `0x0100`, 157 → `0x0008`, 31 → `0x0010`,
   **209 (Page Down) → `0x0001`**, **201 (Page Up) → `0x0004`**, 25 →
   `0x0800`. So Page Down lowers the view by 40 px (look down) and Page Up
-  raises it (look up) [V for the bits, M for the default codes; whether the
-  player can remap them was not traced, H]. The bit layout is the PlayStation
+  raises it (look up) [V for the bits, M for the default codes; the
+  keys are remappable through the `Controls` profile section, §2.28.a [M]]. The bit layout is the PlayStation
   pad's (up `0x1000`, right `0x2000`, down `0x4000`, left `0x8000` from the
   arrow keys' codes 200/205/208/203) [M].
 - **Clamps** (`0x40ECB7`–`0x40ECD4`) [V]: plane `+0x30` = (width_cells − 20) ·
@@ -2696,7 +2696,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
   16·[0x464580]` → jump `0x4777CC`, throw `0x52C6C8`, weapon `0x52C57C`,
   spare `0x46AB54` (`0x40FB0F`–`0x40FB3B`). `0x464580` = 0 in the file [M];
   row 0 = jump `0x0040`, throw `0x0020`, weapon `0x0080`, spare `0x0010` [M];
-  rows 1–2 permute the same four bits; how a player picks a row is [H].
+  rows 1–2 permute the same four bits; `0x464580` has no writer, so row 0 is the only row [V by scan, §2.28.a].
   With §2.11's default key table [M]: jump = DirectInput code 17, throw = 18,
   weapon = 16, spare = 31; Down = `0x4000` (code 208), Up = `0x1000` (200),
   the wheel = `0x0100` (57).
@@ -3923,8 +3923,8 @@ At the start of the tick (`0x40FC2D`–`0x40FC8D`) the hero picks one row of a t
 (`lea edx,[eax*8+0x464450]`, stride 24); no store to it was found. Row index: 8 when
 `0x59F1FC` ≠ 0 (an object being pushed, the `PUSH` clip, §2.6.2); else 0 when airborne;
 else floor kind (`0x52C574`) + 1. Add 4 when held bits `0x000A` are set (`0x40FC65`). Bit
-`0x0008` is DirectInput 157, Right Ctrl, by default (§2.11.f) [M]. That this is "run" is
-[H].
+`0x0008` is the `Run` slot of the key table, DirectInput 157 = Right Ctrl by default (§2.28.a: name [V], default code [M]);
+bit `0x0002` has no keyboard source.
 
 | row | when | field 0 / 8: max left / right | +4: rest target | +0xC: accel | +0x10: over-speed decay | +0x14: no-key decay |
 |---|---|---|---|---|---|---|
@@ -6610,6 +6610,74 @@ Recording [M, `vC_hurt_loop.webm`, 9.4 s, window title `fps=48.4`]: from t ≈ 6
 #### §2.27.d What stays open (Q75)
 
 (a) The hit instant and in-air duration of the recording (needs a tick-stamped capture); (b) a hurt while standing on a slope (same floor test, not run); (c) the order of the touchdown negation against the `0x4100D0` decrement (± 1 tick); (d) the retail blink count (needs a retail capture).
+
+### 2.28 The original's keys, and the helmet on the hero's head (2026-12-07, FL44)
+
+Maintainer playtest 2026-12-05: *"After picking up a helmet it does not appear on my head, also I cannot throw it (I am not sure what button to press?)"*. Two gaps on `origin/main` (5ce4df1), both measured: (a) `src/lomax_modern/input.py` `Keymap` has fields `left/right/jump/down/up/run` only — `Input.throw` (`engine/entities.py`) exists and the engine honours it (FL15c), but `Keymap.default()` never sets it, so `play` can never throw; (b) `engine/render.py` draws the helmet *projectile* (`draw_helmet`) and the HUD spare (FL13), nothing draws a *worn* helmet, and the hero is drawn from the whole-body layer alone (`anim_clip.resolve_body_poses`), which is the bare head. Evidence: `LOMAX.EXE` disassembly (`objdump -d -M intel`), the maintainer's recordings (frames viewed, none copied) and a scratch render of the hero's sprites (not committed).
+
+#### §2.28.a The input layer [V unless marked]
+
+- **Keyboard only, through DirectInput.** `0x406A34`–`0x406A86` reads the 256-byte DirectInput keyboard state (`IDirectInputDevice::GetDeviceState`, vtable `+0x24`, 256 bytes) into `0x46A0A0` and keeps bit `0x80` of each byte; the key index is therefore a **DirectInput scancode (DIK_\*)**, i.e. a *physical key position*, not a character. The per-tick poll `0x416660` (calls `0x4068C0`) turns the table at `0x4643C0` into the held word `0x464434` and the newly-pressed word `0x464438` = held & ~previous (`0x4168C9`–`0x4168D9`; §2.14.b). The only code that ORs bits into `0x46443C`/`0x46443D` is this routine (the one other path replaces the held word from a recorded demo, `0x416811`–`0x416896`, §5), so **no joystick or pad bit reaches the held word** [V by scan]; the DirectInput joystick/force-feedback set-up at `0x406AF0`–`0x4093D4` is not traced [H].
+- **The table** — 13 `u32` DIK codes at `0x4643C0`, initialised data, one profile name each (strings at `0x461174`–`0x4626F8`):
+
+| Slot | Name (`Controls`) | DIK | Default key | Bit set | `or` at | Consumer |
+|---|---|---|---|---|---|---|
+| 0 | `Left` | 203 | ← | `0x8000` | `0x4166E4` | move |
+| 1 | `Right` | 205 | → | `0x2000` | `0x4166FC` | move |
+| 2 | `Up` | 200 | ↑ | `0x1000` | `0x416712` | rope climb (§2.15.i) |
+| 3 | `Down` | 208 | ↓ | `0x4000` | `0x41672A` | duck / roll (§2.26) |
+| 4 | `Jump` | 17 | **W** | `0x0040` | `0x416740` | **jump, and SPIN** (below) |
+| 5 | `Shoot` | 18 | **E** | `0x0020` | `0x416756` | **helmet throw** (below) |
+| 6 | `Ability` | 16 | **Q** | `0x0080` | `0x41676C` | weapon key (§2.14, glide with weapon 1) |
+| 7 | `Select` | 57 | **Space** | `0x0100` | `0x416782` | weapon wheel [H] (§2.14.b) |
+| 8 | `Run` | 157 | **Right Ctrl** | `0x0008` | `0x416798` | **run** (below) |
+| 9 | `Helm` | 31 | **S** | `0x0010` | `0x4167AE` | drop the spare helmet (§2.14.f) |
+| 10 | `LookDown` | 209 | Page Down | `0x0001` | `0x4167C4` | camera −40 (§2.11.f) |
+| 11 | `LookUp` | 201 | Page Up | `0x0004` | `0x4167DA` | camera +40 |
+| 12 | `Pause` | 25 | **P** | `0x0800` | `0x4167F0` | pause on the new-press edge (`0x403F40`–`0x403F57` → `0x404A18`) |
+
+  (The `or` column is the VA of the `or BYTE PTR [0x46443C/D]` of that slot; each slot is `mov eax, [0x4643C0 + 4n]` / `cl = [eax + 0x46A0A0]` / `test cl, cl` just before it, e.g. `0x416731` for `Jump`. `Left`/`Right` and `Up`/`Down` are `else`-chained, below.) The default codes are the initialised bytes [M: read from the file, `python3 -I bytes.py "$EXE" 4643c0 13 u32` → 203 205 200 208 17 18 16 57 157 31 209 201 25]; the *names* of the slots are [V] (the profile strings are pushed next to the same table in `0x40300F`–`0x403186`/`0x403CFE`–`0x403E1F`); the DIK→key reading is the DirectInput 5/7 constant table [M, `dinput.h`, not game data].
+- **Priority.** Left beats Right (slot 0 `or`s `0x8000` then jumps over slot 1) and Up beats Down (slot 2 over slot 3); Jump/Shoot/Ability/Select/Run are independent. The engine's "both held ⇒ neutral" (`Keymap.update`) is therefore a modern choice, not the original's [V by branch].
+- **Remapping.** The table is **read at start-up** by `0x4578B6` with the section `Controls` and the slot name as entry name and the table value as default (`0x40300F`–`0x403186`), and **written back** by `0x4551B7` (`0x403CFE`–`0x403E1F`) from a key-assignment dialog (`0x402170`–`0x402390`, 13 rows seeded from the table at `0x40232D`). Both are the MFC profile routines [M: call shape `(section, entry, value)`]. `InitInstance` passes the string `Psygnosis` (`0x46276C`) to `0x457792` just before (`0x402F3D`), the MFC `SetRegistryKey` shape [M], so the store is **`HKCU\Software\Psygnosis\Lomax\Controls`** (§7 already names `HKCU\Software\Psygnosis\Lomax`); the install holds no `.INI`. Whether a given player has remapped anything is unknowable from the install: a missing value gives the defaults above [V by the default argument].
+- **No control-scheme choice.** The four action masks come from row `[0x464580]` of the table at `0x464588` (§2.14.b); `0x464580` has **no direct writer** (only the read at `0x40FB09`) and is 0 in the file, so **row 0 is the only row** — jump `0x0040`, throw `0x0020`, weapon `0x0080`, spare `0x0010` [V by scan; closes the "how a player picks a row" [H] of §2.14.b].
+
+#### §2.28.b Which key does what [V]
+
+- **Helmet throw = `Shoot` = `E` (DIK 18, bit `0x0020`).** The throw test is `0x464438 & 0x52C6C8` (new press) with `0x52C6C8` = row 0's throw mask = `0x0020`, worn helmet `0x52C570` ≠ 0 and no state `0x188100` (`0x4107ED`–`0x410817`). It needs **no weapon key and no weapon selection** (§2.14.d), so with a worn helmet `E` throws in L1.
+- **SPIN = the jump key again (`W`, bit `0x0040`)**, not a separate button: the trigger is `0x464438 & 0x4777CC` (new press of the jump mask) while airborne (`0x410726`–`0x41074D`, §2.14.c). `Shoot` and `Jump` are different bits; the engine's two edges (`prev_jump` for SPIN, `prev_throw` for the throw) match this.
+- **Run = `Run` = Right Ctrl (DIK 157, bit `0x0008`)** — the name is now [V] (the slot's profile name), the default code [M]. The hero's movement row adds 4 when held bits `0x000A` are set (`0x40FC65`, §2.17.d); bit `0x0002` has **no keyboard source** (no slot `or`s it) and can only come from a demo word [M], so on a keyboard run is exactly this key.
+- **Jump is `W` and Up is the arrow key** in the original; the engine binds `W` to *up* (rope) and Space to jump. Space is the original's `Select`.
+
+#### §2.28.c The worn helmet is a layer of the hero's own clips [V mechanism, M art]
+
+- **Mechanism [V].** A clip pose is a run of keyframes (§2.6.2 d); a drawn keyframe is **skipped when bit `(flags & 7)` of the actor's mask `actor+0x70` is set** (`0x40C72A`–`0x40C740`, §2.6.2 d "Low flag bits"). The hero's mask is `0x59F270`: zeroed at level build (`0x40F903`, `0x40F923`) and then written **every hero tick** at `0x41050F`–`0x410523`: **helmet worn (`0x52C570` ≠ 0) → clear bit 1** (`and WORD [0x59F270], 0xFFFD`), **no helmet → set bit 1** (`or BYTE [0x59F270], 2`). Slot 1 is the **small overlay keyframe** that §2.6.1 pairs with each body (usually sprite byte *n*+1 of body *n*; `JMP1`'s first pose borrows `LND1`'s overlay, type 17, below; "what the overlay depicts is open, Q37" — **answered: the helmet and its plume**). Slot 0 is the body (bare head, green hair); nothing ever sets mask bit 2 or higher, so slot 2 (the `FLO1`/`FLO2` third layer, the step-0 attachment points) is always drawn. No other code reads `0x52C570` to choose art: every other read is a gate (weapon, glide, throw: `0x410546`, `0x41063D`, `0x4107FF`, `0x410871`, `0x410990`, `0x4109FB`, `0x410B78`, `0x4119F6`, `0x411B79`, `0x42A17D`, `0x42A1D8`, `0x42A234`, `0x42F5F0`), the hurt/death/level code (`0x40F741`, `0x410240`, `0x412E75`, `0x41BEC4`, `0x41C11D`, `0x41C40E`) or the `Pots`/spare spawns (`0x41855F`, `0x41AD68`, `0x42BF13`, `0x42C8ED`, `0x42E79D`) — `grep 0x52c570` on the disassembly.
+- **Which clips carry it [V by decoding `MAIN.WLD` `Hero`, 47 clips].** **29 have slot-1 keyframes**: `WALK RUN STA1 STA2 DUCK BRAK JPAD PUSH SPIN JMP1 JMP2 LND1 FLO1 FLO2 RU45 TUMB EDGE WAHL DIZZ CLIM CLI2 CLI3 CLI4 DIG1 DROW IN OUT BUI1 HEL8`. **18 have none**: `THR1 THR2 THR3 OUCH OHNO PLOP PLO2 HELI HEL0`–`HEL7 BUI2 BOOM`. `OUCH`/`OHNO` are bare (the hurt clears the flag first, `0x412EF1`; a death without a helmet never had it); `THR1`/`THR2` are body-only sprites whose **pose 0 has the helmet drawn into the body art** and whose later poses show the bare head (my render, [M]) — the throw leaves at pose 4 (§2.14.d) — and `HELI` has the helmet baked in. All hero sprites use palette slot 0 (`flags` = 0, §2.24.c), so the overlay needs no new palette.
+- **Placement [V]** (`dx`, `dy` are the keyframe's own `i16`; left = x + dx, top = y + dy, §2.6.2 c; paint order body first, overlay on top, §2.6.2 d). First listed pose of each clip (body ends on the origin row: `-46 + 47 - 1 = 0`):
+
+| Clip | Overlay keyframe (type, step, dx, dy, size) | Body keyframe (type, step, dx, dy, size) | bbox top, worn / bare |
+|---|---|---|---|
+| `STA1` | 27, 4, −8, −59, 18×21 | 26, 4, −22, −46, 44×47 | −59 / −46 |
+| `WALK` | 33, 1, −6, −57, 18×23 | 32, 1, −20, −45, 36×46 | −57 / −45 |
+| `RUN` | 23, 1, −6, −44, 26×13 | 22, 1, −31, −40, 60×34 | −44 / −40 |
+| `JMP1` | 17, 1, −7, −48, 18×25 | 12, 1, −25, −37, 52×38 | −48 / −37 |
+| `DUCK` | 3, 1, −6, −57, 20×39 | 2, 1, −22, −35, 46×36 | −57 / −35 |
+
+  (`type` = sprite byte − 1 (§2.6.1); size is the overlay's frame `step − 1`. Facing left mirrors the overlay exactly as the body (flag bits `0x18`, §2.6.2).)
+- **State over time [V].** Worn → overlay drawn on the next hero tick; **thrown** (`0x52C570` := 0 at the spawn, `0x42F44C`) → bare until the catch sets it again (`0x42FA27`, §2.14.e), i.e. the head is bare during the whole flight even though the HUD has a spare or not; **helmet hurt** → cleared at the hit (`0x412EF1`), bare for the whole 180-tick window and after — the helmet is lost, the next `HELM` pickup restores it; pickup (`0x42C8FF`, `0x42E7AF`) → worn at once. During `THR*`/`SPIN` the mask rule still runs: `SPIN` (slot-1 overlay) shows the helmet when worn, `THR1`/`THR2` have none to show (art above).
+- **Recordings [M].** `playtest-1205/vB.webm` (original, 5.3 s, sampled at 1.5 fps): the hero **wears a blue helmet with a red plume above the green hair in every sampled frame** — idle and walking — i.e. the worn look; the pickup is not in the clip. `vA.webm`, `vC_hurt_loop.webm` (9.4 s, sampled at 1 fps) and `playtest-1130/playtest_video.webm` (2 s samples): bare head, green hair, no plume, empty HUD bracket, in every sampled frame. **No recording shows a throw**, so the key `E` is read from the table, not seen.
+
+#### §2.28.d Builder list (FL44 build card), known-answer tests
+
+1. **`Keymap.throw`** (new field, level-triggered like `jump`; the engine derives the edge from `Player.prev_throw`): default `E` (the original's `Shoot`). Use **scancodes** (`SDL_SCANCODE_E` = 8, `W` = 26, `Q` = 20, `P` = 19, `LCTRL`/`RCTRL` = 224/228, `PAGEUP`/`PAGEDOWN` = 75/78), because DirectInput codes are positions; if the keymap stays keycode-based, `SDLK_e` = `0x65`. Keep Space/↑/`W` jump; add an **original-layout preset** `Keymap.original()` (jump `W`, throw `E`, run Right Ctrl, up/down/left/right arrows only, pause `P`, look `PgUp/PgDn`, weapon `Q`, spare `S`, select Space) for a `--keys original` switch — `W` cannot be both jump and rope-up in one map. Whether to adopt the original's Left-beats-Right is a maintainer choice (current: neutral).
+2. **On-screen help and docs:** `play` prints one line at start (`keys: ←/→ move · Space/W jump (again in the air = spin) · E throw helmet · ↓/S duck · Right Ctrl run · Esc quit`) and README §Controls / `docs/runbook.md` §5 gain the rows *Throw helmet — E*, *Run — Right Ctrl*, *Spin — jump again in the air*, plus a sentence that the throw needs a worn helmet (L1: from a `Pots`, §2.25).
+3. **Worn-helmet draw:** draw the hero's pose as the keyframes of `Hero.<clip>` in file order with a mask: skip keyframes whose `flags & 7` is 1 unless `GameState.helmet` (slot 0 and 2 always drawn; step-0 keyframes never). Take the layer from the keyframe flags, not from a content bounding box, and from the pose's own keyframes (a clip has 30 poses over 7 steps in `STA1`, so grouping by `step` is wrong in general, §2.6.2 d). Tests:
+   - `STA1`, helmet worn: the pose has 2 layers, overlay (type 27, frame 3, 18×21) at (−8, −59) and body (type 26, frame 3, 44×47) at (−22, −46), body painted first; bare: body only. Same table for `WALK`/`RUN`/`JMP1`/`DUCK` (rows above; the first-listed `WALK`/`RUN` keyframes of a pose may be a step-0 attachment, which is skipped).
+   - bbox top is the worn column above; with `helmet = False` the render equals today's `resolve_body_poses` output pixel for pixel (regression).
+   - `OUCH`, `OHNO`, `THR1`, `THR2`, `HELI`: identical with and without the flag (no slot-1 keyframe).
+   - Over `MAIN.WLD`'s 47 clips exactly 29 have a slot-1 keyframe (list above); a synthetic clip with a flag-`0x1` keyframe is drawn only while worn.
+   - State: `helmet` true → overlay; throw (`helmet := False`, flight) → no overlay for the whole flight; catch → overlay; hurt with helmet → no overlay from the hit tick; `pick_up_helmet` → overlay next tick.
+   - Mirrored (facing left): overlay x = `x − (dx + w − 1)` exactly as the body.
+4. No engine change is needed for the throw itself.
 
 ### 2.29 The empty pot's shatter: the `BOOM` debris `0x430690` (2026-12-07, FL45)
 

@@ -9,6 +9,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 ### Added
 
 - Research FL45 (docs only, §2.29, Q77): the empty pot's shatter is the pot itself turning into 7 `BOOM` pieces (`0x430690`/`0x430840`/`0x4308F0`): launch law, gravity 0.1875, no ground clip, lifetime, odd-x coin, 40-update delay, `SPIN`/`TUMB`/projectile hitters; builder list and known answers.
+- Research (FL44, §2.28, Q76; docs only): the original's keys and the worn helmet. Input is DirectInput keyboard only: 13 slots at `0x4643C0` (`Controls` profile names), defaults Jump **W**, helmet throw (`Shoot`) **E**, Run **Right Ctrl**, Ability Q, Select Space, Helm S, Pause P, arrows, Page Up/Down look; SPIN is the jump key pressed again in the air; Left beats Right and Up beats Down. The worn helmet is the slot-1 overlay keyframe of 29 of the 47 `Hero` clips, shown while `0x52C570` ≠ 0 (hero mask `0x59F270` bit 1, `0x41050F`) — answers Q37; bare while thrown and after a hurt. Builder list: `Keymap.throw` (E), README/runbook controls, the worn-helmet draw rule with known-answer tests.
 - Hero helmet hurt (FL43, §2.27): `OUCH` is one-shot (holds pose 2) and ends at touchdown, which negates
   the 180-tick timer (input live again, `LND1` via state bit 0x2, counts up to 0, contact still skipped);
   facing is frozen in flight; the hero blinks (`blink_frames`, `hero_blink_hidden`) while the timer is
