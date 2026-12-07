@@ -189,6 +189,9 @@ open after game over or level complete, printing `press Esc to quit`);
 `window` stay scripted — they run the engine's built-in walk-right input and
 never read the keyboard. Gamepad support and rebinding remain M5.
 
+If a key does nothing, run `play ... --debug-input` and send the lines it prints
+(key names, scancodes, `input:` and `throw:` lines).
+
 **There is no music track.** The PC soundtrack was CD audio and a disc-less
 install has none: ambience, jingles and SFX only. Nothing is bundled, downloaded
 or extracted. `play` plays the sound effects (see **Sound** below); every other
@@ -308,7 +311,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, `E` to throw the helmet; `--keys original` for the retail layout). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, `E` to throw the helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |
 | `anim-nmy <dir>` | Decode the recovered `ANIM`/`NMY` framings; report per-world counts. |

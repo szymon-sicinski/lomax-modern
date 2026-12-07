@@ -45,6 +45,7 @@ from .engine.run import (
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import controls_hint, keymap_for
+from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
 from .presenter import (
@@ -1175,15 +1176,21 @@ def _cmd_play(args: argparse.Namespace) -> int:
     started: float | None = None
     last_hud: float | None = None
     announced: set[str] = set()
+    debug: InputDebugger | None = None
 
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
         poll_cell["quit"] = quit_
         state_cell[0] = state
-        return keymap.update(held, pressed)
+        inp = keymap.update(held, pressed)
+        if debug is not None:
+            debug.before_tick(window.last_key_events, inp, state)
+        return inp
 
     def on_frame(tick_index: int, frame) -> None:
         nonlocal frame_count, started, last_hud
+        if debug is not None:
+            debug.after_tick(state_cell[0])
         now = time.monotonic()
         if started is None:
             started = now
@@ -1233,6 +1240,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
     except SDL2Error as exc:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
+
+    if getattr(args, "debug_input", False):
+        debug = InputDebugger(window.key_name)
+        print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
     # FL34 (§2.21.g): optional sound; None = silent (one ``sound: disabled`` line).
     sound = None
@@ -1971,6 +1982,11 @@ def build_parser() -> argparse.ArgumentParser:
             "key layout: default (arrows/AD, Space jump) or original (arrows, W jump). "
             "E throws in both; the throw needs a worn helmet (from a Pots pot)"
         ),
+    )
+    p_play.add_argument(
+        "--debug-input",
+        action="store_true",
+        help="print key events, input changes and throw results to stderr",
     )
     p_play.add_argument(
         "--skip-entry",

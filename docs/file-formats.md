@@ -2022,7 +2022,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Parallax` (1) | 88 → `0x42D460` | foreground backdrop layer (§2.11.c) | `PARA`, own draw `0x42D6B0`, screen-space flag `0x40` (`0x42D490`) | none | drawn as a tiled layer (§2.11.c), not as a sprite at its placement | [V] |
 | `Revive` (1) | 3 → `0x427760` | checkpoint (§2.10.b) | `EINS`; `ZWEI` once touched | §2.10.b | yes | [V] |
 | `Start` (1) | 0 → `0x42A780` | hero entry point (§2.10.c) | record replaced by `MAIN`'s `Trapdoor` (`0x42A780`–`0x42A791`); fresh entry forces `EINS` and sets `+0x58` \|= `0x4` (`0x42AC46`–`0x42AC62`), timer 240; at 120 it calls `0x42B2D0(4)` (`0x42B163`–`0x42B16B`; four `Trapdoor` `STA1`/`STA2` star bursts, a `PUFF` and sound `0x2F`, §2.18.c), at 104 it clears `0x4` (`0x42B179`–`0x42B184`) | the shared init also **creates the HUD** (`0x42A862` → `0x42A2F0`) unless the demo flag `0x52C6D0` is set (`0x42A859`) | **hidden for the first 136 ticks** of a fresh entry [derived: 240 − 104], then `Trapdoor` `EINS`; also hidden on the after-`Exit` walk-in (`0x42AA1A`–`0x42AA20`) and on a `Revive` respawn when the node's bit 0 is set (`0x42AB57`–`0x42AB5D`) | [V] |
-| `Thief` (1) | 44 → `0x4249D0` | **coin thief** | `STAY` (`0x4249D1`) | `+0x58` \|= `0x90000` (`0x4249F9`: `0x10000` hittable, `0x80000` [H]); no `0x20`: no damage. Hit → knocked away vx ±2.5, vy −4.0, 20 ticks, `0x10000` cleared (`0x424BE8`–`0x424C18`). With `+0x8C` set and \|thief x − hero x\| ≤ 4, \|thief y − hero y + 10\| ≤ 8 it **grabs** the hero: clip `GRAB`, update `0x424A30`, draw `0x424B40` at the hero's position, up to 10 coins (`0x424CDB`–`0x424D68`); every 16 ticks one coin leaves `0x498F2C` and flies out as a collectable coin (`0x424AB7`–`0x424AFD`); it lets go when the hero has no coins after a 30-tick hold, or is hurt/dying (`0x424A50`–`0x424AB1`), with vy −4.0, vx ±3.0 (`0x424B0C`–`0x424B34`). It moves with `WALK`/`JUMP` (`0x424D77`–`0x424E60`); what sets `+0x8C` and the pursuit rule are [H] | yes | [V] |
+| `Thief` (1) | 44 → `0x4249D0` | **coin thief** | `STAY` (`0x4249D1`) | `+0x58` \|= `0x90000` (`0x4249F9`: `0x10000` hittable, `0x80000` [H]); no `0x20`: no damage. Hit → knocked away vx ±2.5, vy −4.0, 20 ticks, `0x10000` cleared (`0x424BE8`–`0x424C18`). With `+0x8C` set and \|thief x − hero x\| ≤ 4, \|thief y − hero y + 10\| ≤ 8 it **grabs** the hero: clip `GRAB`, update `0x424A30`, draw `0x424B40` at the hero's position, up to 10 coins (`0x424CDB`–`0x424D68`); every 16 ticks one coin leaves `0x498F2C` and flies out as a collectable coin (`0x424AB7`–`0x424AFD`); it lets go when the hero has no coins after a 30-tick hold, or is hurt/dying (`0x424A50`–`0x424AB1`), with vy −4.0, vx ±3.0 (`0x424B0C`–`0x424B34`). It moves with `WALK`/`JUMP` (`0x424D77`–`0x424E60`); `+0x8C` is set by the lunge; the near test, the chase, the cling and the SPIN release are read in §2.30 (FL48) [V] | yes | [V] |
 | `Ufos` (1) | 53 → `0x427300` | **ambient spawner** (rising objects; "UFOs/bubbles" [H]) | none for the spawner; children take a random clip of its record (L1: record 41, `EINS`, `ZWEI`, `DREI` [M]) (`0x42739F`–`0x4273BD`, `0x42741F`–`0x427435`) | spawner `+0x58` \|= `0x4` (`0x427320`–`0x427326`); every p1 ticks (`0x4273DE`–`0x427406`) a child appears at the view's edge: from below (x = cam.x + random · 4/3 − 10, y = cam.y + 240 + 10) when \|p3\| > \|p2\| (`0x427494`–`0x4274EB`), else from the left or right edge (`0x427521`–`0x427590`); velocities p2 · 655, p3 · 655 in 16.16 (`0x427329`–`0x427361`; 650 before FL24, §2.19.d); the child update `0x4275F0` only integrates velocity (no contact test). L1: p (10, 0, −200) → a child every 10 ticks rising from the bottom at −2.31…−0.34 px/tick [derived] | spawner **hidden by design**, children drawn | [V] |
 
 - **Hidden by design (AC6) [V]:** `Generator` (4), `Music` (1), the `Ufos`
@@ -2052,7 +2052,8 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 - **What a `Moneybag` is worth:** 3 coins per burst (row 7) [V]; 3 more
   every landing (§2.14.h, Q56). Other coin sources in L1: the `Pots` at (1238, 464),
   5 coins; any defeated enemy with an odd x, 1 (§2.12.a). Sinks: the `Thief`, 1
-  per 16 ticks while it holds the hero.
+  per 16 ticks while it holds the hero, at most 10 per cling — the coin is flung out as a
+  collectable coin, not destroyed (§2.30.e).
 - **Lives** (`0x52C56C`, §2.10.d): + 1 for an `Items` `UP` touched
   (`0x42CA25`–`0x42CA3D`) and for 100 coins, capped at 30 (`0x42CA37`,
   `0x42CACB`) [V].
@@ -2158,7 +2159,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 Q54 (the `Moneybag`/`Pots` need a hit; plan 47 rev 3 brought the attacks in,
 §2.14), Q55 (`0x46441C`); Q56 (bursts per `Moneybag`) is answered in §2.14.h;
 [H]: entity `+0x70`, `+0x74`, `0x80000`, placement
-flags `0x100`/`0x200`, the `Thief`'s pursuit. (What `0x42B2D0(4)` shows is answered in
+flags `0x100`/`0x200` (the `Thief`'s pursuit: answered in §2.30). (What `0x42B2D0(4)` shows is answered in
 §2.18.c.)
 Builders: FL6 takes the role column, FL10 the idle clips and the hidden list,
 FL11 the coin/lives rules, FL13 the HUD table.
@@ -2447,7 +2448,7 @@ in the air.
   & 63, sounds `0x43` and `0x39`; freed counter + 1, flash 60; a coin when x is
   odd (the lemming, its update `0x42CE30` and the coin rule in full: §2.23); and **`+0x4` := 0** at `0x42CD18`, detaching the entity from its
   placement, so the release cannot clear the node's spawned bit and **a
-  defeated `Henchlemming` never respawns** [V]); then `0x430320(self)`: the
+  defeated `Henchlemming` never respawns** within the life [V]; a death's level rebuild clears every node's spawned bit and re-creates it, §2.31); then `0x430320(self)`: the
   entity becomes `MAIN`'s `Lemming` record (string `0x464B70`) in clip `PLOP`,
   update `0x42FD20` (advance; release `0x412B80` when it wraps), flags &
   `0xFFD6FFC7` (no longer harmful, hittable or mirrored), `+0x62` := 3, `+0x60`
@@ -2584,7 +2585,7 @@ every `spawned`, non-`static_fallback` enemy is tested against the hero (§2.13.
 
 `[H]` items (Q59): the open-interval edge convention; the `STA1` fallback box for clips without a
 read row; knockback persistence (applied while airborne, cleared on landing and at the end of the
-hurt window); enemies are not reset on respawn; the stomp's `PLO2` effect (7 ticks) and sound 2 are
+hurt window); every placement is rebuilt after a lost life, as in the original (§2.31, FL49); the stomp's `PLO2` effect (7 ticks) and sound 2 are
 not drawn/played; the `SPIN`/`TUMB` clips, in which the original makes no contact, do not exist yet
 (`contact.hero_box` is where they would opt out).
 
@@ -2681,7 +2682,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
   three L1 targets (`Henchlemming`, `Moneybag`, `Pots`); no other enemy's code
   is reached. In L1 the `Thief` (44) also has `0x10000` and would react to a
   hit (knock-away, §2.12.b) — out of scope per plan 47 §2.3: an attack that
-  hits it does nothing in this milestone. The weapon modes other than the
+  hits it does nothing in this milestone (the full handler is §2.30). The weapon modes other than the
   plain throw (bomb, helicopter, glide, `BUI1`, `DREI` throw) are unreachable
   in L1 (their counts are 0 and nothing in L1 raises them, §2.14.f) — so no
   maintainer decision is needed (no R10 block).
@@ -2938,7 +2939,7 @@ only when a clip does not resolve.
   `CLA1`, update `0x42CE30`, y − 2, vy −4.0, **vx = hero vx / 2** (the hero's
   `0x59F24C` even for a helmet kill), mirrored when vx < 0, `+0x88` := 40 +
   random & 63, sounds `0x43` and `0x39` (`0x42CD4E`–`0x42CDDC`); **`+0x4` :=
-  0** (`0x42CD18`: never respawns); **freed-lemming counter `0x52C5A8` + 1**
+  0** (`0x42CD18`: never respawns within the life; a death's rebuild re-creates it, §2.31); **freed-lemming counter `0x52C5A8` + 1**
   (even if the `Classic` could not be created), at 50 → bonus flag `0x59C718`
   := 1 and counter 0, HUD flash `0x52C700` := 60 (`0x42CD1B`–`0x42CD3C`);
   **one coin when the enemy's x is odd** (`0x42CDE4`–`0x42CE1E`: coin vy
@@ -2951,7 +2952,7 @@ only when a clip does not resolve.
 - **`Moneybag`** (`0x428287`): on the hit `+0x8C` := 1, clip `JUMP` at rate
   128, |vx| = 1.0 + (x & 31)/64 signed like the hitter's vx in `+0x54` (0 →
   right), y + 32, `0x10000` cleared, default draw, depth 0, **despawn class
-  `+0x62` := 2** and **`+0x4` := 0** (never respawns)
+  `+0x62` := 2** and **`+0x4` := 0** (never respawns within the life; §2.31)
   (`0x428297`–`0x4282FC`). Falling: wall bounce (`0x412F50`), gravity
   0.1875 capped 5.0, landing probe `0x414450` (`0x42837A`–`0x4283D9`); on
   landing sound `0x4A`, vy := −4.0, `+0x90` := 1 (`0x4283DB`–`0x4283EA`).
@@ -3433,9 +3434,9 @@ pad y − 181 [derived].
   (`0x42A780`–`0x42A7AF`) is only its record swap; its shared init `0x42A820` lies in the next
   range and sets the hero state at entry (`0x42AC56`, §2.10.c). So beyond
   §2.13 (the `Henchlemming`), the only behaviour FL4 did not class as harmless is the
-  **`Thief`** at (2298, 538) [M]: it takes coins (§2.12.b; its trigger `+0x8C` is [H]) but
+  **`Thief`** at (2298, 538) [M]: it takes coins (§2.12.b; trigger, chase and cling: §2.30) but
   writes no hero state, position or velocity in `0x4249D0`–`0x424F2F` — it cannot hold the hero
-  or block the walk [V by scan]. Code a handler reaches outside its table range is not covered
+  or block the walk [V by scan]; §2.30.e: it clings as an overlay and drains coins only. Code a handler reaches outside its table range is not covered
   by this scan.
 
 #### §2.15.i Builder list (FL17 Rope, FL18 Jumppad) with `[H]` fallbacks
@@ -3620,7 +3621,7 @@ is what the maintainer observed is [H].
 The hit setup, the fall and the 3-coin burst at pose position `0x200` are §2.14.h's [V]
 reading, re-read here unchanged (`0x428297`–`0x4283FB`): `JUMP` at rate 128, |vx| = 1.0 +
 (x & 31)/64 signed like the hitter's vx (0 → right), y + 32, class 2, `+0x4` := 0 (never
-respawns: `0x412B80` then skips the placement, `0x412C27`–`0x412C2E`); per falling tick wall
+respawns within the life: `0x412B80` then skips the placement, `0x412C27`–`0x412C2E`; a death's rebuild re-hangs the bag, §2.31); per falling tick wall
 probe → gravity 0.1875 capped 5.0 → move → landing probe; on landing sound `0x4A`, vy :=
 −4.0, 12 animation ticks (6 poses at 0.5 pose/tick, `0x4161B0`), the burst on the 4th, the
 hop on the 13th. L1 |vx|: 1.375 (2104 & 31 = 24) and 1.484375 (2175 & 31 = 31) [derived].
@@ -5523,8 +5524,9 @@ the entity updates `0x40EE50`, which the frame loop calls before the hero update
   T+149 (the same counter as §2.20.d's fade-in, run negative). On the last life
   (`0x59E75C` set) `0x40F613`–`0x40F63D` also scales a volume by the counter, a music fade
   [H: the conditions in `ecx`/`edx`/`esi` were not traced].
-- **What clears the hidden flag [H].** The rebuild `0x40F670` re-initialises the hero; the
-  store that clears `0x4` on `0x59F258` was not traced.
+- **What clears the hidden flag [V] (FL48).** The rebuild `0x40F670`'s hero build stores `0x59F258` := 0
+  (`0x40F8FD`), which clears `0x4`; the same build zeroes the timers and the spin flags and rebuilds every
+  placed object (§2.31).
 - **Dead branch [derived].** Row 9 keeps `PLOP` and sets flag `0x4` if the hero's *own*
   clip is `PLOP` (`0x4116FE`–`0x411722`). Nothing sets `PLOP` on the hero (`0x42FFD0` sets it
   on the child, `0x422054` on another actor), so on the hero that branch never runs.
@@ -5778,7 +5780,7 @@ thumbs-up, coin rule, corpse and sounds** [V]. A stomp is not a defeat (§2.13.g
 
 1. `esi` := `0x412800(enemy, "Classic")` — a child in the second slot bank that copies the
    enemy's x, y, plane, depth and class (§2.22.c); 0 when the pool is full (`0x42CD06`–`0x42CD14`).
-2. enemy `+0x4` := 0: it never respawns (`0x42CD18`).
+2. enemy `+0x4` := 0: it never respawns within the life (`0x42CD18`; a death's rebuild re-creates it, §2.31).
 3. `0x52C5A8` += 1; **at 50: bonus flag `0x59C718` := 1 and the counter := 0**
    (`0x42CD1B`–`0x42CD37`).
 4. HUD flash `0x52C700` := **60** (a plain store: a second kill restarts it) (`0x42CD3C`).
@@ -6800,11 +6802,207 @@ None of the maintainer's originals shows an empty pot breaking: `playtest-1205/v
 1. On the shatter hit (§2.29.b): play `POTBREAK`; coin if `x & 1` (vx 2·hvx/3, vy −6.0); remove the pot body at once; create **7 pieces** from `BOOM` pose 0 (keyframe order, `Krug` slot 6) at (pot x + dx, pot y + dy), top-left anchored, in front of the terrain, **no ground clip**.
 2. Per piece, draws in the order vx, vy: vx = (r&31)·0.125 − 2.0 + trunc(hvx/3); vy = −(50 + (r&31))·5120/65536; per tick `vx → 0` by 1/256, `vy += 0.1875`, then move; remove the entity when no piece is on screen ([−32, 352] × [−32, 272]).
 3. Known answers, pot at (521, 560), hvx = 0, piece 2 (dx 1, dy −27): r = (0, 0): start (522, 533), vx −2.0, vy −3.90625; tick 1: vx −1.99609375, vy −3.71875, position (520.00390625, 529.28125). r = (31, 31): vx +1.875, vy −6.328125. hvx = 2.5 adds `trunc(0x28000 / 3)` = 0xD555 (0.833328). Piece extents (dx+w, dy+h), keyframes 0–6: (14, −3), (4, −5), (21, −3), (6, −1), (4, −5), (5, 1), (16, 1).
-4. Engine hook (not done here): the second hit in `hits.py` currently removes the pot silently; replace by the above.
+4. Engine hook: implemented in `engine/boom.py` (FL47); the shatter branch of `hits.py` drops the coin entity and calls `spawn_boom`.
 
 #### §2.29.e What stays open (Q77)
 
 (a) Pixel comparison with a recording of an empty pot breaking (none available); (b) the 8 other callers of `0x430690` (same model, scale argument not read); (c) draw order of pieces vs the coin and the lid; (d) the exact despawn tick.
+
+### 2.30 The `Thief`: chase, lunge, cling and the coin drain (2026-12-07, FL48)
+
+Maintainer playtest 2026-12-07: "this character does not move. It should attach to Lomax and steal his coins." Evidence outside Git: `playtest-1207/ours_static_thief.jpg` (our render). Method: read-only `objdump -d -M intel --no-show-raw-insn LOMAX.EXE` (line reader over `4249D0`–`424F2F`, `414450`–`4147DC`, `413A80`–`413AA3`, `414750`–`414770`, `42C240`–`42C2DF`, `42C6A0`–`42C96F`), `bytes`-style reads of `0x4645E8` (16 × `i32`) and a read-only probe of `MEDIEVAL.WLD` (placement list, floor probe, `Thief` clip keyframes and the `ANIM` chunk flags, integers only; no pixels). Grades: **[V]** read in code this session, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** not read or not compared with a recording. No recording of the `Thief` exists in the repo's evidence; nothing below was compared with pixels.
+
+#### §2.30.a Identification [V + M]
+
+- **It is the `Thief` placement** (`GNMY` type index 49 in `MEDIEVAL`, table index 44 → handler `0x4249D0`, §2.12.b) and the only one in L1: `Thief` at **(2298, 538), flags 0x0000, no parameters** (`MEDIEVAL` plane 0 [M]). `MEDIEVAL` planes 2, 3 and 4 and `BONUS` plane 4 have more; plane 3's has flag `0x2000` (spawned by a `Generator`) [M].
+- **The sprite is the `Thief` record's `STAY` clip** [M]: record `Thief` (index 49 of `MEDIEVAL`'s 68 `NMY` records) has `STAY` 22 keyframes (rate 51; sprite byte 70: 48×41, 68×32 and a 16×8 piece), `WALK` 6 (rate 64; sprite 69, 52–68 × 29–33), `JUMP` 1 (sprite 71, 56×54), `GRAB` 2 (rate 25; sprite 71, 48×41 and 48×39). That the 16×8 piece is the sunglasses is [H].
+- **Why ours stands still [V]:** the engine has no handler. `Level` only draws its idle clip (`engine/level.py` table `"Thie": ("STAY",)`), there is no `thief` entity, no probe and no coin sink. It is a missing feature, not a wrong constant.
+- **The maintainer's claim is right in substance [V], with one correction.** The original `Thief` does chase, lunge, cling to the hero and take his coins — **but the coins are not kept: each one is flung out as an ordinary collectable coin that the hero can pick up again** (§2.30.e). It never "steals" a coin permanently and never leaves with them.
+
+#### §2.30.b Fields, init, the near test [V]
+
+Init `0x4249D0`–`0x424A22`: clip `STAY` (`0x4249D1`/`0x4249E2`), update `0x424B70` (`0x4249DB`), `+0x60` := 2 (depth index), `+0x62` := 1 (despawn class), `+0x58` \|= `0x90000` (`0x4249F9`), and `+0x80`, `+0x84`, `+0x88`, `+0x8C`, `+0x90` := 0. No `0x20` (harmless to touch). Same wake rule as the `Henchlemming` (§2.13.f): placement flags 0 → spawn margin (80, 80), despawn class 1 → released outside cam x − 160 … cam x + 480, cam y − 110 … cam y + 350 [derived from §2.13.f], and it acts from the tick it is spawned.
+
+| Field | Meaning | VA |
+|---|---|---|
+| `+0x80` | **hero near** (0/1), written every tick by `0x414770` | `0x424C37`–`0x424C48` |
+| `+0x84` / `+0x88` | evade direction (±2.0, 16.16) / evade timer (40) | `0x424E3B`–`0x424E56` |
+| `+0x8C` | **lunge flag**: 1 while airborne after the take-off, 0 on every ground tick | `0x424F02`, `0x424DD4` |
+| `+0x90` | re-lunge cooldown (20; counts down on ground ticks only) | `0x424F0C`, `0x424DC3`–`0x424DCD` |
+| `+0x94` | clinging: coin-direction cursor, seeded `x XOR y` at the grab | `0x424D2C`–`0x424D3D` |
+| `+0x98` | clinging: hold timer (30, counts down) | `0x424D5E`, `0x424A36`–`0x424A41` |
+| `+0xA4` | clinging: coin budget (10) | `0x424D68`, `0x424B03` |
+
+- **The near test `0x414770(self, r)` [V]:** returns 1 when the hero is on the thief's plane (`+0x5E` = `0x59F25E`), `0x52C568` = 0 (not on a pad), \|thief x − hero x\| < r, and \|(thief y − r / 5) − hero y\| < r / 2 (`0x414770`–`0x4147D6`; integer `idiv` and `(r − sign) >> 1`). The thief calls it with **r = 100 while `+0x80` = 0, r = 160 while `+0x80` = 1** (`0x424C1F`–`0x424C37`: `cmp [+0x80], 1; sbb; and −60; add 0xA0`) — a hysteresis. In numbers [derived]: it **wakes** when \|dx\| < 100 and hero y ∈ (thief y − 70, thief y + 30) (exclusive), and **stays awake** while \|dx\| < 160 and hero y ∈ (thief y − 112, thief y + 48). For the L1 thief (y 538) that is hero feet y ∈ (468, 568) → (426, 586).
+- **Hero state is not a gate here:** hurt, dying, spin and a rope do not stop the thief noticing; only a jumppad ride (`0x52C568`) and another plane do.
+
+#### §2.30.c The ground update `0x424B70`, per tick [V]
+
+1. `0x4161B0` (advance the clip) (`0x424B78`); x16 += vx, y16 += vy; `+0x88` − 1 while > 0; integer x/y := the high words (`0x424B80`–`0x424BB5`).
+2. **Pit release:** if y > (plane `+0x32`) + `0x118` — i.e. 40 px below the plane's bottom edge [derived: `+0x32` = height − 240, §2.11.e] — `+0x4` := 0 (`0x424BB5`–`0x424BD4`; detached from its placement, never respawns within the life).
+3. **Hit** `0x413E40(self)` (§2.14; same-plane `SPIN`/`TUMB`/projectile, `0x10000` required): vy := −4.0, vx := **+2.5 if `+0x54` > 0 else −2.5**, `+0x8C` := 0, `+0x90` := 20, `0x10000` cleared (`0x424BDC`–`0x424C18`). **No defeat, no kill, no sound, no reward**: `0x413E40` itself contains no sound call [V by scan of `0x413E40`–`0x413FFF`] and the thief has no hit points. (§2.12.b's "knocked away" is this.)
+4. **Near flag** `+0x80` := `0x414770(self, 100 or 160)` (`0x424C1F`–`0x424C48`); then the landing probe `0x414450(self)` (§2.13.c) → `eax` (0 airborne, 1 landed, 2 landed on a steep slope).
+5. **Idle:** `+0x80` = 0 **and** vx = 0 **and** vy = 0 **and** `eax` = 1 → `STAY` if different, `+0x88` := 0, skip the rest (`0x424C61`–`0x424C90`). This is the state the maintainer sees; **the idle thief runs no other code** (in particular no ledge probe) but the facing fix `0x414750` at the end.
+6. **Airborne** (`eax` = 0; `0x424C9D`–`0x424D72`): vx := approach(vx, 0, 1/64) (`0x413A80`, step `0x400`), vy += 0.25 (`0x4000`); clip `JUMP` (`0x416110`, which returns 1 when it changed it) and **sound `0x1D`** on that change (`0x424CBB`–`0x424CD8`) — so the sound plays at the take-off and also when a hit or a ledge throws it into the air. Then, **only if `+0x8C` ≠ 0, the grab test** (§2.30.e).
+7. **Grounded** (`eax` ≠ 0; `0x424D77`–`0x424F16`):
+   - **Steep slope** (`0x52C4C8` = 2 after the probe): clip `WALK`, `0x10000` set, vx := −2.0 if `0x52C5A4` ≠ 0 else +2.0 — it walks along the slope regardless of the hero (`0x424D77`–`0x424DB6`). L1's thief stands on a **shallow** slope (floor kind 1 for x 2256…2312 at y 538 [M, engine floor probe]), so this branch does not apply to it.
+   - Otherwise `0x10000` set; `+0x90` − 1 while > 0; `+0x8C` := 0 (`0x424DBB`–`0x424DDE`).
+   - **Target speed:** if `+0x88` ≠ 0 (evading) target = `+0x84`; else if `+0x80` = 0 (hero not near) target 0; else **target = ±2.0 toward the hero's x** (−2.0 when thief x > hero x, else +2.0) (`0x424DE0`–`0x424E09`). vx := approach(vx, target, **1/16 per tick** = `0x1000`) (`0x424E0E`–`0x424E20`) — from standing, full speed 2.0 px/tick after 32 ticks [derived].
+   - **Ledge/wall probe, every 16th tick** (`0x52C564 & 0xF` = 0): `0x414510(self, 3)` (§2.13.e; looks 0, 16, 32, 48 px ahead of the facing for no floor, a steep slope or a step ≥ 16) true → `+0x88` := 40 and `+0x84` := **±2.0 away from the facing** (+2.0 if `+0x58` & 8 is set, i.e. it faces left, else −2.0) (`0x424E23`–`0x424E56`) — it backs off for 40 ticks, then chases again.
+   - Clip `WALK` (`0x424E60`); clip rate `+0x68` := \|vx\| / `0x600` with a floor of 32 (`0x424E7B`–`0x424E93`; 85 at 2.0 px/tick [derived]).
+   - **The lunge** (`0x424E98`–`0x424F0C`): when \|hero y − thief y\| < 10, `+0x90` = 0, hero not hurt (`0x59E938` = 0) and not dying (`0x59C708` = 0), **and the hero is 1…31 px ahead in the direction it is moving** (dx = hero x − thief x ∈ (−32, 0) with vx < 0, or ∈ (0, 32) with vx > 0): vx := ∓2.0 (its sign), **vy −= 3.0**, **`+0x8C` := 1**, **`+0x90` := 20**. `+0x8C` is what the previous doc called the unread trigger (§2.12.b, now [V]).
+8. Always last: `0x414750(self)` — vx > 0 clears the mirror bit `0x8`, vx < 0 sets it (`0x424F16`).
+
+#### §2.30.d States, in one table [V]
+
+| State | Entered when | What it does | Leaves when |
+|---|---|---|---|
+| **Idle** | not near, standing still | `STAY` | hero near (§2.30.b) |
+| **Chase** | near, grounded | `WALK`, ±2.0 px/tick, speeds up 1/16 per tick, evades ledges 40 ticks | not near → decelerates to 0 → idle; lunge test true; hit |
+| **Lunge** | the §2.30.c.7 test | `JUMP` + sound `0x1D`, vx ±2.0 → 0 by 1/64 per tick, gravity 0.25, `+0x8C` = 1 | grab (below), lands (`+0x8C` := 0 next ground tick), hit |
+| **Cling** | grab (below) | update `0x424A30`, draw `0x424B40`: positioned **on the hero** | §2.30.e |
+| **Thrown off** | release | update back to `0x424B70`, vy −4.0, vx ±3.0, falls | lands → chase again |
+| **Knocked** | hit | vx ±2.5, vy −4.0, 20-tick lunge cooldown, `0x10000` off (back on at the next ground tick) | lands |
+
+There is **no flee state and no despawn trigger**: it stays in the world until the pit release or the window releases it (§2.30.b). The `0x52C4C8` = 2 branch above is a slope walk, not a retreat.
+
+#### §2.30.e Cling, steal and release [V]
+
+- **The grab test** (in the airborne branch, `+0x8C` ≠ 0; `0x424CDB`–`0x424D72`): \|thief x − hero x\| ≤ 4 and \|thief y − hero y + 10\| ≤ 8, i.e. the thief's y is 2…18 px **above** the hero's feet origin and within 4 px sideways (**no plane, hurt or dying check here**, unlike the lunge). Then: clip `GRAB`, `+0x94` := x XOR y, `0x10000` **cleared** (it cannot be hit while clinging), `+0x8C` := 0, update := `0x424A30`, draw := `0x424B40`, **`+0x98` := 30, `+0xA4` := 10** (`0x424D1E`–`0x424D72`). No sound.
+- **Position:** the draw `0x424B40` writes the hero's x/y (`0x59F23C`/`0x59F240`) into the thief's integer and high-word position every draw pass (once per logic tick, §2.12.d) and calls `0x40C270(self, 1000, 0, 0)` — drawn on the hero's feet origin, depth key 1000. `GRAB` keyframes are (dx −27, dy −47) 48×41 and the same for 48×39 [M], so the thief covers the hero's torso; mirroring follows the bit `0x8` it had at the grab (the clinging update never calls `0x414750`).
+- **Hero control effects: none [V].** The thief writes **no** hero global, state bit, position or velocity (§2.12.c scan: its only write outside itself is `dec 0x498F2C`), and nothing else in the executable references `0x424A30`/`0x424B40`. The hero keeps walking and jumping; the thief rides along. (Visible only as the overlay and the draining counter.)
+- **Per tick, update `0x424A30`:** `+0x98` − 1 while > 0, advance `GRAB`; then, **in this order**:
+  1. **Release** if any of: `+0xA4` = 0 (budget used up); hero hurt/contact timer `0x59E938` ≠ 0; dying `0x59C708` ≠ 0; **`SPIN` in the air `0x59F164` ≠ 0**; **post-landing spin counter `0x498F70` ≠ 0**; hero on a pad `0x52C568` ≠ 0 (`0x424A50`–`0x424A95`). So **the hero shakes it off with `SPIN`** (a second jump press in the air, §2.14.c), by being hurt, or by riding a `Jumppad`.
+  2. If the hero's coin counter `0x498F2C` is 0: keep holding until `+0x98` reaches 0, then release (`0x424A97`–`0x424AA8`) — at least **30 ticks** of clinging even with no coins.
+  3. Else, **only on ticks with `0x52C564 & 0xF` = 0 (every 16th tick)**: create a coin item with `0x42C240(thief)` (the same routine the `Moneybag` and `Pots` use, §2.12.c; at the thief's position, y − 16, clip `COIN`, `+0x84` = −1, collectable after a **40-tick delay**, `0x42C240`–`0x42C2DF`), set its velocity from the 8-entry table at `0x4645E8` indexed by `(++ +0x94) & 7`, then **`0x498F2C` −= 1 and `+0xA4` −= 1** (`0x424AB7`–`0x424B09`). If the pool cannot give an entity, nothing is taken that tick.
+  - **What is taken: 1 coin per 16 ticks, at most 10 per cling**; the counter is not clamped by the thief (it only runs while ≠ 0). A full cling on a rich hero is 10 coins over 145–160 ticks (≈ 2.4–2.7 s) [derived].
+  - **The flung coin [M table, V use]:** vx / vy (px/tick) by index 0…7 = (+1.375, −5.6875), (−0.4375, −5.5), (+1.125, −5.875), (−1.0, −6.0), (+0.5625, −5.4375), (−1.1875, −5.75), (+0.875, −6.125), (−1.4375, −5.625) (`0x4645E8[i·8]`, `0x4645EC[i·8] − 0x8000`; raw words `0x16000`, `0xFFFF9000`, … [M]). The coin then behaves as any coin item: gravity, bounces off the floor (vy := −5.0 at each landing, `0x42C931`), pick-up by touch after the delay (+1 on `0x498F2C`, `0x42C80F`). It leaves the world only through the item's own despawn window (class 2: outside cam ± 340 × 140 [derived, §2.13.f]). **The hero can take his coins back** and the **100th coin / extra-life rule applies as usual** (§2.12.c).
+- **Release** `0x424B0C`–`0x424B3B`: update := `0x424B70`, draw := none (default), vy := −4.0, vx := **+3.0 if the hero's vx `0x59F24C` > 0 else −3.0** (thrown forward along the hero's last motion). It falls from the hero's position and the chase resumes at once (the lunge cooldown `+0x90` still holds ≈ 20 ground ticks, so about 20 ticks after landing it can lunge again).
+- **Kill/shake rules, summarised [V]:** killable — **no**. Hittable while it walks or lunges (SPIN, `TUMB`, thrown helmet: knocked 2.5 / −4.0, a lunge in flight is broken), **not** while clinging. Shakeable while clinging — **yes, SPIN**, hurt, a pad. Reward — **none**. Damage to the hero — **none** (no `0x20`).
+
+#### §2.30.f Sounds, draw order, palette [V + M]
+
+- **Sounds:** `0x1D` at every `JUMP` start (`0x424CD0`); nothing on notice, grab, steal, release or hit. (The coin's own sounds, §2.16.)
+- **Draw order:** default draw, depth index `+0x60` = 2 (one step in front of the `Henchlemming`'s 1, §2.13.b) while free; depth key 1000 through `0x40C270` while clinging.
+- **Palette slot: 7** [M]: the three sprite chunks the `Thief` clips use (sprite bytes 69, 70, 71) carry `flags & 0x7FFF` = 7 (`ANIM` chunk flags `0x8007`, §2.11.e); the engine's placed-object path (PR #127, §2.24.c) draws a clip in its chunk's own slot, so a builder gets it for free if it resolves the slot per sprite.
+
+#### §2.30.g Builder list and known answers [derived, exact]
+
+Builder card **FL49-thief**, size **M–L** (one specialist-free builder card, ~300 lines `engine/thief.py` + ~25 tests; **no format work left**): reuse `enemies._landing_probe` (0x414450), `enemies` look-ahead (0x414510), the `moneybag.Coin` entity (add a `source="thief"` and the table velocities), the hit path in `hits.py` (add the thief as a target with knock-away instead of a defeat) and the `0x40C270`-style overlay draw at the hero's feet. Items:
+
+1. `thief.py`: placements `Thief` → entity with fields above; update order exactly §2.30.c; near test with the r = 100/160 hysteresis; wake/despawn per §2.13.f; clip rate rule.
+2. Cling: hero-position overlay (`GRAB`, slot 7), release rules (budget, hurt, dying, SPIN air/landing counter, pad), steal every 16th tick of the global tick counter `0x52C564` (engine tick count, not "ticks since grab"), coin table, release throw.
+3. `play`/`slice`: a `thief:` report line (state changes, coins taken) and a snapshot field.
+4. Do **not** add a kill, a reward or a hero slowdown.
+
+Known answers (synthetic; every number from the code above):
+
+- **Near:** thief (0, 0), same plane, hero (99, −10): near (r = 100: \|0 − 20 + 10\| = 10 < 50). Hero (100, −10): not near; with `+0x80` = 1 it is near again (r = 160). Hero (159, 0) with `+0x80` = 1: near; (160, 0): not. Hero y = thief y + 30 with r = 100: \|0 − 20 − 30\| = 50, not < 50: **not near**; y + 29: near.
+- **Chase:** grounded, near, hero 80 px to the right, vx = 0, no evade: vx = 0.0625 after tick 1, 1.0 after 16, **2.0 after 32** and stays; clip rate at 2.0 = 85, at vx 0.0625 = 32 (floor).
+- **Lunge:** `+0x90` = 0, dx = +31, hero y within 9, vx = +2.0 → vx 2.0, vy −3.0, `+0x8C` = 1, `+0x90` = 20; dx = +32 or dx = 0: no lunge; hero hurt (`0x59E938` ≠ 0): no lunge; `+0x90` = 5: no lunge.
+- **Airborne tick after the lunge:** clip `JUMP`, sound `0x1D` once (not again next tick), vx 2.0 − 1/64, vy −3.0 + 0.25.
+- **Grab:** `+0x8C` = 1, thief (100, 500), hero feet (104, 508): \|dx\| = 4, \|500 − 508 + 10\| = 2 → grab; hero (105, 508) or (104, 519) (\|500 − 519 + 10\| = 9 > 8): no grab; `+0x8C` = 0: no grab even when overlapping. After the grab: `0x10000` clear, hold 30, budget 10, cursor = x XOR y.
+- **Steal:** hero coins = 25, clinging from global tick 1 000 (`& 0xF` = 8): first coin at tick 1 008 (= 1 008 & 15 = 0), then 1 024, 1 040, … — the 10th at tick 1 152; coins 15; coin k has the table entry `(seed + k) & 7` (seed = x XOR y at the grab), delay 40, y − 16. With coins = 3: three coins at ticks 1 008, 1 024, 1 040, then **released at tick 1 041** (coins 0 and the hold timer, which reached 0 at tick 1 030, has expired). With coins = 1: one coin at 1 008, **released at tick 1 030** (the hold timer still runs). With coins = 0: released at tick 1 030, never earlier than 30 updates after the grab.
+- **Release by SPIN:** hero `0x59F164` = 1 on any tick of the cling → released that tick (before any coin that tick), vy −4.0, vx +3.0 if hero vx > 0 else −3.0. Same for `0x498F70` ≠ 0, `0x59E938` ≠ 0, `0x59C708` ≠ 0 and `0x52C568` ≠ 0.
+- **Hit:** `+0x54` = +1.5 → vx +2.5, vy −4.0, `+0x90` = 20, `0x10000` off; `+0x54` = 0 → vx −2.5.
+- **Pit:** y = (height_px − 240) + 280 + 1 → removed; y = (height_px − 240) + 280 → kept.
+- **Integration:** the slice report on the L1 route must show the thief walking toward the hero from x 2298 once the hero is within (2198, 2398) at feet y in (468, 568) and the first lunge only when the hero is 1…31 px ahead of it; the exact tick is an output of the engine, not an input here.
+
+#### §2.30.h What stays open (Q78)
+
+(a) A recording of the `Thief` in the original to compare speed, the lunge arc and the cling overlay (none exists; the maintainer's playtest is the only description); (b) the role of flag `0x80000` that the init sets (read by an entity loop at `0x431A57`; coins and freed lemmings carry it too) [H]; (c) the hit box of the `Thief` (the `NMY` record's box words, not read here); (d) whether `0x414770`'s hysteresis is meant as "notice" vs "lose interest" as a player sees it; (e) the other `Thief` placements (`BONUS`, `MEDIEVAL` planes 2–4) were only listed, their surroundings not simulated.
+
+### 2.31 What a lost life rebuilds: every placed object, and what survives (2026-12-07, FL48)
+
+Maintainer playtest 2026-12-07: "after dying we should reset pots, Moneybags and enemies, please verify with the game files." Method: read-only `objdump` of `LOMAX.EXE` (line reader over `40F530`–`40FB60`, `4123A0`–`412450`, `412450`–`4126A0`, `412B80`–`412C50`, `42BEE0`–`42C060`, `42CD00`–`42CD7C`, `40EC40`–`40ED4A`, `40EDC0`–`40EE40`, `42AA60`–`42AB9F`), a jump-table read at `0x42C048` and a read-only scan of every world's `GNMY` list for pots with placement flag bit 0 (integers only). Grades as §2.30. Everything here is code; **no recording of a respawn with objects before/after was compared**, the maintainer's sentence is the only observation.
+
+#### §2.31.a Verdict [V]
+
+**The maintainer is right, and the engine is wrong.** The original does not "reset" objects one by one: the level rebuild after a lost life (`0x40F670`, §2.10.c/§2.22) calls the spawn pass `0x4123A0`, which **frees every entity slot and clears every placement's "spawned" state**, so *every* placement-derived object is created again from the level data — hanging `Moneybag`s with their coins, closed `Pots` with their content, living `Henchlemming`s, ropes, pads, critters, the `Thief` — and everything that was a child of a placement (flying coins, lids, `ROCK`/`BOOM` pieces, pot items, freed lemmings and their hearts, death confetti) is gone. What survives is a short, explicit list of **hero-global counters** (§2.31.c) and the **respawn point** plus a handful of placement bits (§2.31.d). The engine's `GameState.respawn()` / the pit path in `_check_fail` reset only the hero, the entry lock, the helmet-in-flight and the camera (§2.31.f).
+
+#### §2.31.b The sequence and its timing [V code; derived ticks]
+
+| Step | What | VA |
+|---|---|---|
+| T | the hit (contact `0x412E30`) or the pit (`0x410216`–`0x410238`): death timer `0x59C708` := 300 | §2.22 |
+| T+49/50 | burst, lives − 1 (`0x4102AA`–`0x4102FB`), hero hidden (`0x4` on `0x59F258`) | §2.22.b |
+| T+149 | the `−64` transition starts (`0x52C5F4`) | §2.22.b |
+| **T+212** | the counter reaches 0 inside `0x40F530` (after the hero update, `0x404C79`): `0x405990` (display call; also `0x59F1DC` := 0), then **`0x40F670`** (rebuild) | `0x40F646`–`0x40F65D` |
+| in `0x40F670` | (1) stop two sound handles `0x4645CC`/`0x4645D0` (`0x40D840`), both := −1 (`0x40F6BF`–`0x40F6FC`); (2) lives = 0 or `0x59C748` ≠ 0 → only the rescan `0x40EC40(0)`; lives ≠ 0, `0x59C748` = 0 and the `Exit` flag `0x49C4B0` ≠ 0 → sub-level advance, world reload `0x40EB80(0)` and the rescan; on a plain death (lives ≠ 0, `0x59C748` = 0, `0x49C4B0` = 0) it **jumps over all of that** (`0x40F702`–`0x40F737`), so the respawn point `0x46AB44`/`0x46AB48` and the placements' low state bytes are kept (§2.10.b, §2.20.e); (3) `0x59C748` := 0; (4) a helmet in flight (`0x59E944` ≠ 0) is put back on the head if none is worn (`0x52C570` := 1, `0x40F741`–`0x40F753`); (5) **a pending 100-coin extra life `0x59E770` ≠ 0 grants it now** (lives + 1 if 0 < lives < 30, flag := 0, `0x40F75D`–`0x40F784`); (6) the hero build (below); (7) `0x40F420` (per-plane cell-bank words, purpose [H]); (8) **`0x4123A0`**, the spawn pass | `0x40F670`–`0x40FB5D` |
+| hero build | position, velocity, **entity flags `0x59F258` := 0 (this is what clears the hidden bit; §2.22.b's "store not traced" is closed [V], `0x40F8FD`)**, state `0x49C4C4` := 0, jump lockout, `0x59E938`/`0x59C708` := 0, `0x59F164`/`0x498F70` := 0 (no spin), `0x59E94C` := −1, **`0x59E944` := 0 (in-flight flag)**, `0x52C564` := 0 (the global tick counter restarts), `0x52C5F4` := 0, `0x59F174`, `0x59E75C`, `0x59F170` := 0, camera top := hero y − `0x464420`, `0x52C588`, input tables (`0x40F856`–`0x40FB40`) | |
+| **spawn pass `0x4123A0`** | zero the seven slot-occupancy words (`0x52C5A0`, `0x52C5AC`, `0x59E768`, `0x59F324`, `0x46ABB0`, `0x59F1F8`, `0x476DA8`: three 32/33-bit banks, each a used and an active word), the spawn phase `0x498F30` and the despawn phase `0x49B878`; write the **free marker `0x4D2` to `+0x60` of all 99 slots** (`0x46AC20` + 0x120·i, `0x4123D3`–`0x4123E7`); for **every placement of every plane**: `[node+0x14] &= 0xFF` (**clears the high byte = the "spawned" bit `0x8000` and the other run-time bits, keeps the low byte**, `0x412416`) and, if the placement has flag `0x4000`, spawn it now (`0x4126A0`) and set the spawned bit | `0x4123A0`–`0x41244C` |
+| next ticks | the ordinary window spawn `0x412450` (§2.13.f) re-creates every other placement as the camera window reaches it, one of four phases per tick; **it is not suppressed inside the screen margin** because `0x59F1DC` = 0 after `0x405990` and only becomes 1 when the fade-in counter passes 60 (`0x40F5BD`–`0x40F5C6`, **5 ticks** after the rebuild [derived]) — by then all four phases have run | `0x412450`–`0x41269C` |
+| the 60-tick lock | the `Start` (flag `0x4000`, spawned by the pass) takes the respawn branch (§2.20.e): hero at `0x46AB44`/`0x46AB48`, state 0, camera as on entry, fade-in +64, `+0x90` = 60 locked ticks, then sound `0x1A` and the banner | `0x42AAB9`–`0x42AB9F` |
+
+- **Why the spawned bit matters [V].** An entity detaches from its placement on a "never respawns" event by `+0x4` := 0 (a defeated `Henchlemming` `0x42CD18`; a hit `Moneybag` `0x428297`; a coin; a pit-released `Thief`) so the placement's spawned bit stays set and the window never re-creates it **within the life**. §2.13.g / §2.16 / §2.23 therefore say "never respawns" — that is true until the next rebuild, which clears the bit for every node (`0x412416`). Those sentences are corrected in place (§2.13.g, §2.14.h, §2.16.c, §2.22.b and §2.23).
+- **Which placements spawn in the pass itself:** those with flag `0x4000` (`0x41241C`). In L1: `Start` (0x4000), `Music` (0x4001), `Parallax` (0x4C00) [M, §2.12.b]; the `Music` cue therefore **runs again at every rebuild** (§2.12.b row `Music`; that the track restarts from its beginning is [H]).
+- **The `Generator` chain is re-armed [derived].** A generator is an ordinary node (flag `0x8000`, field 0): after the rebuild its spawned bit is clear, it re-spawns when the camera window reaches it and fires again when the hero is in its zone. Its children (flag `0x2000`) never spawn on their own, so after a death **the `Pots` at (521, 560), (1238, 464), (2032, 240) and the `Henchlemming` at (1018, 320) are absent until their `Generator` fires again**, even if the player opened or killed them before.
+- **Pit deaths [V]:** same timer and path (`0x410238`, §2.22); in a `BONUS` world a pit ends the level instead (§2.22.d).
+
+#### §2.31.c Table: what resets and what persists, per kind [V unless marked]
+
+| Kind | After a death | Evidence | Engine today (§2.31.f) |
+|---|---|---|---|
+| `Henchlemming` (killed or alive, any hop state, rest timer, facing) | **re-created at its placement**: init `0x42DD70` again (first rest x & 31, §2.13.b); a Generator-only one (flag `0x2000`) absent until its Generator fires | `0x4123A0`, `0x412416`, `0x42CD18` | ✗ keeps `killed`, `spawned`, hops |
+| freed lemmings, hearts, corpses (§2.23) | **gone** (entity pool cleared) | `0x4123D3`–`0x4123E7` | ✗ keeps `freed`, `lemming_fx` |
+| `Moneybag` | **hangs again** (`HANG`, swing from the first tick, §2.16.b), full; its flying coins gone; a bag that had burst and bounced is back | same | ✗ keeps bag state and `entities.coins` |
+| coins in flight / on the floor (any source, incl. the `Thief`'s) | **gone** (not re-collectable) | same | ✗ keeps `entities.coins` |
+| `Pots` (closed/opened/emptied/shattered), flag-`0x2000` pots | **closed again with the original content** (p1) — except the one-time pots below; flag-`0x2000` pots follow their Generator | `0x42BEE0` init | ✗ keeps `state`, `exists`, `generated` |
+| pot lids, `ROCK`/`BOOM` pieces, flying `HELM`/`UP` | **gone** | same | ✗ keeps `lids`, `pot_items` |
+| `Generator` | **re-armed** (spawned bit cleared); spawns its chain again | `0x412416`, `0x42D0D0` | ✗ keeps `generated` |
+| `Rope`, `Jumppad`, `Lorock` (incl. its text/bubble), ambient critters (`Beestjes`, `Ufos` children), `Thief`, `Parallax`, `Music` | **re-created at the placements** (initial pose/animation, timers 0); the wizard's re-arm is the normal one (§2.18) | same | ✗ keeps them (critters have their own stream) |
+| `Revive` touched | **stays touched** (low byte of `[node+0x14]` survives; init picks `ZWEI`, §2.10.b); `0x46AB44`/`0x46AB48` respawn point kept | `0x412416` (`&= 0xFF`), `0x42777C`, `0x40F70F`–`0x40F737` | ✓ |
+| the hero's clip, vx/vy, state bits, spin, hurt/death timers, jump lockout, `0x59E94C`, hidden flag | **reset** | hero build | ✓ (`Player(...)`, timers) |
+| camera | **re-seated**: top := hero y − 160 and x by the usual rule (§2.20.e) | `0x40FA85`–`0x40FA8C`, `0x42AB43`–`0x42AB51` | ✓ `CameraRig.snap` |
+| the 60-tick input lock, banner, fade, open trapdoor `ZWEI` | **replayed in the respawn form** (§2.20.e) | `0x42AAB9` | ✓ (FL30/FL38) |
+| global tick counter `0x52C564` | **restarts at 0** — every "every 16th tick" rule (the `Thief`'s steal, the ledge probe, §2.30) restarts its phase | `0x40FA0D` | ✗ keeps counting [H: engine tick count] |
+| `rand()` state (`0x43AAD0`, per-thread word `+0x14`) | **not re-seeded** (the rebuild's own call list, `0x40F670`–`0x40FB5D`, has no seed routine [V]; the handler inits run by the spawn pass were not scanned [H]) | scan | n/a (engine has own streams) |
+| **coin counter `0x498F2C`** | **persists** (the rebuild range has no store to it; HUD mod-100 store-back only) | scan `0x40F670`–`0x40FB5D` | ✓ |
+| **freed-lemming counter `0x52C5A8`, bonus flag `0x59C718`, HUD flash `0x52C700`** | **persist** | scan | ✓ (`freed_lemmings`, `bonus_flag`) |
+| **lives `0x52C56C`** | − 1 at the burst (`0x4102FB`); + 1 at the rebuild if a 100-coin life is pending (`0x59E770`) | `0x40F75D`–`0x40F775` | ✓ −1; ✗ the pending +1 is not modelled [H] |
+| **worn helmet `0x52C570`**, **spare `0x59F1E4`**, weapon selection `0x52C58C`, **six weapon counts** (`0x49C4C0`, `0x59F1E0`, `0x59F320`, `0x46ABB8`, `0x4777D4`, `0x52C544`) | **persist** (a contact death needs no worn helmet and none in flight, §2.14, so the helmet is 0 then); a helmet *in flight* returns to the head (`0x40F741`) — reachable by a **pit death** (it does not test the helmet) or an `Exit` while it is thrown | scan, `0x40EDC0` reset only at a new game | ✓ (`_return_helmet`) |
+| **one-time pots** (placement flag bit 0, e.g. `0x2001`; p1 = 0 helmet pot, p1 = 2…7 weapon pots) | **do not reappear if the hero already holds the item**: the init (`0x42BEE0`–`0x42BFB8`) tests the node's persistent bit 0 (set the first time the pot is created, `0x42BFB8`): p1 = 0 and a worn helmet (`0x52C570`) or in-flight helmet (`0x59E944`), or p1 = 2…7 and the matching weapon count ≠ 0 (jump table `0x42C048` → `0x46ABB8`, `0x4777D4`, `0x52C544`, `0x49C4C0`, `0x59F1E0`, `0x59F320` for p1 = 2…7) **and** the bit set → the entity is released at once; otherwise created normally. **No L1 pot has flag bit 0** (§2.31.e), so in L1 every pot reappears | `0x42BEE0`–`0x42BFBC`, `0x42C048` | ✗ (no pot rebuild at all) |
+
+#### §2.31.d What the placements' low state byte keeps [V; scope M]
+
+`[node+0x14] & 0xFF` survives a death and is zeroed only by the full rescan `0x40EC40(0)` (new level load, `Exit`, lives = 0 continue; `0x40ED8B`). Writers of that low byte found in the handlers: the **`Revive`** (bit 0, touched), the **`Start`** (bit 0, set on the after-`Exit` walk-in `0x42AA81`, tested on a respawn `0x42AB57`: a `Start` whose bit is set stays hidden on the respawn branch, §2.12.b), the **`Pots`** one-time bit (`0x42BFB8`), and three writers at `0x42125F`–`0x4212A1` and `0x429485` (not placed in L1; roles [H]). Nothing else stores a persistent bit per placement [V by scan of `0x420000`–`0x437000` for `+0x14`/`+0x15` stores].
+
+#### §2.31.e Measurement behind the one-time pots [M]
+
+All worlds, all planes, `GNMY` `Pots` with flag bit 0: **90 of 268** (`BONUS` 18, `ED` 8, `HAUNTED` 22, `MEDIEVAL` 25 — planes 5, 6, 7 only, `VILLAGE` 8, `WEST` 9 [M]); p1 ∈ {0, 2, 3, 4, 5, 6, 7} (0 = the helmet pot, 2…7 = the weapon pickups `p1 − 2`, §2.25.b). §2.25.b already read this gate ("created once", FL39); what is new here is that the bit lives in the low byte that **survives** a death, so the gate is exactly what decides whether such a pot returns. L1 (`MEDIEVAL` plane 0) has three pots, flags `0x2000` ×3, p1 = 0, −5, 0 → **none is one-time**; they all reset. The init also requires the type record's word `+0x1A` ≥ 1 (`0x42BEFA`, §2.25.b); what that word means is not identified [H] (Q79 c).
+
+#### §2.31.f The engine today [V by reading `engine/state.py`, `entities.py`, `enemies.py`, `hits.py`, `moneybag.py`]
+
+**Since FL49 the engine rebuilds** (`GameState.rebuild_level()`, called by `respawn()` and the pit path). The ✗ marks of §2.31.c and the bullets below describe the engine before FL49. Still not modelled [H]: the pending 100-coin life, the restart of the spawn/despawn phases (the engine keys them on `tick_count`; no 16-tick rule exists yet), the 5-tick window exclusion and the type word `+0x1A`. Pots have no camera-window spawn in the engine, so a non-`Generator` one-time pot counts as created from the level start. For the one-time gate, `p1` = 2…7 reads `weapon_counts` index 3, 4, 5, 0, 1, 2 (the jump-table words in the `0x466830` order, §2.14.f) [derived].
+
+- `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none yet).
+- `contact.py:80` lists "enemy reset on respawn" as an `[H]` gap; it is now `[V]` and applies to **all** kinds above.
+- `Entities.revives`/`touched_revive`, coins, lives, freed counter, bonus flag, weapons and helmet already persist ✓.
+- The engine's pit path respawns **immediately** (no 212-tick delay); the contact path respawns at its modelled T+214 [derived]. Both go through `respawn()`.
+
+#### §2.31.g Builder list and known answers [derived]
+
+Builder card **FL50-rebuild**, size **M** (one function plus tests; no new data): a `GameState.rebuild_level()` called from `respawn()` and the pit path, and from nothing else.
+
+1. Rebuild every list from `level` exactly as `new_game_state` does (`new_enemies`, `new_pots`, `new_generators`, `new_ropes`, `new_jumppads`, `new_moneybags`, `new_lorocks`, critters, later the `Thief`), **keeping** `entities.revives` and `touched_revive`, `entities.exits`; clear `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `generated`, the ROCK/BOOM particles, the projectile.
+2. Keep the hero-global counters of §2.31.c; restart the global tick phase used by the 16-tick rules (§2.30) at the rebuild tick; apply the pending-1-up rule if the engine models `0x59E770`.
+3. One-time pots: carry a per-placement `persist_bit` through the rebuild; skip re-creating a flag-bit-0 pot when its item is already owned (rule in the table). No L1 data exercises it, so test it on a synthetic placement list.
+4. Wake: after a rebuild the window spawn is **not** limited by the `0x59F1DC` exclusion for the first 5 ticks (engine already does not model the exclusion, `enemies.py:248`); keep it unmodelled and say so in the report.
+5. `slice` report: one `rebuild:` line at the rebuild tick listing counts re-created per kind.
+
+Known answers (synthetic fixtures or the L1 placement list; every number from §2.31.b/c):
+
+- **Enemies:** kill the `Henchlemming` at (2115, 265), die, respawn: after the rebuild `enemies[i].killed` is False for all 8 placements, the one at (1018, 320) is **not spawned** until the (1231, 336) `Generator` has fired again, and the freed-lemming counter is unchanged (e.g. 1 before and after).
+- **Pots:** open the pot at (521, 560) (its `Generator` at (424, 560) fired), die: the pot is closed with p1 = 0 only after the generator fires again; the pot at (2032, 240) likewise; coin counter unchanged.
+- **Moneybag:** hit the bag at (2104, 304) (3 coins released, bag falling), die: the bag hangs again at its placement, `entities.coins` is empty, `coin_counter` unchanged.
+- **Thief (after FL49):** clinging with 4 coins taken, die: the coins stay on the floor? **No** — they are entities, so they are gone with the rebuild; the counter stays at the value after the steals.
+- **Persistence set:** lives 3 → 2 at the burst; coins 7 → 7; helmet worn at a contact death → impossible (a worn helmet prevents it); helmet in flight at a pit death → worn after the rebuild; weapon counts (1, 0, 0, 0, 0, 0) unchanged; `touched_revive` unchanged and the hero stands on that `Revive`.
+- **One-time pot (synthetic):** placement flags `0x2001`, p1 = 3, weapon count `0x4777D4` = 0 → created and bit set; picked up (count 1), die: not created; count 0 again (cannot happen in play, test only) → created. p1 = 0 with the helmet worn: not created; without: created.
+- **Timing:** hit at tick T: `lives` − 1 at T+49 or T+50 (§2.22.b), transition starts T+149, rebuild T+212, control T+212 + 60 + the banner (§2.20.e); a pit death follows the same ticks (§2.22.d). The spawn pass runs in tick T+212 itself, so the hero stands and the `Start` entities exist on the first tick after the rebuild.
+
+#### §2.31.h What stays open (Q79)
+
+(a) A recording of a respawn that shows an opened pot and a killed enemy back (none exists); (b) the purposes of `0x40F420` and the two stopped sound handles (`0x4645CC`/`0x4645D0`: does the music restart on the `Music` placement's re-spawn?); (c) the meaning of the type record's word `+0x1A` that gates the one-time pots (§2.25.b) and the three other writers of the placements' low byte (`0x42125F`–`0x4212A1`, `0x429485`); (d) whether the count of 99 entity slots is the pool's real size (derived from the loop bounds `0x46AC20`–`0x471B80`); (e) the first-5-ticks window claim is derived from the counter arithmetic, not from a trace.
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 

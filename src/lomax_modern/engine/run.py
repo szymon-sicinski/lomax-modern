@@ -42,7 +42,14 @@ from .moneybag import coins_line, moneybags_report
 from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
-from .state import POSE_PHASE, GameState, new_game_state, pose_rate_px256, select_clip
+from .state import (
+    POSE_PHASE,
+    GameState,
+    new_game_state,
+    pose_rate_px256,
+    rebuild_report,
+    select_clip,
+)
 
 #: A script turns the current tick and state into one tick of input.
 InputScript = Callable[[int, GameState], Input]
@@ -188,6 +195,8 @@ class SliceReport:
     #: FL35: the ``death: burst at tick N, 96 particles`` / ``death: hero hidden at tick N``
     #: lines (:func:`lomax_modern.engine.confetti.death_report`); empty without a burst.
     death: str = ""
+    #: FL49: the ``respawn: rebuild`` lines (:func:`lomax_modern.engine.state.rebuild_report`).
+    rebuild: str = ""
     #: The ``attacks:`` block (:func:`lomax_modern.engine.attack.attack_report`).
     attacks: str = ""
     #: FL41 (§2.26): the ``slope:`` lines (peak ``|vx|`` per slope class seen) and the
@@ -331,6 +340,8 @@ class SliceReport:
             lines.append(self.contacts)
         if self.death:
             lines.append(self.death)
+        if self.rebuild:
+            lines.append(self.rebuild)
         if self.attacks:
             lines.append(self.attacks)
         if self.slope:
@@ -619,6 +630,7 @@ def run_slice(
         enemies=enemies_report(state),
         contacts=contact_report(state),
         death=death_report(state),
+        rebuild=rebuild_report(state),
         attacks=attack_report(state),
         slope=_slope_report(slope_peaks, tumb_spans),
         helmet=helmet_report(state, start_helmet=start_helmet),

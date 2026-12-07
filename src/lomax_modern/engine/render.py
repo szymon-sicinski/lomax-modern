@@ -43,6 +43,7 @@ from .backdrop_geom import (
     scroll_map_params,
     trunc_div,
 )
+from .boom import draw_booms
 from .confetti import draw_burst
 from .contact import hero_blink_hidden
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
@@ -403,8 +404,8 @@ def draw_pots(fb: Framebuffer, level, state, palette, cam_x: int, cam_y: int) ->
 
     A closed pot draws ``poses[hop_pose]`` at the hop y (FL38/FL40, §2.25.g); opened
     pots (state 1/2) draw pose 0 (the open pot) at their post-hit y; the lid
-    flight is :func:`pot_hop.draw_lids`.  BOOM debris is not drawn [H].  Nothing is drawn
-    without the clip or once shattered.
+    flight is :func:`pot_hop.draw_lids`, the shatter debris :func:`boom.draw_booms`.  Nothing
+    is drawn here without the clip or once shattered.
     ``palette`` is a palette or a :func:`slot_palettes` map; the clip's own slot is used.
     """
     clip = level.pot_clip
@@ -891,6 +892,7 @@ def render_tiles(
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
     draw_pots(fb, level, state, palettes, cam_x, cam_y)
     draw_rocks(fb, level, state, palettes, cam_x, cam_y)  # FL40: in front of the pot
+    draw_booms(fb, level, state, palettes, cam_x, cam_y)  # FL47: no ground clip
     draw_pot_items(fb, level, state, palettes, cam_x, cam_y)
     draw_lids(fb, level, state, palettes, cam_x, cam_y)  # FL38: in front of the pot
     draw_moneybags(fb, level, state, palettes, cam_x, cam_y)

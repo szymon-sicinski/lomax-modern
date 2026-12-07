@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable, Iterator
 
 from . import scaler
+from .input import scancode_key
 
 __all__ = [
     "MISSING_SDL2_MESSAGE",
@@ -75,6 +76,8 @@ _SDL_EVENT_SIZE = 56
 #: ``SDL_KeyboardEvent.keysym.sym``: type(4)+timestamp(4)+windowID(4)+
 #: state/repeat/padding(4) = 16, then ``SDL_Keysym`` scancode(4) -> sym at 20.
 _KEY_SYM_OFFSET = 20
+#: ``SDL_KeyboardEvent.keysym.scancode`` (``int32``), the physical key.
+_KEY_SCANCODE_OFFSET = 16
 #: ``SDL_KeyboardEvent.repeat`` — the ``Uint8`` immediately after ``state`` and
 #: just before ``keysym``; non-zero for a synthetic key-repeat, so a caller can
 #: keep a held key from re-edging the press set.
@@ -162,6 +165,9 @@ class _SDL2:
         lib.SDL_Quit.restype = None
         lib.SDL_GetError.argtypes = []
         lib.SDL_GetError.restype = ctypes.c_char_p
+        if hasattr(lib, "SDL_GetKeyName"):
+            lib.SDL_GetKeyName.argtypes = [ctypes.c_int32]
+            lib.SDL_GetKeyName.restype = ctypes.c_char_p
 
     # -- error / lifecycle ---------------------------------------------------
 
@@ -233,6 +239,12 @@ class _SDL2:
 
     def poll_event(self, event_buf: object) -> int:
         return self._lib.SDL_PollEvent(event_buf)
+
+    def key_name(self, key_sym: int) -> str:
+        """``SDL_GetKeyName``, or ``""`` when SDL has no name for the key."""
+        get_name = getattr(self._lib, "SDL_GetKeyName", None)
+        name = get_name(key_sym) if get_name is not None else None
+        return name.decode("utf-8", "replace") if name else ""
 
     def set_window_title(self, window: int, title: str) -> None:
         self._lib.SDL_SetWindowTitle(window, title.encode("utf-8"))
@@ -336,6 +348,11 @@ def _decode_key_event(raw: bytes) -> tuple[int, int, int]:
     key_sym = struct.unpack_from("<i", raw, _KEY_SYM_OFFSET)[0]
     repeat = raw[_KEY_REPEAT_OFFSET]
     return event_type, key_sym, repeat
+
+
+def _decode_key_scancode(raw: bytes) -> int:
+    """``keysym.scancode`` of a key ``SDL_Event``."""
+    return struct.unpack_from("<i", raw, _KEY_SCANCODE_OFFSET)[0]
 
 
 def _decode_event(raw: bytes) -> tuple[int, int]:
@@ -459,6 +476,8 @@ class Window:
         self._pixels = ctypes.create_string_buffer(self._byte_count)
         self._event_buf = ctypes.create_string_buffer(_SDL_EVENT_SIZE)
         self._held: set[int] = set()
+        #: ``(event_type, sym, scancode, repeat)`` seen by the last ``poll_input``.
+        self.last_key_events: list[tuple[int, int, int, int]] = []
         self._title = title
         self._window: int | None = None
         self._renderer: int | None = None
@@ -503,8 +522,11 @@ class Window:
         ``pressed`` is the subset whose ``SDL_KEYDOWN`` landed this tick (key
         repeats filtered out, so a held key never re-edges).  ``quit`` is
         ``True`` when the window was closed (``SDL_QUIT``) or Esc was pressed.
+        Each key is in the sets twice: as its keysym and as its
+        :func:`~lomax_modern.input.scancode_key`.
         """
         events: list[tuple[int, int, int]] = []
+        self.last_key_events = []
         quit_ = False
         while self._sdl.poll_event(ctypes.byref(self._event_buf)) != 0:
             event_type, key_sym, repeat = _decode_key_event(self._event_buf.raw)
@@ -514,10 +536,17 @@ class Window:
                 quit_ = True
                 break
             if event_type in (SDL_KEYDOWN, SDL_KEYUP):
+                scancode = _decode_key_scancode(self._event_buf.raw)
                 events.append((event_type, key_sym, repeat))
+                events.append((event_type, scancode_key(scancode), repeat))
+                self.last_key_events.append((event_type, key_sym, scancode, repeat))
         held, pressed = fold_key_events(events, self._held)
         self._held = set(held)
         return held, pressed, quit_
+
+    def key_name(self, key_sym: int) -> str:
+        """SDL's name for a keysym (``""`` when it has none)."""
+        return self._sdl.key_name(key_sym)
 
     def set_title(self, title: str) -> None:
         self._title = title

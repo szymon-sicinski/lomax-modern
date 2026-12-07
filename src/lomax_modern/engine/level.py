@@ -956,6 +956,11 @@ def load_rock_clip(main_world_path: str | Path) -> SpriteClip | None:
     return _load_krug_item_clip(main_world_path, "Krug", "ROCK")
 
 
+def load_boom_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Krug`` ``BOOM`` (the 7 pieces of a shattered pot, §2.29; pose i = piece i) or ``None``."""
+    return _load_krug_item_clip(main_world_path, "Krug", "BOOM")
+
+
 def load_pot_item_clip(main_world_path: str | Path, tag: str) -> SpriteClip | None:
     """``Items`` ``HELM`` / ``UP`` (the flying pot contents, §2.25.c; one pose per keyframe [H])."""
     return _load_krug_item_clip(main_world_path, "Items", tag)
@@ -1165,6 +1170,7 @@ class Level:
     lid_clip: SpriteClip | None = None
     #: FL40 (§2.25.e/c): ``Krug`` ``ROCK`` (the burst's chunks) and ``Items`` ``HELM`` / ``UP``.
     rock_clip: SpriteClip | None = None
+    boom_clip: SpriteClip | None = None
     helm_item_clip: SpriteClip | None = None
     up_item_clip: SpriteClip | None = None
     #: FL35 (§2.22.c): ``PLOP`` (``Hero``) and ``CON1``-``CON8`` (``Confetti``) by tag; empty
@@ -1551,6 +1557,7 @@ def load_level(
         pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
         lid_clip=load_lid_clip(source.parent / "MAIN.WLD"),
         rock_clip=load_rock_clip(source.parent / "MAIN.WLD"),
+        boom_clip=load_boom_clip(source.parent / "MAIN.WLD"),
         helm_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "HELM"),
         up_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "UP"),
         burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
