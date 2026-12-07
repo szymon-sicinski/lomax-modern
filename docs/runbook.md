@@ -176,14 +176,22 @@ the same SDL2 window as `window` but reads the keyboard every tick, so you move
 and jump live at the engine's 60 Hz. `present`, `slice` and `window` remain
 scripted (walk right, jump periodically) — they never read the keyboard.
 
-The default mapping (arrow keys and WASD):
+The default mapping (arrow keys and WASD; `play` prints it at start):
 
 | Action | Keys |
 |---|---|
 | Move left | ← or `A` |
 | Move right | → or `D` |
-| Jump | Space, ↑ or `W` |
+| Jump | Space (original layout: `W`) |
+| Spin | jump again in the air |
+| Throw helmet | `E` |
+| Run | Right Ctrl |
 | Duck (crouch) | ↓ or `S` |
+| Climb rope | ↑ or `W` |
+
+The throw needs a worn helmet (in L1 from a `Pots` pot). `--keys original`
+switches to the retail layout: arrows only to move, climb and duck, `W` to jump,
+`E` to throw, Right Ctrl to run.
 
 - **Left/right are level-triggered** — hold to move, and holding both sides at
   once is neutral. **Jump is level-triggered** — it is the held button: the

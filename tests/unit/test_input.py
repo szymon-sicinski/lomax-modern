@@ -13,14 +13,21 @@ import pytest
 from lomax_modern.engine.entities import Input
 from lomax_modern.input import (
     DEFAULT_KEYMAP,
+    ORIGINAL_KEYMAP,
+    SDLK_DOWN,
     SDLK_LEFT,
+    SDLK_RCTRL,
     SDLK_RIGHT,
     SDLK_SPACE,
     SDLK_UP,
     SDLK_a,
     SDLK_d,
+    SDLK_e,
+    SDLK_s,
     SDLK_w,
     Keymap,
+    controls_hint,
+    keymap_for,
 )
 
 
@@ -163,3 +170,64 @@ def test_default_keymap_returns_neutral_for_empty_every_time() -> None:
     keymap = _default()
     for _ in range(3):
         assert keymap.update(set(), set()) == Input()
+
+
+# ---------------------------------------------------------------------------
+# Throw (E), the original layout and the controls line (§2.28)
+# ---------------------------------------------------------------------------
+
+
+def test_e_throws_and_is_level_triggered() -> None:
+    keymap = _default()
+    assert keymap.update({SDLK_e}, {SDLK_e}) == Input(throw=True)
+    assert keymap.update({SDLK_e}, ()) == Input(throw=True)  # still held next tick
+    assert keymap.update((), {SDLK_e}) == Input()
+
+
+def test_default_keeps_every_old_binding() -> None:
+    keymap = _default()
+    for key in (SDLK_DOWN, SDLK_s):
+        assert keymap.update({key}, ()) == Input(down=True)
+    assert keymap.update({SDLK_RCTRL}, ()) == Input(run=True)
+    assert keymap.update({SDLK_SPACE}, ()) == Input(jump=True)
+    assert keymap.update({SDLK_w}, ()) == Input(up=True)
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        (SDLK_w, Input(jump=True)),
+        (SDLK_e, Input(throw=True)),
+        (SDLK_RCTRL, Input(run=True)),
+        (SDLK_LEFT, Input(left=True)),
+        (SDLK_RIGHT, Input(right=True)),
+        (SDLK_UP, Input(up=True)),
+        (SDLK_DOWN, Input(down=True)),
+        (SDLK_SPACE, Input()),
+        (SDLK_a, Input()),
+        (SDLK_d, Input()),
+        (SDLK_s, Input()),
+    ],
+)
+def test_original_layout(key: int, expected: Input) -> None:
+    assert Keymap.original().update({key}, {key}) == expected
+
+
+def test_keymap_for() -> None:
+    assert keymap_for("default") == Keymap.default()
+    assert keymap_for("original") == Keymap.original() == ORIGINAL_KEYMAP
+    with pytest.raises(ValueError):
+        keymap_for("junk")
+
+
+def test_controls_hint() -> None:
+    assert controls_hint("default") == (
+        "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
+        "Right Ctrl run, Down/S duck, Up/W climb rope, Esc quit"
+    )
+    assert controls_hint("original") == (
+        "controls (original layout): arrows move, W jump (again in air = SPIN), "
+        "E throw helmet, Right Ctrl run, Down duck, Up climb rope, Esc quit"
+    )
+    with pytest.raises(ValueError):
+        controls_hint("junk")
