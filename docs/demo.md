@@ -291,6 +291,6 @@ GIF; the frame advances because the engine ticks, not because anyone is
 playing, and none of these commands listen to the keyboard. Interactive
 keyboard play ships separately as `lomax-modern play` (runbook §5); audio is
 the M6 milestone, and the installed data carries no music track at all — the
-presenter is silent and will stay silent until the audio layer exists. This is
+presenter is silent (`play` alone has sound effects and optional CD music). This is
 also not a shipped game, not a patched executable, and not a fork of any other
 project: it reads your unpacked copy, writes its own output, and stops.
