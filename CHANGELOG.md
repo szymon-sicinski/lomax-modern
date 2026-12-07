@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Research FL45 (docs only, §2.29, Q77): the empty pot's shatter is the pot itself turning into 7 `BOOM` pieces (`0x430690`/`0x430840`/`0x4308F0`): launch law, gravity 0.1875, no ground clip, lifetime, odd-x coin, 40-update delay, `SPIN`/`TUMB`/projectile hitters; builder list and known answers.
 - Hero helmet hurt (FL43, §2.27): `OUCH` is one-shot (holds pose 2) and ends at touchdown, which negates
   the 180-tick timer (input live again, `LND1` via state bit 0x2, counts up to 0, contact still skipped);
   facing is frozen in flight; the hero blinks (`blink_frames`, `hero_blink_hidden`) while the timer is

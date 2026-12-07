@@ -2982,7 +2982,7 @@ only when a clip does not resolve.
   hitter's vx), sound `0x1C`, then `0x430690(self, 0x1400)` turns it into
   `BOOM` debris (clears `0x10000` and `0x80000`, depth 2, update `0x430840`,
   draw `0x4308F0`) (`0x42C575`–`0x42C5DB`, `0x4306E1`–`0x430833`); the
-  debris's removal is [H]. The `Pots` init's "skip a helmet
+  debris (7 pieces, own update `0x430840`) is §2.29. The `Pots` init's "skip a helmet
   pot when the hero already has a helmet" rule (`0x42BEFA`–`0x42BFB8`)
   applies only to placements with flag bit `0x0001`; L1's three have
   `0x2000` [M] → not applied.
@@ -6039,7 +6039,7 @@ hero 0) [M].
 - **Second hit (shatter)** is §2.14.h (sound `0x1C`, `BOOM`). New [M]: `BOOM` is **one pose of 7
   pieces**, all slot 6; (sprite step, dx, dy, w×h): (12, −2, −14, 16×11), (11, −12, −17, 16×12),
   (9, 1, −27, 20×24), (8, −14, −16, 20×15), (7, −16, −27, 20×22), (10, −15, −13, 20×14), (13, −4,
-  −11, 20×12, last). The pieces' motion is `0x430840`, not read here (Q71).
+  −11, 20×12, last). The pieces' motion is `0x430840` (§2.29).
 
 #### §2.24.c Palette slot per clip: measured vs the engine [M]
 
@@ -6610,6 +6610,44 @@ Recording [M, `vC_hurt_loop.webm`, 9.4 s, window title `fps=48.4`]: from t ≈ 6
 #### §2.27.d What stays open (Q75)
 
 (a) The hit instant and in-air duration of the recording (needs a tick-stamped capture); (b) a hurt while standing on a slope (same floor test, not run); (c) the order of the touchdown negation against the `0x4100D0` decrement (± 1 tick); (d) the retail blink count (needs a retail capture).
+
+### 2.29 The empty pot's shatter: the `BOOM` debris `0x430690` (2026-12-07, FL45)
+
+Maintainer playtest 2026-12-05: "after attacking an empty pot there should be an animation of breaking it; currently it just disappears." Evidence: `LOMAX.EXE` disassembly (`objdump -d -M intel`, line reader `r.py lo hi` over `42c2e0 42c5ea`, `430690 4309e9`, `413e40 413fdf`, `412d10 412d5e`, `413a80 413aa3`) and a read-only probe of `MAIN.WLD` `Krug.BOOM` (integers only). Graded [V] (read in code), [M] (measured from the data file), [derived]. Closes the "removal is [H]" of §2.14.h and the `0x430840` part of Q71.
+
+#### §2.29.a Verdict [V unless marked]
+
+- **The pot itself becomes the debris; it is a sibling of the `ROCK` burst (§2.25.e), not the same routine.** `0x430690(pot, 0x1400)` is called from the shatter tail (`0x42C5D5`–`0x42C5DB`, after sound `0x1C` `POTBREAK` requested **by the pot** at `0x42C5CD`) and from 8 other sites (§2.12.b). No entity is created: it clears flags `0x10000` and `0x80000` (`0x4306E1`: no longer hittable) and `0x20` (`0x430816`–`0x430829`), sets depth `+0x60` := 2, resets the clip to `BOOM` (`0x416140`), update `+0x18` := `0x430840`, draw `+0x1c` := `0x4308F0`. Despawn class stays 2 (set at the first hit).
+- **The body disappears on that very tick; there is no "broken pot" pose.** The pot's old draw is replaced. `BOOM` is **one pose of 7 pieces** (§2.24.b) and they are the open pot's own silhouette cut up [M]: sprite byte 93 (bank `Krug`, slot 6), (step, dx, dy, w×h): (12, −2, −14, 16×11), (11, −12, −17, 16×12), (9, 1, −27, 20×24), (8, −14, −16, 20×15), (7, −16, −27, 20×22), (10, −15, −13, 20×14), (13, −4, −11, 20×12); together x −16…+21, y −27…+1 around the pot's x/y, the open pot's own 36×28 box at (−15, −27) (`CLAY` keyframe 1) [M, probe]. So the visual is **the pot falling apart into its own 7 pieces**, no new art.
+- **Particles.** Only the **first pose** is read (the loop ends at flag `0x80`, `0x43080E`), one particle per keyframe whose sprite byte and step are non-zero → **7**, in keyframe order, in one 8-slot block of the 32-block pool (`0x412D10`; pool empty → 0 particles, removed on the first draw). Per particle **2 draws of the shared LCG `0x43AAD0`, vx then vy** (`0x4307AE`–`0x430804`):
+  - x = (pot x + dx) << 16, y = (pot y + dy) << 16 (`0x430794`–`0x4307AB`); the sprite's **top-left** is the particle position.
+  - vx = ((r & 31) << 13) − 2.0 + trunc(hvx / 3) → **−2.0 … +1.875** in steps of 0.125 **plus a third of the hitter's vx** (`0x4307BD`–`0x4307DB`; `idiv` truncates toward 0). `hvx` is `+0x54`, written by `0x413E40` only on a **hero** SPIN/TUMB overlap (`0x413F43`/`0x413FB7`); a projectile hit (`0x20000` mark) returns earlier and leaves the stale `+0x54` of the first hit (or 0) [V by branch].
+  - vy = (−50 − (r & 31)) · `0x1400` / 65536 → **−3.90625 … −6.328125**, steps 0.078125 (same law as `ROCK`; `0x46441C` = 0 in the file, else ×5/4).
+- **Per tick** (`0x430840`, all particles, no timer): `vx := approach(vx, 0, 0x100)` (1/256 px/tick, `0x413A80`), then `vy += 0x3000` (**0.1875**; `0x4400` if `0x46441C` ≠ 0), then `x += vx`, `y += vy`.
+- **Draw** (`0x4308F0`): each piece through `0x40AA70` with clip argument `0x4E20` = **no ground clip** (unlike `ROCK`: whole from tick 0, in front of and below the terrain). Order within the bucket = submission order, later in front [H, as §2.25.e].
+- **Lifetime.** Same rule as `ROCK`: the entity removes itself (`0x412B80`, `0x4309D9`) on the first draw pass in which **no piece drew non-zero**, i.e. all are outside x ∈ [−32, 352], y ∈ [−32, 272] (§2.25.e). [derived] a piece launched at vy −3.9 is back at its start y on tick 41; the debris is gone after roughly **60–90 ticks** (screen-dependent).
+- **Odd-x coin [V].** Before the debris (`0x42C59D`–`0x42C5C3`): if the pot's x is odd (`[+0x3c] & 1`) `0x42C240` creates one coin (§2.14.h) with vx = 2·`hvx` / 3, vy −6.0, **in the same tick** as the debris; even x → no coin.
+
+#### §2.29.b Preconditions [V; derived where marked]
+
+- **Timing.** The first hit (`0x42C067`) sets `+0x80` := 40 and the update `0x42C2E0`, whose tail `0x42C575` runs **every tick**: it decrements `+0x80` while > 0 and only when it is 0 tests `0x413E40` (`0x42C58E`–`0x42C59B`; the tick that decrements to 0 tests at once). [derived] The earliest shatter is the **40th `0x42C2E0` update after the hit tick**. A hero hit before that is simply not tested; a projectile's `0x20000` mark stays set until `0x413E40` consumes it (`0x413E5E`), so a helmet that landed during the delay breaks the pot on the first tick after it [derived from the order of the tests].
+- **Not tied to the release.** The release (§2.25.c) takes ~7–26 ticks, so it has happened by the 40th in every normal case; the shatter path does not test it. A pot whose content is already −200 (`0x42C36D`) skips the release but keeps the delay.
+- **Who breaks it** (`0x413E40`): (a) anything that set the `0x20000` mark (the thrown helmet, §2.14.e); (b) the hero while his clip is **`SPIN` or `TUMB`**, same plane, boxes overlapping, `0x52C568` = 0 (`0x413E97`–`0x413FD6`). Walking does nothing. The pot must still have `0x10000` (set at init, kept by the first hit).
+
+#### §2.29.c Recordings [M]
+
+None of the maintainer's originals shows an empty pot breaking: `playtest-1205/vA.webm` ends with the pot opened by a `SPIN`; `vB.webm` and `playtest-1130/defeat_lemming_original.webm` (contact sheets at 2–3 fps) show no pot shatter. The geometry above is code + data, **not** compared against pixels (Q77).
+
+#### §2.29.d Builder list and known answers [derived, exact 16.16]
+
+1. On the shatter hit (§2.29.b): play `POTBREAK`; coin if `x & 1` (vx 2·hvx/3, vy −6.0); remove the pot body at once; create **7 pieces** from `BOOM` pose 0 (keyframe order, `Krug` slot 6) at (pot x + dx, pot y + dy), top-left anchored, in front of the terrain, **no ground clip**.
+2. Per piece, draws in the order vx, vy: vx = (r&31)·0.125 − 2.0 + trunc(hvx/3); vy = −(50 + (r&31))·5120/65536; per tick `vx → 0` by 1/256, `vy += 0.1875`, then move; remove the entity when no piece is on screen ([−32, 352] × [−32, 272]).
+3. Known answers, pot at (521, 560), hvx = 0, piece 2 (dx 1, dy −27): r = (0, 0): start (522, 533), vx −2.0, vy −3.90625; tick 1: vx −1.99609375, vy −3.71875, position (520.00390625, 529.28125). r = (31, 31): vx +1.875, vy −6.328125. hvx = 2.5 adds `trunc(0x28000 / 3)` = 0xD555 (0.833328). Piece extents (dx+w, dy+h), keyframes 0–6: (14, −3), (4, −5), (21, −3), (6, −1), (4, −5), (5, 1), (16, 1).
+4. Engine hook (not done here): the second hit in `hits.py` currently removes the pot silently; replace by the above.
+
+#### §2.29.e What stays open (Q77)
+
+(a) Pixel comparison with a recording of an empty pot breaking (none available); (b) the 8 other callers of `0x430690` (same model, scale argument not read); (c) draw order of pieces vs the coin and the lid; (d) the exact despawn tick.
 
 ## 6. `GAME.TXT` **[V shape, V markers]**
 
