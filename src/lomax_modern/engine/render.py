@@ -52,7 +52,7 @@ from .entry import _blit_layers, apply_fade, draw_banner, draw_puff, draw_trapdo
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import CELL_PX, Level
-from .lorock import draw_lorocks, draw_text_boxes, lorock_draw_sprites
+from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
@@ -292,17 +292,33 @@ def draw_moneybags(fb, level, state: GameState, palettes, cam_x: int, cam_y: int
             bag.x - cam_x,
             bag.y - cam_y,
         )
-    if not state.entities.coins:
+    coins, fading = state.entities.coins, state.entities.fading_trails
+    if not coins and not fading:
         return
-    if coin_clip is None or not coin_clip.poses:
-        for coin in state.entities.coins:
+    pose = pal = None
+    if coin_clip is not None and coin_clip.poses:
+        rate = coin_clip.rate if coin_clip.rate > 0 else 256
+        pose = coin_clip.poses[(state.tick_count * rate >> 8) % len(coin_clip.poses)]
+        pal = palettes(coin_clip.palette_slot)
+    tail = level.tail_clip if level is not None else None
+
+    def sparkles(trail, x: int, y: int) -> None:
+        if tail is None or not tail.poses:
+            return
+        # [V] 0x42BB23-0x42BB45: an entity far off screen draws none
+        if -200 <= x - cam_x <= 520 and -200 <= y - cam_y <= 440:
+            draw_particles(
+                fb, tail, palettes(tail.palette_slot), trail.parts, cam_x, cam_y
+            )
+
+    for coin in coins:
+        if pose is None:
             fb.fill_rect(coin.x - cam_x - 2, coin.y - cam_y - 8, 4, 4, COLOUR_COIN)
-        return
-    rate = coin_clip.rate if coin_clip.rate > 0 else 256
-    pose = coin_clip.poses[(state.tick_count * rate >> 8) % len(coin_clip.poses)]
-    pal = palettes(coin_clip.palette_slot)
-    for coin in state.entities.coins:
-        _blit_layers(fb, pose, pal, coin.x - cam_x, coin.y - cam_y)
+        else:
+            _blit_layers(fb, pose, pal, coin.x - cam_x, coin.y - cam_y)
+        sparkles(coin.trail, coin.x, coin.y)
+    for trail in fading:
+        sparkles(trail, trail.x, trail.y)
 
 
 def overlay_gnmy(

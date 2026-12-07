@@ -3688,7 +3688,7 @@ tests neither (no `0x413510`/`0x414390`/`0x414130` call) [V].
 - **Create (`0x42C240`–`0x42C2DF`) [V]:** `0x412800(bag, "Items")` copies the bag's x, y,
   plane, depth and class and sets `+0x4` := 0 (no placement: a coin never respawns),
   `+0x7C`/`+0x7E` := 20000/−20000 (`0x4128D4`–`0x41294E`); clip `TAIL` and a 4-entry trail
-  (`0x42B910`), alive flag `+0x88` := 1, kind `+0x84` := −1 (coin), clip `COIN`, depth 1,
+  (`0x42B910`, world-fixed fading sparkles, §2.32), alive flag `+0x88` := 1, kind `+0x84` := −1 (coin), clip `COIN`, depth 1,
   **class 2**, **pickup delay `+0x80` := 40**, y −= 16, `+0x58` \|= `0x80000`. The child
   pool is 29 slots plus the 32 main slots (`0x412820`–`0x4128D4`); a full pool returns 0 and
   the bag skips that coin (`0x428351`) [V].
@@ -3711,7 +3711,7 @@ tests neither (no `0x413510`/`0x414390`/`0x414130` call) [V].
   (`0x59C708` = 0), same plane, hero box overlaps the `COIN` box (−3, −11, 3, −5) [M];
   then `0x498F2C` += 1 (at 100: 0, and the `UP` item of §2.12.c), sound `0x40D570(self, 5,
   10)`, `+0x88` := 0 — the coin stops drawing (`0x42C665`) and is released once its trail
-  has run out (`0x42C6BF`–`0x42C6D2`).
+  has run out (`0x42C6BF`–`0x42C6D2`; the trail is §2.32).
 - **Lifetime [V]:** no timer. A coin lives until it is picked up or the class-2 window
   releases it; released, it is gone. In L1 the first-burst coins are 21–72 px above the
   burst point at their apex and leave a fixed camera's window 198–1061 ticks after the hit
@@ -5292,8 +5292,9 @@ followed, no other reference to `0x40D5F0`/`0x40D570`]. 87 ids are requested.
 
 **Built (FL34)**: items 2–4 and 6 (`engine/sound.py`, `GameState.sounds`, `slice` lines), and
 items 1 and 5 in `src/lomax_modern/audio.py`, wired into `play` via `run_slice(sound=…)`.
-SDL2_mixer through ctypes opens at 22,050 Hz S16LSB stereo with a 512-sample buffer. All
-**16** channels are allocated (`Mix_AllocateChannels(16)`, one per voice slot of §2.21.d).
+SDL2_mixer through ctypes opens at 44,100 Hz S16LSB stereo with a 512-sample buffer (22,050 Hz
+before FL54; the effects are converted once at load). **17** channels are allocated: one per voice
+slot of §2.21.d (**16**) and one for CD music ([`music.md`](music.md)).
 The 8/4 mixed-voice limit (`--4channels`) is applied in software, which differs from item 1's
 `Mix_AllocateChannels(8)`. A one-shot takes the first free channel, and when all 16 are busy
 the new sound is dropped. Loops are only `0x13`/`0x42` (keys `helmet`/`heli`): they are
@@ -5353,6 +5354,97 @@ states (`0x40DAF0`, §2.21.d) are not modelled.
    throw and catch → loop start, `0x30`, loop stop, `0x37`; a `Henchlemming` stomp → `0x02`; the
    entry → `0x2F` at 120, `0x45` at 240, `0x1A` at the landing; an object on a depth-64 plane →
    no event played (filtered by the volume rule, still logged as dropped).
+
+### 2.32 The coin's sparkle trail: the `TAIL` emitter `0x42B910`/`0x42B9B0`/`0x42BAD0` (2026-12-07, FL51)
+
+Maintainer playtest 2026-12-07: "coins should have the particle trail … it is missing in our
+version". Grades: **[V]** read in `LOMAX.EXE` (disassembly of the user's own copy, nothing
+executed), **[M]** measured on the user's own `MAIN.WLD` (sizes and counts only), **[H]** guess,
+**[derived]** arithmetic on [V]/[M].
+
+Reproduce (scratch, not committed): `objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE"`
+and read `0x42B910`–`0x42BA70`, `0x42BAD0`–`0x42BBCF`, `0x42C240`–`0x42C2DF`, `0x42C660`–`0x42C6D2`;
+clip data: `find_animation`/`resolve_clip` on `MAIN.WLD`, record `Items`, clip `TAIL`.
+
+**Verdict [V]: every coin carries a 4-particle emitter built from the `Items` clip `TAIL`.**
+Particles are **world-fixed**: each is written once at spawn (x, y at the coin's position) and
+never moves, so a coin that rises and falls draws a *trail* of shrinking sparkles along its own path.
+This is the same routine as the `Lorock` hat's `STAR` emitter (§2.18); only the clip, the spawn box and
+the particle motion differ.
+
+- **Build (`0x42B910(e, buf, 4)`) [V]:** the coin create forces clip `TAIL` first (`0x42C25D`–
+  `0x42C268`), then calls the builder, then forces `COIN` (`0x42C29F`). The builder copies the
+  clip's keyframe count K (`[clip+0xA]`) and, per keyframe, the sprite pointer and the keyframe's
+  flag word (`0x4163A0`, `0x42B940`–`0x42B969`) into the buffer, then appends 4 particles
+  `(x, y, age)` = (0, 0, −1 − i·K) for i = 0…3 (`0x42B96B`–`0x42B999`, K·4/4 = K). **K = 6 [M]**
+  (`TAIL`: 6 keyframes, one sprite, rate 64), so ages start at −1, −7, −13, −19. The buffer lives
+  **inside the coin entity** at `+0x90` (kind-specific: `+0x94` for the weapon icon), so a particle
+  costs **no pool slot** (§2.16.e's 29 + 32) [V].
+- **Update (`0x42B9B0(e, buf, enabled, mask)`, first thing in the coin's update `0x42C6A0`, before
+  its physics) [V]:** per particle age += 1; if age ≥ 0 the "any alive" result is set; if age = 0 or
+  age ≥ 4K (**24**): when `enabled` (= the coin's `+0x88`) is 1 it respawns at
+  x = e.x + (rand & mask) − mask/2 − 8, y = e.y + (rand & mask) − mask/2 − 10 (integers, stored
+  ·65536) with age := 0; when 0 it dies (age := −10000) (`0x42B9DE`–`0x42BA59`). **The coin passes
+  mask 0** (`0x42C6A6`: the 4th argument is the literal 0), so **there is no random scatter: a particle
+  spawns exactly at (x − 8, y − 10)** of the coin's position as left by the previous tick (the
+  emitter runs before the coin moves). `rand` (`0x43AAD0`) is still called twice but its result is ANDed with 0. For comparison the hat passes 3; the weapon-icon pickup `0x42CB60`
+  passes 15 (a 16 × 16 box) while alive.
+- **Life [V]/[derived]:** one particle lives 4K = 24 ticks, frame = age >> 2 (`and eax,0xFFFFFFFD;
+  sar eax,1` indexing 8-byte pairs, `0x42BB78`–`0x42BB82`): 6 frames × 4 ticks, each a *smaller*
+  cloud [M]: 16×16 (95 opaque px), 16×15 (75), 16×14 (51), 12×11 (27), 12×8 (11), 8×6 (2). It
+  respawns every 24 ticks, the four phases 6 ticks apart, so after the first 19 ticks **4 sparkles are
+  always visible**, one per 6 ticks of the coin's path; there is no alpha: the fade *is* the
+  shrinking sprite.
+- **Draw `0x42C660` → `0x42BAD0` [V]:** the coin first (`0x40C270(e, 1000, 0, 0)`, only while
+  `+0x88` ≠ 0), then the particles, in the same depth bucket (key `0x416920(e) << 24`, OR the
+  keyframe flag word). Particles with age < 0 are skipped; entities outside screen x ∈ [−200, 520],
+  y ∈ [−200, 440] draw none (`0x42BB23`–`0x42BB45`). Blit `0x40AA70(sprite, x + hotspot, y + hotspot,
+  key, 0x4E20)`. Keyframe offsets are (−8, −8), (−8, −8), (−7, −8), (−5, −6), (−4, −5), (−3, −4) [M];
+  that the blit adds these (sprite header `+0x10/+0x12`) is the usual convention [H], so a fresh 16×16
+  cloud is centred about (x − 8, y − 10) [derived, sign [H]].
+- **Palette:** `Items` `TAIL` is slot 9 (blue/white), §2.24.b [M]; the same slot as `STAR`.
+- **Start/stop [V]:** it runs **from creation** (not after the 40-tick pickup delay), every tick,
+  whether the coin rises, falls or is bouncing (the delay only gates the pickup test,
+  `0x42C6DD`–`0x42C6EC`). A coin never rests (§2.16.e), so it always leaves a trail. At pickup the coin
+  sets `+0x88` := 0 (`0x42C915`): the coin stops drawing and `enabled` is 0, so no particle respawns;
+  those already alive finish their cycle (≤ 24 more ticks) and the entity is released the first tick
+  on which no particle reaches age ≥ 0 (`0x42C6BF`–`0x42C6D2`): **up to 25 ticks after pickup** the
+  sparkles keep fading in place, without the coin. A coin that leaves the class-2 window is released
+  without waiting (§2.16.e).
+- **Same for all coin kinds [V]:** the only writer of clip `COIN` is `0x42C240` (`0x42C29F`, the
+  only `push 0x434F494E`), reached from five call sites — the `Moneybag` burst (`0x428349`),
+  a pot's coins (`0x42C391`) and its second-hit coin (`0x42C5A5`), the hero's coin loss on a hit
+  (`0x424AC1`) and the freed lemming's coin (`0x42CDED`). **There is no placed-coin handler**: no
+  `Items COIN` placement can exist, so the idle coins of L1 do not exist as placements and there
+  are none to check (coins in L1 come from the 2 bags and the `−5` pot, §2.12.c). `HELM` and `UP`
+  drops use the same emitter, mask 0 (`0x42C453`/`0x42C4AD`, `0x42C87E`).
+- **Reference screenshot [M, by eye, not committed]:** a rising/falling coin with ~4 small
+  pale-blue/white dithered clouds above and beside it, the oldest smallest and highest, the whole
+  cluster about 30 px wide and reaching about 25–40 px above the coin. This is what the code gives:
+  no offset box, but four 6-tick-spaced snapshots of the coin's own path (the bounce apex is
+  21–72 px above the burst, §2.16.e), each shrinking from 16 × 16 to 8 × 6. A cluster *beside*
+  the coin comes from vx. The pale-blue/white look is slot 9 [M].
+
+#### §2.32.a Builder list with known-answer tests [derived]
+
+1. `SparkleTrail(count=4, frames=6, ticks_per_frame=4)`: ages start `[-1, -7, -13, -19]`.
+2. `step(x, y, enabled)` **before** the coin's physics: age += 1, `alive |= age >= 0`; at age 0 or
+   ≥ 24: `enabled` → pos (x − 8, y − 10), age 0, else age −10000. No scatter, no velocity.
+3. Draw after the coin, same depth, frame `age >> 2`, slot 9, skipped for age < 0.
+4. The coin is released only when `enabled` is 0 and no particle was alive on the tick.
+
+As built (FL55): `SparkleTrail` takes no size arguments (4 particles, 24-tick life, shared with `STAR`), and a picked-up coin leaves the coin list at once while its trail alone fades on.
+
+Known answers (stationary coin at (100, 200), `enabled` throughout, update `u` = 1, 2, …):
+particle 0 spawns at u = 1, 25, 49; particle 1 at 7, 31; 2 at 13; 3 at 19. Visible count 1 for
+u = 1–6, 2 for 7–12, 3 for 13–18, 4 for u ≥ 19. Particle 0's frame is 0 for u = 1–4, 1 for 5–8 …
+5 for 21–24, and it respawns at u = 25. All spawns at (92, 190). Pickup right after update 19 (ages 18, 12, 6, 0): `enabled` is 0 from update 20 and the entity
+is released at update **44** (particle 3 reaches age 24 at update 43). Pickup right after update 1
+(ages 0, −6, −12, −18): released at update **26** (particle 0 reaches 24 at update 25; the others
+die at their first age-0 tick, updates 7, 13, 19).
+
+Falsifier: a recording with a coin picked up while four sparkles are visible — they keep fading
+without the coin for up to 25 ticks, and they do not follow the hero.
 
 ## 3. `SFX/*.WAV` **[V]**
 

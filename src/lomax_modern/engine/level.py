@@ -980,6 +980,19 @@ def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
     return _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
 
 
+def load_tail_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Items`` ``TAIL`` from ``MAIN.WLD`` (the coin's sparkles, §2.32), built like ``STAR``."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    return _star_clip(_clip_of(_records_by_name(world).get("Items"), "TAIL"), sprites)
+
+
 #: ``(record, tag)`` of the clips FL36 draws (§2.23.d/e); the dict key is ``record.tag``.
 LEMMING_CLIPS = (
     *(("Classic", f"CLA{n}") for n in range(1, 7)),
@@ -1182,6 +1195,8 @@ class Level:
     #: ``None`` when they do not resolve (the bag/coin is then drawn as a marker).
     moneybag_clip: SpriteClip | None = None
     coin_clip: SpriteClip | None = None
+    #: FL55 (§2.32): ``Items`` ``TAIL``; ``None`` = no trail is drawn.
+    tail_clip: SpriteClip | None = None
     #: FL36 (§2.23.d/e): ``Classic.CLA1..CLA6`` and ``Lemming.PLOP/EINS/ZWEI/DREI`` from
     #: ``MAIN.WLD``; empty when absent (nothing is drawn then).
     lemming_clips: dict[str, SpriteClip] = field(default_factory=dict)
@@ -1585,5 +1600,6 @@ def load_level(
         burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
         moneybag_clip=resolve_moneybag_clip(world, gnmy),
         coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),
+        tail_clip=load_tail_clip(source.parent / "MAIN.WLD"),
         lemming_clips=load_lemming_clips(source.parent / "MAIN.WLD"),
     )

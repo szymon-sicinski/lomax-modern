@@ -20,7 +20,9 @@ from ..anim_nmy import placement_role
 from .contact import boxes_overlap, hero_box
 from .enemies import _landing_probe
 from .entities import MONEYBAG_BURST_COINS, PROBE_ROWS
+from .lorock import PARTICLE_START_AGES
 from .sound import LOCK_COINS, SND_BAGLAND, SND_COINBNCE, SND_COINS
+from .sparkle import SparkleTrail
 
 if TYPE_CHECKING:
     from .level import Level
@@ -102,7 +104,7 @@ RULES_LINE = (
     "class-2 window cam x -340..+660, y -140..+380 tested every third tick; "
     "[H]: the random source (own LCG), rotation not drawn (unrotated HANG), phase 2 of the "
     "despawn cadence, class-1 re-init cadence not modelled, fall starts with vy 0 on the tick "
-    "after the hit, coins first move the tick after their burst, trail, clip line and "
+    "after the hit, coins first move the tick after their burst, clip line and "
     "the steep-cell turn of the coin not modelled, fallen bag and coin drawn as markers when "
     "no clip resolves"
 )
@@ -173,6 +175,8 @@ class Coin:
     delay: int = COIN_DELAY_TICKS
     #: Which counter the pick-up credits (``state.coin_sources``): bags, pots, ...
     source: str = "bags"
+    #: The ``TAIL`` sparkle emitter inside the coin (§2.32); no pool slot of its own.
+    trail: SparkleTrail = field(default_factory=SparkleTrail)
 
     @property
     def x(self) -> int:
@@ -317,6 +321,8 @@ def _step_coin(state: GameState, coin: Coin) -> bool:
     from .state import _feet, select_clip
 
     level = state.level
+    coin.trail.step(coin.x, coin.y, True)  # [V] first, before the physics (§2.32)
+    _count_sparkles(state, coin.trail)
     # [V] while +0x80 > 0 it only counts down; that the tick on which it reaches 0 is still
     # unarmed (first pickup on tick 41) is [H].
     armed = coin.delay == 0
@@ -339,15 +345,26 @@ def _step_coin(state: GameState, coin: Coin) -> bool:
         if boxes_overlap(box, _feet(player), COIN_BOX, (coin.x, coin.y)):
             state._add_coins(1, source=coin.source)
             state.emit_sound(SND_COINS, (coin.x, coin.y), LOCK_COINS)  # 0x42C8D3
+            # [V] the sparkles fade in place without the coin (0x42C915)
+            coin.trail.x, coin.trail.y = coin.x, coin.y
+            state.entities.fading_trails.append(coin.trail)
             return False
     return True
 
 
+def _count_sparkles(state: GameState, trail: SparkleTrail) -> None:
+    spawned = trail.spawned_now()
+    if spawned and state.trail_first_tick < 0:
+        state.trail_first_tick = state.tick_count
+    state.trail_spawns += spawned
+
+
 def step_moneybags(state: GameState) -> None:
-    """Coins, then bags, then the class-2 despawn test on its cadence."""
+    """Fading trails, coins, bags, then the class-2 despawn test on its cadence."""
     ents = state.entities
-    if state.game_over or (not ents.moneybags and not ents.coins):
+    if state.game_over or not (ents.moneybags or ents.coins or ents.fading_trails):
         return
+    ents.fading_trails = [t for t in ents.fading_trails if t.step(t.x, t.y, False)]
     ents.coins = [c for c in ents.coins if _step_coin(state, c)]
     for bag in ents.moneybags:
         if bag.state != RELEASED:
@@ -391,6 +408,17 @@ def coins_line(state: GameState) -> str:
     )
 
 
+def coin_trail_report(state: GameState) -> str:
+    """The ``coin trail:`` lines of the slice report (§2.32)."""
+    line = (
+        f"coin trail: {len(PARTICLE_START_AGES)} particles per coin, "
+        f"{state.trail_spawns} spawned"
+    )
+    if state.trail_first_tick >= 0:
+        line += f"\ncoin trail: first coin burst sparkles from tick {state.trail_first_tick}"
+    return line
+
+
 # --- snapshot ------------------------------------------------------------------------------
 
 
@@ -421,6 +449,10 @@ def capture_moneybags(state: GameState) -> dict:
             (c.x16, c.y16, c.vx16, c.vy16, c.delay, c.source) for c in ents.coins
         ),
         "coin_sources": dict(state.coin_sources),
+        "coin_trails": tuple(c.trail.capture() for c in ents.coins),
+        "fading_trails": tuple(t.capture() for t in ents.fading_trails),
+        "trail_spawns": state.trail_spawns,
+        "trail_first_tick": state.trail_first_tick,
     }
 
 
@@ -445,6 +477,12 @@ def restore_moneybags(state: GameState, snapshot: Snapshot) -> None:
             bag.rng, bag.hit_tick = d[11], d[12]
             bag.landings = list(d[13])
     ents.coins = [Coin(*c) for c in snapshot.coins_live]
+    if len(snapshot.coin_trails) == len(ents.coins):  # old saves keep fresh trails
+        for coin, data in zip(ents.coins, snapshot.coin_trails):
+            coin.trail = SparkleTrail.from_capture(data)
+    ents.fading_trails = [SparkleTrail.from_capture(d) for d in snapshot.fading_trails]
+    state.trail_spawns = snapshot.trail_spawns
+    state.trail_first_tick = snapshot.trail_first_tick
     state.coin_sources = {"bags": 0, "pots": 0, "enemies": 0, **snapshot.coin_sources}
 
 
