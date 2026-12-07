@@ -5432,6 +5432,8 @@ the particle motion differ.
 3. Draw after the coin, same depth, frame `age >> 2`, slot 9, skipped for age < 0.
 4. The coin is released only when `enabled` is 0 and no particle was alive on the tick.
 
+As built (FL55): `SparkleTrail` takes no size arguments (4 particles, 24-tick life, shared with `STAR`), and a picked-up coin leaves the coin list at once while its trail alone fades on.
+
 Known answers (stationary coin at (100, 200), `enabled` throughout, update `u` = 1, 2, …):
 particle 0 spawns at u = 1, 25, 49; particle 1 at 7, 31; 2 at 13; 3 at 19. Visible count 1 for
 u = 1–6, 2 for 7–12, 3 for 13–18, 4 for u ≥ 19. Particle 0's frame is 0 for u = 1–4, 1 for 5–8 …

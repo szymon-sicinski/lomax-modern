@@ -158,6 +158,7 @@ collision: byte 0 = passable, non-zero = solid [H]; per-value semantics (materia
 collision-byte histogram (value: count): 0x00:7107, 0xc1:58, 0xc9:111, 0xd1:10, 0xd9:12, 0xe1:10, 0xe9:12
 spawn: Start (99, 189) px
 coins: 0 (from bags 0, pots 0, enemies 0)
+coin trail: 4 particles per coin, 0 spawned
 result: did not reach exit after 120 ticks
 frames: 120 (fixed 60 Hz: one frame per tick)
 final position: (314.0, 190.2) px
