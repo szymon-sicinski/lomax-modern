@@ -661,6 +661,16 @@ def _blit_layers(fb, layers, palette, x: int, y: int) -> None:
         )
 
 
+def draw_particles(fb, clip, palette, parts, cam_x: int, cam_y: int) -> None:
+    """``0x42BAD0``: world-fixed ``[x16, y16, age]`` particles, frame ``age >> 2``."""
+    for px, py, age in parts:
+        if age >= 0:
+            frame = min(age >> 2, len(clip.poses) - 1)
+            _blit_layers(
+                fb, clip.poses[frame], palette, (px >> 16) - cam_x, (py >> 16) - cam_y
+            )
+
+
 def draw_lorocks(
     fb: Framebuffer,
     level: Level,
@@ -695,16 +705,7 @@ def draw_lorocks(
                     star_pal = slot_palettes[star.palette_slot] = head_palette565(
                         level.sections[level.playfield].head, star.palette_slot
                     )
-            for px, py, age in lor.parts:
-                if age >= 0:
-                    frame = min(age >> 2, len(star.poses) - 1)
-                    _blit_layers(
-                        fb,
-                        star.poses[frame],
-                        star_pal,
-                        (px >> 16) - cam_x,
-                        (py >> 16) - cam_y,
-                    )
+            draw_particles(fb, star, star_pal, lor.parts, cam_x, cam_y)
 
 
 def _mix(px: int, grey: int) -> int:

@@ -1127,6 +1127,9 @@ class GameState:
     coin_sources: dict[str, int] = field(
         default_factory=lambda: {"bags": 0, "pots": 0, "enemies": 0}
     )
+    #: FL55 (§2.32): sparkle particles spawned in the run and the tick of the first.
+    trail_spawns: int = 0
+    trail_first_tick: int = -1
     #: FL30 (§2.20): the level-entry state; ``None`` = no entry (legacy behaviour).
     entry: EntryState | None = None
 
@@ -1415,6 +1418,7 @@ class GameState:
                 pot.exists = False
         ents.generated = set()
         ents.coins, ents.lids, ents.pot_items = [], [], []
+        ents.fading_trails = []  # not part of the logged "cleared" count
         self.freed = []
         self.lemming_fx = LemmingFx(rng=self.lemming_fx.rng)
         self.rock_bursts, self.boom_bursts = [], []
@@ -1670,6 +1674,12 @@ class Snapshot:
     moneybags: tuple[tuple, ...] = ()
     coins_live: tuple[tuple[int, ...], ...] = ()
     coin_sources: dict = field(default_factory=dict)
+    #: FL55 (§2.32): per live coin and per fading trail ``(x, y, ((x16, y16, age), ...))``,
+    #: and the report counters.  Defaults let old saves load (fresh trails).
+    coin_trails: tuple[tuple, ...] = ()
+    fading_trails: tuple[tuple, ...] = ()
+    trail_spawns: int = 0
+    trail_first_tick: int = -1
     #: FL29: the ambient critters (:func:`critters.capture_critters`); empty loads as fresh.
     critters: dict = field(default_factory=dict)
     #: FL36: the freed lemmings (:func:`lemming.capture_freed`) and their stream/corpses/sparkles.
@@ -1782,6 +1792,12 @@ class Snapshot:
             "lemming_fx": self.lemming_fx,
             "coins_live": [list(c) for c in self.coins_live],
             "coin_sources": dict(self.coin_sources),
+            "coin_trails": [[x, y, [list(p) for p in ps]] for x, y, ps in self.coin_trails],
+            "fading_trails": [
+                [x, y, [list(p) for p in ps]] for x, y, ps in self.fading_trails
+            ],
+            "trail_spawns": self.trail_spawns,
+            "trail_first_tick": self.trail_first_tick,
             "lorocks": [list(lorock) for lorock in self.lorocks],
             "entry": self.entry,
             "death_burst": self.death_burst,
@@ -1885,6 +1901,10 @@ class Snapshot:
             lemming_fx=data.get("lemming_fx", {}),
             coins_live=tuple(tuple(c) for c in data.get("coins_live", ())),
             coin_sources=dict(data.get("coin_sources", {})),
+            coin_trails=_freeze_tuple(data.get("coin_trails", ())),
+            fading_trails=_freeze_tuple(data.get("fading_trails", ())),
+            trail_spawns=data.get("trail_spawns", 0),
+            trail_first_tick=data.get("trail_first_tick", -1),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
             entry=data.get("entry"),
             death_burst=data.get("death_burst"),

@@ -569,6 +569,8 @@ class Entities:
     #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
     moneybags: list = field(default_factory=list)
     coins: list = field(default_factory=list)
+    #: Sparkle trails of picked-up coins, still fading (§2.32); not pool users.
+    fading_trails: list = field(default_factory=list)
     #: FL28: one per ``Lorock`` placement (§2.18); typed in lorock.py.
     lorocks: list = field(default_factory=list)
     #: FL38: the flying pot lids (§2.24.b).

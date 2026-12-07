@@ -38,7 +38,7 @@ from .level import (
     load_level,
 )
 from .lorock import lorocks_report
-from .moneybag import coins_line, moneybags_report
+from .moneybag import coin_trail_report, coins_line, moneybags_report
 from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
@@ -223,6 +223,7 @@ class SliceReport:
     #: FL19: the ``coins: N (from bags A, pots B, enemies C)`` line and the ``moneybags:`` block
     #: (:mod:`lomax_modern.engine.moneybag`).
     coins_report: str = ""
+    coin_trail: str = ""
     moneybags_report: str = ""
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
@@ -292,6 +293,7 @@ class SliceReport:
             *([self.entry] if self.entry else []),
             *([self.witness_note] if self.witness_note else []),
             self.coins_report or f"coins: {self.coins} (from bags 0, pots 0, enemies 0)",
+            self.coin_trail or "coin trail: 4 particles per coin, 0 spawned",
             *self.events,
             (
                 "camera: x = feet-160 clamped [0,W-320]; y eased 1/16 toward "
@@ -610,6 +612,7 @@ def run_slice(
         complete=state.complete,
         final_position=(state.player.x, state.player.y),
         coins_report=coins_line(state),
+        coin_trail=coin_trail_report(state),
         moneybags_report=moneybags_report(state),
         clean_exit=True,
         gnmy_entries=len(level.gnmy),

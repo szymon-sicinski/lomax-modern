@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, anim_clip, audio, gif, png
+from . import __version__, anim_clip, audio, cdaudio, gif, music, png
 from . import art as _art_mod
 from . import wld as _wld_mod
 from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
@@ -1107,6 +1107,93 @@ def _cmd_window(args: argparse.Namespace) -> int:
     return 0
 
 
+def _open_play_audio(args: argparse.Namespace, root: Path) -> tuple:
+    """``play``'s audio: ``(sound mixer or None, close function)``; music starts here.
+
+    FL34 sound and FL54 music share one device when both are on; it is closed once.
+    """
+    with_sound = not getattr(args, "no_sound", False)
+    track = getattr(args, "music_track", None)
+    shared = None
+    if with_sound and track is not None:
+        try:
+            shared = audio.new_backend()
+        except (audio.AudioError, OSError, AttributeError):
+            shared = None  # each opener then prints its own "disabled" line
+    sound = None
+    if with_sound:
+        sound = audio.open_sound(
+            root,
+            mixed_limit=audio.MIX_LIMIT_4CHANNELS
+            if getattr(args, "four_channels", False)
+            else audio.MIX_LIMIT_DEFAULT,
+            backend=shared,
+        )
+    player = None
+    if track is not None:
+        player = music.open_music(
+            root,
+            cd_image=args.cd_image,
+            track=track,
+            volume=args.music_volume,
+            backend=shared,
+        )
+    elif getattr(args, "debug_input", False) and not getattr(args, "no_music", False):
+        print("music: use --music-track N", file=sys.stderr, flush=True)
+
+    def close() -> None:
+        for part in (player, sound, shared):  # the shared device last, once
+            if part is not None:
+                part.close()
+
+    return sound, close
+
+
+def _cmd_cdinfo(args: argparse.Namespace) -> int:
+    """Print the track table of the user's disc image (cue text and file size only)."""
+    cue = cdaudio.find_cd_image(args.game_dir, args.cd_image)
+    if cue is None:
+        print(
+            "cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        disc = cdaudio.load_disc(cue)
+        ranges = [
+            cdaudio.track_range(disc.tracks, t.number, disc.file_size)
+            for t in disc.tracks
+        ]
+    except cdaudio.CdAudioError as exc:
+        print(f"cdinfo: {exc}", file=sys.stderr)
+        return 1
+    print("track  type        start(sector)  start(mm:ss:ff)  length(mm:ss)")
+    for track, (start, end) in zip(disc.tracks, ranges):
+        print(
+            f"{track.number:02d}     {track.mode:<10}  {start:>13}  "
+            f"{cdaudio.format_msff(start):>15}  {cdaudio.format_msf(end - start):>13}"
+        )
+    sectors = -(-disc.file_size // cdaudio.SECTOR)
+    unaccounted = sectors - sum(end - start for start, end in ranges)
+    at_end = ranges[-1][1] * cdaudio.SECTOR == disc.file_size
+    print(
+        f"total: {len(disc.tracks)} tracks, {sum(t.is_audio for t in disc.tracks)} "
+        f"audio, {disc.file_size} bytes; ends at file end: "
+        f"{'yes' if at_end else 'no'} ({unaccounted} sectors unaccounted)"
+    )
+    return 0
+
+
+def _mixer_volume(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if not 0 <= value <= 128:
+        raise argparse.ArgumentTypeError(f"expected 0..128, got {text!r}")
+    return value
+
+
 def _cmd_play(args: argparse.Namespace) -> int:
     """Play a level live: the keyboard drives the engine's 60 Hz tick (P4).
 
@@ -1130,7 +1217,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: not an unpacked Lomax game directory: {requested}", file=sys.stderr)
         print(
             "hint: play expects the retail layout (WORLDS/ with *.WLD, SFX/, "
-            "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). It never reads a disc image.",
+            "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). A disc image is not an install "
+            "(play reads one only for --music-track).",
             file=sys.stderr,
         )
         return 2
@@ -1245,15 +1333,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         debug = InputDebugger(window.key_name)
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
-    # FL34 (§2.21.g): optional sound; None = silent (one ``sound: disabled`` line).
-    sound = None
-    if not getattr(args, "no_sound", False):
-        sound = audio.open_sound(
-            manifest.root,
-            mixed_limit=audio.MIX_LIMIT_4CHANNELS
-            if getattr(args, "four_channels", False)
-            else audio.MIX_LIMIT_DEFAULT,
-        )
+    sound, close_audio = _open_play_audio(args, manifest.root)
 
     try:
         _report, _frame = run_slice(
@@ -1279,8 +1359,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        if sound is not None:
-            sound.close()
+        close_audio()
         window.close()
 
     if started is not None:
@@ -2011,7 +2090,52 @@ def build_parser() -> argparse.ArgumentParser:
             "volume curve (linear 0..255 -> 0..128)"
         ),
     )
+    play_music = p_play.add_mutually_exclusive_group()
+    play_music.add_argument(
+        "--music-track",
+        type=_positive_int,
+        metavar="N",
+        help=(
+            "loop CD-audio track N from your own disc image (cue/bin, read-only); "
+            "default: no music (the level-to-track mapping is not known yet)"
+        ),
+    )
+    play_music.add_argument(
+        "--no-music", action="store_true", help="no music and no disc-image lookup"
+    )
+    p_play.add_argument(
+        "--cd-image",
+        metavar="PATH",
+        help=(
+            "the disc image's .cue for --music-track (default: $LOMAX_CD_IMAGE, then "
+            "*.cue in the game folder, its parent or a sibling 'Game files')"
+        ),
+    )
+    p_play.add_argument(
+        "--music-volume",
+        type=_mixer_volume,
+        default=128,
+        metavar="0..128",
+        help="music volume (default: 128)",
+    )
     p_play.set_defaults(func=_cmd_play)
+
+    p_cd = sub.add_parser(
+        "cdinfo",
+        help="list the tracks of your own cue/bin disc image (reads no audio; read-only)",
+    )
+    p_cd.add_argument(
+        "game_dir",
+        nargs="?",
+        default=None,
+        help="game folder to search for a .cue (also its parent and sibling 'Game files')",
+    )
+    p_cd.add_argument(
+        "--cd-image",
+        metavar="PATH",
+        help="the .cue file (default: $LOMAX_CD_IMAGE, then a search from game_dir)",
+    )
+    p_cd.set_defaults(func=_cmd_cdinfo)
 
     p_anm = sub.add_parser(
         "anim-nmy",

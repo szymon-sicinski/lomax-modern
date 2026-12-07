@@ -158,6 +158,7 @@ collision: byte 0 = passable, non-zero = solid [H]; per-value semantics (materia
 collision-byte histogram (value: count): 0x00:7107, 0xc1:58, 0xc9:111, 0xd1:10, 0xd9:12, 0xe1:10, 0xe9:12
 spawn: Start (99, 189) px
 coins: 0 (from bags 0, pots 0, enemies 0)
+coin trail: 4 particles per coin, 0 spawned
 result: did not reach exit after 120 ticks
 frames: 120 (fixed 60 Hz: one frame per tick)
 final position: (314.0, 190.2) px
@@ -290,6 +291,6 @@ GIF; the frame advances because the engine ticks, not because anyone is
 playing, and none of these commands listen to the keyboard. Interactive
 keyboard play ships separately as `lomax-modern play` (runbook §5); audio is
 the M6 milestone, and the installed data carries no music track at all — the
-presenter is silent and will stay silent until the audio layer exists. This is
+presenter is silent (`play` alone has sound effects and optional CD music). This is
 also not a shipped game, not a patched executable, and not a fork of any other
 project: it reads your unpacked copy, writes its own output, and stops.
