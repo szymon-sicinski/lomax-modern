@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- FIX-M (§2.28.d): the worn helmet is no longer drawn twice or detached in the hero's idle clips (`STA1`, `STA2`) and `JMP1`; each body pose now takes the overlay of its own keyframe run instead of every overlay sharing its `step`. `slice` prints a `helmet overlay:` line.
 - FIX-K (§2.30.i): the `Thief` is no longer drawn facing against its motion; its keyframes' mirror flag `0x08` is now XOR-ed with its facing (the `WALK`/`JUMP`/`GRAB` art faces −x as stored).
 
 ### Added

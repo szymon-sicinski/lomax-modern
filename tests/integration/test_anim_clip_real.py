@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from lomax_modern import anim_clip, wld
+from lomax_modern.engine.level import load_overlay_counts
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -96,3 +97,17 @@ def test_walk_clip_poses_are_renderable() -> None:
     assert width > 0 and height > 0
     assert strip.width >= width * 10
     assert any(pixels for pixels in buffers)
+
+
+def test_worn_helmet_overlay_is_single_on_every_body_pose() -> None:
+    path = main_world()
+    if not path.is_file():
+        pytest.skip("MAIN.WLD not present in this install")
+    assert load_overlay_counts(path) == (29, 0, 11)
+
+    world = wld.parse_file(path)
+    for tag in ("STA1", "STA2", "JMP1"):
+        layers = anim_clip.resolve_overlay_layers(
+            world, record_name="Hero", clip_tag=tag
+        )
+        assert max(len(found) for found in layers.values()) == 1, tag
