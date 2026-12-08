@@ -14,6 +14,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- FIX-N (§2.30.h f): regression guards for the `Thief` (tick-loop unit tests; opt-in real-L1 attack and draw tests). No logic regression was found since #148; no engine code changed.
 - `play --perf` (per-second frame timings on stderr), `--perf-out FILE` / `--perf-seconds N` (a cProfile capture) and `scripts/bench_play.py` (headless per-phase benchmark); see README, Performance.
 - FL56 (§2.33): the hero teeters at a ledge — one pass of `EDGE` (38 ticks) on standing still next to a drop, facing it, with sound `0x35`; moving, jumping or ducking re-arms it. `slice` prints `edge:` lines; snapshots carry the state (old ones load with defaults). The recording's longer span stays open (Q81).
 - Research (FL52, §2.33, Q81): the hero's ledge teeter — clip `EDGE` (10 poses, rate 68), the ledge probe `0x413940` (`x ± 7`, drop > 10, kind 2, object-platform ± 8), the facing it sets, the one-pass flag `0x46ABB4`, sound `0x35`, known-answer table and builder list; the recording's ≈ 2× span is recorded as Q81. Docs only.
