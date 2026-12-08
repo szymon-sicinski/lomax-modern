@@ -232,7 +232,7 @@ mechanic the engine does not have. Sizes are `[M]` from Appendix A.
 | `DUCK` | 6 | crouch | **[V]** ground, state `0x4`, one-shot holding its last pose (§2.6.2 a row 23); the down input exists in the original **[V]** (`0x410B9A`) | needs `Input.down` + a key | **stretch** (AN5) |
 | `STA2` | 10 | idle fidget | **[V]** part of the data-driven idle cycle: after `STA1` is held for a random 30–93 ticks (100 at level start), `STA2` or `STA1` plays once, 50/50 (§2.6.2 a row 31, d "Idle"). Q36 is answered: steps index each keyframe's own sprite and never overrun (0 of 4,788), so the old "10 steps over 7 frames" objection is retracted | needs an idle counter only — no invented delay | **stretch** (AN6) |
 | `BRAK` | 7 | brake / turn | `[H]` | **no** — `vx` flips instantly, there is no momentum to brake | deferred |
-| `EDGE` | 10 | teeter on a ledge | `[H]` | partly (ledge probe) but ledge semantics rest on Q31 | deferred |
+| `EDGE` | 10 | teeter on a ledge | `[V]` selection and trigger (`file-formats.md` §2.33, Q81) | partly (ledge probe `0x413940`, §2.33.c); the engine does not model it yet | deferred |
 | `RU45` | 8 | run up a slope | `[H]` | **no** — no slope semantics (Q31) | deferred |
 | `PUSH` | 14 | push a block / wall | `[H]` | the 49-tick wall contact in §1.2 is a *possible* trigger, but the original probably pushes an object | deferred |
 | `THR1`–`THR3`, `SPIN` | 5, 5, 4, 8 | throw / spin attack | `[H]` | **no** — no attack input, projectile or enemy collision | deferred (next milestone candidate) |

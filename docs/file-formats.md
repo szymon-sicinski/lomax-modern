@@ -650,7 +650,7 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 | 24 | `DIG1` | ground, state `0x1000000`; clears the bit when it ends | `0x411CD1` | [V] | 73 |
 | 25 | `PUSH` | ground, `0x59F1FC` ≠ 0 (an object pointer) and not state `0x200000` | `0x411CFD` | [V] test; "pushing" [H] | 64 |
 | 26 | **`LND1`** | ground, landing counter `0x59F1CC` ≠ 0 (decremented here, `0x411D37`); cancelled by a left/right input (`test 0x464435, 0xA0` at `0x411D50`) | `0x411D3E` | **[V]** | 64 |
-| 27 | `EDGE` | ground, `\|vx\|` = 0, the ledge probe `0x413940` true, not yet teetered (`0x46ABB4`) | `0x411DAB` | [V] test; "ledge" [H] | 68 |
+| 27 | `EDGE` | ground, `\|vx\|` = 0, the ledge probe `0x413940` true, not yet teetered (`0x46ABB4`) | `0x411DAB` | [V] test; the `EDGE` selection and its caller `0x411D85` [V] (§2.33; Q81) | 68 |
 | 28 | `DIZZ` | ground, `\|vx\|` = 0, `0x4770B0` ≠ 0 (decremented per loop) | `0x411DFA` | [V] | 76 |
 | 29 | `WAHL` | ground, `\|vx\|` = 0, `0x52C56C` ≤ 0 | `0x411E46` | [V] test; meaning [H] | 47 |
 | 30 | **`STA1`** (frozen) | ground, `\|vx\|` = 0, idle counter `0x46ABBC` < threshold `0x52C584`: **force** `STA1` with **rate 0** (pose 0 held), counter reset, new threshold `30 + (rand & 63)` ticks (`0x411EE7`–`0x411F11`). **Engine rule [M]/[H]:** `engine/state.py` `_update_idle` holds `STA1` pose 0 for 100 ticks at level start; the counter's increment site and the reset to 0 on leaving the idle branch are [H], and the reset/new threshold fires on (re-)entry of the frozen state, not every tick [H] | `0x411EE7` | **[V]** | **override 0** |
@@ -1148,8 +1148,9 @@ The hero tick function starts at `0x40FB70` [V].
   checks `0x52C4C8 == 2`), or when `|floor − y| > 10`. It returns 1 and records the
   side in bit `0x08` of `0x59F258` (left edge → set, right edge → cleared); 0 when
   both sides have floor. On an object platform it compares `x` with the platform
-  box ± 8 instead (`0x413941`–`0x4139AB`). What the caller does with it (a teeter
-  clip?) is [H].
+  box ± 8 instead (`0x413941`–`0x4139AB`). The caller is `0x411D85` in the ground
+  branch (selector row 27): it selects the `EDGE` teeter clip [V] (§2.33, which extends this
+  section; Q81).
 
 #### §2.9.c Walls and ceilings (Q31)
 
@@ -7385,3 +7386,78 @@ generators are unlicensed.
    where possible, a byte-exact round-trip test.
 4. Never commit a game file, a disc image, extracted art or a full hash of a
    copyrighted binary.
+
+### 2.33 The hero's ledge teeter: `EDGE` and the ledge probe `0x413940` (2026-12-07, FL52)
+
+Maintainer playtest 2026-12-07 item 1: "we are missing the animation when standing close to the edge of the platform" (recording `vD_edge.webm`, outside Git). Method: read-only `objdump -d` of `LOMAX.EXE` (`.text` VA = file offset + `0x400C00`), `MAIN.WLD` `Hero` clips through `anim_clip`, and a frame-difference timeline of the recording (`ffmpeg` crop of the hero, per-frame pixel difference, `pts_time` for timing). No frame, sprite or hash is stored. Extends §2.9.b (probe) and §2.6.2 a row 27 (selector).
+
+#### §2.33.a The clip [V]
+
+`Hero` → **`EDGE`**: 20 keyframes = **10 poses** (each pose is a `0x1` layer plus a `0x80` terminator), rate **68** → one pass = ⌈10·256/68⌉ = **38 ticks** [derived]. It ends by **wrapping**, not by holding: `0x416110` sets it without the hold-last bit, and the selector stops re-selecting it after the first wrap (§2.33.b). Our engine never selects it (no `EDGE` in `engine/`); the other idle clips (`STA1` 30 poses / 120 ticks, `STA2` 76 / 287, `WAHL` 30 / 164, `DIZZ` 8 / 27) are different clips.
+
+#### §2.33.b The trigger and the end [V]
+
+Selector row 27, `0x411D6B`–`0x411DD3`, in the grounded branch after `LND1` (row 26) and **before** `DIZZ`/`WAHL`/the idle rows 28–31, so it wins over idle:
+
+| Step | Test | VA |
+|---|---|---|
+| 1 | `\|vx\|` = 0 (`esi`; else the moving rows, `0x411F1B`) | `0x411D6B` |
+| 2 | wall-probe result `0x59E950` = 0 (stored from `0x412F50` at `0x411158`; zeroed at level load, `0x40F9D8`) | `0x411D73` |
+| 3 | "already teetered" flag `0x46ABB4` = 0 | `0x411D7C` |
+| 4 | ledge probe `0x413940()` ≠ 0 (§2.33.c); otherwise fall to `DIZZ`/`WAHL`/idle | `0x411D85` |
+| 5 | if the clip **wrapped this tick** (`[esp+0x24]`, the advance result, §2.6.2) **and** the playing clip is `EDGE` (`[esp+0x1C]`, the tag at tick start): `0x46ABB4` := 1 — `EDGE` is spent | `0x411D8E`–`0x411DA8` |
+| 6 | set `EDGE` with `0x416110` (no restart if playing); **only on the tick it changes** (return 1) play sound `0x35` (`WOOAAH`, sound table) with lock **40**: `0x40D570(0, 0x35, 0x28)` | `0x411DAB`–`0x411DCB` |
+
+* **No timer.** There is no idle-counter condition: `EDGE` starts on the **first tick** the hero is grounded, still, wall-free and the probe reports a ledge. It does not wait for the `STA1` freeze (row 30).
+* **One pass per standing episode.** `0x46ABB4` is cleared (`0x411476`) on any tick with `|vx|` ≠ 0 or state `0x49C4C4` & `0x5` (airborne / duck), and at level load (`0x40F9DE`). Standing still at the ledge after a pass therefore falls through to rows 28–31 (idle: `STA1` frozen, then played `STA1`/`STA2`) and **does not teeter again** until the hero moves, jumps or ducks.
+* **Idle counter.** Every tick that leaves through `0x412037` without entering the idle branch (`[esp+0x40]` = 0, zeroed at `0x40FBAF`, set only at `0x411E68`) resets `0x46ABBC` := 0 (`0x41203F`), so the idle timer restarts from 0 when `EDGE` ends.
+* **What ends it:** the wrap (one pass), any `|vx|` ≠ 0 (step 1), leaving the ground, a wall hit (step 2), or the probe turning false (the same tick falls to the idle rows). The hero **stays put**: row 27 writes no `x`, `vx` or `vy`; nothing pushes it over the edge.
+
+#### §2.33.c The ledge probe `0x413940` and the facing it sets [V]
+
+Extends §2.9.b. `x`/`y` are the hero's integer words `0x59F23C`/`0x59F240`; `floor(px)` is `0x413B90(plane 0x498F1C, px, y, 4)`, `0x4E20` = no floor.
+
+* **Ground (`0x59C744` = 0):** the left side first, at `px = x − 7` (`0x4139AC`): *edge* if `floor == 0x4E20`, **or** (global kind `0x52C4C8` = 2 **and** `floor > y`, below the feet), **or** `|floor − y| > 10`. Edge → **mirrored bit `0x8` of `0x59F258` set** (the hero faces **left**) and return 1 (`0x413A63`). Otherwise the same test at `px = x + 7` (`0x413A01`); edge → bit `0x8` **cleared** (faces **right**), return 1 (`0x413A4F`). Otherwise 0. **Left wins** when both sides are edges. The probe runs every tick until step 5, so the hero is turned to face the drop and stays so afterwards.
+* **Object platform (`0x59C744` ≠ 0):** `si = x − obj.x` (`+0x3C`), box words at `[obj+8] + 0x10` (left `+0`, right `+4`). `si` < 0: edge (left, face left) iff `box.left + 8 > si`; `si` ≥ 0: edge (right, face right) iff `si > box.right − 8`. [V] code; that `0x59C744` is the "standing on" object is [H].
+* The two sides do not depend on the facing: the hero teeters at a left and at a right ledge, mirrored.
+
+#### §2.33.d Known-answer tests (derived from the disassembly; synthetic floors, `y` = feet)
+
+| Case | floor(x−7) | floor(x+7) | kind | Result | Facing bit `0x8` |
+|---|---|---|---|---|---|
+| flat | `y` | `y` | any | 0 | unchanged |
+| right ledge, void | `y` | none | any | 1 | cleared (right) |
+| left ledge, void | none | `y` | any | 1 | set (left) |
+| both void | none | none | any | 1 | set (left wins) |
+| step down 10 px | `y+10` | `y` | 0 | 0 | unchanged |
+| step down 11 px | `y+11` | `y` | 0 | 1 | set |
+| step up 11 px | `y−11` | `y` | 0 | 1 | set |
+| kind 2, floor 1 px below | `y+1` | `y` | 2 | 1 | set |
+| kind 2, floor 5 px above | `y−5` | `y` | 2 | 0 | unchanged |
+| platform box (−16, +16), `si` = −8 / −9 | — | — | — | 0 / 1 | unchanged / set |
+| platform box (−16, +16), `si` = 8 / 9 | — | — | — | 0 / 1 | unchanged / cleared |
+
+Sequence KATs: (1) still at a right ledge from tick 0: `EDGE` is set on tick 0 and `0x35` is requested once; (2) it wraps after 38 ticks, `0x46ABB4` = 1, and the next tick selects idle (`STA1` frozen) with the idle counter 0; (3) the same position never requests `EDGE` again until a tick with `|vx|` ≠ 0, state `0x1` or `0x4`; (4) `|vx|` ≠ 0 on any tick ends it at once.
+
+#### §2.33.e Measured on the recording [M]
+
+Hero crop, 117 video frames, `pts_time` timing (variable frame rate, 28–35 ms per frame). Frame numbers are 0-based; the tick is 60 Hz (§2.9).
+
+| Event | Frame / time | Evidence |
+|---|---|---|
+| arms-out idle (`STA1`-like) bursts, then still | 0–26 (0.03–0.91 s); still 0.91–1.55 s | per-frame difference 4–6 k px, then 0 |
+| the hero leaves the stance | frame 47, **1.58 s** | 11 k px differ from a stance identical for ≥ 20 frames |
+| back in the stance | frame 87, **2.91 s** (last differing frame 86, 2.88 s) | difference to the stance falls from 15.8 k to ≈ 0.2 k px |
+| non-stance span | **≈ 1.30–1.33 s ≈ 78–80 ticks** | `pts_time` 1.58 → 2.88/2.91 |
+| a dip inside the span | frame 66, 2.20 s (0.62 s after the start) | difference to the stance drops to 10 k px |
+| next activity | frame 113, 3.75 s | idle burst (hair/cape motion) |
+
+Two findings. (1) The sequence ends in the frozen `STA1` stance, as the code predicts (`0x411ECE`–`0x411EF1` forces `STA1` after `EDGE`). (2) **The span is about twice the single 38-tick pass of the code reading**, and its two halves are *not* pixel-identical (frame 49 against its best later match: 10.8 k differing pixels), so it is not a plain double play. The second half (2.24–2.88 s ≈ 0.64 s) matches one `EDGE` pass in length and shape (arm windmill with motion trails, lean toward the drop, windmill); the first half (1.58–2.20 s) is a head-turn / lean-right pose set that is not attributed to a clip (Q81). **Feet-to-edge distance [H]:** not measured to the pixel (a scaled window, internal scale unrecorded); the code bound is the probe offset (a side is a ledge when there is no floor at `x ± 7`).
+
+#### §2.33.f Builder list (no engine code in this card)
+
+1. `engine/state.py`: add the ledge probe of §2.33.c as a pure function over the level's floor query (`floor(px) -> y | None`) with the object-platform branch; unit-test it with the §2.33.d table.
+2. Add the `0x46ABB4` "teetered" flag to the player and its snapshot: set on the wrap tick of `EDGE`; cleared on `|vx|` ≠ 0, state `0x1`/`0x4` and level (re)load.
+3. `select_clip`: insert row 27 between `LND1` and the idle rows: still, grounded, no wall, flag clear, probe true → `EDGE` (rate 68, 10 poses, wrap-terminated); set or clear the mirrored bit toward the drop; request `0x35` with lock 40 on the changing tick only; keep the idle counter at 0 while it plays.
+4. No timer and no `STA1` precondition; do not make the clip hold its last pose.
+5. Settle Q81 (the extra ≈ 40 ticks) before tuning the on-screen length.
