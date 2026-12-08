@@ -50,6 +50,8 @@ from .entities import (
     DIZZ_TICKS,
     DUCK_POSES,
     DUCK_RATE,
+    EDGE_POSES,
+    EDGE_RATE,
     EXIT_Y_TOLERANCE_PX,
     EXIT_ZONE_PX,
     FASTFALL_MIN_VY,
@@ -72,6 +74,9 @@ from .entities import (
     JUMP_SPEED,
     JUMP_STRAIGHT_AT_LEVEL_START,
     LANDING_TICKS,
+    LEDGE_DROP_PX,
+    LEDGE_PLATFORM_INSET,
+    LEDGE_PROBE_DX,
     MAX_FALL,
     MAX_LIVES,
     REVIVE_SLACK_BELOW_PX,
@@ -139,6 +144,7 @@ from .level import (
     CELL_PX,
     PLAYER_DIZZY_ANIM,
     PLAYER_DUCK_ANIM,
+    PLAYER_EDGE_ANIM,
     PLAYER_FASTFALL_ANIM,
     PLAYER_FASTFALL_MOVING_ANIM,
     PLAYER_IDLE_ANIM,
@@ -186,6 +192,7 @@ from .sound import (
     LOCK_DIZZY,
     LOCK_SPIN,
     LOCK_TUMBLE,
+    LOCK_WOOAAH,
     LOOP_HELMET,
     PLAY,
     SND_DIZZY,
@@ -199,6 +206,7 @@ from .sound import (
     SND_OK,
     SND_SPIN02,
     SND_TUMBLE,
+    SND_WOOAAH,
     STOP_LOOP,
     SoundEvent,
 )
@@ -369,6 +377,50 @@ def air_clip_rate_px256(player: Player) -> int:
     return 0
 
 
+def ledge_probe(
+    floor_at_px: Callable[[int], tuple[int, int] | None], feet_x: int, feet_y: int
+) -> tuple[bool, bool | None]:
+    """The ground branch of ``0x413940`` (§2.33.c [V]): ``(is_edge, face_left)``.
+
+    ``floor_at_px(px)`` is ``(surface_y, kind)`` or ``None``; the kind is that of the probe
+    just made (``0x52C4C8``).  The left side is tested first, so it wins when both are
+    edges.  ``face_left`` is ``None`` without an edge (the facing is left unchanged).
+    """
+    for dx, face_left in ((-LEDGE_PROBE_DX, True), (LEDGE_PROBE_DX, False)):
+        found = floor_at_px(feet_x + dx)
+        if found is None:
+            return True, face_left
+        floor, kind = found
+        steep_below = kind == TUMB_FLOOR_KIND and floor > feet_y
+        if steep_below or abs(floor - feet_y) > LEDGE_DROP_PX:
+            return True, face_left
+    return False, None
+
+
+def platform_ledge_probe(
+    si: int, box_left: int, box_right: int
+) -> tuple[bool, bool | None]:
+    """The object-platform branch of ``0x413940`` (§2.33.c [V]); ``si = x - obj.x``.
+
+    Not wired: the engine has no standing-on object with these box words
+    ([H]: ``0x59C744`` is the standing-on object; a ``Jumppad`` only gives a surface y).
+    """
+    if si < 0:
+        return (True, True) if box_left + LEDGE_PLATFORM_INSET > si else (False, None)
+    return (True, False) if si > box_right - LEDGE_PLATFORM_INSET else (False, None)
+
+
+def ledge_floor(level: Level, px: int, feet_y: int) -> tuple[int, int] | None:
+    """:meth:`Level.floor_at` for the ledge probe.
+
+    [H] a conservative-solid cell at the feet row (off-map included) is support at
+    ``feet_y``: the engine stands the hero on such cells, which ``floor_at`` does not see.
+    """
+    if level.solid_px(px, feet_y):
+        return feet_y, 0
+    return level.floor_at(px, feet_y)
+
+
 def select_clip(player: Player) -> tuple[str, int]:
     """The clip the player draws now: ``(clip tag, pose index)``.
 
@@ -394,6 +446,8 @@ def select_clip(player: Player) -> tuple[str, int]:
       24-26 in the original's priority chain, so a duck outranks ``LND1``;
     * grounded with the landing flag set by :func:`step_player` →
       :data:`PLAYER_LAND_ANIM` (``LND1``), pose 0 (the clip is one pose);
+    * standing with the teeter flag set by :func:`step_player` →
+      :data:`PLAYER_EDGE_ANIM` (``EDGE``) at :attr:`Player.edge_frame` (row 27, §2.33);
     * standing (``|vx| == 0``) → :data:`PLAYER_STAND_ANIM` (``STA1``), pose 0, or
       the idle clip :func:`_update_idle` is playing once (rows 30-31);
     * moving on a steep cell (latched ``floor_kind`` 2) → ``RU45``; standing after a roll while
@@ -425,6 +479,8 @@ def select_clip(player: Player) -> tuple[str, int]:
         return PLAYER_LAND_ANIM, 0
     rule = ground_clip_rule(player.vx)
     if rule is None:
+        if player.edge_shown:  # EDGE (row 27, §2.33.b) outranks DIZZ and the idle rows
+            return PLAYER_EDGE_ANIM, player.edge_frame
         if player.dizzy_shown:  # DIZZ: standing still after a roll (§2.26.c)
             return PLAYER_DIZZY_ANIM, player.dizzy_phase >> 8
         if player.idle_clip_tag:
@@ -695,6 +751,7 @@ def _update_dizzy(player: Player, emit: EmitSound) -> None:
         or player.vx != 0.0
         or player.duck_shown
         or player.lnd1_shown
+        or player.edge_shown
     ):
         player.dizzy_phase = 0
         return
@@ -743,7 +800,55 @@ def _update_duck(player: Player, inp: Input) -> None:
     player.duck_frame, player.duck_phase = divmod(position, POSE_PHASE)
 
 
-def _update_idle(player: Player, rand: RandomBits) -> None:
+def _update_edge(
+    level: Level, player: Player, emit: EmitSound, *, wall_hit: bool, on_object: bool
+) -> bool:
+    """The ledge teeter's one tick (§2.33.b); ``True`` if this tick took the ``EDGE`` row.
+
+    One pass of ``EDGE`` per standing episode.  [H] Q81: the recording shows about two
+    passes' worth of ticks; only the one pass of the code reading is modelled.  [H] the
+    wrap tick is not drawn as ``EDGE`` (the convention of the throw).  ``on_object`` (a
+    jumppad) suppresses the ground probe: the object branch is not wired [H].
+    """
+    was_shown = player.edge_shown
+    player.edge_shown = False
+    if player.vx != 0.0 or not player.on_ground or player.duck_shown:
+        player.edge_spent = False  # 0x411476
+        return False
+    if (
+        wall_hit
+        or on_object
+        or player.edge_spent
+        or player.hurt_clip
+        or player.throw_active
+        or player.spin_active
+        or player.tumb_active
+        or player.lnd1_shown
+    ):
+        return False
+    feet_x, feet_y = _feet(player)
+    is_edge, face_left = ledge_probe(
+        lambda px: ledge_floor(level, px, feet_y), feet_x, feet_y
+    )
+    if not is_edge:
+        return False
+    player.facing = -1 if face_left else 1
+    if not was_shown:
+        player.edge_frame = player.edge_phase = 0
+        player.edge_shown = player.edge_started = True
+        emit(SND_WOOAAH, LOCK_WOOAAH)  # 0x411DCB: on the changing tick only
+        return True
+    frame, phase = _advance(player.edge_phase, player.edge_frame, EDGE_RATE)
+    if frame >= EDGE_POSES:  # wrapped: spent
+        player.edge_spent = True
+        player.edge_frame = player.edge_phase = 0
+        return True
+    player.edge_frame, player.edge_phase = frame, phase
+    player.edge_shown = True
+    return True
+
+
+def _update_idle(player: Player, rand: RandomBits, *, teetering: bool = False) -> None:
     """The idle cycle's one tick (§2.6.2 a rows 30-31, d "Idle").
 
     The numbers are [V]/[M]; the counter's increment site, the reset on leaving
@@ -757,6 +862,7 @@ def _update_idle(player: Player, rand: RandomBits) -> None:
         and not player.lnd1_shown
         and not player.tumb_active
         and not player.dizzy_shown
+        and not teetering
     )
     if not in_idle:
         # [H] leaving the idle branch resets the cycle: counter to 0, a playing
@@ -832,7 +938,7 @@ def step_player(
     (the jump key does nothing there, §2.15.g).
 
     ``emit`` receives the hero's sound requests ``(id, lock)`` (§2.21.e: launch ``0x16``,
-    touchdown ``0x0C``, duck ``0x09``, tumble ``0x33``/30, SPIN ``0x2B``/30); ``None`` = silent.
+    touchdown ``0x0C``, duck ``0x09``, teeter ``0x35``/40, tumble ``0x33``/30, SPIN ``0x2B``/30); ``None`` = silent.
     """
     if emit is None:
         emit = _no_sound
@@ -958,7 +1064,10 @@ def step_player(
     start_feet = _feet(player)
     start_floor = level.floor_at(*start_feet)
     player.x += player.vx
+    moving = player.vx != 0.0
     _resolve_x(level, player)
+    # [H] the engine's stand-in for the wall probe 0x59E950: this tick's move was blocked.
+    wall_hit = moving and player.vx == 0.0
     if frozen:
         player.on_ground = False
     else:
@@ -1000,8 +1109,13 @@ def step_player(
     _update_duck(player, inp)
     if player.duck_shown and not duck_was_shown:
         emit(SND_DUCK1, 0)  # 0x410A73: duck start
+    teetering = _update_edge(
+        level, player, emit, wall_hit=wall_hit, on_object=pad_standing
+    )
     _update_dizzy(player, emit)
-    _update_idle(player, rand if rand is not None else default_random_bits())
+    _update_idle(
+        player, rand if rand is not None else default_random_bits(), teetering=teetering
+    )
 
 
 #: Camera rule (§2.11.f [V]): easing step per tick, and the step while reversing,
@@ -1187,6 +1301,7 @@ class GameState:
         if not self.game_over:
             self.spin_seen_by_targets = self.player.spin_active
             self.tumb_seen_by_targets = self.player.tumb_active
+            self.player.edge_started = False
             if self.flash_timer > 0:
                 self.flash_timer -= 1
             step_enemies(self)  # original order: spawn -> entity updates -> hero
@@ -1657,6 +1772,10 @@ class Snapshot:
     floor_kind: int = 0
     floor_mirror: bool = False
     tumb_phase: int = 0
+    edge_spent: bool = False  # FL56
+    edge_shown: bool = False
+    edge_frame: int = 0
+    edge_phase: int = 0
     dizzy_ticks: int = 0
     dizzy_loops: int = 0
     dizzy_phase: int = 0
@@ -1787,6 +1906,10 @@ class Snapshot:
             "floor_kind": self.floor_kind,
             "floor_mirror": self.floor_mirror,
             "tumb_phase": self.tumb_phase,
+            "edge_spent": self.edge_spent,
+            "edge_shown": self.edge_shown,
+            "edge_frame": self.edge_frame,
+            "edge_phase": self.edge_phase,
             "dizzy_ticks": self.dizzy_ticks,
             "dizzy_loops": self.dizzy_loops,
             "dizzy_phase": self.dizzy_phase,
@@ -1898,6 +2021,10 @@ class Snapshot:
             floor_kind=data.get("floor_kind", 0),
             floor_mirror=data.get("floor_mirror", False),
             tumb_phase=data.get("tumb_phase", 0),
+            edge_spent=data.get("edge_spent", False),
+            edge_shown=data.get("edge_shown", False),
+            edge_frame=data.get("edge_frame", 0),
+            edge_phase=data.get("edge_phase", 0),
             dizzy_ticks=data.get("dizzy_ticks", 0),
             dizzy_loops=data.get("dizzy_loops", 0),
             dizzy_phase=data.get("dizzy_phase", 0),
@@ -2020,6 +2147,10 @@ def capture(state: GameState) -> Snapshot:
         floor_kind=state.player.floor_kind,
         floor_mirror=state.player.floor_mirror,
         tumb_phase=state.player.tumb_phase,
+        edge_spent=state.player.edge_spent,
+        edge_shown=state.player.edge_shown,
+        edge_frame=state.player.edge_frame,
+        edge_phase=state.player.edge_phase,
         dizzy_ticks=state.player.dizzy_ticks,
         dizzy_loops=state.player.dizzy_loops,
         dizzy_phase=state.player.dizzy_phase,
@@ -2101,6 +2232,10 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.floor_kind = snapshot.floor_kind
     state.player.floor_mirror = snapshot.floor_mirror
     state.player.tumb_phase = snapshot.tumb_phase
+    state.player.edge_spent = snapshot.edge_spent
+    state.player.edge_shown = snapshot.edge_shown
+    state.player.edge_frame = snapshot.edge_frame
+    state.player.edge_phase = snapshot.edge_phase
     state.player.dizzy_ticks = snapshot.dizzy_ticks
     state.player.dizzy_loops = snapshot.dizzy_loops
     state.player.dizzy_phase = snapshot.dizzy_phase

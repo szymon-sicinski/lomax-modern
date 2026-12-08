@@ -5262,8 +5262,7 @@ and reset it to −1.
 | Weapon wheel open / close / cycle (not modelled) | `0x17` `ICONIN` / `0x18` `ICONOUT` / `0x41` `ICONSLCT` | `0x430C4A` / `0x430D05` / `0x430E07` (§2.14.f) | E = the wheel / 0 / 0 | [V] |
 | Run steps | **none** | `GRSTEP02` (`0x10`), `SNDSTEP1` (`0x29`) and `WOODSTP2` (`0x38`) are never requested; `SNDSTEP2` (`0x2A`) only by the handler `0x41F700`. The hero has no footstep sound [V by scan of all 132 call sites] | — | [V] |
 
-Other hero sounds the engine does not model yet [V call sites; triggers by clip tag]: `EDGE` teeter
-`0x35` lock 40 (`0x411DCB`), `DIZZ` `0x07` lock 60 at pose 3 (`0x411E30`), `BRAK` skid `0x34`
+Other hero sounds the engine does not model yet [V call sites; triggers by clip tag]: `DIZZ` `0x07` lock 60 at pose 3 (`0x411E30`), `BRAK` skid `0x34`
 lock 9 (`0x411F6C`), `PUSH` `0x25` every 32 ticks of `0x52C564` (`0x411D20`), the `HELI` clip's
 `0x42` loop (started at `0x41208C`, stopped at `0x4120A0` when the clip changes; channel
 `0x4645CC`), water `0x15`/`0x08` (`0x4116A3`, `0x4116C1`), weapon-4 throw `0x31` (`0x4108F2`),
@@ -7393,7 +7392,7 @@ Maintainer playtest 2026-12-07 item 1: "we are missing the animation when standi
 
 #### §2.33.a The clip [V]
 
-`Hero` → **`EDGE`**: 20 keyframes = **10 poses** (each pose is a `0x1` layer plus a `0x80` terminator), rate **68** → one pass = ⌈10·256/68⌉ = **38 ticks** [derived]. It ends by **wrapping**, not by holding: `0x416110` sets it without the hold-last bit, and the selector stops re-selecting it after the first wrap (§2.33.b). Our engine never selects it (no `EDGE` in `engine/`); the other idle clips (`STA1` 30 poses / 120 ticks, `STA2` 76 / 287, `WAHL` 30 / 164, `DIZZ` 8 / 27) are different clips.
+`Hero` → **`EDGE`**: 20 keyframes = **10 poses** (each pose is a `0x1` layer plus a `0x80` terminator), rate **68** → one pass = ⌈10·256/68⌉ = **38 ticks** [derived]. It ends by **wrapping**, not by holding: `0x416110` sets it without the hold-last bit, and the selector stops re-selecting it after the first wrap (§2.33.b). The engine selects it since FL56 (one pass, §2.33.f); the other idle clips (`STA1` 30 poses / 120 ticks, `STA2` 76 / 287, `WAHL` 30 / 164, `DIZZ` 8 / 27) are different clips.
 
 #### §2.33.b The trigger and the end [V]
 
@@ -7454,7 +7453,9 @@ Hero crop, 117 video frames, `pts_time` timing (variable frame rate, 28–35 ms 
 
 Two findings. (1) The sequence ends in the frozen `STA1` stance, as the code predicts (`0x411ECE`–`0x411EF1` forces `STA1` after `EDGE`). (2) **The span is about twice the single 38-tick pass of the code reading**, and its two halves are *not* pixel-identical (frame 49 against its best later match: 10.8 k differing pixels), so it is not a plain double play. The second half (2.24–2.88 s ≈ 0.64 s) matches one `EDGE` pass in length and shape (arm windmill with motion trails, lean toward the drop, windmill); the first half (1.58–2.20 s) is a head-turn / lean-right pose set that is not attributed to a clip (Q81). **Feet-to-edge distance [H]:** not measured to the pixel (a scaled window, internal scale unrecorded); the code bound is the probe offset (a side is a ledge when there is no floor at `x ± 7`).
 
-#### §2.33.f Builder list (no engine code in this card)
+#### §2.33.f Builder list (items 1–4 implemented by FL56; item 5 open)
+
+Engine choices, all [H]: one pass only (Q81); the wrap tick is not drawn as `EDGE`; "no wall" means this tick's horizontal move was not blocked; a conservative-solid cell at the feet row (off-map included) counts as floor; the object-platform branch is a pure function that is not wired (no standing-on object with its box), and on a `Jumppad` no probe runs. The probe's kind is that of the floor probe just made.
 
 1. `engine/state.py`: add the ledge probe of §2.33.c as a pure function over the level's floor query (`floor(px) -> y | None`) with the object-platform branch; unit-test it with the §2.33.d table.
 2. Add the `0x46ABB4` "teetered" flag to the player and its snapshot: set on the wrap tick of `EDGE`; cleared on `|vx|` ≠ 0, state `0x1`/`0x4` and level (re)load.

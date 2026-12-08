@@ -114,6 +114,9 @@ PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 #: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
 PLAYER_PAD_RISE_ANIM = "JPAD"
 
+#: The ledge teeter (FL56, §2.33, selector row 27).
+PLAYER_EDGE_ANIM = "EDGE"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -144,6 +147,7 @@ PLAYER_CLIP_TAGS = (
     PLAYER_TUMB_ANIM,
     PLAYER_STEEP_RUN_ANIM,
     PLAYER_DIZZY_ANIM,
+    PLAYER_EDGE_ANIM,
 )
 
 
