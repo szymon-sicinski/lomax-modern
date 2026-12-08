@@ -6,6 +6,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- FL58 (§2.18): a readable wizard text box for the modern profile (dark panel, outlined off-white glyphs, 3 px more padding, 10 px line pitch), selected by `--textbox {original,readable}` on `play`, `window`, `slice` and `present`; `--authentic` keeps the original look. `slice` prints a `lorock: box ...` line.
+
 ### Fixed
 
 - FIX-L: `play` no longer loses a jump or throw key tapped within one poll (down and up together now count for one tick); `--debug-input` notes such taps and reports gaps over 40 ms between ticks.

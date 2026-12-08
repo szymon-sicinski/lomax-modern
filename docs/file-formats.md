@@ -4278,6 +4278,14 @@ Each tick, in order:
   in the list. The text over the box in video C fits "lists are painted head first", but
   that is [H] until the list walker is read.
 
+The modern readable box is a maintainer-requested deviation from the original look, [M] (here
+"maintainer-requested", not "measured"): the grey rect, grown by 3 px on every side and by 2 px
+per line after the first, is filled with navy ≈ RGB (16, 20, 36) at 90 % over the background,
+inside the same 4 px dark frame; the line pitch is 10 px; the same `CSET` glyph silhouettes are
+drawn in off-white ≈ RGB (255, 244, 214) over a 1 px near-black ≈ RGB (8, 8, 12) outline in the
+four directions, with no extra tracking; a box that would leave the view is shifted inside it.
+`--authentic` / `--textbox original` keep the original pixels described above.
+
 #### §2.18.f `GAME.TXT`: the loader and the message used in L1 [V loader, M counts]
 
 - **Loader `0x416BA0`** (one caller, `0x407FEB`; "once at startup" is §6's `[S2]`) reads `GAME.TXT`
