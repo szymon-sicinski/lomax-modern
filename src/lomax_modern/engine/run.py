@@ -499,6 +499,7 @@ def run_slice(
     music: MusicSink | None = None,
     perf: PerfClock | None = None,
     warm_up: bool = False,
+    text_box: str = "original",
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -539,6 +540,8 @@ def run_slice(
     ``perf`` (``play --perf``) gets the ``tick``/``audio``/``draw`` laps; the sink ends each
     frame.  ``warm_up`` renders one throwaway frame before the loop, so first-use caches
     (palettes, backdrops) are built before the first ``on_frame``.
+
+    ``text_box`` (FL58) is the Lorock box style of every rendered frame and of the report.
 
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
@@ -595,7 +598,7 @@ def run_slice(
     tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
     edge_lines: list[str] = []  # FL56
     if warm_up:
-        render_tiles(level, state)  # a read of the state; discarded
+        render_tiles(level, state, text_box=text_box)  # a read of the state; discarded
     if perf is not None:
         perf.start()
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
@@ -619,7 +622,7 @@ def run_slice(
         if on_frame is not None:
             if perf is not None:
                 perf.lap("other")
-            captured = render_tiles(level, state)
+            captured = render_tiles(level, state, text_box=text_box)
             if perf is not None:
                 perf.lap("draw")
             on_frame(ticks - 1, captured)
@@ -629,7 +632,9 @@ def run_slice(
             life_lost = (tick, state.hurt_by)
             break
 
-    final_frame = captured if captured is not None else render_tiles(level, state)
+    final_frame = captured
+    if final_frame is None:
+        final_frame = render_tiles(level, state, text_box=text_box)
     next_level = worlds[1] if state.complete and len(worlds) > 1 else None
     gnmy_roles = collections.Counter(
         role if (role := placement_role(e.name)) in ("start", "exit", "moneybag") else "other"
@@ -713,7 +718,7 @@ def run_slice(
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
         critters=critters_report(state),
-        lorock=lorocks_report(state),
+        lorock=lorocks_report(state, text_box),
         entry=entry_report(state),
         witness_note=witness_note,
         life_lost=life_lost,

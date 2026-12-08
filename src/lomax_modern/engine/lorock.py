@@ -14,11 +14,12 @@ stored or printed here (the report prints counts and sizes only).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
-from ..renderer import cached_head_palette565
+from ..renderer import TRANSPARENT_INDEX, cached_head_palette565
 from .contact import boxes_overlap, hero_box
 from .entities import (
     HENCH_DESPAWN_MARGIN,
@@ -91,6 +92,23 @@ FRAME_PX = 4  # [M] the dark frame is 3-4 px beyond the grey
 COLOUR_FILL = 0x7BEF  # [H] grey, mixed 50/50 with what is behind
 COLOUR_FRAME = 0x2104  # [H] dark frame
 PUFF_FALLBACK_TICKS = 24  # [H] how long PUFF shows when it has no clip data
+
+# --- FL58: the readable box -----------------------------------------------------------------
+# In this block [M] means "maintainer-requested deviation from the original", not "measured".
+TEXT_BOX_STYLES = ("original", "readable")
+READABLE_PANEL_COLOUR = 0x10A4  # [M] dark navy, about RGB (16, 20, 36)
+#: [M] percent of the panel colour over the background: a white background keeps only 10 %
+#: of itself, and the worst-case text contrast stays above 7:1 (:func:`readable_contrast`).
+READABLE_PANEL_ALPHA = 90
+READABLE_PAD = 3  # [M] px the panel grows beyond the original grey rect, on every side
+READABLE_EXTRA_LEAD = 2  # [M] px added to LINE_PITCH
+READABLE_EXTRA_TRACKING = 0  # [M] px added to GLYPH_ADVANCE; 1 only if it measurably helps
+READABLE_TEXT_COLOUR = 0xFFBA  # [M] warm off-white, about RGB (255, 244, 214)
+READABLE_OUTLINE_COLOUR = 0x0841  # [M] near black, about RGB (8, 8, 12)
+OUTLINE_OFFSETS = ((-1, 0), (1, 0), (0, -1), (0, 1))  # [M]
+_TEXT_CACHE_MAX = 8
+#: (font id, lines, style, fb width, fb height) -> (font, ((dx, dy, colour), ...))
+_TEXT_CACHE: dict = {}
 
 _GLYPH_PUNCT = ".,!?+-'()/"  # k = 36 + index  [V 0x41F154]
 
@@ -272,6 +290,76 @@ def box_layout(n: int) -> tuple[tuple[int, int], tuple[int, ...]]:
     shift = 4 if n % 2 == 0 else 0
     rows = tuple(BOX_Y + shift + LINE_PITCH * i + GLYPH_DY for i in range(n))
     return (16 * BOX_COLS, 16 * (n // 2)), rows
+
+
+def resolve_text_box_style(modern: bool | None, explicit: str | None) -> str:
+    """``--textbox`` wins; else ``original`` for ``--authentic``, ``readable`` otherwise."""
+    if explicit is not None:
+        return explicit
+    return "original" if modern is False else "readable"
+
+
+def readable_layout(n: int) -> tuple[tuple[int, int, int, int], tuple[int, ...]]:
+    """``(panel (x0, y0, x1, y1), glyph rows)`` of the readable box [M], unshifted, unclamped.
+
+    The panel is the original grey rect, taller by the extra leading between the ``n`` lines,
+    then grown by ``READABLE_PAD``.  The first row is where the original puts it.
+    """
+    (w, h), rows = box_layout(n)
+    lead = READABLE_EXTRA_LEAD * max(n - 1, 0)
+    grow = GRID_PAD + READABLE_PAD
+    panel = (BOX_X - grow, BOX_Y - grow, BOX_X + w + grow, BOX_Y + h + lead + grow)
+    return panel, tuple(y + READABLE_EXTRA_LEAD * i for i, y in enumerate(rows))
+
+
+def _clamp_shift(lo: int, hi: int, size: int) -> int:
+    """The shift bringing ``[lo, hi)`` inside ``[0, size)``; the low edge wins if too big."""
+    return max(min(0, size - hi), -lo)
+
+
+def readable_frame_rect(n: int, width: int, height: int) -> tuple[int, int, int, int]:
+    """The outer rect (panel + dark frame) on a ``width`` x ``height`` framebuffer."""
+    (x0, y0, x1, y1), _rows = readable_layout(n)
+    shift = (width - VIEW_W) // 2
+    x0, x1 = x0 + shift - FRAME_PX, x1 + shift + FRAME_PX
+    y0, y1 = y0 - FRAME_PX, y1 + FRAME_PX
+    dx, dy = _clamp_shift(x0, x1, width), _clamp_shift(y0, y1, height)
+    return x0 + dx, y0 + dy, x1 + dx, y1 + dy
+
+
+def blend_rgb565(under: int, over: int, alpha: int) -> int:
+    """``over`` at ``alpha`` percent on ``under``, rounded per RGB565 channel."""
+    out = 0
+    for shift, mask in ((11, 31), (5, 63), (0, 31)):
+        a, b = (over >> shift) & mask, (under >> shift) & mask
+        out |= (a * alpha + b * (100 - alpha) + 50) // 100 << shift
+    return out
+
+
+def _luminance(word: int) -> float:
+    """WCAG relative luminance of an RGB565 word."""
+    r, g, b = word >> 11, (word >> 5) & 63, word & 31
+    total = 0.0
+    for value, weight in (
+        (r << 3 | r >> 2, 0.2126),
+        (g << 2 | g >> 4, 0.7152),
+        (b << 3 | b >> 2, 0.0722),
+    ):
+        c = value / 255
+        total += weight * (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4)
+    return total
+
+
+def text_contrast_ratio(a_rgb565: int, b_rgb565: int) -> float:
+    """WCAG contrast ratio (1.0 .. 21.0) of two RGB565 colours."""
+    lo, hi = sorted((_luminance(a_rgb565), _luminance(b_rgb565)))
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def readable_contrast() -> float:
+    """Text against the panel over a white background, the worst case."""
+    panel = blend_rgb565(0xFFFF, READABLE_PANEL_COLOUR, READABLE_PANEL_ALPHA)
+    return text_contrast_ratio(READABLE_TEXT_COLOUR, panel)
 
 
 # --- pose helpers --------------------------------------------------------------------------
@@ -519,7 +607,7 @@ def step_lorocks(state: GameState) -> None:
 # --- report --------------------------------------------------------------------------------
 
 
-def lorocks_report(state: GameState) -> str:
+def lorocks_report(state: GameState, text_box: str = "original") -> str:
     """The ``lorock:`` block of the slice report (counts and sizes only)."""
     lorocks = state.entities.lorocks
     if not lorocks:
@@ -547,6 +635,13 @@ def lorocks_report(state: GameState) -> str:
         )
         if lor.note:
             out.append(f"  note: {lor.note}")
+    if text_box == "readable":
+        out.append(
+            f"lorock: box readable, panel alpha {READABLE_PANEL_ALPHA}, "
+            f"text contrast {readable_contrast():.1f}:1"
+        )
+    else:
+        out.append("lorock: box original (authentic look)")
     out.append(f"  {RULES_LINE}")
     return "\n".join(out)
 
@@ -712,10 +807,94 @@ def _mix(px: int, grey: int) -> int:
     return ((px & 0xF7DE) >> 1) + ((grey & 0xF7DE) >> 1)
 
 
+class _BlendLUT(dict):
+    """Background word -> panel blend, filled on first use."""
+
+    def __init__(self, colour: int, alpha: int) -> None:
+        super().__init__()
+        self.colour, self.alpha = colour, alpha
+
+    def __missing__(self, under: int) -> int:
+        out = self[under] = blend_rgb565(under, self.colour, self.alpha)
+        return out
+
+
+@lru_cache(maxsize=4)
+def _panel_lut(colour: int, alpha: int) -> _BlendLUT:
+    return _BlendLUT(colour, alpha)
+
+
+def _readable_text_pixels(font, lines: tuple) -> tuple:
+    """``(dx, dy, colour)`` of outlines and glyphs, relative to the box origin."""
+    _panel, rows = readable_layout(len(lines))
+    text: set[tuple[int, int]] = set()
+    for line, gy in zip(lines, rows):
+        for j, ch in enumerate(line):
+            k = glyph_index(ch)
+            if k is None or k >= len(font.poses):
+                continue
+            gx = (GLYPH_ADVANCE + READABLE_EXTRA_TRACKING) * j
+            for layer in font.poses[k]:
+                for i, index in enumerate(layer.indices[: layer.width * layer.height]):
+                    if index != TRANSPARENT_INDEX:
+                        y, x = divmod(i, layer.width)
+                        text.add((gx + layer.dx + x, gy - BOX_Y + layer.dy + y))
+    # every outline of the box first, then every text pixel over them
+    out = {
+        (x + ox, y + oy): READABLE_OUTLINE_COLOUR
+        for x, y in text
+        for ox, oy in OUTLINE_OFFSETS
+    }
+    out.update(dict.fromkeys(text, READABLE_TEXT_COLOUR))
+    return tuple((x, y, colour) for (x, y), colour in out.items())
+
+
+def _draw_readable_box(fb: Framebuffer, font, lines: tuple) -> None:
+    width, height = fb.width, fb.height
+    key = (id(font), lines, "readable", width, height)
+    cached = _TEXT_CACHE.get(key)
+    if cached is None or cached[0] is not font:
+        if len(_TEXT_CACHE) >= _TEXT_CACHE_MAX:
+            del _TEXT_CACHE[next(iter(_TEXT_CACHE))]
+        cached = _TEXT_CACHE[key] = (font, _readable_text_pixels(font, lines))
+    fx0, fy0, fx1, fy1 = readable_frame_rect(len(lines), width, height)
+    lut = _panel_lut(READABLE_PANEL_COLOUR, READABLE_PANEL_ALPHA)
+    pixels = fb.pixels
+    left, right = max(fx0, 0), min(fx1, width)
+    inner_left = max(fx0 + FRAME_PX, 0)
+    inner_right = min(fx1 - FRAME_PX, width)
+    for y in range(max(fy0, 0), min(fy1, height)):
+        row = y * width
+        pixels[row + left : row + right] = (
+            [COLOUR_FRAME] * (inner_left - left)
+            + [lut[p] for p in pixels[row + inner_left : row + inner_right]]
+            + [COLOUR_FRAME] * (right - inner_right)
+            if fy0 + FRAME_PX <= y < fy1 - FRAME_PX
+            else [COLOUR_FRAME] * (right - left)
+        )
+    # the box origin moves with the panel when clamped
+    ox = fx0 + FRAME_PX + GRID_PAD + READABLE_PAD
+    oy = fy0 + FRAME_PX + GRID_PAD + READABLE_PAD
+    for dx, dy, colour in cached[1]:
+        x, y = ox + dx, oy + dy
+        if 0 <= x < width and 0 <= y < height:
+            pixels[y * width + x] = colour
+
+
 def draw_text_boxes(
-    fb: Framebuffer, level: Level, state: GameState, palette: Palette565
+    fb: Framebuffer,
+    level: Level,
+    state: GameState,
+    palette: Palette565,
+    *,
+    style: str = "original",
 ) -> None:
-    """Every visible text box, last, in screen space (before the HUD)."""
+    """Every visible text box, last, in screen space (before the HUD).
+
+    ``style`` is one of :data:`TEXT_BOX_STYLES`; ``readable`` does not use ``palette`` [M].
+    """
+    if style not in TEXT_BOX_STYLES:
+        raise ValueError(f"unknown text box style: {style!r}")
     font = level.cset_font
     if font is None:
         return
@@ -723,6 +902,9 @@ def draw_text_boxes(
     shift = (fb.width - VIEW_W) // 2
     for lor in state.entities.lorocks:
         if not (lor.spawned and lor.box_alive and lor.box_visible and lor.lines):
+            continue
+        if style == "readable":
+            _draw_readable_box(fb, font, tuple(lor.lines))
             continue
         n = len(lor.lines)
         (w, h), rows = box_layout(n)
