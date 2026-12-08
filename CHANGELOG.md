@@ -14,6 +14,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- FL65: `docs/roadmap/50-first-world-estimate.md` — a census of the 14 sub-levels of the first world (sections 0–5, 920 placements, 48 object names, 33 new to the engine) against what the engine models, the cost of reworking it in cards, the throughput observed in the git log and the calendar in work-session days and weekly-limit windows; raw census in `docs/research/data/first-world-census.csv` (names and integers only); new question Q86.
 - `play --perf` (per-second frame timings on stderr), `--perf-out FILE` / `--perf-seconds N` (a cProfile capture) and `scripts/bench_play.py` (headless per-phase benchmark); see README, Performance.
 - FL56 (§2.33): the hero teeters at a ledge — one pass of `EDGE` (38 ticks) on standing still next to a drop, facing it, with sound `0x35`; moving, jumping or ducking re-arms it. `slice` prints `edge:` lines; snapshots carry the state (old ones load with defaults). The recording's longer span stays open (Q81).
 - Research (FL52, §2.33, Q81): the hero's ledge teeter — clip `EDGE` (10 poses, rate 68), the ledge probe `0x413940` (`x ± 7`, drop > 10, kind 2, object-platform ± 8), the facing it sets, the one-pass flag `0x46ABB4`, sound `0x35`, known-answer table and builder list; the recording's ≈ 2× span is recorded as Q81. Docs only.
