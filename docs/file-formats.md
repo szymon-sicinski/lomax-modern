@@ -754,7 +754,8 @@ is frame *S − 1*, confirming §2.6.1's 1-based step **[V]**), then:
   The player's `0x08` is **cleared when `vx` > 0 and set when `vx` < 0**
   (`0x4104ED`–`0x41050A`; unchanged at `vx` = 0, and not updated while `SPIN`,
   `HELI` or `PUSH` plays or under state `0x400000`, `0x4104C8`–`0x4104EB`), so
-  **the art as stored faces +x** [V]; input bit `0x2000` faces +x and `0x8000`
+  **the hero's art as stored faces +x** [V] (hero only: for the `Thief` and other
+  actors it depends on the layer flags below, e.g. §2.30.i); input bit `0x2000` faces +x and `0x8000`
   faces −x (`0x410A8C`–`0x410ABA`). A keyframe's own flag bits `0x18` are XOR-ed with the actor's to
   pick the mirrored surface (`0x40C6E1`), so a single layer can be pre-mirrored.
 * **What the measured numbers mean [M].** Under this placement the body layer's
@@ -6926,6 +6927,12 @@ Known answers (synthetic; every number from the code above):
 #### §2.30.h What stays open (Q78)
 
 (a) A recording of the `Thief` in the original to compare speed, the lunge arc and the cling overlay (none exists; the maintainer's playtest is the only description); (b) the role of flag `0x80000` that the init sets (read by an entity loop at `0x431A57`; coins and freed lemmings carry it too) [H]; (c) the hit box of the `Thief` (the `NMY` record's box words, not read here); (d) whether `0x414770`'s hysteresis is meant as "notice" vs "lose interest" as a player sees it; (e) the other `Thief` placements (`BONUS`, `MEDIEVAL` planes 2–4) were only listed, their surroundings not simulated.
+
+#### §2.30.i The stored art faces −x: keyframe flag `0x08` (2026-12-08, FIX-K)
+
+- **[M]** In `MEDIEVAL.WLD` every `Thief` `WALK`, `JUMP` and `GRAB` keyframe carries flags `0x788` (bit `0x08` set); `STAY` mixes `0x700`/`0x780` and `0x708`/`0x788`. No `Thief` keyframe sets `0x10`.
+- **[V]** A keyframe's flag bits `0x18` are XOR-ed with the actor's to pick the mirrored surface (`0x40C6E1`, §2.6.2). So the `WALK`/`JUMP`/`GRAB` art as stored faces **−x** [derived]: it is drawn raw when the actor is mirrored (vx < 0) and mirrored when it is not (vx > 0). The mirror-bit rule of §2.30.c step 8 is unchanged.
+- **Engine:** from FL50 until FIX-K the keyframe flags were dropped and the `Thief` was mirrored on facing alone, so it was drawn facing against its motion (maintainer playtest 2026-12-08: "does not move in the direction it is facing"). `HudSprite.flip` now carries bit `0x08` and the draw XORs it with the facing.
 
 ### 2.31 What a lost life rebuilds: every placed object, and what survives (2026-12-07, FL48)
 
