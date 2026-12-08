@@ -38,7 +38,36 @@ def test_key_lines_skip_repeats(name: str, label: str) -> None:
     assert lines == [
         f"key down sym=0x65{label} scancode=8",
         f"key up sym=0x65{label} scancode=8",
+        f"note: {name or '0x65'} tap shorter than one tick (down and up in the same poll)",
     ]
+
+
+def test_no_tap_note_for_a_press_spanning_polls() -> None:
+    debug, lines = _debugger()
+    debug.before_tick([(SDL_KEYDOWN, 0x65, 8, 0)], Input(), None)
+    debug.before_tick([(SDL_KEYUP, 0x65, 8, 0)], Input(), None)
+    # Release then press again, and another key's release, are not taps either.
+    events = [
+        (SDL_KEYUP, 0x65, 8, 0),
+        (SDL_KEYDOWN, 0x65, 8, 0),
+        (SDL_KEYUP, 0x20, 44, 0),
+    ]
+    debug.before_tick(events, Input(), None)
+    assert not [line for line in lines if line.startswith("note:")]
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [(0.083, ["poll: 83 ms since the last tick"]), (0.040, [])],
+)
+def test_slow_poll_line(seconds: float, expected: list[str]) -> None:
+    lines: list[str] = []
+    times = iter([100.0, 100.0 + seconds])
+    debug = InputDebugger(lambda _sym: "", emit=lines.append, clock=lambda: next(times))
+    debug.before_tick([], Input(), None)
+    assert lines == []
+    debug.before_tick([], Input(), None)
+    assert lines == expected
 
 
 def test_input_lines_only_on_change() -> None:
@@ -168,6 +197,7 @@ def test_play_wires_debug_input(tmp_path, monkeypatch, capsys, flag) -> None:
 
     assert main(argv + (["--debug-input"] if flag else [])) == 0
     err = capsys.readouterr().err.splitlines()
+    err = [line for line in err if not line.startswith("poll:")]  # real clock
 
     expected = [
         "debug-input: on (stderr)",

@@ -108,6 +108,37 @@ def test_poll_input_throws_on_scancode_with_unexpected_sym(sym: int) -> None:
     assert window.last_key_events == []
 
 
+@pytest.mark.parametrize(
+    ("sym", "scancode", "axis"),
+    [(0x65, SDL_SCANCODE_E, "throw"), (0x20, 44, "jump")],
+)
+def test_tap_within_one_poll_lasts_one_tick(sym: int, scancode: int, axis: str) -> None:
+    window = _fake_window()
+    keymap = keymap_for("default")
+
+    window._sdl.queue = [
+        _key_event(SDL_KEYDOWN, sym, scancode),
+        _key_event(SDL_KEYUP, sym, scancode),
+    ]
+    held, pressed, _ = window.poll_input()
+    assert held == frozenset()
+    assert getattr(keymap.update(held, pressed), axis) is True
+
+    held, pressed, _ = window.poll_input()
+    assert getattr(keymap.update(held, pressed), axis) is False
+
+
+def test_key_repeat_is_not_a_press() -> None:
+    window = _fake_window()
+    window._sdl.queue = [_key_event(SDL_KEYDOWN, 0x65, SDL_SCANCODE_E)]
+    window.poll_input()
+
+    window._sdl.queue = [_key_event(SDL_KEYDOWN, 0x65, SDL_SCANCODE_E, repeat=1)]
+    held, pressed, _ = window.poll_input()
+    assert pressed == frozenset()
+    assert keymap_for("default").update(held, pressed).throw is True  # still held
+
+
 @pytest.mark.skipif(
     ctypes.util.find_library("SDL2") is None, reason="SDL2 not installed"
 )

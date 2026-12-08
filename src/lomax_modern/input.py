@@ -13,18 +13,20 @@ The keycodes are SDL *keysym* values (``SDL_keycode.h``) — the same values
 tick:
 
 * ``held`` — every keycode currently down, and
-* ``pressed`` — the keycodes whose ``SDL_KEYDOWN`` arrived *this tick* (the
-  press edge; no longer used by the default bindings, kept for the call shape).
+* ``pressed`` — the keycodes whose non-repeat ``SDL_KEYDOWN`` arrived *this
+  tick* (the press edge).
 
 :meth:`Keymap.update` folds those two sets into one
 :class:`~lomax_modern.engine.entities.Input`.  ``left``/``right`` are
 level-triggered and mutually exclusive (both held ⇒ neutral), ``down`` is
-level-triggered too (true while any down key is held), and so are ``throw`` and
-``jump``: ``jump`` is the held button (the original's ``0x464434``,
-``docs/file-formats.md`` §2.17).  A held jump key does not re-jump on landing
-because the engine's hold counter gates the launch, not the keymap — the
-``Input.jump`` contract (``engine/entities.py``).  The engine likewise derives
-the throw's press edge itself.
+level-triggered too (true while any down key is held), as are ``up`` and
+``run``.  ``throw`` and ``jump`` are set while the key is held *or* when it was
+pressed this tick, so a key tapped within one poll (down and up together) still
+registers for one tick.  ``jump`` is the held button (the original's
+``0x464434``, ``docs/file-formats.md`` §2.17).  A held jump key does not re-jump
+on landing because the engine's hold counter gates the launch, not the keymap —
+the ``Input.jump`` contract (``engine/entities.py``).  The engine likewise
+derives the throw's press edge itself.
 
 Two layouts exist (:func:`keymap_for`, ``play --keys``): ``default`` (arrows and
 WASD, Space jumps) and ``original`` (the retail defaults the engine has inputs
@@ -106,10 +108,10 @@ __all__ = [
 class Keymap:
     """Bindings from keycodes to the ``Input`` axes.
 
-    Every field is a keycode set.  ``update`` is level-triggered on every axis,
-    ``jump`` included, as documented at the module level.  Constructing one with
-    lists or sets coerces them to ``frozenset`` so the value stays hashable and
-    immutable.
+    Every field is a keycode set.  ``update`` is level-triggered, with ``jump``
+    and ``throw`` also set by a press, as documented at the module level.
+    Constructing one with lists or sets coerces them to ``frozenset`` so the
+    value stays hashable and immutable.
     """
 
     left: frozenset[int] = field(default_factory=frozenset)
@@ -162,21 +164,22 @@ class Keymap:
 
         ``held`` is every keycode currently down; ``pressed`` is the subset
         whose press landed this tick.  ``left``/``right`` are set when only
-        one side is held (both ⇒ neutral); ``jump``, ``down``, ``up``, ``run``
-        and ``throw`` are level-triggered: set while any such key is in ``held``.
-        ``pressed`` is accepted but unused.
+        one side is held (both ⇒ neutral); ``down``, ``up`` and ``run`` are
+        level-triggered: set while any such key is in ``held``.  ``jump`` and
+        ``throw`` are set while any such key is in ``held`` or ``pressed``.
         """
         held_keys = frozenset(held)
+        pressed_keys = frozenset(pressed)
         left_held = bool(self.left & held_keys)
         right_held = bool(self.right & held_keys)
         return Input(
             left=left_held and not right_held,
             right=right_held and not left_held,
-            jump=bool(self.jump & held_keys),
+            jump=bool(self.jump & held_keys) or bool(self.jump & pressed_keys),
             down=bool(self.down & held_keys),
             up=bool(self.up & held_keys),
             run=bool(self.run & held_keys),
-            throw=bool(self.throw & held_keys),
+            throw=bool(self.throw & held_keys) or bool(self.throw & pressed_keys),
         )
 
 

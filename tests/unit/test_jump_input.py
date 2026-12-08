@@ -103,7 +103,8 @@ def test_ka5_buffered_jump_launches_on_first_grounded_tick(tmp_path) -> None:
 def test_keymap_level_across_ticks_without_press() -> None:
     for _ in range(3):
         assert DEFAULT_KEYMAP.update({SDLK_SPACE}, ()).jump is True
-    assert DEFAULT_KEYMAP.update((), {SDLK_SPACE}).jump is False
+    assert DEFAULT_KEYMAP.update((), {SDLK_SPACE}).jump is True  # tap within a poll
+    assert DEFAULT_KEYMAP.update((), ()).jump is False
 
 
 def test_unheld_grounded_tick_resets_counter(tmp_path) -> None:

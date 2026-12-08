@@ -8,14 +8,17 @@ Pure: no SDL calls.  Per tick the caller calls :meth:`InputDebugger.before_tick`
 from __future__ import annotations
 
 import sys
+import time
 from collections.abc import Callable, Iterable
 
 from .engine.entities import Input
-from .sdl_window import SDL_KEYDOWN
+from .sdl_window import SDL_KEYDOWN, SDL_KEYUP
 
 __all__ = ["InputDebugger", "throw_gate_reason"]
 
 _AXES = ("left", "right", "jump", "down", "up", "run", "throw")
+#: A longer gap between two ``before_tick`` calls is reported.
+_SLOW_POLL_MS = 40
 
 
 def _emit_stderr(line: str) -> None:
@@ -50,9 +53,12 @@ class InputDebugger:
         self,
         key_name: Callable[[int], str],
         emit: Callable[[str], None] = _emit_stderr,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._key_name = key_name
         self._emit = emit
+        self._clock = clock
+        self._last_poll: float | None = None
         self._previous = Input()
         #: ``(reason, throw_active, on_rope)`` before the tick of a throw press.
         self._throw: tuple[str | None, bool, bool] | None = None
@@ -60,14 +66,31 @@ class InputDebugger:
     def before_tick(
         self, events: Iterable[tuple[int, int, int, int]], inp: Input, state
     ) -> None:
+        now = self._clock()
+        if self._last_poll is not None:
+            gap = round((now - self._last_poll) * 1000)
+            if gap > _SLOW_POLL_MS:
+                self._emit(f"poll: {gap} ms since the last tick")
+        self._last_poll = now
+        downs: dict[int, int] = {}  # scancode -> sym of a press not yet released
+        taps: list[int] = []
         for event_type, sym, scancode, repeat in events:
             down = event_type == SDL_KEYDOWN
             if down and repeat:
                 continue
+            if down:
+                downs[scancode] = sym
+            elif event_type == SDL_KEYUP and scancode in downs:
+                taps.append(downs.pop(scancode))
             name = self._key_name(sym)
             label = f" ({name})" if name else ""
             direction = "down" if down else "up"
             self._emit(f"key {direction} sym=0x{sym:x}{label} scancode={scancode}")
+        for sym in taps:
+            name = self._key_name(sym) or f"0x{sym:x}"
+            self._emit(
+                f"note: {name} tap shorter than one tick (down and up in the same poll)"
+            )
         if inp != self._previous:
             names = [axis for axis in _AXES if getattr(inp, axis)]
             self._emit(f"input: {' '.join(names) or '(none)'}")

@@ -98,7 +98,7 @@ def test_existing_mappings_are_unchanged() -> None:
     assert keymap.update({SDLK_LEFT}, ()) == Input(left=True)
     assert keymap.update({SDLK_RIGHT}, ()) == Input(right=True)
     assert keymap.update({SDLK_SPACE}, ()) == Input(jump=True)  # level (FL26)
-    assert keymap.update((), {SDLK_SPACE}) == Input()
+    assert keymap.update((), {SDLK_SPACE}) == Input(jump=True)  # tap within a poll
     assert keymap.update({SDLK_SPACE}, {SDLK_SPACE}) == Input(jump=True)
     custom = Keymap(left=[1], right=[2], jump=[3])
     assert custom.down == frozenset()
