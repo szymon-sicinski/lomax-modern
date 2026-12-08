@@ -650,7 +650,7 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 | 24 | `DIG1` | ground, state `0x1000000`; clears the bit when it ends | `0x411CD1` | [V] | 73 |
 | 25 | `PUSH` | ground, `0x59F1FC` ≠ 0 (an object pointer) and not state `0x200000` | `0x411CFD` | [V] test; "pushing" [H] | 64 |
 | 26 | **`LND1`** | ground, landing counter `0x59F1CC` ≠ 0 (decremented here, `0x411D37`); cancelled by a left/right input (`test 0x464435, 0xA0` at `0x411D50`) | `0x411D3E` | **[V]** | 64 |
-| 27 | `EDGE` | ground, `\|vx\|` = 0, the ledge probe `0x413940` true, not yet teetered (`0x46ABB4`) | `0x411DAB` | [V] test; "ledge" [H] | 68 |
+| 27 | `EDGE` | ground, `\|vx\|` = 0, the ledge probe `0x413940` true, not yet teetered (`0x46ABB4`) | `0x411DAB` | [V] test; the `EDGE` selection and its caller `0x411D85` [V] (§2.33; Q81) | 68 |
 | 28 | `DIZZ` | ground, `\|vx\|` = 0, `0x4770B0` ≠ 0 (decremented per loop) | `0x411DFA` | [V] | 76 |
 | 29 | `WAHL` | ground, `\|vx\|` = 0, `0x52C56C` ≤ 0 | `0x411E46` | [V] test; meaning [H] | 47 |
 | 30 | **`STA1`** (frozen) | ground, `\|vx\|` = 0, idle counter `0x46ABBC` < threshold `0x52C584`: **force** `STA1` with **rate 0** (pose 0 held), counter reset, new threshold `30 + (rand & 63)` ticks (`0x411EE7`–`0x411F11`). **Engine rule [M]/[H]:** `engine/state.py` `_update_idle` holds `STA1` pose 0 for 100 ticks at level start; the counter's increment site and the reset to 0 on leaving the idle branch are [H], and the reset/new threshold fires on (re-)entry of the frozen state, not every tick [H] | `0x411EE7` | **[V]** | **override 0** |
@@ -1148,8 +1148,9 @@ The hero tick function starts at `0x40FB70` [V].
   checks `0x52C4C8 == 2`), or when `|floor − y| > 10`. It returns 1 and records the
   side in bit `0x08` of `0x59F258` (left edge → set, right edge → cleared); 0 when
   both sides have floor. On an object platform it compares `x` with the platform
-  box ± 8 instead (`0x413941`–`0x4139AB`). What the caller does with it (a teeter
-  clip?) is [H].
+  box ± 8 instead (`0x413941`–`0x4139AB`). The caller is `0x411D85` in the ground
+  branch (selector row 27): it selects the `EDGE` teeter clip [V] (§2.33, which extends this
+  section; Q81).
 
 #### §2.9.c Walls and ceilings (Q31)
 
