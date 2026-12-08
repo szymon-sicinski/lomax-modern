@@ -730,14 +730,20 @@ class SpriteClip:
 
 
 def _sprite_clip(
-    anim, sprites, *, per_keyframe: bool, slot: bool = False
+    anim,
+    sprites,
+    *,
+    per_keyframe: bool,
+    slot: bool = False,
+    layer_flip: bool = False,
 ) -> SpriteClip | None:
     """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
 
     The pose count of a clip is its number of keyframes flagged ``0x80``; unflagged
     keyframes are extra layers of the pose closed by the next flagged one (trailing
     unflagged ones form a final group).  Layers are sorted big first.  With ``slot``
-    the clip records its first keyframe's palette slot (§2.11.e [V]).
+    the clip records its first keyframe's palette slot (§2.11.e [V]).  With ``layer_flip``
+    each layer records its keyframe's horizontal mirror flag ``0x08`` (§2.6.2 [V]).
     """
     if anim is None or not anim.frames:
         return None
@@ -751,15 +757,17 @@ def _sprite_clip(
         if any(layer is None for layer in layers):
             return None
         slots = [_keyframe_slot(sprites, kf) if slot else None for kf in kfs]
+        # Flag 0x10 (vertical mirror) is on no ``Thief`` keyframe: not implemented.
+        flips = [layer_flip and bool(kf[4] & 0x08) for kf in kfs]
         paired = sorted(
-            zip(layers, slots),
+            zip(layers, slots, flips),
             key=lambda ls: anim_clip._content_area(ls[0][2]),
             reverse=True,
         )
         poses.append(
             tuple(
-                HudSprite(dx, dy, px.width, px.height, tuple(px.indices), s)
-                for (dx, dy, px), s in paired
+                HudSprite(dx, dy, px.width, px.height, tuple(px.indices), s, f)
+                for (dx, dy, px), s, f in paired
             )
         )
     palette_slot = _keyframe_slot(sprites, anim.frames[0]) if slot else None
@@ -1439,7 +1447,9 @@ def resolve_thief_clips(world: wld.World) -> dict[str, SpriteClip]:
     for anim in record.anims:
         tag = anim_tag_name(anim.tag).strip()
         if tag in ("STAY", "WALK", "JUMP", "GRAB"):
-            clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+            clip = _sprite_clip(
+                anim, sprites, per_keyframe=False, slot=True, layer_flip=True
+            )
             if clip is not None:
                 out[tag] = clip
     return out

@@ -54,6 +54,8 @@ class HudSprite:
     indices: tuple[int, ...]
     #: own ``HEAD`` slot when it differs from the clip's (CLA6: umbrella 8, body 7); else None.
     palette_slot: int | None = None
+    #: keyframe flag ``0x08``: pre-mirrored layer, XOR-ed with the actor's mirror bit (§2.6.2).
+    flip: bool = False
 
 
 Pose = tuple[HudSprite, ...]

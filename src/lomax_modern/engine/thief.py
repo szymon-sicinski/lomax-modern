@@ -6,6 +6,8 @@ gives no reward and does no damage; the coins it takes are flung out as ordinary
 
 Positions and velocities are 16.16 integers; y grows downward.  No random number is drawn.
 
+The stored ``WALK``/``JUMP``/``GRAB`` art faces -x (keyframe flag ``0x08``, §2.30.i).
+
 [H] choices of this engine (not read from the exe): the hit box (:data:`THIEF_BOX`, §2.30.h c);
 the engine has one gameplay plane, so the near test's plane check always passes.
 """
@@ -457,12 +459,18 @@ def thief_draw_sprites(level: Level, sprites):
 
 
 def _draw(fb: Framebuffer, level, t: Thief, palettes, x: int, y: int) -> None:
+    """One pose on the origin ``(x, y)``.
+
+    A layer is mirrored when the actor's mirror bit and the layer's ``flip`` differ
+    (§2.6.2): the unmirrored ``WALK``/``JUMP``/``GRAB`` art faces -x, so it is drawn
+    raw when facing left and mirrored when facing right.
+    """
     clip = level.thief_clips.get(t.clip)
     if clip is None or not clip.poses:
         return
     for layer in clip.poses[(t.pos >> 8) % len(clip.poses)]:
         indices, dx = layer.indices, layer.dx
-        if t.facing_left:  # mirrored about the origin column
+        if t.facing_left != layer.flip:  # XOR; mirrored about the origin column
             w = layer.width
             indices = [
                 p
