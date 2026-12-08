@@ -95,8 +95,8 @@ It refuses anything else with a file-by-file manifest instead of a traceback.
 | Entry | Required | Read by the engine? |
 |---|---|---|
 | `LOMAX.EXE` | **yes** — presence only | **never** (a layout marker, never executed) |
-| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only game bytes the engine reads** |
-| `SFX/` (67 WAVs) | expected | not yet (audio layer, M6) |
+| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only folder the simulation and graphics need** |
+| `SFX/` (67 WAVs) | expected | `play`: sound effects |
 | `AMBIENT/` (12 loops) | expected | not yet (M6) |
 | `JINGLES/` (3 stingers) | expected | `play`: `LEVELEND`, `GAMEOVER` |
 | `DEMOS/` (14 recordings) | expected | no |

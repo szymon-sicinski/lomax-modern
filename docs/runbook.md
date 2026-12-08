@@ -71,8 +71,8 @@ on the CD only, which is the whole reason for [§7](#7-audio-ambience-jingles-an
 | Entry | Required | Read by the engine today? | What it is |
 |---|---|---|---|
 | `LOMAX.EXE` | **yes** (presence only) | **never opened or executed by the engine**; only the read-only `doctor` inventory reports a 16-character digest prefix of it | the retail Win32 binary |
-| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only game bytes the engine reads** | 9 world containers: levels, tiles, sprites |
-| `SFX/` | expected | not yet — the audio layer (M6, v0.7) will read it | 67 WAVs, mono 22,050 Hz 16-bit |
+| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only folder the simulation and graphics need** | 9 world containers: levels, tiles, sprites |
+| `SFX/` | expected | `play`: sound effects | 67 WAVs, mono 22,050 Hz 16-bit |
 | `AMBIENT/` | expected | not yet — M6 | 12 loops, 6 worlds × stereo `_L`/`_R` |
 | `JINGLES/` | expected | `play`: `LEVELEND`, `GAMEOVER` | 3 stingers |
 | `DEMOS/` | expected | no | recorded input for the original's demo mode |

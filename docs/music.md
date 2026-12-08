@@ -31,6 +31,9 @@ Differences and gaps:
 - Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
   credits, the attract demo's cue 21, the continue screen, the bonus-tally pause,
   ambience loops.
+- No caller in `play` or elsewhere in `src` (unit-tested only):
+  `MusicDirector.load_section`, `MusicDirector.set_enabled`,
+  `MusicDirector.notify` and `open_music()` (`play` uses `open_director`).
 
 ## Cue addressing
 
@@ -52,6 +55,11 @@ track ends at the end of the file. Track 26 is quiet over its whole length, so
 - One SDL2_mixer device: 44,100 Hz, S16LSB, stereo, 512-sample buffer.
 - Channels 0–15 are the effect voices; channel 16 is music. The 16 voices and the
   8/4 mixed-voice limit are unchanged.
+- The jingles (`LEVELEND`, `GAMEOVER`) use the same effect voice pool as the
+  sound effects. Requested while the mixed-voice limit (`--4channels` = 4) is
+  full, a jingle starts muted (volume 0) and stays so until enough older voices
+  end; with all 16 voices busy it is dropped. The music ducks either way.
+  Documented, not changed.
 - Music is the CD PCM, already in the device format: `Mix_QuickLoad_RAW`, no
   conversion. If the device offers another rate or channel count, it is reopened
   with `Mix_OpenAudioDevice(..., allowed_changes=0)` so SDL converts the output.

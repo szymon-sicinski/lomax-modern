@@ -18,6 +18,7 @@ from lomax_modern.audio import MUSIC_CHANNEL, SoundMixer
 from lomax_modern.cli import main
 from lomax_modern.engine.entities import Input
 from lomax_modern.engine.level import MusicCue, load_level, plane_music_cues
+from lomax_modern.engine.run import run_slice
 from lomax_modern.engine.sound import (
     SND_JINGLE_GAMEOVER,
     SND_JINGLE_LEVELEND,
@@ -25,12 +26,14 @@ from lomax_modern.engine.sound import (
 )
 from lomax_modern.engine.state import new_game_state
 from lomax_modern.input import SDLK_p
+from lomax_modern.sdl_window import _FOCUS_EVENTS, SDL_WINDOWEVENT
 from tests.fixtures.install import build_install
 from tests.fixtures.pe import build_exe
 from tests.fixtures.synth import backdrop_world
 from tests.unit.test_audio import FakeBackend, _write_wav
 from tests.unit.test_cli_play import _FakeWindow
 from tests.unit.test_cli_section import NAMES, _rows
+from tests.unit.test_input_scancode import _fake_window
 
 SECTOR = 2352
 RECORDS = (("Start", 0, ()), ("Music", 0x10, ()), ("Exit", 0, ()))
@@ -289,6 +292,49 @@ def test_pause_resume_keeps_the_position(tmp_path: Path) -> None:
     assert backend.is_paused
     director.set_focus(True)
     assert not backend.is_paused and backend.tracks == [2, 4]
+
+
+def test_pause_and_focus_reach_the_backend(tmp_path: Path) -> None:
+    director, backend = _director(tmp_path)
+    director.request(1)
+    calls: list[tuple[str, int]] = []
+    backend.pause = lambda channel: calls.append(("pause", channel))
+    backend.resume = lambda channel: calls.append(("resume", channel))
+    both = [("pause", MUSIC_CHANNEL), ("resume", MUSIC_CHANNEL)]
+    director.toggle_pause()
+    director.toggle_pause()
+    assert calls == both
+    director.set_focus(False)
+    director.set_focus(True)
+    assert calls == both * 2
+
+
+def test_window_focus_events_are_decoded() -> None:
+    assert _FOCUS_EVENTS == {12: True, 13: False}  # SDL FOCUS_GAINED / FOCUS_LOST
+    window = _fake_window()
+    for code, expected in ((12, [True]), (13, [False])):
+        raw = bytearray(56)
+        raw[0:4] = SDL_WINDOWEVENT.to_bytes(4, "little")
+        raw[12] = code
+        window._sdl.queue = [bytes(raw)]
+        window.poll_input()
+        assert window.focus_events == expected
+
+
+def test_run_slice_updates_music_before_sound(tmp_path: Path) -> None:
+    calls: list[str] = []
+    music_sink = SimpleNamespace(
+        build=lambda level: None, update=lambda state: calls.append("music")
+    )
+    sound_sink = SimpleNamespace(update=lambda state: calls.append("sound"))
+    run_slice(
+        tmp_path,
+        world_path=_world(tmp_path / "A.WLD", _plane(1)),
+        max_ticks=3,
+        music=music_sink,
+        sound=sound_sink,
+    )
+    assert calls == ["music", "sound"] * 3
 
 
 # -- volume and fades (tests 11-13) -----------------------------------------
