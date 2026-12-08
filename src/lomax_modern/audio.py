@@ -36,6 +36,7 @@ from .engine.sound import (
     LOOP_HELI,
     LOOP_HELMET,
     PAN_CENTRE,
+    SOUND_TABLE,
     STOP_LOOP,
     SoundEvent,
     sound_record,
@@ -264,6 +265,17 @@ class SoundMixer:
                 else self.backend.load(sound_id, resample(pcm, rec.rate))
             )
         return self._chunks[sound_id]
+
+    def preload(self) -> None:
+        """Read, resample and load every id whose file exists, so none does it mid-game.
+
+        A missing file stays silent here; it is reported if it is ever requested.
+        """
+        jingles = _child(self.sfx_dir.parent, "JINGLES")
+        for rec in (*SOUND_TABLE, *JINGLES.values()):
+            folder = jingles if rec.id in JINGLES else self.sfx_dir
+            if folder is not None and _child(folder, f"{rec.stem}.WAV") is not None:
+                self.chunk(rec.id)
 
     # -- voices -------------------------------------------------------------
 

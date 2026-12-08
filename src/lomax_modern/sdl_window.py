@@ -463,6 +463,9 @@ class Window:
     pull-style convenience wrapper that the headless check exercises directly.
     """
 
+    #: A :class:`lomax_modern.perf.PerfClock` while ``play --perf`` runs.
+    perf = None
+
     def __init__(
         self,
         source_size: tuple[int, int],
@@ -507,10 +510,16 @@ class Window:
         """Upload one ``B5G6R5`` frame and blit it to the letterboxed rect."""
         data = _frame_bytes(frame, self._byte_count)
         ctypes.memmove(self._pixels, data, self._byte_count)
+        if self.perf is not None:
+            self.perf.lap("convert")
         self._sdl.update_texture(self._texture, self._pixels, self.source_size[0] * 2)
+        if self.perf is not None:
+            self.perf.lap("upload")
         self._sdl.render_clear(self._renderer)
         self._sdl.render_copy(self._renderer, self._texture, self._dst_rect)
         self._sdl.render_present(self._renderer)
+        if self.perf is not None:
+            self.perf.lap("flip")
 
     def poll_quit(self) -> bool:
         """True when the window was closed (``SDL_QUIT``) or Esc was pressed."""

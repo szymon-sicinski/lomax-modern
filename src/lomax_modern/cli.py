@@ -49,6 +49,7 @@ from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
+from .perf import PerfClock, ProfileCapture
 from .presenter import (
     PresentationError,
     plan_presentation,
@@ -1131,6 +1132,8 @@ def _open_play_audio(args: argparse.Namespace, root: Path) -> tuple:
             else audio.MIX_LIMIT_DEFAULT,
             backend=shared,
         )
+        if sound is not None:
+            sound.preload()  # no first-play file read or resample mid-game
     director = None
     if with_music:
         director = music.open_director(
@@ -1247,6 +1250,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
     Ctrl-C (exit 0), and keeps the window open past game over / level complete
     (one ``press Esc to quit`` line each).  ``--seconds N`` is an optional cap so
     ``SDL_VIDEODRIVER=dummy`` exits cleanly headless.
+
+    The HUD ``fps`` covers the last HUD interval only; the final ``play:`` line has the
+    mean of the whole run.  ``--perf`` / ``--perf-out`` add timings on stderr.
     """
     usage = _check_selection_args(args)
     if usage is not None:
@@ -1264,6 +1270,21 @@ def _cmd_play(args: argparse.Namespace) -> int:
         )
         return 2
     print(manifest.format())
+
+    perf_out = getattr(args, "perf_out", None)
+    if perf_out is not None:
+        perf_out = Path(perf_out).expanduser()
+        targets = (perf_out, Path(f"{perf_out}.txt"))
+        if any(is_inside_tree(target, manifest.root) for target in targets):
+            print(
+                f"error: --perf-out must not be written inside the game folder "
+                f"({manifest.root}); choose a path outside it",
+                file=sys.stderr,
+            )
+            return 2
+        if not perf_out.parent.is_dir() or perf_out.is_dir():
+            print(f"error: --perf-out cannot write {perf_out}", file=sys.stderr)
+            return 2
 
     playfield = args.playfield
     backdrop: tuple[int, ...] = ()
@@ -1304,7 +1325,14 @@ def _cmd_play(args: argparse.Namespace) -> int:
     frame_count = 0
     started: float | None = None
     last_hud: float | None = None
+    hud_frames = 0  # frames already counted by the last HUD interval
     announced: set[str] = set()
+    profile = None
+    if perf_out is not None:
+        profile = ProfileCapture(perf_out, getattr(args, "perf_seconds", 20))
+    perf = None
+    if profile is not None or getattr(args, "perf", False):
+        perf = PerfClock(lambda line: print(line, file=sys.stderr, flush=True))
     debug: InputDebugger | None = None
 
     director = None
@@ -1324,13 +1352,16 @@ def _cmd_play(args: argparse.Namespace) -> int:
         return inp
 
     def on_frame(tick_index: int, frame) -> None:
-        nonlocal frame_count, started, last_hud
+        nonlocal frame_count, started, last_hud, hud_frames
         if debug is not None:
             debug.after_tick(state_cell[0])
         now = time.monotonic()
         if started is None:
             started = now
             last_hud = now
+            hud_frames = 1  # the interval starts at this frame
+        if perf is not None:
+            perf.lap("other")
         window.present(frame)
         if poll_cell["quit"]:
             raise _WindowQuit()
@@ -1353,7 +1384,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     state.level.plane.width_cells
                     * state.level.plane.height_cells
                 )
-                fps = frame_count / (now - started)
+                fps = (frame_count - hud_frames) / (now - last_hud)
                 collected = sum(b.hit_tick >= 0 for b in state.entities.moneybags)
                 total = len(state.entities.moneybags)
                 line = _hud_line(
@@ -1362,11 +1393,20 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 print(line)
                 window.set_title(line)
             last_hud = now
+            hud_frames = frame_count
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
         deadline = started + frame_count * _WINDOW_TICK_SECONDS
         remaining = deadline - time.monotonic()
+        if perf is not None:
+            perf.lap("other")
         if remaining > 0:
             time.sleep(remaining)
+        if perf is not None:
+            perf.lap("pace")
+            perf.end_frame()
+            if profile is not None:
+                profile.poll()
+                perf.lap("profile")  # writing the .prof is not a frame cost
 
     try:
         window = Window(source_size, surface_size)
@@ -1377,6 +1417,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
+    if perf is not None:
+        window.perf = perf
     if getattr(args, "debug_input", False):
         debug = InputDebugger(window.key_name)
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
@@ -1398,6 +1440,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             skip_entry=bool(getattr(args, "skip_entry", False)),
             sound=sound,
             music=director,
+            perf=perf,
+            warm_up=True,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -1408,6 +1452,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
+        if profile is not None:
+            profile.finish()
+        if perf is not None:
+            perf.flush()
         close_audio()
         window.close()
 
@@ -2110,6 +2158,30 @@ def build_parser() -> argparse.ArgumentParser:
             "key layout: default (arrows/AD, Space jump) or original (arrows, W jump). "
             "E throws in both; the throw needs a worn helmet (from a Pots pot)"
         ),
+    )
+    p_play.add_argument(
+        "--perf",
+        action="store_true",
+        help=(
+            "once per second print mean ms per frame to stderr: tick, draw, present "
+            "(convert, upload, flip; SDL scales inside flip, so scale reads 'sdl'), "
+            "audio, other, frame (their sum), pace (the sleep, not in frame), p99, max"
+        ),
+    )
+    p_play.add_argument(
+        "--perf-out",
+        metavar="FILE",
+        help=(
+            "also write a cProfile .prof to FILE and its top 40 to FILE.txt (implies "
+            "--perf; refused inside the game folder)"
+        ),
+    )
+    p_play.add_argument(
+        "--perf-seconds",
+        type=_positive_int,
+        default=20,
+        metavar="N",
+        help="seconds profiled by --perf-out after the first frame (default: 20)",
     )
     p_play.add_argument(
         "--debug-input",

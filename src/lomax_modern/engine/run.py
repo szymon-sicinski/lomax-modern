@@ -17,6 +17,7 @@ from typing import Callable, Protocol
 
 from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
+from ..perf import PerfClock
 from .attack import attack_report
 from .confetti import death_report
 from .contact import contact_report
@@ -491,6 +492,8 @@ def run_slice(
     stop_on_end: bool = True,
     sound: SoundSink | None = None,
     music: MusicSink | None = None,
+    perf: PerfClock | None = None,
+    warm_up: bool = False,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -527,6 +530,10 @@ def run_slice(
     tick, after the ``sound:`` lines are taken and before ``state.sounds`` is cleared;
     ``None`` (the default) keeps the engine silent.  ``music`` gets ``build(level)`` once,
     before the entry sequence (§2.34.e), and ``update(state)`` every tick before ``sound``.
+
+    ``perf`` (``play --perf``) gets the ``tick``/``audio``/``draw`` laps; the sink ends each
+    frame.  ``warm_up`` renders one throwaway frame before the loop, so first-use caches
+    (palettes, backdrops) are built before the first ``on_frame``.
 
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
@@ -582,8 +589,14 @@ def run_slice(
     slope_peaks: dict[str, float] = {}  # FL41: class -> peak |vx| seen on the ground
     tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
     edge_lines: list[str] = []  # FL56
+    if warm_up:
+        render_tiles(level, state)  # a read of the state; discarded
+    if perf is not None:
+        perf.start()
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
         state.tick(script(tick, state))
+        if perf is not None:
+            perf.lap("tick")
         ticks += 1
         sound_lines.extend(event.line() for event in state.sounds)
         if music is not None:
@@ -591,13 +604,19 @@ def run_slice(
         if sound is not None:
             sound.update(state)
         state.sounds.clear()
+        if perf is not None:
+            perf.lap("audio")
         _note_slope(state.player, tick, slope_peaks, tumb_spans)
         _note_edge(level, state.player, tick, edge_lines)
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks and not state.player.hidden:  # FL35: a hidden hero draws no clip
             clip_ticks[tag] += 1
         if on_frame is not None:
+            if perf is not None:
+                perf.lap("other")
             captured = render_tiles(level, state)
+            if perf is not None:
+                perf.lap("draw")
             on_frame(ticks - 1, captured)
         if stop_on_end and (state.complete or state.game_over):
             break

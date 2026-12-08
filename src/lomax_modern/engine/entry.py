@@ -12,6 +12,7 @@ commented ``[H]``.  The engine has no audio: the sounds go to ``GameState.sounds
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -467,19 +468,23 @@ def draw_banner(fb: Framebuffer, state: GameState, palette: Palette565) -> None:
     _blit_layers(fb, clip.poses[pose], clip_palette(palette, clip), BANNER_X + shift, BANNER_Y)
 
 
+@functools.lru_cache(maxsize=None)
+def _fade_tables(k: int) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    """The faded, already shifted value of every red, green and blue level at step ``k``."""
+    return (
+        tuple((r * k // FADE_TICKS) << 11 for r in range(32)),
+        tuple((g * k // FADE_TICKS) << 5 for g in range(64)),
+        tuple(b * k // FADE_TICKS for b in range(32)),
+    )
+
+
 def apply_fade(fb: Framebuffer, state: GameState) -> None:
     """[H] a uniform fade from black: brightness (64 - t) / 64 on the finished frame."""
     entry = state.entry
     if entry is None or entry.fade <= 0:
         return
-    k = FADE_TICKS - entry.fade
+    red, green, blue = _fade_tables(FADE_TICKS - entry.fade)
     px = fb.pixels
-    for i, word in enumerate(px):
-        r = (word >> 11) & 31
-        g = (word >> 5) & 63
-        b = word & 31
-        px[i] = (
-            ((r * k // FADE_TICKS) << 11)
-            | ((g * k // FADE_TICKS) << 5)
-            | (b * k // FADE_TICKS)
-        )
+    # A frame holds few distinct words, so fade each once and map the pixels.
+    faded = {w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(px)}
+    px[:] = map(faded.__getitem__, px)

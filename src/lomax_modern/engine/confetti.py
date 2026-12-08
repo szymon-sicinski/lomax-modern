@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ..art import PALETTE_SLOT_COUNT
-from ..renderer import head_palette565
+from ..renderer import cached_head_palette565
 
 if TYPE_CHECKING:
     from ..renderer import Framebuffer
@@ -253,7 +253,7 @@ def draw_burst(fb: Framebuffer, state: GameState, sprite_palette, cam_x: int, ca
             return sprite_palette
         pal = palettes.get(slot)
         if pal is None:
-            pal = palettes[slot] = head_palette565(
+            pal = palettes[slot] = cached_head_palette565(
                 state.level.sections[state.level.playfield].head, slot
             )
         return pal

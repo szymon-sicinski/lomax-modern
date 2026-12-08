@@ -77,6 +77,7 @@ authentic frame matches the original allocation.
 from __future__ import annotations
 
 import struct
+import weakref
 from dataclasses import dataclass
 from typing import Sequence
 
@@ -229,6 +230,24 @@ def head_palette565(head_chunk, slot: int = art.DEFAULT_PALETTE_SLOT) -> Palette
         payload[start : start + PALETTE_ENTRY_COUNT * 2],
     )
     return Palette565(slot=slot, words=tuple(rgb15_to_rgb565(w) for w in raw))
+
+
+_PALETTES: dict[tuple[int, int], tuple[weakref.ref, Palette565]] = {}
+
+
+def cached_head_palette565(head_chunk, slot: int = art.DEFAULT_PALETTE_SLOT) -> Palette565:
+    """:func:`head_palette565`, built once per ``(chunk object, slot)``.
+
+    Keyed by identity and dropped when the chunk (that is, its level) is freed.
+    """
+    key = (id(head_chunk), slot)
+    hit = _PALETTES.get(key)
+    if hit is not None and hit[0]() is head_chunk:
+        return hit[1]
+    palette = head_palette565(head_chunk, slot)
+    ref = weakref.ref(head_chunk, lambda _r, k=key: _PALETTES.pop(k, None))
+    _PALETTES[key] = (ref, palette)
+    return palette
 
 
 class Framebuffer:
