@@ -2714,7 +2714,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
 | Ground phase (after touchdown) | Touchdown sets `0x498F70` := 15 and `0x59F164` := 0 and arms no `LND1`. Each tick the selector decrements `0x498F70` and, while the clip has not wrapped, holds it at 1; the advance's "wrapped" result is the stack flag set at `0x40FC91`. So SPIN stays **15–17 ticks after touchdown, until the first wrap of the 16-tick loop at or after tick 15** | `0x410ED8`–`0x410EEB`; `0x410EA3`; `0x412004`–`0x41202D`; `0x40FC91` | [V]; [derived, `arith.py`]: 16 / 15 / 17 for loop phase 0 / 1 / 15 |
 | Duration total | Air time after the re-press + 15–17 ticks | — | [derived] |
 | Cooldown | None as a timer: a new spin needs a new airborne re-press; spinning again while spinning only re-sets `0x59F164` | — | [V] |
-| Cancelled by | A hurt (zeroes both), death and level entry, a rope grab, a new jump launch | `0x412E86`, `0x412E8C`; `0x410255`/`0x41025A`, `0x40F9B4`/`0x40F9BA`; `0x413E18`/`0x413E27`; `0x410710` | [V] |
+| Cancelled by | A hurt (zeroes both), death and level entry, a rope grab zero both; **a jump launch zeroes only `0x59F164` (`0x410710`), not the ground counter `0x498F70`** (corrected by FL59, §2.35: the `SPIN` clip survives a launch made during the ground phase) | `0x412E86`, `0x412E8C`; `0x410255`/`0x41025A`, `0x40F9B4`/`0x40F9BA`; `0x413E18`/`0x413E27`; `0x410710` | [V] |
 | Hit box | The hero's current clip box, i.e. `SPIN`'s box (−7, −50, 7, −8) around the hero's feet origin; it is **not mirrored** by facing (the hero box is used as is, the target box mirrored when the target's `0x8` is set) | `0x413E86`–`0x413FCB` | [V]; box [M] |
 | What it hits | Every entity whose update calls `0x413E40` and has `0x10000`: in L1 the `Henchlemming`, `Moneybag`, `Pots` (and the `Thief`: knock-away only, FL50, §2.30); same plane (`+0x5E` = `0x59F25E`), `0x52C568` = 0, boxes overlap. The test stores the hero's vx in the target's `+0x54` and the hitter `0x59F200` in `+0x14` | `0x413E86`–`0x413FCB`; `0x413F43`, `0x413F4C` | [V] |
 | Timing | Targets update before the hero (§2.13.f), so a target sees the clip selected on the previous tick | — | [derived] |
@@ -4277,6 +4277,14 @@ Each tick, in order:
   (`0x40A929`–`0x40A92D`). The text is queued before the window, so the window comes first
   in the list. The text over the box in video C fits "lists are painted head first", but
   that is [H] until the list walker is read.
+
+The modern readable box is a maintainer-requested deviation from the original look, [M] (here
+"maintainer-requested", not "measured"): the grey rect, grown by 3 px on every side and by 2 px
+per line after the first, is filled with navy ≈ RGB (16, 20, 36) at 90 % over the background,
+inside the same 4 px dark frame; the line pitch is 10 px; the same `CSET` glyph silhouettes are
+drawn in off-white ≈ RGB (255, 244, 214) over a 1 px near-black ≈ RGB (8, 8, 12) outline in the
+four directions, with no extra tracking; a box that would leave the view is shifted inside it.
+`--authentic` / `--textbox original` keep the original pixels described above.
 
 #### §2.18.f `GAME.TXT`: the loader and the message used in L1 [V loader, M counts]
 
@@ -6826,6 +6834,8 @@ None of the maintainer's originals shows an empty pot breaking: `playtest-1205/v
 
 Maintainer playtest 2026-12-07: "this character does not move. It should attach to Lomax and steal his coins." Evidence outside Git: `playtest-1207/ours_static_thief.jpg` (our render). Method: read-only `objdump -d -M intel --no-show-raw-insn LOMAX.EXE` (line reader over `4249D0`–`424F2F`, `414450`–`4147DC`, `413A80`–`413AA3`, `414750`–`414770`, `42C240`–`42C2DF`, `42C6A0`–`42C96F`), `bytes`-style reads of `0x4645E8` (16 × `i32`) and a read-only probe of `MEDIEVAL.WLD` (placement list, floor probe, `Thief` clip keyframes and the `ANIM` chunk flags, integers only; no pixels). Grades: **[V]** read in code this session, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** not read or not compared with a recording. No recording of the `Thief` exists in the repo's evidence; nothing below was compared with pixels.
 
+**FL66 (§2.36):** the empty-purse cling and the ledge look-ahead on L1's half-slopes were re-read against the executable and match this section [V]; no correction.
+
 **Status:** implemented in `engine/thief.py` (FL50). The "no handler" line of §2.30.a describes the engine before FL50. The hit box it uses is an engine placeholder, not read from the file (§2.30.h (c)) [H]. The `0x52C568` = 0 condition of `0x413E40` is not modelled for any hit target, the `Thief` included (older than FL50; open).
 
 #### §2.30.a Identification [V + M]
@@ -6928,11 +6938,87 @@ Known answers (synthetic; every number from the code above):
 
 (a) A recording of the `Thief` in the original to compare speed, the lunge arc and the cling overlay (none exists; the maintainer's playtest is the only description); (b) the role of flag `0x80000` that the init sets (read by an entity loop at `0x431A57`; coins and freed lemmings carry it too) [H]; (c) the hit box of the `Thief` (the `NMY` record's box words, not read here); (d) whether `0x414770`'s hysteresis is meant as "notice" vs "lose interest" as a player sees it; (e) the other `Thief` placements (`BONUS`, `MEDIEVAL` planes 2–4) were only listed, their surroundings not simulated.
 
+- (f) FIX-N: playtest 2026-12-08 "does not attack" (recording `thief_no_attack.webm`: thief near, hero 0 coins, no cling). Not a regression [M]: the per-tick output of the L1 scenarios is identical on every first-parent merge from #148 to #157. Headless, the engine reproduces a look-alike: a 0-coin hero is released after 30 ticks (`empty`, no coin) and the thrown thief then hovers ~100 ticks at x ≈ 2095 on L1's half-slope, because the 16-tick ledge look-ahead (§2.13.e, step ≥ 16 within 48 px) keeps turning it back (rule kept as documented). That this is what the recording shows is [H]; the maintainer's coin count and route are not logged.
+
 #### §2.30.i The stored art faces −x: keyframe flag `0x08` (2026-12-08, FIX-K)
 
 - **[M]** In `MEDIEVAL.WLD` every `Thief` `WALK`, `JUMP` and `GRAB` keyframe carries flags `0x788` (bit `0x08` set); `STAY` mixes `0x700`/`0x780` and `0x708`/`0x788`. No `Thief` keyframe sets `0x10`.
 - **[V]** A keyframe's flag bits `0x18` are XOR-ed with the actor's to pick the mirrored surface (`0x40C6E1`, §2.6.2). So the `WALK`/`JUMP`/`GRAB` art as stored faces **−x** [derived]: it is drawn raw when the actor is mirrored (vx < 0) and mirrored when it is not (vx > 0). The mirror-bit rule of §2.30.c step 8 is unchanged.
 - **Engine:** from FL50 until FIX-K the keyframe flags were dropped and the `Thief` was mirrored on facing alone, so it was drawn facing against its motion (maintainer playtest 2026-12-08: "does not move in the direction it is facing"). `HudSprite.flip` now carries bit `0x08` and the draw XORs it with the facing.
+
+### 2.36 The `Thief` with an empty purse, and its ledge look-ahead on L1's half-slopes (2026-12-08, FL66)
+
+Maintainer playtest 2026-12-08: "The Thief now does not attack me at all." FIX-N (PR #160) found no regression and suspected two things: the hero had 0 coins, and the 16-tick ledge look-ahead (§2.30.c.7) keeps turning the `Thief` back on the L1 slopes. This section checks both against `LOMAX.EXE` (read-only `objdump -d -M intel` over `4249D0`–`424F2F`, `414450`–`4147D6`, `413B90`–`413D47`, `42C240`–`42C2DF`; a read-only probe of `MEDIEVAL.WLD` through the engine's `floor_probe`, integers only; no pixels, no recording). Grades as §2.30: **[V]** read in code, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** unverified. **Verdict: §2.30 describes the original correctly in both cases. No engine change is needed** [V + M]. The recording itself was not examined here, so what the player saw is **[H]** (§2.36.e).
+
+#### §2.36.a The coin counter in the `Thief` handler [V]
+
+- **Every reference to `0x498F2C` in the handler range `0x4249D0`–`0x424F2F` is in the cling update `0x424A30`**: reads at `0x424A97` and `0x424AAA`, the `dec` at `0x424AFD`. A text scan of the whole disassembly lists 12 references to the counter in the executable; none is in the init, the near test `0x414770`, the chase/lunge code `0x424B70`–`0x424F16`, the grab test (`0x424CDB`–`0x424D72`), the landing probe `0x414450`, the ledge probe `0x414510`, the floor probe `0x413B90` or the coin spawner `0x42C240` (the `0x42C809`/`0x42C81D` hits are the coin pick-up).
+- So **with 0 coins the `Thief` still notices, chases, lunges and clings exactly as with 25** [V]. Nothing in the approach is gated on the purse; the only visible difference is in the cling.
+- **The cling with 0 coins** (`0x424A97`–`0x424AAA`): the release conditions of §2.30.e come first (budget, hurt, dying, `SPIN`, spin counter, pad). Then counter ≠ 0 → steal path; counter = 0 → if the hold timer `+0x98` is 0 release, else keep clinging and return. It is **released when the 30-tick hold expires, with nothing flung** — what the engine does ("released … by empty"). Not "no lunge", not "no cling", not "ends at once" [V].
+- **After the release** (`0x424B0C`–`0x424B34`): update back to `0x424B70`, vy −4.0, vx +3.0 if the hero's vx `0x59F24C` > 0 else −3.0. It writes **no cooldown, no flee flag, no despawn**; `+0x90` keeps whatever the lunge set (20, counting down on ground ticks) and the chase resumes on landing [V]. A standing hero (vx = 0) therefore throws it **−x**, about 100–140 px away, and only the near hysteresis (§2.30.b, 160 px) keeps it awake.
+- The notice radius is the real reason a player sees "no attack" from a distance: **it wakes only inside \|dx\| < 100 and feet y ∈ (thief y − 70, thief y + 30)** [derived, §2.30.b]. Measured on the engine: a hero standing at x = 2100 (198 px away) never wakes the L1 thief in 300 ticks (it stays at 2298); at x = 2200 it lunges at tick 111 (§2.36.d).
+
+#### §2.36.b What the ledge look-ahead calls a ledge [V]
+
+`0x414510(self, 3)` (`0x414510`–`0x4145CF`; the thief calls it every 16th global tick, §2.30.c.7):
+
+1. Start x = `+0x3C`, **y = `+0x40` (the thief's own y, never updated inside the loop)**, step ±16 by the mirror bit `0x8` (set → −16). Four samples: **0, 16, 32, 48 px ahead** (`ebp` = 3…0, `shl 4`).
+2. Each sample calls the floor probe `0x413B90(plane, x, y, 4)` (rows from `(y − 16) & ~15`, four cells down, first cell with `flags & 0xC0 = 0xC0`; shape bits `0x30 >> 4`: 0 flat, 1 half-slope = `+8 + x/2`, 2 steep = `+x`, mirrored by `0x08`) and returns "ledge" (1) when:
+   - **no floor** (`0x4E20`), or
+   - the **slope class `0x52C4C8` = 2** (steep, shape 2), or
+   - **\|floor − y\| ≥ 0x10 (16)** — compared with the **thief's own y**, not with the previous sample (`0x414573`–`0x414580`: `cmp eax, 0x10; jge`).
+3. After the loop, only if `0x4777D0` ≠ 0 the entity-platform test `0x4145D0` runs (not evaluated here; the engine omits it as for the `Henchlemming`, §2.13.e) **[H]**. Otherwise 0.
+
+**Shape 1 (the L1 half-slope, 8 px per 16 px) is not exempt**: it only passes while the floor 48 px ahead stays within 15 px of the thief's y, i.e. a gradient of 0.5 is "a ledge" as soon as 32 px of it lie ahead (32 × 0.5 = 16). The hero is not the comparison: its teeter probe `0x413940` uses a 10 px drop at x ± 7 (§2.33), a different routine. A flat run in front of a half-slope trips the look-ahead as soon as the 48-px window reaches a floor 16 px away from the thief's y (L1: 2048 for the left ramp, 16 px before the ramp's midpoint) [M].
+
+**The engine's version** (`enemies.look_ahead_turns`, called from `thief._step_ground` with `n` = 3 on `tick_count & 15 == 0`) matches step by step: four samples at `x + k·(±16)`, `floor_probe(…, y, 4)`, `None` → turn, `kind == 2` or `abs(surface − e.y) ≥ 16` → turn, with `e.y` fixed. Checked: an independent transcription of the above from the disassembly reproduces **10 of 10** evade starts in four 450-tick runs (hero x 2200/2230, 0 and 25 coins), none unexplained [M].
+
+#### §2.36.c L1 floor profile and the cells the look-ahead flags [M + derived]
+
+`MEDIEVAL`, playfield 0, the thief's row (y 538 → scan from 512). `floor` = surface y from `floor_probe`, `kind` = shape 0 flat / 1 half-slope; slope direction by the mirror bit (`↗` rises toward +x).
+
+| x range | floor y | kind | note |
+|---|---|---|---|
+| 1900–1932 | 560 | 0 | |
+| 1948–1996 | 553 → 529 | 1 ↗ | ramp up to the left plateau |
+| 2012–2060 | 528 | 0 | left plateau |
+| 2076–2124 | 534 → 558 | 1 ↘ | **left ramp down into the basin** |
+| 2140–2236 | 560 | 0 | basin floor |
+| 2252–2316 | 560 → 529 | 1 ↗ | **right ramp** — the thief stands here at (2298, 538) |
+| 2332–2396 | 528 | 0 | right plateau |
+
+(per-16-px values: 2076 534, 2092 542, 2108 550, 2124 558; 2252 560, 2268 553, 2284 545, 2300 537, 2316 529; step 8 px.) For a thief standing on the floor at x (y = floor), **the x ranges where `0x414510(self, 3)` is true**, evaluated for every integer x from 1900 to 2419:
+
+| Facing | x ranges flagged | what it blocks |
+|---|---|---|
+| +x (mirror bit clear) | 1918–1967, **2048–2097**, **2238–2287**, 2400–2419 | walking right into the basin from the left plateau; walking right up the right ramp |
+| −x (mirror bit set) | 1966–2015, **2096–2145**, **2286–2335** | walking left up the left ramp; walking left from the right plateau / ramp **into the basin** |
+
+Each flagged band is exactly 50 px (48 px window + 2): at the full chase speed of 2.0 px/tick the thief covers 32 px between the every-16th-tick samples, so **a thief that walks at full speed through a band is always sampled in it** [derived]; it crosses only by being slower and sampling just outside (a lucky phase), or by a lunge / throw-off / knock (airborne ticks run no probe, §2.30.c.6). The thief's own spawn (2298) is inside the −x band 2286–2335: its first attempt to walk left down the ramp is turned back.
+
+#### §2.36.d Engine against the rule, 300 ticks [M]
+
+`new_game_state(level, spawn_x = hx − 6, spawn_y = floor − 14)`, `state.coins` set, idle input; "rule" = §2.30.c/§2.36.b; the engine is the shipped `thief.py`. (The rule and the engine are the same description, so the check is that no tick contradicts the independent probe transcription — §2.36.b — and that the outcomes are plausible.)
+
+| Hero x (feet y) | Coins | Thief at the start | Outcome over 300 ticks |
+|---|---|---|---|
+| 2000 | 0 / 25 | not spawned (outside the 80 px spawn margin of the placement, §2.13.f) | no thief at all |
+| 2100 | 0 / 25 | spawned, idle at 2298 (dx 198 ≥ 100: not near) | never moves, no evade, coins unchanged |
+| 2200 | 25 | near at tick 0 (dx 98) | evades at ticks 17 and 49; lunge 111; cling 127; first coin 128, then every 16th tick (ten coins, hero 25 → 15 at the end of the run); thief ends at 2127 |
+| 2200 | 0 | same | evades at 17, 49, 193, 241; lunge 111; cling 127; **released at 157 by "empty"** (30 ticks, nothing flung, coins stay 0); thrown −x; walks on |
+| 2230 (FIX-N's trace) | 25 / 0 | near at tick 0 (dx 68) | lunge 96 and 160, cling 176; 25 → coins flung from tick 192 every 16 ticks, ten, released 337 "budget" / 0 → released 206 "empty", then it **wobbles at x 2085–2100 for about 100 ticks** (`vx` ≈ 0, `WALK`) until it passes and lunges again at 409 |
+
+The wobble at x ≈ 2090 is the **+x band 2048–2097**: a thief thrown −x lands on the left ramp or plateau and, wanting +x toward the hero in the basin, is turned back every time a sample lands in the band. **§2.30's rule predicts exactly this, and so does the code of the original** (§2.36.b); the original's `Thief` is not known to cross a half-slope into a basin by walking any more easily than ours [V that the probe is the same; the recording of what the original *looked like* there does not exist, **[H]**].
+
+#### §2.36.e What this means for the maintainer, and what stays open
+
+- **Answer:** the `Thief` attacks a hero who is close (within about 100 px and roughly level) whether or not he carries coins; **it only takes (flings) coins from a hero who has some**. With 0 coins it still lunges and clings for 30 ticks, flings nothing and lets go. Then it can look passive, because the look-ahead of the original also refuses to walk it down or up a 0.5 half-slope whose second half lies within 48 px (§2.36.c) and the notice radius is 100 px.
+- **No correction of §2.30 is needed.** If the maintainer wants the `Thief` to "attack more" than the original, that is a design change (e.g. a larger notice radius or an exempt look-ahead on shape-1 floors), not a fidelity fix; it must be labelled as a deviation.
+- **Open (Q87):** (a) the recording `thief_no_attack.webm` was not seen by this card; it fits the §2.36.d outcome only by the builder's reading. (b) `0x4777D0` / `0x4145D0` (entity platforms in the look-ahead) not evaluated for L1 **[H]**. (c) The mirror bit during an evade is re-derived from `vx` at the end of each update (`0x414750`), so the facing used by the probe on the next probe tick depends on the exact tick phase of `0x52C564`; the engine uses `state.tick_count` for it and the first-tick alignment of the two counters is **[H]**. A mismatch would shift *when* a band is sampled, not which bands exist.
+
+#### §2.36.f Builder list [derived]
+
+No change to `thief.py`. Optional regression tests (synthetic, no game data) that pin today's behaviour: (1) `0x414510`-style probe on a synthetic 8-per-16 px ramp: a thief at the foot facing up flags at the cell where the 48-px window first reaches a ≥16 px height difference, and not one cell earlier; (2) coins = 0: lunge and cling happen, the cling ends 30 updates after the grab with zero coins flung, the lunge cooldown is still 20 at release; (3) hero standing at 198 px: thief stays idle. An engine option "never evade on shape 1" would be a **deviation**, off by default.
 
 ### 2.31 What a lost life rebuilds: every placed object, and what survives (2026-12-07, FL48)
 
@@ -7469,3 +7555,60 @@ Engine choices, all [H]: one pass only (Q81); the wrap tick is not drawn as `EDG
 3. `select_clip`: insert row 27 between `LND1` and the idle rows: still, grounded, no wall, flag clear, probe true → `EDGE` (rate 68, 10 poses, wrap-terminated); set or clear the mirrored bit toward the drop; request `0x35` with lock 40 on the changing tick only; keep the idle counter at 0 while it plays.
 4. No timer and no `STA1` precondition; do not make the clip hold its last pose.
 5. Settle Q81 (the extra ≈ 40 ticks) before tuning the on-screen length.
+
+### 2.35 Chaining `SPIN` while the jump key is held or mashed (2026-12-08, FL59)
+
+Maintainer playtest: in the original a hero whose player keeps pressing the jump key keeps spinning; in the engine each hop shows one spin and then a crouch. Read from `LOMAX.EXE` (`0x410590`–`0x410757`, `0x410D3D`–`0x410F04`, `0x411FD0`–`0x41202D`); grades as in §2.14.c.
+
+#### §2.35.a Which recording is which [M]
+
+**B (`spin_B.webm`, 12.7 s) is the original and A (`spin_A.webm`, 6.7 s) is the engine** — the opposite of the card's first reading. A's window title is the engine's debug line (`fps=… plane=… tiles=… camera=…`) over a terminal running `lomax-modern play`; B's window is titled `Lomax+` with a menu bar (the community loader running the retail game; unlicensed, so only the observation is used). Both captures are variable frame rate (A 219 frames, B 412, 20–69 ms apart); times below are `pts_time`.
+
+| | A (engine) | B (original) |
+|---|---|---|
+| Pattern [M] | crouch (the launch lockout, `JMP1`'s first pose) → hop with one spin (≈ 0.27–0.65 s in the first cycle) → landing → crouch again; `SPIN` is drawn in the air only, repeated per cycle | one unbroken `SPIN` from ≈ 1.51 s to ≈ 10.54 s (≈ 9.0 s) with no crouch and no standing frame inside it; first non-spin frame is the hero standing on the ground at ≈ 10.7 s |
+| Reading | a launch made at touchdown or in the ground phase ends the spin (`cancel_spin` in `_update_spin`) | a launch leaves the `SPIN` clip running (§2.35.b item 3) |
+
+Apex/landing heights in source pixels and the individual press ticks were **not** measured: the hero stays in a low band in B and the captures hold ≈ 30 distinct frames per second against 60 Hz ticks, too coarse to read each hop without tracking (Q85).
+
+#### §2.35.b The mechanism [V unless marked]
+
+1. **`SPIN` needs a new press while airborne; it cannot start on the ground** (`0x410726`–`0x41074D`: new-press word & jump mask, state `0x1`, `0x59E94C` < `0x9000`, signed compare). Nothing else reads the press: attack is the jump key (`Shoot`/`E` is the helmet throw, §2.28.b), so `prev_jump` is the right edge. There is no cooldown or lock apart from the counter gate; a press while spinning only re-sets `0x59F164`.
+2. **Touchdown** (`0x410ED8`–`0x410F04`, reached by every landing; `0x410E19` clears state `0x1`): `0x59F164` ≠ 0 → `0x498F70` := 15 and `0x59F164` := 0; else `0x498F70` := 0. A landing without an active air-spin ends the ground phase; one with it re-arms it to 15.
+3. **The launch does not clear the ground phase.** `0x410710` writes `0x59F164` := 0 and nothing else. The hero-side zeroing of `0x498F70` is at the hurt/death (`0x412E8C`), the rope (`0x413E27`), level entry (`0x40F9BA`, `0x41025A`) and the touchdown (`0x410EFA`); other stores (`0x41BEDE`–`0x4335B4`) are outside the hero tick and were not read [H: respawn/reset paths]. The selector's `SPIN` row tests `0x59F164` **or** `0x498F70` (`0x4116CE`–`0x4116E2`) and `0x412004`–`0x41202D` decrements `0x498F70` while `0x59F164` = 0 (held at 1 until the loop wraps). So a hop launched in the ground phase **keeps drawing `SPIN`, keeps the hit box and the contact protection** (§2.14.c) through the 10-tick lockout and into the air, until `0x498F70` runs out, a new air press sets `0x59F164`, or the next touchdown (with `0x59F164` = 0) zeroes it. [derived; the same-tick order touchdown → selector decrement follows the address order, not a run]
+4. **Holding does not relaunch after a landing; a buffered press does.** A launch needs `0x59E94C` < 0 (§2.17.b); a jump held since the launch has the counter ≥ 0 at landing. A press made in the air (counter −1) and **still held at touchdown** launches on the first grounded tick (rows 5 → 6). A held key alone never spins: the launch tick has `0x9800` ≥ `0x9000` and there is no later edge.
+5. **No spin on the launch ticks:** the counter is `0x9800` and falls `0x800` per tick only after the lockout (10 standing, 5 moving), so a held key becomes spin-eligible two ticks after the lockout (`0x8800`) if a new edge arrives; a released key (counter −1) at once.
+
+#### §2.35.c Known-answer tables [derived from §2.35.b; touchdown given as a scripted event]
+
+Per tick: jump section (held word) → SPIN test (new-press word) → touchdown → selector. Standing hero (lockout 10). Flight lengths are inputs from §2.17.c: tap-type hop touches down at launch tick + 30; full hold + 55. `C` = `0x59E94C`, `F` = `0x59F164`, `G` = `0x498F70`; values at the end of the tick; "clip" = selector draws `SPIN`.
+
+**Tap** (press tick 1): C = `0x9800` at tick 1, −1 from tick 2; F = G = 0; clip never `SPIN`; touchdown at tick 31 sets G := 0.
+
+**Hold** (held from tick 1 past the landing at 56): C = `0x9800` ticks 1–10, `0x9000` at 11, `0x8800` at 12 … 0 at 29, then 0; no edge after tick 1 → F = G = 0 all hop; no relaunch at the landing.
+
+**Mash 5/s** (6 ticks down, 6 up, from tick 1; tap-type hops):
+
+| tick | held | edge | C | air | F | G | clip | event |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 1 | `0x9800` | 1 | 0 | 0 | – | launch |
+| 7 | 0 | 0 | −1 | 1 | 0 | 0 | – | release |
+| 13 | 1 | 1 | −1 | 1 | 1 | 0 | SPIN | spin on |
+| 25 | 1 | 1 | −1 | 1 | 1 | 0 | SPIN | re-press |
+| 31 | 0 | 0 | −1 | 0 | 0 | 14 | SPIN | touchdown: G := 15, selector −1 |
+| 36 | 0 | 0 | −1 | 0 | 0 | 9 | SPIN | ground phase |
+| 37 | 1 | 1 | `0x9800` | 1 | 0 | 8 | **SPIN** | **launch with G = 8: the clip survives** |
+| 44 | 0 | 0 | −1 | 1 | 0 | 1 | SPIN | |
+| 45 | 0 | 0 | −1 | 1 | 0 | 0 | – | counter out (the wrap rule of §2.14.c may hold G at 1 longer) |
+| 49 | 1 | 1 | −1 | 1 | 1 | 0 | SPIN | air press: spin on again |
+| 67 | 0 | 0 | −1 | 0 | 0 | 14 | SPIN | touchdown (re-armed) |
+
+**Hold, release, press again in the air** (held 1–20, released 21, held again from 27 and kept; first hop touches down at tick 52): C = `0x9800` at 1–10, `0x9000` at 11 … `0x4800` at 20, −1 at 21–26; tick 27: edge, air, C = −1 → F = 1, clip `SPIN`; tick 52 touchdown: F := 0, G := 15 then 14; the key is still held with C = −1, so tick 53 **relaunches** (C := `0x9800`, F := 0, G = 13, `SPIN` still drawn); with no second edge G runs down and the next touchdown (F = 0) zeroes it.
+
+#### §2.35.d Builder list (engine; no code in this card)
+
+1. `_update_spin`: **remove** `cancel_spin()` on `launched`. A launch clears only `spin_air` (`0x59F164`), keeps `spin_ground`/`spin_phase`, and the ground counter keeps running in the air.
+2. Touchdown: `spin_air` → `spin_ground` := 15; otherwise `spin_ground` := 0 (ends the clip). Hurt, death, rope grab and respawn keep zeroing both.
+3. Selector, hit box and contact protection follow `spin_air or spin_ground > 0` while airborne too (the `SPIN` row outranks the air clips and the lockout's `JMP1` crouch).
+4. Keep the trigger (edge, airborne, counter < `0x9000`) and the level-triggered launch; a held key must not start a spin.
+5. Fix the `cancel_spin` docstring ("a ground launch zero the spin [V]") and add the §2.35.c tables as tests (tap, hold, mash, hold-release) over `step_player` on a flat level with scripted `Input`s; the mash test asserts `SPIN` drawn on ticks 37 and 44 and the touchdown at 67.

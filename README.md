@@ -365,6 +365,8 @@ Full runbook — config-file reference, example output, exit codes, the
 missing-data paths and the platform/packaging status:
 [`docs/runbook.md`](docs/runbook.md).
 
+`--textbox {original,readable}` (on `play`, `window`, `slice`, `present`) picks the wizard's text box: `readable` by default, `original` with `--authentic`.
+
 ## Command reference
 
 Every command is read-only with respect to your game folder, with one exception:
