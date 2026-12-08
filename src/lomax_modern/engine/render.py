@@ -35,7 +35,7 @@ from dataclasses import dataclass
 from .. import anim_clip
 from ..anim_nmy import placement_role
 from ..art import DEFAULT_PALETTE_SLOT, PALETTE_SLOT_COUNT, SPRITE_PALETTE_SLOT
-from ..renderer import Framebuffer, head_palette565
+from ..renderer import Framebuffer, cached_head_palette565, derived, head_palette565
 from .backdrop_geom import (
     DRIFT_16_16,
     _params,
@@ -259,7 +259,7 @@ def slot_palettes(head, default):
     def palette(slot):
         pal = cache.get(slot)
         if pal is None:
-            pal = cache[slot] = default if head is None else head_palette565(head, slot)
+            pal = cache[slot] = default if head is None else cached_head_palette565(head, slot)
         return pal
 
     return palette
@@ -561,8 +561,8 @@ def _composite(
             s0 = a - ox
             s = s0 + ((-(s0 + n)) // width + 1) * width if wrap_x else s0
             while s < vw:
-                lo = max(0, s)
-                hi = min(vw, s + n)
+                lo = s if s > 0 else 0  # noqa: FURB136 (hottest backdrop loop)
+                hi = s + n if s + n < vw else vw  # noqa: FURB136
                 if lo < hi:
                     pix[base + lo : base + hi] = src[a + lo - s : a + hi - s]
                 if not wrap_x:
@@ -864,8 +864,8 @@ def render_tiles(
     # Tiles and sprites resolve their palette indices through *different* slots:
     # tiles through the tile slot (1), ANIM sprites through the sprite slot (0).
     # See ``art.SPRITE_PALETTE_SLOT`` — the hero's true colours live in slot 0.
-    tile_palette = head_palette565(section.head, DEFAULT_PALETTE_SLOT)
-    sprite_palette = head_palette565(section.head, SPRITE_PALETTE_SLOT)
+    tile_palette = cached_head_palette565(section.head, DEFAULT_PALETTE_SLOT)
+    sprite_palette = cached_head_palette565(section.head, SPRITE_PALETTE_SLOT)
     # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
     palettes = slot_palettes(section.head, sprite_palette)
 
@@ -942,7 +942,9 @@ def render_tiles(
             cut = min(clip_line - y, height)
             if cut >= height:
                 return
-            indices, height, y = indices[cut * width :], height - cut, y + cut
+            source, start = indices, cut * width
+            indices = derived(source, ("from", start), lambda: source[start:])
+            height, y = height - cut, y + cut
         fb.blit_sprite(indices, width, height, palette, x, y)
 
     if state.player.hidden:

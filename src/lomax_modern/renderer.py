@@ -10,6 +10,9 @@ and it interprets nothing beyond the measured layout in
 Two halves, one rule set
 ------------------------
 
+Blits go through cached :class:`Stamp` objects (palette words resolved once,
+opaque runs copied by slice assignment); see :class:`StampCache`.
+
 The hot path belongs in C (``native/``, built in CI only — see
 ``docs/architecture.md`` §5); this module is the **reference implementation and
 test oracle**.  ``native/renderer.c`` reproduces these functions bit-for-bit and
@@ -77,13 +80,13 @@ authentic frame matches the original allocation.
 from __future__ import annotations
 
 import struct
+import weakref
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from . import art
 from .art import (
     FLIP_H,
-    FLIP_MASK,
     FLIP_V,
     PALETTE_BLOCK_OFFSET,
     PALETTE_BLOCK_SIZE,
@@ -231,6 +234,186 @@ def head_palette565(head_chunk, slot: int = art.DEFAULT_PALETTE_SLOT) -> Palette
     return Palette565(slot=slot, words=tuple(rgb15_to_rgb565(w) for w in raw))
 
 
+_PALETTES: dict[tuple[int, int], tuple[weakref.ref, Palette565]] = {}
+
+
+def cached_head_palette565(head_chunk, slot: int = art.DEFAULT_PALETTE_SLOT) -> Palette565:
+    """:func:`head_palette565`, built once per ``(chunk object, slot)``.
+
+    Keyed by identity and dropped when the chunk (that is, its level) is freed.
+    """
+    key = (id(head_chunk), slot)
+    hit = _PALETTES.get(key)
+    if hit is not None and hit[0]() is head_chunk:
+        return hit[1]
+    palette = head_palette565(head_chunk, slot)
+    ref = weakref.ref(head_chunk, lambda _r, k=key: _PALETTES.pop(k, None))
+    _PALETTES[key] = (ref, palette)
+    return palette
+
+
+# -- stamps -------------------------------------------------------------------
+
+#: Entry bound of each cache below; the oldest entry is evicted beyond it.
+CACHE_LIMIT = 4096
+
+#: Only these are cached by identity: they cannot change under the cache.
+_IMMUTABLE = (bytes, tuple)
+
+
+@dataclass(frozen=True)
+class Stamp:
+    """A pre-resolved blit: opaque runs ``(dy, dx, end, words)`` of palette words."""
+
+    width: int
+    height: int
+    runs: tuple[tuple[int, int, int, tuple[int, ...]], ...]
+
+
+class StampCache:
+    """Identity-keyed cache whose entries keep the key objects alive.
+
+    Because an entry holds a strong reference to every object whose ``id()`` is
+    in its key, that ``id()`` cannot be reused while the entry lives.
+    """
+
+    def __init__(self, limit: int = CACHE_LIMIT) -> None:
+        self.limit = limit
+        self.entries: dict[Hashable, tuple[object, tuple]] = {}
+        self.hits = 0
+        self.builds = 0
+
+    def get(self, key: Hashable, refs: tuple, build: Callable[[], object]):
+        entry = self.entries.get(key)
+        if entry is not None:
+            self.hits += 1
+            return entry[0]
+        value = build()
+        self.builds += 1
+        if len(self.entries) >= self.limit:
+            del self.entries[next(iter(self.entries))]
+        self.entries[key] = (value, refs)
+        return value
+
+    def clear(self) -> None:
+        self.entries.clear()
+        self.hits = self.builds = 0
+
+
+#: Stamps of cells, tiles and sprites.
+STAMPS = StampCache()
+#: Objects derived from a source (mirrored, cropped), one per source.
+DERIVED = StampCache()
+
+
+def derived(source, tag: Hashable, build: Callable[[], object]):
+    """``build()`` once per ``(source object, tag)``, so its stamp is reused too.
+
+    A mutable ``source`` is rebuilt every time.
+    """
+    if isinstance(source, (list, bytearray)):
+        return build()
+    return DERIVED.get((id(source), tag), (source,), build)
+
+
+def _make_stamp(width: int, height: int, rows: Sequence[list]) -> Stamp:
+    """Cut ``rows`` (``None`` = transparent) into opaque runs."""
+    runs = []
+    for dy, row in enumerate(rows):
+        start = -1
+        for x, word in enumerate(row):
+            if word is None:
+                if start >= 0:
+                    runs.append((dy, start, x, tuple(row[start:x])))
+                    start = -1
+            elif start < 0:
+                start = x
+        if start >= 0:
+            runs.append((dy, start, len(row), tuple(row[start:])))
+    return Stamp(width, height, tuple(runs))
+
+
+def _resolve(palette: Palette565, index: int) -> int:
+    if isinstance(palette, Palette565) and 0 <= index < len(palette.words):
+        return palette.words[index]
+    return palette.word(index)  # raises the ArtError; or a duck-typed palette
+
+
+def _paint_cell(
+    rows: list[list],
+    cell: Cell,
+    palette: Palette565,
+    x0: int,
+    y0: int,
+    flip: int,
+    transparent_index: int,
+) -> None:
+    pixels = cell.pixels
+    for dy in range(CELL_PIXELS):
+        sy = (CELL_PIXELS - 1 - dy) if flip & FLIP_V else dy
+        row = rows[y0 + dy]
+        for dx in range(CELL_PIXELS):
+            sx = (CELL_PIXELS - 1 - dx) if flip & FLIP_H else dx
+            index = pixels[sy * CELL_PIXELS + sx]
+            if index != transparent_index:
+                row[x0 + dx] = _resolve(palette, index)
+
+
+def _cell_stamp(
+    cell: Cell, palette: Palette565, flip: int, transparent_index: int
+) -> Stamp:
+    rows = [[None] * CELL_PIXELS for _ in range(CELL_PIXELS)]
+    _paint_cell(rows, cell, palette, 0, 0, flip, transparent_index)
+    return _make_stamp(CELL_PIXELS, CELL_PIXELS, rows)
+
+
+def _tile_stamp(
+    record: TileRecord,
+    cells: Sequence[Cell],
+    palette: Palette565,
+    layout: str,
+    transparent_index: int,
+) -> Stamp:
+    placed = []
+    for slot, cell_slot in enumerate(record.slots):
+        if not 0 <= cell_slot.index < len(cells):
+            continue
+        if layout == "strip":
+            dx, dy = slot * CELL_PIXELS, 0
+        else:
+            # Column-major: slot 0/1 fill the left column, 2/3 the right.
+            # Verified against a retail render -- row-major produces visible
+            # vertical striping because cells from different columns meet.
+            dx = (slot // 2) * CELL_PIXELS
+            dy = (slot % 2) * CELL_PIXELS
+        placed.append((cells[cell_slot.index], dx, dy, cell_slot.flip))
+    width = max((p[1] + CELL_PIXELS for p in placed), default=0)
+    height = max((p[2] + CELL_PIXELS for p in placed), default=0)
+    rows = [[None] * width for _ in range(height)]
+    for cell, dx, dy, flip in placed:
+        _paint_cell(rows, cell, palette, dx, dy, flip, transparent_index)
+    return _make_stamp(width, height, rows)
+
+
+def _sprite_stamp(
+    indices: Sequence[int],
+    width: int,
+    height: int,
+    palette: Palette565,
+    transparent_index: int,
+) -> Stamp:
+    rows = []
+    for y in range(height):
+        base = y * width
+        row = []
+        for x in range(width):
+            index = indices[base + x]
+            clear = index == transparent_index
+            row.append(None if clear else _resolve(palette, index))
+        rows.append(row)
+    return _make_stamp(width, height, rows)
+
+
 class Framebuffer:
     """A mutable 16-bit ``B5G6R5`` framebuffer with the blit primitives.
 
@@ -255,9 +438,37 @@ class Framebuffer:
         return self.pixels[y * self.width + x]
 
     def fill_rect(self, x0: int, y0: int, w: int, h: int, value: int) -> None:
-        for y in range(y0, y0 + h):
-            for x in range(x0, x0 + w):
-                self.set(x, y, value)
+        a, b = max(x0, 0), min(x0 + w, self.width)
+        if a >= b:
+            return
+        pixels, width = self.pixels, self.width
+        row = [value] * (b - a)
+        for y in range(max(y0, 0), min(y0 + h, self.height)):
+            pixels[y * width + a : y * width + b] = row
+
+    def _draw_stamp(self, stamp: Stamp, x0: int, y0: int) -> None:
+        """Copy a stamp's opaque runs to ``(x0, y0)``, clipped at the edges."""
+        pixels, width, height = self.pixels, self.width, self.height
+        if 0 <= x0 <= width - stamp.width and 0 <= y0 <= height - stamp.height:
+            origin = y0 * width + x0
+            for dy, dx, end, words in stamp.runs:
+                row = origin + dy * width
+                pixels[row + dx : row + end] = words
+            return
+        if x0 >= width or y0 >= height:
+            return
+        if x0 + stamp.width <= 0 or y0 + stamp.height <= 0:
+            return
+        for dy, dx, end, words in stamp.runs:
+            y = y0 + dy
+            if not 0 <= y < height:
+                continue
+            a, b = x0 + dx, x0 + end
+            lo = a if a > 0 else 0  # noqa: FURB136 (hot loop)
+            hi = b if b < width else width  # noqa: FURB136
+            if lo < hi:
+                row = y * width
+                pixels[row + lo : row + hi] = words[lo - a : hi - a]
 
     def blit_cell(
         self,
@@ -275,14 +486,15 @@ class Framebuffer:
         cell is mirrored about its own axis so it still occupies the same 8x8
         destination box.
         """
-        for dy in range(CELL_PIXELS):
-            for dx in range(CELL_PIXELS):
-                sx = (CELL_PIXELS - 1 - dx) if flip & FLIP_H else dx
-                sy = (CELL_PIXELS - 1 - dy) if flip & FLIP_V else dy
-                index = cell.pixels[sy * CELL_PIXELS + sx]
-                if index == transparent_index:
-                    continue
-                self.set(x0 + dx, y0 + dy, palette.word(index))
+        if type(cell.pixels) in _IMMUTABLE and isinstance(palette, Palette565):
+            stamp = STAMPS.get(
+                ("cell", id(cell), id(palette), flip, transparent_index),
+                (cell, palette),
+                lambda: _cell_stamp(cell, palette, flip, transparent_index),
+            )
+        else:
+            stamp = _cell_stamp(cell, palette, flip, transparent_index)
+        self._draw_stamp(stamp, x0, y0)
 
     def blit_tile(
         self,
@@ -304,25 +516,17 @@ class Framebuffer:
         """
         if layout not in TILE_LAYOUTS:
             raise ArtError(f"layout must be {TILE_LAYOUTS}, got {layout!r}")
-        for slot, cell_slot in enumerate(record.slots):
-            if not 0 <= cell_slot.index < len(cells):
-                continue
-            if layout == "strip":
-                dx, dy = slot * CELL_PIXELS, 0
-            else:
-                # Column-major: slot 0/1 fill the left column, 2/3 the right.
-                # Verified against a retail render -- row-major produces visible
-                # vertical striping because cells from different columns meet.
-                dx = (slot // 2) * CELL_PIXELS
-                dy = (slot % 2) * CELL_PIXELS
-            self.blit_cell(
-                cells[cell_slot.index],
-                palette,
-                x0 + dx,
-                y0 + dy,
-                flip=cell_slot.flip,
-                transparent_index=transparent_index,
+        # A list bank (or a duck-typed palette) could change in place: not cached.
+        if type(cells) is tuple and isinstance(palette, Palette565):
+            ids = (id(record), id(cells), id(palette))
+            stamp = STAMPS.get(
+                ("tile", *ids, layout, transparent_index),
+                (record, cells, palette),
+                lambda: _tile_stamp(record, cells, palette, layout, transparent_index),
             )
+        else:
+            stamp = _tile_stamp(record, cells, palette, layout, transparent_index)
+        self._draw_stamp(stamp, x0, y0)
 
     def blit_sprite(
         self,
@@ -339,17 +543,22 @@ class Framebuffer:
 
         This is the ANIM-sprite counterpart of :meth:`blit_cell`: each index is
         looked up in ``palette`` and index ``transparent_index`` is skipped, so
-        the sprite's transparent border never paints.  ``set`` clips at the
+        the sprite's transparent border never paints.  The blit clips at the
         buffer edge, so a sprite partly off-screen is clipped rather than
         rejected.
         """
-        for y in range(height):
-            base = y * width
-            for x in range(width):
-                index = indices[base + x]
-                if index == transparent_index:
-                    continue
-                self.set(x0 + x, y0 + y, palette.word(index))
+        if type(indices) in _IMMUTABLE and isinstance(palette, Palette565):
+            ident = (id(indices), width, height, id(palette), transparent_index)
+            stamp = STAMPS.get(
+                ("sprite", *ident),
+                (indices, palette),
+                lambda: _sprite_stamp(
+                    indices, width, height, palette, transparent_index
+                ),
+            )
+        else:
+            stamp = _sprite_stamp(indices, width, height, palette, transparent_index)
+        self._draw_stamp(stamp, x0, y0)
 
     def blit_map_field(
         self,

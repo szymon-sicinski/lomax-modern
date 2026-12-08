@@ -48,6 +48,7 @@ from .anim_nmy import (
     decode_anim_pixels,
     decode_nmy,
 )
+from .renderer import derived
 
 
 def _signed(word: int) -> int:
@@ -494,7 +495,11 @@ def body_anchor(poses: tuple[BodyPose, ...]) -> BodyAnchor | None:
 
 
 def mirrored(pixels: AnimPixels) -> AnimPixels:
-    """A horizontally mirrored copy of one decoded frame."""
+    """A horizontally mirrored copy of one decoded frame, built once per frame."""
+    return derived(pixels, "mirrored", lambda: _mirror(pixels))
+
+
+def _mirror(pixels: AnimPixels) -> AnimPixels:
     mirrored_indices = tuple(
         pixels.at(pixels.width - 1 - x, y)
         for y in range(pixels.height)

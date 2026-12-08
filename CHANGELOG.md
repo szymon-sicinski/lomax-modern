@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `play --perf` (per-second frame timings on stderr), `--perf-out FILE` / `--perf-seconds N` (a cProfile capture) and `scripts/bench_play.py` (headless per-phase benchmark); see README, Performance.
 - FL56 (§2.33): the hero teeters at a ledge — one pass of `EDGE` (38 ticks) on standing still next to a drop, facing it, with sound `0x35`; moving, jumping or ducking re-arms it. `slice` prints `edge:` lines; snapshots carry the state (old ones load with defaults). The recording's longer span stays open (Q81).
 - Research (FL52, §2.33, Q81): the hero's ledge teeter — clip `EDGE` (10 poses, rate 68), the ledge probe `0x413940` (`x ± 7`, drop > 10, kind 2, object-platform ± 8), the facing it sets, the one-pass flag `0x46ABB4`, sound `0x35`, known-answer table and builder list; the recording's ≈ 2× span is recorded as Q81. Docs only.
 - FL57 (§2.34): per-level CD music in `play`, **on by default** when a disc image is found (disc track = the level's `Music` `p1` + 1; kept across deaths; ducked under the jingles; `P`/focus loss pause the music only); `--music-track` now overrides the level's track; `cdinfo --levels` prints the level table; `slice` prints a `music:` line; `LEVELEND`/`GAMEOVER` jingles are requested on level complete / game over (Q68 correction, §2.34.f).
@@ -63,6 +64,9 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Faster drawing with identical pixels: cells, tiles and sprites are blitted from cached pre-resolved stamps instead of pixel by pixel.
+- The `play` HUD/title `fps` now covers the last HUD interval instead of the mean since the first frame (the mean stays in the final `play:` line).
+- Fewer stalls early in a level and on the first use of a sound: the entry fade is much cheaper (about 18 ms to 3 ms per frame on the dev box), sound effects are loaded before the first frame, and level palettes are built once. Rendered frames are unchanged.
 - `play` runs until Esc or window close instead of auto-exiting after 60 s or at game over /
   level complete: `--seconds N` is now an optional cap (default none), the window stays open
   after game over or level complete (one `game over: press Esc to quit` /

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
-from ..renderer import head_palette565
+from ..renderer import cached_head_palette565
 from .contact import boxes_overlap, hero_box
 from .entities import (
     HENCH_DESPAWN_MARGIN,
@@ -702,7 +702,7 @@ def draw_lorocks(
             if star.palette_slot is not None:
                 star_pal = slot_palettes.get(star.palette_slot)
                 if star_pal is None:
-                    star_pal = slot_palettes[star.palette_slot] = head_palette565(
+                    star_pal = slot_palettes[star.palette_slot] = cached_head_palette565(
                         level.sections[level.playfield].head, star.palette_slot
                     )
             draw_particles(fb, star, star_pal, lor.parts, cam_x, cam_y)

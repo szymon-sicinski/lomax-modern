@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ..renderer import derived
 from .attack import attack_sources
 from .contact import boxes_overlap
 from .enemies import _landing_probe, look_ahead_turns
@@ -456,6 +457,18 @@ def thief_draw_sprites(level: Level, sprites):
     return [sp for sp in sprites if (sp.entry.name or "")[:4] != "Thie"]
 
 
+def _mirrored(indices, width: int, height: int):
+    return derived(
+        indices,
+        ("rows reversed", width, height),
+        lambda: tuple(
+            p
+            for row in range(height)
+            for p in reversed(indices[row * width : (row + 1) * width])
+        ),
+    )
+
+
 def _draw(fb: Framebuffer, level, t: Thief, palettes, x: int, y: int) -> None:
     clip = level.thief_clips.get(t.clip)
     if clip is None or not clip.poses:
@@ -464,11 +477,7 @@ def _draw(fb: Framebuffer, level, t: Thief, palettes, x: int, y: int) -> None:
         indices, dx = layer.indices, layer.dx
         if t.facing_left:  # mirrored about the origin column
             w = layer.width
-            indices = [
-                p
-                for row in range(layer.height)
-                for p in reversed(indices[row * w : (row + 1) * w])
-            ]
+            indices = _mirrored(indices, w, layer.height)
             dx = 1 - w - dx
         slot = layer.palette_slot
         fb.blit_sprite(

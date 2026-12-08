@@ -256,6 +256,29 @@ capability in seven commands with the output they really printed, and
 *your* copy — `bash examples/demo.sh "<install>"` — stopping at the first
 failure and writing only to `./demo-out`.
 
+## Performance
+
+If `play` is slow or stutters, measure it. The `fps=` in the window title covers
+the last interval only; the mean of the whole run is in the final `play:` line.
+
+```sh
+lomax-modern play "$LOMAX_GAME_DIR" --perf
+lomax-modern play "$LOMAX_GAME_DIR" --perf-out /tmp/play.prof --perf-seconds 20
+python3 scripts/bench_play.py "$LOMAX_GAME_DIR" --ticks 600   # headless, from a checkout
+```
+
+- `--perf` prints one `perf:` line per second on stderr: mean ms per frame for each
+  phase, then p99 and max. `pace` is the sleep and is not part of `frame`. SDL
+  scales inside `flip`, so there is no separate scale time.
+- `--perf-out FILE` also profiles the first `--perf-seconds` (default 20) into `FILE`
+  and `FILE.txt`. The profiler slows the game, so compare timings from a run
+  without it. Neither file may be inside the game folder.
+- `bench_play.py` prints a per-phase table and the cost of the first 120 frames
+  (`--json FILE` saves it). It runs without audio or pacing.
+
+For a report, send the `perf:` lines, `FILE` and `FILE.txt`. They hold timings and
+Python function names, no game data.
+
 ## Configure it
 
 Configuration is a **versioned JSON file**, created on first run, kept **outside
