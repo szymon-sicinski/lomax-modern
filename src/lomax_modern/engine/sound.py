@@ -138,6 +138,7 @@ LOCK_TUMBLE = 30
 LOCK_DIZZY = 60
 LOCK_COINS = 10
 LOCK_PAD_LAUNCH = 40
+LOCK_WOOAAH = 40  # the ledge teeter (§2.33.b)
 
 #: Loop keys used instead of mixer channels (§2.21.g.4).
 LOOP_HELMET = "helmet"

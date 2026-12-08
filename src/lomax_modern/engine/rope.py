@@ -269,6 +269,7 @@ def step_hero_on_rope(state: GameState, inp: Input) -> None:
     player.prev_jump = inp.jump
     player.prev_throw = inp.throw
     player.duck_shown = player.tumb_active = player.lnd1_shown = False
+    player.edge_shown = player.edge_spent = False  # airborne (§2.33.b)
     _update_idle(player, state.rand)
     if player.throw_active:
         return  # row 4 (THR3) outranks row 13

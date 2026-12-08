@@ -22,7 +22,7 @@ from .confetti import death_report
 from .contact import contact_report
 from .critters import critters_report
 from .enemies import enemies_report
-from .entities import START_FEET_OFFSET_Y, WALK_SPEED, Input
+from .entities import LEDGE_PROBE_DX, START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .entry import entry_report, fast_forward_entry
 from .helmet import helmet_report
 from .hits import hits_report
@@ -46,6 +46,8 @@ from .rope import ropes_report
 from .state import (
     POSE_PHASE,
     GameState,
+    _feet,
+    ledge_floor,
     new_game_state,
     pose_rate_px256,
     rebuild_report,
@@ -212,6 +214,8 @@ class SliceReport:
     #: FL41 (§2.26): the ``slope:`` lines (peak ``|vx|`` per slope class seen) and the
     #: ``tumb:`` roll spans; empty when the run had neither.
     slope: str = ""
+    #: FL56: one ``edge:`` line per ledge-teeter start; empty when there was none.
+    edge: str = ""
     #: The ``helmet:`` block (:func:`lomax_modern.engine.helmet.helmet_report`).
     helmet: str = ""
     #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
@@ -363,6 +367,8 @@ class SliceReport:
             lines.append(self.attacks)
         if self.slope:
             lines.append(self.slope)
+        if self.edge:
+            lines.append(self.edge)
         if self.helmet:
             lines.append(self.helmet)
         if self.hits:
@@ -454,6 +460,16 @@ def _slope_report(peaks: dict[str, float], spans: list[list[int]]) -> str:
     ]
     lines += [f"tumb: roll from tick {first} to {last}" for first, last in spans]
     return "\n".join(lines)
+
+
+def _note_edge(level, player, tick: int, lines: list[str]) -> None:
+    """One ``edge: ...`` line on the tick the ledge teeter starts (FL56)."""
+    if not player.edge_started:
+        return
+    feet_x, feet_y = _feet(player)
+    found = ledge_floor(level, feet_x + LEDGE_PROBE_DX * player.facing, feet_y)
+    drop = "void" if found is None else found[0] - feet_y
+    lines.append(f"edge: EDGE started at tick {tick} (feet x {feet_x}, drop {drop})")
 
 
 def run_slice(
@@ -565,6 +581,7 @@ def run_slice(
     sound_lines: list[str] = []
     slope_peaks: dict[str, float] = {}  # FL41: class -> peak |vx| seen on the ground
     tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
+    edge_lines: list[str] = []  # FL56
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
         state.tick(script(tick, state))
         ticks += 1
@@ -575,6 +592,7 @@ def run_slice(
             sound.update(state)
         state.sounds.clear()
         _note_slope(state.player, tick, slope_peaks, tumb_spans)
+        _note_edge(level, state.player, tick, edge_lines)
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks and not state.player.hidden:  # FL35: a hidden hero draws no clip
             clip_ticks[tag] += 1
@@ -663,6 +681,7 @@ def run_slice(
         rebuild=rebuild_report(state),
         attacks=attack_report(state),
         slope=_slope_report(slope_peaks, tumb_spans),
+        edge="\n".join(edge_lines),
         helmet=helmet_report(state, start_helmet=start_helmet),
         hits=hits_report(state),
         pots=pots_report(state),

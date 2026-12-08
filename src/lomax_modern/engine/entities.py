@@ -283,6 +283,14 @@ SPIN_LOOP = SPIN_POSES * 256  # the clip loop in 1/256 poses
 TUMB_BOX = (-12, -41, 12, -9)  # [M] §2.14.g, around the feet; not mirrored
 #: TUMB clip (§2.26.c): 9 poses at rate 64 = 36 ticks per loop [M/derived]; DIZZ: 8 poses at
 #: rate 76 = 27 ticks per loop, 3 loops, 180-tick counter, sound at pose 3 [V].
+#: FL56 ledge teeter [V] (docs/file-formats.md §2.33.a): rate 68, 10 poses, one pass
+#: (38 ticks) ending on the wrap.  §2.33.c [V]: probe offset x +- 7, drop > 10 px is a
+#: ledge, object-platform box inset 8.
+EDGE_RATE = 68
+EDGE_POSES = 10
+LEDGE_PROBE_DX = 7
+LEDGE_DROP_PX = 10
+LEDGE_PLATFORM_INSET = 8
 TUMB_RATE = 64
 TUMB_POSES = 9
 DIZZ_RATE = 76
@@ -415,6 +423,13 @@ class Player:
     #: wraps once Down is released.  No motion of its own (the slide is the steep row).
     tumb_active: bool = False
     tumb_phase: int = 0  # TUMB clip position in 1/256 poses
+    #: FL56 ledge teeter (§2.33.b): ``edge_spent`` is the one-pass flag ``0x46ABB4``,
+    #: ``edge_shown`` says this tick drew ``EDGE``, then its pose and 1/256-pose position.
+    edge_spent: bool = False
+    edge_shown: bool = False
+    edge_frame: int = 0
+    edge_phase: int = 0
+    edge_started: bool = False  # transient: EDGE started on this tick (slice report)
     #: After a roll (§2.26.c): ``0x46AB4C`` ticks left, ``0x4770B0`` DIZZ loops left, the
     #: DIZZ clip position, and whether this tick drew DIZZ.
     dizzy_ticks: int = 0
