@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from ..renderer import derived
 from .confetti import MsvcRand
 from .sound import SND_ZOMBIE1
 
@@ -105,6 +106,12 @@ def step_rocks(state: GameState) -> None:
 # --- drawing -----------------------------------------------------------------------------------
 
 
+def _top_rows(layer, height: int):
+    """The layer's first ``height`` rows, one object per ``(layer, height)``."""
+    indices, stop = layer.indices, layer.width * height
+    return derived(indices, ("to", stop), lambda: indices[:stop])
+
+
 def blit_layers_clipped(fb, layers, palette, x: int, y: int, line: int | None) -> None:
     """``_blit_layers`` with every row whose screen y is below ``line`` removed (``None``: none)."""
     for layer in layers:
@@ -113,9 +120,7 @@ def blit_layers_clipped(fb, layers, palette, x: int, y: int, line: int | None) -
             h = min(h, line - ly + 1)
             if h <= 0:
                 continue
-        fb.blit_sprite(
-            layer.indices[: layer.width * h], layer.width, h, palette, x + layer.dx, ly
-        )
+        fb.blit_sprite(_top_rows(layer, h), layer.width, h, palette, x + layer.dx, ly)
 
 
 def draw_rocks(fb, level, state: GameState, palette, cam_x: int, cam_y: int) -> None:
@@ -137,7 +142,7 @@ def draw_rocks(fb, level, state: GameState, palette, cam_x: int, cam_y: int) -> 
                     if lh <= 0:
                         continue
                 fb.blit_sprite(
-                    layer.indices[: layer.width * lh],
+                    _top_rows(layer, lh),
                     layer.width,
                     lh,
                     palette,

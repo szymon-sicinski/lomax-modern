@@ -291,21 +291,27 @@ def test_no_palette_is_rebuilt_after_the_first_frame_of_a_level(
 def test_one_busy_frame_does_not_blit_the_map_more_than_once(
     tmp_path, monkeypatch
 ) -> None:
-    """Budget for a full screen of tiles: overdraw or a second map pass trips it."""
+    """Budget for a full screen of tiles: overdraw, a second map pass, a per-pixel
+    loop or a stamp cache that stops hitting trips it."""
     tiles = {(x, y): 1 + (x + y) % 7 for x in range(40) for y in range(30)}
     path = tmp_path / "B.WLD"
     path.write_bytes(backdrop_world([{"w": 40, "h": 30, "tiles": tiles}]))
     level = load_level(path)
     state = new_game_state(level)
+    renderer.STAMPS.clear()
+    first = render_mod.render_tiles(level, state).to_bytes()
+    assert renderer.STAMPS.builds > 0
     counts: dict = {}
-    _count(monkeypatch, Framebuffer, "blit_cell", counts)
+    _count(monkeypatch, Framebuffer, "blit_tile", counts)
     _count(monkeypatch, Framebuffer, "set", counts)
     _count(monkeypatch, Palette565, "word", counts)
-    render_mod.render_tiles(level, state)
-    # At most 21 x 16 tiles of 4 cells touch the 320x240 view; 10 % slack on pixels.
-    assert 0 < counts["blit_cell"] <= 21 * 16 * 4
-    assert 0 < counts["set"] <= 21 * 16 * 256 * 11 // 10
-    assert 0 < counts["word"] <= 21 * 16 * 256 * 11 // 10
+    for name in ("_tile_stamp", "_cell_stamp", "_sprite_stamp"):
+        _count(monkeypatch, renderer, name, counts)
+    assert render_mod.render_tiles(level, state).to_bytes() == first
+    # At most 21 x 16 tiles touch the 320x240 view; nothing is built or looked up
+    # per pixel on a second identical frame.
+    assert 0 < counts.pop("blit_tile") <= 21 * 16
+    assert counts == {}
 
 
 # -- scripts/bench_play.py ----------------------------------------------------

@@ -64,6 +64,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Faster drawing with identical pixels: cells, tiles and sprites are blitted from cached pre-resolved stamps instead of pixel by pixel.
 - The `play` HUD/title `fps` now covers the last HUD interval instead of the mean since the first frame (the mean stays in the final `play:` line).
 - Fewer stalls early in a level and on the first use of a sound: the entry fade is much cheaper (about 18 ms to 3 ms per frame on the dev box), sound effects are loaded before the first frame, and level palettes are built once. Rendered frames are unchanged.
 - `play` runs until Esc or window close instead of auto-exiting after 60 s or at game over /
