@@ -198,8 +198,9 @@ def load_overlay_table(
 ) -> dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]]:
     """The worn-helmet layers of ``clips``, pose for pose (§2.28.c).
 
-    Entry ``i`` of a tag belongs to ``clips[tag][i]`` (matched by ``step``), ``()``
-    if that step has none; a tag with no overlay at all is absent.  A missing or
+    Entry ``i`` of a tag belongs to ``clips[tag][i]`` (the layers of that body
+    pose's own keyframe run, :func:`lomax_modern.anim_clip.resolve_overlay_layers`),
+    ``()`` if it has none; a tag with no overlay at all is absent.  A missing or
     unparsable file yields ``{}``, as :func:`load_clip_table` does.
     """
     source = Path(main_world_path)
@@ -218,6 +219,51 @@ def load_overlay_table(
         if any(per_pose):
             table[tag] = per_pose
     return table
+
+
+def load_overlay_counts(main_world_path: str | Path) -> tuple[int, int, int]:
+    """``(N, M, K)`` of the ``helmet overlay:`` line, over **every** ``Hero`` clip.
+
+    N = clips with a worn-helmet layer on some body pose; M = body poses with 2+
+    layers; K = the same count under the superseded by-step grouping.  A missing
+    or unparsable file yields zeros.
+    """
+    source = Path(main_world_path)
+    if not source.is_file():
+        return (0, 0, 0)
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return (0, 0, 0)
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    records = decoded[0] if decoded is not None else []
+    hero = next((r for r in records if r.name == PLAYER_NMY_NAME), None)
+    clips = doubled = was_doubled = 0
+    for anim in hero.anims if hero is not None else ():
+        tag = anim_tag_name(anim.tag).strip()
+        names = {"record_name": PLAYER_NMY_NAME, "clip_tag": tag}
+        poses = anim_clip.resolve_body_poses(world, **names)
+        layers = anim_clip.resolve_overlay_layers(world, **names)
+        by_step = anim_clip.resolve_overlay_layers_by_step(world, **names)
+        clips += bool(layers)
+        doubled += sum(len(layers.get(p.step, ())) > 1 for p in poses)
+        was_doubled += sum(len(by_step.get(p.step, ())) > 1 for p in poses)
+    return (clips, doubled, was_doubled)
+
+
+def helmet_overlay_line(level) -> str:
+    """``helmet overlay: clips N, poses with 2+ overlay layers: M (was K)``.
+
+    Empty for a level with no overlays.
+    """
+    if not level.overlays:
+        return ""
+    clips, doubled, was_doubled = level.overlay_counts
+    return (
+        f"helmet overlay: clips {clips}, "
+        f"poses with 2+ overlay layers: {doubled} (was {was_doubled})"
+    )
 
 
 def _play_order(
@@ -508,18 +554,8 @@ def _keyframe_slot(sprites, kf) -> int:
 
 
 def _pose_groups(frames) -> list[list]:
-    """Keyframes split into poses: each run ends at a ``0x80``-flagged keyframe
-    (§2.6.2 d [V]); trailing unflagged keyframes form a final group."""
-    groups: list[list] = []
-    run: list = []
-    for kf in frames:
-        run.append(kf)
-        if kf[4] & 0x80:
-            groups.append(run)
-            run = []
-    if run:
-        groups.append(run)
-    return groups
+    """Keyframes split into poses (:func:`lomax_modern.anim_clip.pose_runs`)."""
+    return anim_clip.pose_runs(frames)
 
 
 def _placement_layers(entry: GnmyEntry, anim, sprites):
@@ -1201,6 +1237,8 @@ class Level:
     overlays: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = field(
         default_factory=dict
     )
+    #: ``(clips, doubled poses, doubled by step)`` for :func:`helmet_overlay_line`.
+    overlay_counts: tuple[int, int, int] = (0, 0, 0)
     #: Backdrop planes requested from :func:`load_level`, decoded only.
     backdrops: tuple[BackdropPlane, ...] = ()
     #: Playfield placements resolved to idle-clip sprite layers
@@ -1637,6 +1675,7 @@ def load_level(
         player_sprite=stand_poses[0].pixels if stand_poses else None,
         clips=clips,
         overlays=load_overlay_table(source.parent / "MAIN.WLD", clips),
+        overlay_counts=load_overlay_counts(source.parent / "MAIN.WLD"),
         backdrops=tuple(backdrops),
         placed_sprites=placed,
         placement_report=placement_report,

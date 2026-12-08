@@ -398,10 +398,14 @@ def resolve_body_poses(
     anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
     if anim is None:
         return ()
-    sprites = sprite_map(world)
-    layers: dict[int, list[tuple[int, int, int, int, AnimPixels]]] = {}
+    return tuple(pose for _, pose in _body_selection(sprite_map(world), anim.frames))
+
+
+def _body_selection(sprites, frames) -> list[tuple[int, BodyPose]]:
+    """:func:`resolve_body_poses`' poses, each with its keyframe's index in ``frames``."""
+    layers: dict[int, list[tuple[int, int, int, int, int, AnimPixels]]] = {}
     dropped: set[int] = set()
-    for sprite, step, w2, w3, _w4 in anim.frames:
+    for index, (sprite, step, w2, w3, _w4) in enumerate(frames):
         dx, dy = _signed(w2), _signed(w3)
         chunk = sprite_for(sprites, sprite)
         if chunk is None:
@@ -415,35 +419,42 @@ def resolve_body_poses(
         if pixels is None:
             dropped.add(step)
             continue
-        layers.setdefault(step, []).append((sprite, sub, dx, dy, pixels))
+        layers.setdefault(step, []).append((index, sprite, sub, dx, dy, pixels))
 
-    poses: list[BodyPose] = []
+    poses: list[tuple[int, BodyPose]] = []
     for step in sorted(layers):
         if step in dropped:
             continue
-        sprite, sub, dx, dy, pixels = max(
-            layers[step], key=lambda layer: _content_area(layer[4])
+        index, sprite, sub, dx, dy, pixels = max(
+            layers[step], key=lambda layer: _content_area(layer[5])
         )
-        poses.append(BodyPose(step, sprite, sub, dx, dy, pixels))
-    return tuple(poses)
+        poses.append((index, BodyPose(step, sprite, sub, dx, dy, pixels)))
+    return poses
 
 
-def resolve_overlay_layers(
-    world: wld.World, *, record_name: str, clip_tag: str
-) -> dict[int, tuple[OverlayLayer, ...]]:
-    """The clip's slot-1 keyframes (``flags & 7 == 1``), keyed by ``step``.
+def pose_runs(frames) -> list[list]:
+    """Keyframes split into poses: each run ends at a ``0x80``-flagged keyframe
+    (§2.6.2 d [V]); trailing unflagged keyframes form a final run."""
+    runs: list[list] = []
+    run: list = []
+    for kf in frames:
+        run.append(kf)
+        if kf[4] & 0x80:
+            runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+    return runs
 
-    The original skips a keyframe whose slot bit is set in the actor's mask, and
-    the hero's bit 1 is set while no helmet is worn (§2.28.c [V]).  Layers keep
-    file order; identical repeats of one keyframe within a ``step`` are listed
-    once.  Step 0 and keyframes that do not resolve are skipped.
+
+def _overlay_layers(sprites, frames) -> tuple[OverlayLayer, ...]:
+    """The slot-1 layers (``flags & 7 == 1``) of ``frames``, in file order.
+
+    Identical repeats are listed once; step 0 and keyframes that do not resolve
+    are skipped.
     """
-    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
-    if anim is None:
-        return {}
-    sprites = sprite_map(world)
-    layers: dict[int, list[OverlayLayer]] = {}
-    for sprite, step, w2, w3, flags in anim.frames:
+    found: list[OverlayLayer] = []
+    for sprite, step, w2, w3, flags in frames:
         if flags & 7 != 1:
             continue
         chunk = sprite_for(sprites, sprite)
@@ -457,10 +468,56 @@ def resolve_overlay_layers(
         if slot >= art.PALETTE_SLOT_COUNT:
             slot = art.SPRITE_PALETTE_SLOT
         layer = OverlayLayer(step, sprite, sub, _signed(w2), _signed(w3), pixels, slot)
-        found = layers.setdefault(step, [])
         if layer not in found:
             found.append(layer)
-    return {step: tuple(found) for step, found in layers.items()}
+    return tuple(found)
+
+
+def resolve_overlay_layers(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> dict[int, tuple[OverlayLayer, ...]]:
+    """Each body pose's slot-1 layers, keyed by the **body pose's** ``step``.
+
+    The original skips a keyframe whose slot bit is set in the actor's mask, and
+    the hero's bit 1 is set while no helmet is worn (§2.28.c [V]).  The layers of
+    a pose of :func:`resolve_body_poses` are those of the run (:func:`pose_runs`)
+    holding its chosen body keyframe: several runs can share a ``step``, and an
+    overlay's own ``step`` (which selects its sub-frame) can differ from the
+    body's (§2.28.d).  Layers keep file order, identical repeats within the run
+    are listed once, step 0 and keyframes that do not resolve are skipped, and a
+    pose with no layer is absent.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return {}
+    sprites = sprite_map(world)
+    run_of = [run for run in pose_runs(anim.frames) for _ in run]
+    layers: dict[int, tuple[OverlayLayer, ...]] = {}
+    for index, pose in _body_selection(sprites, anim.frames):
+        found = _overlay_layers(sprites, run_of[index])
+        if found:
+            layers[pose.step] = found
+    return layers
+
+
+def resolve_overlay_layers_by_step(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> dict[int, tuple[OverlayLayer, ...]]:
+    """The superseded grouping: the clip's slot-1 keyframes keyed by their own ``step``.
+
+    Wrong whenever several runs share a ``step`` (§2.28.d); kept only so the
+    ``slice`` report can state the ``was K`` figure.  Do not draw from it.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return {}
+    sprites = sprite_map(world)
+    layers: dict[int, tuple[OverlayLayer, ...]] = {}
+    for step in dict.fromkeys(kf[1] for kf in anim.frames):
+        found = _overlay_layers(sprites, [kf for kf in anim.frames if kf[1] == step])
+        if found:
+            layers[step] = found
+    return layers
 
 
 @dataclass(frozen=True)
