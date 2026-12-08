@@ -10,6 +10,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 - FL58 (§2.18): a readable wizard text box for the modern profile (dark panel, outlined off-white glyphs, 3 px more padding, 10 px line pitch), selected by `--textbox {original,readable}` on `play`, `window`, `slice` and `present`; `--authentic` keeps the original look. `slice` prints a `lorock: box ...` line.
 
+### Research
+
+- **`Thief` with an empty purse and its ledge look-ahead (FL66, §2.36, Q87):** re-read `LOMAX.EXE`: the purse is read only inside the cling update, so the `Thief` notices, lunges and clings with 0 coins (30-tick hold, nothing flung, release); the 16-tick look-ahead treats a 0.5 half-slope as a ledge once 32 px of it lie ahead, which blocks four 50-px bands on L1. §2.30 stands; docs only, no engine change.
+
 ### Fixed
 
 - FIX-L: `play` no longer loses a jump or throw key tapped within one poll (down and up together now count for one tick); `--debug-input` notes such taps and reports gaps over 40 ms between ticks.
