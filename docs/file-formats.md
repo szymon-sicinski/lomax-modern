@@ -2714,7 +2714,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
 | Ground phase (after touchdown) | Touchdown sets `0x498F70` := 15 and `0x59F164` := 0 and arms no `LND1`. Each tick the selector decrements `0x498F70` and, while the clip has not wrapped, holds it at 1; the advance's "wrapped" result is the stack flag set at `0x40FC91`. So SPIN stays **15–17 ticks after touchdown, until the first wrap of the 16-tick loop at or after tick 15** | `0x410ED8`–`0x410EEB`; `0x410EA3`; `0x412004`–`0x41202D`; `0x40FC91` | [V]; [derived, `arith.py`]: 16 / 15 / 17 for loop phase 0 / 1 / 15 |
 | Duration total | Air time after the re-press + 15–17 ticks | — | [derived] |
 | Cooldown | None as a timer: a new spin needs a new airborne re-press; spinning again while spinning only re-sets `0x59F164` | — | [V] |
-| Cancelled by | A hurt (zeroes both), death and level entry, a rope grab, a new jump launch | `0x412E86`, `0x412E8C`; `0x410255`/`0x41025A`, `0x40F9B4`/`0x40F9BA`; `0x413E18`/`0x413E27`; `0x410710` | [V] |
+| Cancelled by | A hurt (zeroes both), death and level entry, a rope grab zero both; **a jump launch zeroes only `0x59F164` (`0x410710`), not the ground counter `0x498F70`** (corrected by FL59, §2.35: the `SPIN` clip survives a launch made during the ground phase) | `0x412E86`, `0x412E8C`; `0x410255`/`0x41025A`, `0x40F9B4`/`0x40F9BA`; `0x413E18`/`0x413E27`; `0x410710` | [V] |
 | Hit box | The hero's current clip box, i.e. `SPIN`'s box (−7, −50, 7, −8) around the hero's feet origin; it is **not mirrored** by facing (the hero box is used as is, the target box mirrored when the target's `0x8` is set) | `0x413E86`–`0x413FCB` | [V]; box [M] |
 | What it hits | Every entity whose update calls `0x413E40` and has `0x10000`: in L1 the `Henchlemming`, `Moneybag`, `Pots` (and the `Thief`: knock-away only, FL50, §2.30); same plane (`+0x5E` = `0x59F25E`), `0x52C568` = 0, boxes overlap. The test stores the hero's vx in the target's `+0x54` and the hitter `0x59F200` in `+0x14` | `0x413E86`–`0x413FCB`; `0x413F43`, `0x413F4C` | [V] |
 | Timing | Targets update before the hero (§2.13.f), so a target sees the clip selected on the previous tick | — | [derived] |
@@ -4277,6 +4277,14 @@ Each tick, in order:
   (`0x40A929`–`0x40A92D`). The text is queued before the window, so the window comes first
   in the list. The text over the box in video C fits "lists are painted head first", but
   that is [H] until the list walker is read.
+
+The modern readable box is a maintainer-requested deviation from the original look, [M] (here
+"maintainer-requested", not "measured"): the grey rect, grown by 3 px on every side and by 2 px
+per line after the first, is filled with navy ≈ RGB (16, 20, 36) at 90 % over the background,
+inside the same 4 px dark frame; the line pitch is 10 px; the same `CSET` glyph silhouettes are
+drawn in off-white ≈ RGB (255, 244, 214) over a 1 px near-black ≈ RGB (8, 8, 12) outline in the
+four directions, with no extra tracking; a box that would leave the view is shifted inside it.
+`--authentic` / `--textbox original` keep the original pixels described above.
 
 #### §2.18.f `GAME.TXT`: the loader and the message used in L1 [V loader, M counts]
 
@@ -7545,3 +7553,60 @@ Engine choices, all [H]: one pass only (Q81); the wrap tick is not drawn as `EDG
 3. `select_clip`: insert row 27 between `LND1` and the idle rows: still, grounded, no wall, flag clear, probe true → `EDGE` (rate 68, 10 poses, wrap-terminated); set or clear the mirrored bit toward the drop; request `0x35` with lock 40 on the changing tick only; keep the idle counter at 0 while it plays.
 4. No timer and no `STA1` precondition; do not make the clip hold its last pose.
 5. Settle Q81 (the extra ≈ 40 ticks) before tuning the on-screen length.
+
+### 2.35 Chaining `SPIN` while the jump key is held or mashed (2026-12-08, FL59)
+
+Maintainer playtest: in the original a hero whose player keeps pressing the jump key keeps spinning; in the engine each hop shows one spin and then a crouch. Read from `LOMAX.EXE` (`0x410590`–`0x410757`, `0x410D3D`–`0x410F04`, `0x411FD0`–`0x41202D`); grades as in §2.14.c.
+
+#### §2.35.a Which recording is which [M]
+
+**B (`spin_B.webm`, 12.7 s) is the original and A (`spin_A.webm`, 6.7 s) is the engine** — the opposite of the card's first reading. A's window title is the engine's debug line (`fps=… plane=… tiles=… camera=…`) over a terminal running `lomax-modern play`; B's window is titled `Lomax+` with a menu bar (the community loader running the retail game; unlicensed, so only the observation is used). Both captures are variable frame rate (A 219 frames, B 412, 20–69 ms apart); times below are `pts_time`.
+
+| | A (engine) | B (original) |
+|---|---|---|
+| Pattern [M] | crouch (the launch lockout, `JMP1`'s first pose) → hop with one spin (≈ 0.27–0.65 s in the first cycle) → landing → crouch again; `SPIN` is drawn in the air only, repeated per cycle | one unbroken `SPIN` from ≈ 1.51 s to ≈ 10.54 s (≈ 9.0 s) with no crouch and no standing frame inside it; first non-spin frame is the hero standing on the ground at ≈ 10.7 s |
+| Reading | a launch made at touchdown or in the ground phase ends the spin (`cancel_spin` in `_update_spin`) | a launch leaves the `SPIN` clip running (§2.35.b item 3) |
+
+Apex/landing heights in source pixels and the individual press ticks were **not** measured: the hero stays in a low band in B and the captures hold ≈ 30 distinct frames per second against 60 Hz ticks, too coarse to read each hop without tracking (Q85).
+
+#### §2.35.b The mechanism [V unless marked]
+
+1. **`SPIN` needs a new press while airborne; it cannot start on the ground** (`0x410726`–`0x41074D`: new-press word & jump mask, state `0x1`, `0x59E94C` < `0x9000`, signed compare). Nothing else reads the press: attack is the jump key (`Shoot`/`E` is the helmet throw, §2.28.b), so `prev_jump` is the right edge. There is no cooldown or lock apart from the counter gate; a press while spinning only re-sets `0x59F164`.
+2. **Touchdown** (`0x410ED8`–`0x410F04`, reached by every landing; `0x410E19` clears state `0x1`): `0x59F164` ≠ 0 → `0x498F70` := 15 and `0x59F164` := 0; else `0x498F70` := 0. A landing without an active air-spin ends the ground phase; one with it re-arms it to 15.
+3. **The launch does not clear the ground phase.** `0x410710` writes `0x59F164` := 0 and nothing else. The hero-side zeroing of `0x498F70` is at the hurt/death (`0x412E8C`), the rope (`0x413E27`), level entry (`0x40F9BA`, `0x41025A`) and the touchdown (`0x410EFA`); other stores (`0x41BEDE`–`0x4335B4`) are outside the hero tick and were not read [H: respawn/reset paths]. The selector's `SPIN` row tests `0x59F164` **or** `0x498F70` (`0x4116CE`–`0x4116E2`) and `0x412004`–`0x41202D` decrements `0x498F70` while `0x59F164` = 0 (held at 1 until the loop wraps). So a hop launched in the ground phase **keeps drawing `SPIN`, keeps the hit box and the contact protection** (§2.14.c) through the 10-tick lockout and into the air, until `0x498F70` runs out, a new air press sets `0x59F164`, or the next touchdown (with `0x59F164` = 0) zeroes it. [derived; the same-tick order touchdown → selector decrement follows the address order, not a run]
+4. **Holding does not relaunch after a landing; a buffered press does.** A launch needs `0x59E94C` < 0 (§2.17.b); a jump held since the launch has the counter ≥ 0 at landing. A press made in the air (counter −1) and **still held at touchdown** launches on the first grounded tick (rows 5 → 6). A held key alone never spins: the launch tick has `0x9800` ≥ `0x9000` and there is no later edge.
+5. **No spin on the launch ticks:** the counter is `0x9800` and falls `0x800` per tick only after the lockout (10 standing, 5 moving), so a held key becomes spin-eligible two ticks after the lockout (`0x8800`) if a new edge arrives; a released key (counter −1) at once.
+
+#### §2.35.c Known-answer tables [derived from §2.35.b; touchdown given as a scripted event]
+
+Per tick: jump section (held word) → SPIN test (new-press word) → touchdown → selector. Standing hero (lockout 10). Flight lengths are inputs from §2.17.c: tap-type hop touches down at launch tick + 30; full hold + 55. `C` = `0x59E94C`, `F` = `0x59F164`, `G` = `0x498F70`; values at the end of the tick; "clip" = selector draws `SPIN`.
+
+**Tap** (press tick 1): C = `0x9800` at tick 1, −1 from tick 2; F = G = 0; clip never `SPIN`; touchdown at tick 31 sets G := 0.
+
+**Hold** (held from tick 1 past the landing at 56): C = `0x9800` ticks 1–10, `0x9000` at 11, `0x8800` at 12 … 0 at 29, then 0; no edge after tick 1 → F = G = 0 all hop; no relaunch at the landing.
+
+**Mash 5/s** (6 ticks down, 6 up, from tick 1; tap-type hops):
+
+| tick | held | edge | C | air | F | G | clip | event |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 1 | 1 | `0x9800` | 1 | 0 | 0 | – | launch |
+| 7 | 0 | 0 | −1 | 1 | 0 | 0 | – | release |
+| 13 | 1 | 1 | −1 | 1 | 1 | 0 | SPIN | spin on |
+| 25 | 1 | 1 | −1 | 1 | 1 | 0 | SPIN | re-press |
+| 31 | 0 | 0 | −1 | 0 | 0 | 14 | SPIN | touchdown: G := 15, selector −1 |
+| 36 | 0 | 0 | −1 | 0 | 0 | 9 | SPIN | ground phase |
+| 37 | 1 | 1 | `0x9800` | 1 | 0 | 8 | **SPIN** | **launch with G = 8: the clip survives** |
+| 44 | 0 | 0 | −1 | 1 | 0 | 1 | SPIN | |
+| 45 | 0 | 0 | −1 | 1 | 0 | 0 | – | counter out (the wrap rule of §2.14.c may hold G at 1 longer) |
+| 49 | 1 | 1 | −1 | 1 | 1 | 0 | SPIN | air press: spin on again |
+| 67 | 0 | 0 | −1 | 0 | 0 | 14 | SPIN | touchdown (re-armed) |
+
+**Hold, release, press again in the air** (held 1–20, released 21, held again from 27 and kept; first hop touches down at tick 52): C = `0x9800` at 1–10, `0x9000` at 11 … `0x4800` at 20, −1 at 21–26; tick 27: edge, air, C = −1 → F = 1, clip `SPIN`; tick 52 touchdown: F := 0, G := 15 then 14; the key is still held with C = −1, so tick 53 **relaunches** (C := `0x9800`, F := 0, G = 13, `SPIN` still drawn); with no second edge G runs down and the next touchdown (F = 0) zeroes it.
+
+#### §2.35.d Builder list (engine; no code in this card)
+
+1. `_update_spin`: **remove** `cancel_spin()` on `launched`. A launch clears only `spin_air` (`0x59F164`), keeps `spin_ground`/`spin_phase`, and the ground counter keeps running in the air.
+2. Touchdown: `spin_air` → `spin_ground` := 15; otherwise `spin_ground` := 0 (ends the clip). Hurt, death, rope grab and respawn keep zeroing both.
+3. Selector, hit box and contact protection follow `spin_air or spin_ground > 0` while airborne too (the `SPIN` row outranks the air clips and the lockout's `JMP1` crouch).
+4. Keep the trigger (edge, airborne, counter < `0x9000`) and the level-triggered launch; a held key must not start a spin.
+5. Fix the `cancel_spin` docstring ("a ground launch zero the spin [V]") and add the §2.35.c tables as tests (tap, hold, mash, hold-release) over `step_player` on a flat level with scripted `Input`s; the mash test asserts `SPIN` drawn on ticks 37 and 44 and the touchdown at 67.
