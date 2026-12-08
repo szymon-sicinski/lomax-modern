@@ -152,7 +152,7 @@ def test_play_wiring_shares_one_backend_and_closes_it_once(
     monkeypatch.setattr(audio, "new_backend", new_backend)
     root = _install(tmp_path)
     _write_wav(root / "SFX" / "HUP.WAV")
-    sound, close = cli._open_play_audio(_play_args("--music-track", "2"), root)
+    sound, _, close = cli._open_play_audio(_play_args("--music-track", "2"), root)
     assert sound is not None and len(made) == 1
     assert made[0].raw[0][0] == MUSIC_CHANNEL
     close()
@@ -160,27 +160,27 @@ def test_play_wiring_shares_one_backend_and_closes_it_once(
 
     made.clear()
     args = _play_args("--music-track", "2", "--no-sound")
-    sound, close = cli._open_play_audio(args, root)
+    sound, _, close = cli._open_play_audio(args, root)
     assert sound is None and len(made) == 1
     close()
     assert made[0].closes == 1
 
 
-@pytest.mark.parametrize(
-    "extra, expected",
-    [
-        ((), ""),
-        (("--debug-input",), "music: use --music-track N\n"),
-        (("--debug-input", "--no-music"), ""),
-    ],
-)
-def test_default_is_no_music(
-    extra, expected, tmp_path: Path, monkeypatch, capsys
-) -> None:
-    monkeypatch.setattr(music, "open_music", lambda *a, **k: pytest.fail("opened"))
-    sound, close = cli._open_play_audio(_play_args("--no-sound", *extra), tmp_path)
+def test_default_without_an_image_is_one_line(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "empty" / "game"
+    root.mkdir(parents=True)
+    sound, director, close = cli._open_play_audio(_play_args("--no-sound"), root)
     close()
-    assert sound is None and capsys.readouterr().err == expected
+    assert sound is None and director is None
+    assert capsys.readouterr().err == f"music: disabled ({music.NO_IMAGE})\n"
+
+
+def test_no_music_skips_the_lookup(tmp_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setattr(cdaudio, "find_cd_image", lambda *a, **k: pytest.fail("looked"))
+    args = _play_args("--no-sound", "--no-music", "--debug-input")
+    sound, director, close = cli._open_play_audio(args, tmp_path)
+    close()
+    assert sound is None and director is None and capsys.readouterr().err == ""
 
 
 # -- the real device (skipped without SDL2_mixer) -------------------------------

@@ -1,9 +1,36 @@
-# CD-audio music (FL54)
+# CD-audio music (FL54, FL57)
 
-`play --music-track N` loops one CD-audio track from the user's own cue/bin disc
-image. Nothing from the disc is stored in this repository; the image is opened
-read-only and the data track is never read. Which track belongs to which level is
-**not** claimed here.
+`play` loops each level's CD-audio track from the user's own cue/bin disc image.
+Nothing from the disc is stored in this repository; the image is opened read-only
+and the data track is never read.
+
+## Which track, and when (FL57)
+
+The rules are `docs/file-formats.md` §2.34; the code is `MusicDirector` in
+`src/lomax_modern/music.py`.
+
+- The cue is `p1` of the playfield plane's `Music` placement; disc track =
+  `p1 + 1`. `p1 <= 0`, no placement or flag `0x2000` = no request.
+  `cdinfo --levels` prints the table decoded from your worlds.
+- Requested at level build and again on every rebuild; the same cue is a no-op.
+- `--music-track N` replaces every cue; `--no-music` disables; no image found
+  prints one `music: disabled (...)` line.
+- Volume: `--music-volume` (0..128) scaled by the original's aux curve
+  (`mixer_volume`); that the aux device is linear in its control is [H].
+- Fades per 60 Hz tick: the jingle duck, the 64-tick exit fade, the restore 4
+  ticks after a build.
+- `P` and focus loss pause the music (`Mix_Pause`), not the simulation. A sim
+  pause is out of scope, and so is ignoring `P` during transitions.
+
+Differences and gaps:
+
+- The engine has no transition counter and no banners, so fades start from its
+  events. Every level complete requests `LEVELEND`, which ducks the music, so the
+  exit fade (implemented and unit-tested) is not reached in `play`.
+- `WORLDEND` is never requested.
+- Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
+  credits, the attract demo's cue 21, the continue screen, the bonus-tally pause,
+  ambience loops.
 
 ## Cue addressing
 
@@ -37,4 +64,4 @@ track ends at the end of the file. Track 26 is quiet over its whole length, so
 - Memory: the whole track is held while it plays, 176,400 bytes per second of
   audio [derived], about 10 MB per minute. A converted effect takes four times
   its file's PCM size [derived: twice the rate, twice the channels].
-- Startup: the track is read once, when `play` starts.
+- Reads: a track is read once each time its cue starts.

@@ -21,6 +21,7 @@ from .sound import (
     SND_BOUNCE3,
     SND_DIEXPLOS,
     SND_HELMSPN2,
+    SND_JINGLE_GAMEOVER,
     SND_OHNO,
     SND_OUCH,
     STOP_LOOP,
@@ -260,6 +261,7 @@ def step_dying(state: GameState) -> None:
     if state.death_timer == DEATH_GAME_OVER_AT and state.lives <= 0:
         state.game_over = True
         state.events.append(f"game over at tick {state.tick_count}")
+        state.emit_sound(SND_JINGLE_GAMEOVER, None)  # §2.34.f, banner kind 2
     elif state.death_timer == DEATH_RESPAWN_AT and state.lives > 0:
         state.respawn()
 

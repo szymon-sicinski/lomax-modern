@@ -69,6 +69,9 @@ SDL_PIXELFORMAT_RGB565 = 0x15151002
 SDL_QUIT = 0x100
 SDL_KEYDOWN = 0x300
 SDL_KEYUP = 0x301
+SDL_WINDOWEVENT = 0x200
+#: ``SDL_WindowEvent.event`` (byte 12) -> has focus.
+_FOCUS_EVENTS = {12: True, 13: False}
 SDLK_ESCAPE = 0x1B
 
 #: ``SDL_Event`` is a fixed 56-byte union (compile-time asserted in SDL2).
@@ -478,6 +481,8 @@ class Window:
         self._held: set[int] = set()
         #: ``(event_type, sym, scancode, repeat)`` seen by the last ``poll_input``.
         self.last_key_events: list[tuple[int, int, int, int]] = []
+        #: Focus gained (``True``) / lost (``False``) in the last :meth:`poll_input`.
+        self.focus_events: list[bool] = []
         self._title = title
         self._window: int | None = None
         self._renderer: int | None = None
@@ -527,6 +532,7 @@ class Window:
         """
         events: list[tuple[int, int, int]] = []
         self.last_key_events = []
+        self.focus_events = []
         quit_ = False
         while self._sdl.poll_event(ctypes.byref(self._event_buf)) != 0:
             event_type, key_sym, repeat = _decode_key_event(self._event_buf.raw)
@@ -535,6 +541,10 @@ class Window:
             ):
                 quit_ = True
                 break
+            if event_type == SDL_WINDOWEVENT:
+                focused = _FOCUS_EVENTS.get(self._event_buf.raw[12])
+                if focused is not None:
+                    self.focus_events.append(focused)
             if event_type in (SDL_KEYDOWN, SDL_KEYUP):
                 scancode = _decode_key_scancode(self._event_buf.raw)
                 events.append((event_type, key_sym, repeat))

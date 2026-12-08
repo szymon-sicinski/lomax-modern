@@ -193,6 +193,8 @@ from .sound import (
     SND_FALL1,
     SND_HELMSPN2,
     SND_HUP,
+    SND_JINGLE_GAMEOVER,
+    SND_JINGLE_LEVELEND,
     SND_OHNO,
     SND_OK,
     SND_SPIN02,
@@ -1321,6 +1323,9 @@ class GameState:
         for exit_ in self.entities.exits:
             if abs(feet_y - exit_.y_px) < EXIT_Y_TOLERANCE_PX:
                 self.complete = True
+                # §2.34.f (corrects §2.21.f / Q68): LEVELEND is banner kind 4; the
+                # engine has no banner, so its level-complete event requests it.
+                self.emit_sound(SND_JINGLE_LEVELEND, None)
                 return
 
     def _add_coins(self, amount: int, source: str | None = None) -> None:
@@ -1468,6 +1473,7 @@ class GameState:
         if self.lives <= 0:
             self.game_over = True
             self.events.append(f"game over at tick {self.tick_count}")
+            self.emit_sound(SND_JINGLE_GAMEOVER, None)  # §2.34.f, banner kind 2
         else:
             self.player = player
             if self.entry is not None:
