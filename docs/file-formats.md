@@ -6938,6 +6938,8 @@ Known answers (synthetic; every number from the code above):
 
 (a) A recording of the `Thief` in the original to compare speed, the lunge arc and the cling overlay (none exists; the maintainer's playtest is the only description); (b) the role of flag `0x80000` that the init sets (read by an entity loop at `0x431A57`; coins and freed lemmings carry it too) [H]; (c) the hit box of the `Thief` (the `NMY` record's box words, not read here); (d) whether `0x414770`'s hysteresis is meant as "notice" vs "lose interest" as a player sees it; (e) the other `Thief` placements (`BONUS`, `MEDIEVAL` planes 2–4) were only listed, their surroundings not simulated.
 
+- (f) FIX-N: playtest 2026-12-08 "does not attack" (recording `thief_no_attack.webm`: thief near, hero 0 coins, no cling). Not a regression [M]: the per-tick output of the L1 scenarios is identical on every first-parent merge from #148 to #157. Headless, the engine reproduces a look-alike: a 0-coin hero is released after 30 ticks (`empty`, no coin) and the thrown thief then hovers ~100 ticks at x ≈ 2095 on L1's half-slope, because the 16-tick ledge look-ahead (§2.13.e, step ≥ 16 within 48 px) keeps turning it back (rule kept as documented). That this is what the recording shows is [H]; the maintainer's coin count and route are not logged.
+
 #### §2.30.i The stored art faces −x: keyframe flag `0x08` (2026-12-08, FIX-K)
 
 - **[M]** In `MEDIEVAL.WLD` every `Thief` `WALK`, `JUMP` and `GRAB` keyframe carries flags `0x788` (bit `0x08` set); `STAY` mixes `0x700`/`0x780` and `0x708`/`0x788`. No `Thief` keyframe sets `0x10`.

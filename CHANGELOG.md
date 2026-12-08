@@ -22,6 +22,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- FIX-N (§2.30.h f): regression guards for the `Thief` (tick-loop unit tests; opt-in real-L1 attack and draw tests). No logic regression was found since #148; no engine code changed.
 - FL65: `docs/roadmap/50-first-world-estimate.md` — a census of the 14 sub-levels of the first world (sections 0–5, 920 placements, 48 object names, 33 new to the engine) against what the engine models, the cost of reworking it in cards, the throughput observed in the git log and the calendar in work-session days and weekly-limit windows; raw census in `docs/research/data/first-world-census.csv` (names and integers only); new question Q86.
 - Research FL59 (docs only, §2.35, Q85): how the original chains `SPIN` under a held or mashed jump key — a launch zeroes only `0x59F164` (`0x410710`), the ground counter `0x498F70` survives the launch and lockout, a new air press re-arms it, a touchdown without an air-spin ends it; recording A is the engine and B the original; per-tick tables (tap, hold, mash, hold-release) and a builder list; corrects §2.14.c's "cancelled by a new jump launch".
 - `play --perf` (per-second frame timings on stderr), `--perf-out FILE` / `--perf-seconds N` (a cProfile capture) and `scripts/bench_play.py` (headless per-phase benchmark); see README, Performance.
