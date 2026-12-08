@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 
 from lomax_modern import anim_clip, art, wld
+from lomax_modern.engine import level as engine_level
 from lomax_modern.engine import load_clip_table, load_level, new_game_state, select_clip
 from lomax_modern.engine.level import load_overlay_table
 from lomax_modern.engine.render import camera, pose_origin, render_tiles
+from lomax_modern.engine.run import run_slice
 from lomax_modern.engine.state import capture
 from lomax_modern.renderer import head_palette565
 from tests.fixtures.synth import (
@@ -102,9 +104,9 @@ def test_overlay_skips_other_slots_step_zero_and_unresolved(tmp_path: Path) -> N
         _body_kf(1),
         (2, 1, 0, 0, 0x02),  # slot 2: always drawn by the original, not the helmet
         (2, 0, 0, 0, 0x01),  # step 0 draws nothing
-        (99, 1, 0, 0, 0x01),  # no such ANIM chunk
-        _helmet_kf(1),
-        _helmet_kf(1),  # an identical repeat is listed once
+        (99, 2, 0, 0, 0x01),  # no such ANIM chunk (drops body step 2, not step 1)
+        (2, 1, *HELMET_AT, 0x01),
+        _helmet_kf(1),  # an identical repeat in the run is listed once
     )
     world = wld.parse_file(_main(tmp_path, (("STA1", keyframes),)))
 
@@ -230,3 +232,130 @@ def test_pick_up_shows_the_helmet_and_the_snapshot_is_unchanged(tmp_path: Path) 
     assert worn != bare
     assert capture(state).to_dict() == before
     assert not any("overlay" in key for key in before)
+
+
+def _clip_layers(tmp_path: Path, keyframes) -> dict:
+    world = wld.parse_file(_main(tmp_path, (("STA1", keyframes),)))
+    return anim_clip.resolve_overlay_layers(
+        world, record_name="Hero", clip_tag="STA1"
+    )
+
+
+def _at(layers) -> list[tuple[int, int]]:
+    return [(layer.dx, layer.dy) for layer in layers]
+
+
+def test_overlay_comes_from_the_body_keyframes_run(tmp_path: Path) -> None:
+    keyframes = (
+        _body_kf(1),
+        _helmet_kf(1, HELMET_AT),  # run 1
+        _body_kf(1),
+        _helmet_kf(1, HELMET_AT_2),  # run 2, same step
+    )
+
+    layers = _clip_layers(tmp_path, keyframes)
+
+    assert _at(layers[1]) == [HELMET_AT]
+
+
+def test_overlay_step_may_differ_from_the_body_step(tmp_path: Path) -> None:
+    keyframes = (
+        (1, 1, *BODY_AT, 0x80),  # step 1's own body, a run with no overlay
+        _body_kf(2),
+        _helmet_kf(1),  # step 1 overlay in step 2's run
+    )
+
+    layers = _clip_layers(tmp_path, keyframes)
+
+    assert list(layers) == [2]
+    (layer,) = layers[2]
+    assert (layer.step, layer.sub_frame) == (1, 0)
+    assert layer.pixels.indices == tuple(HELMET_STEP_1)
+
+
+def test_each_pose_gets_its_own_run_and_no_mirrored_variant(tmp_path: Path) -> None:
+    keyframes = (
+        _body_kf(1),
+        _helmet_kf(1, HELMET_AT),
+        _body_kf(2),
+        _helmet_kf(2, HELMET_AT_2),
+        (2, 1, -26, -5, 0x09),  # mirrored variant of step 1, later in the file
+        (1, 1, *BODY_AT, 0x88),
+    )
+
+    layers = _clip_layers(tmp_path, keyframes)
+
+    assert _at(layers[1]) == [HELMET_AT]
+    assert _at(layers[2]) == [HELMET_AT_2]
+
+
+def test_repeated_keyframe_in_one_run_is_one_layer(tmp_path: Path) -> None:
+    repeat = (2, 1, *HELMET_AT, 0x01)
+
+    layers = _clip_layers(tmp_path, (repeat, repeat, (1, 1, *BODY_AT, 0x80)))
+
+    assert _at(layers[1]) == [HELMET_AT]
+
+
+def test_body_poses_are_one_per_step_first_largest_keyframe(tmp_path: Path) -> None:
+    keyframes = (
+        _body_kf(2),
+        _helmet_kf(2),
+        _body_kf(1),
+        _helmet_kf(1),
+        (1, 1, 7, 8, 0x80),  # a tie on area: the first keyframe stays
+    )
+    world = wld.parse_file(_main(tmp_path, (("STA1", keyframes),)))
+
+    poses = anim_clip.resolve_body_poses(world, record_name="Hero", clip_tag="STA1")
+
+    pixels = anim_clip.AnimPixels(6, 4, tuple(BODY))
+    assert poses == (
+        anim_clip.BodyPose(1, 1, 0, *BODY_AT, pixels),
+        anim_clip.BodyPose(2, 1, 1, *BODY_AT, pixels),
+    )
+
+
+def test_pose_runs_close_on_0x80_and_keep_the_tail() -> None:
+    frames = [
+        (1, 1, 0, 0, 0x00),
+        (2, 1, 0, 0, 0x81),
+        (1, 2, 0, 0, 0x88),
+        (1, 3, 0, 0, 0x00),
+        (2, 3, 0, 0, 0x01),
+    ]
+    expected = [frames[0:2], frames[2:3], frames[3:5]]
+
+    assert anim_clip.pose_runs(frames) == expected
+    assert engine_level._pose_groups(frames) == expected
+    assert anim_clip.pose_runs([]) == []
+
+
+def _slice(tmp_path: Path, clips):
+    _main(tmp_path, clips)
+    path = tmp_path / "D.WLD"
+    path.write_bytes(backdrop_world([{"w": 40, "h": 30}]))
+    report, _state = run_slice(tmp_path, world_path=path, max_ticks=1)
+    return load_level(path), report.format().splitlines()
+
+
+def test_report_line_counts_clips_and_doubled_poses(tmp_path: Path) -> None:
+    doubled = (_body_kf(1), _helmet_kf(1), _body_kf(1), _helmet_kf(1, HELMET_AT_2))
+    clips = (
+        ("STA1", doubled),
+        ("OUCH", (_body_kf(1),)),
+        ("ZZZZ", (_body_kf(1), _helmet_kf(1))),  # not an engine clip: still counted
+    )
+
+    level, report = _slice(tmp_path, clips)
+
+    line = "helmet overlay: clips 2, poses with 2+ overlay layers: 0 (was 1)"
+    assert engine_level.helmet_overlay_line(level) == line
+    assert line in report
+
+
+def test_no_overlay_line_without_overlays(tmp_path: Path) -> None:
+    level, report = _slice(tmp_path, (("STA1", (_body_kf(1),)),))
+
+    assert engine_level.helmet_overlay_line(level) == ""
+    assert not any(line.startswith("helmet overlay:") for line in report)

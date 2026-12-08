@@ -37,6 +37,7 @@ from .level import (
     Level,
     disc_track,
     drawn_clips_line,
+    helmet_overlay_line,
     load_level,
 )
 from .lorock import lorocks_report
@@ -219,6 +220,8 @@ class SliceReport:
     edge: str = ""
     #: The ``helmet:`` block (:func:`lomax_modern.engine.helmet.helmet_report`).
     helmet: str = ""
+    #: The ``helmet overlay:`` line (:func:`lomax_modern.engine.level.helmet_overlay_line`).
+    helmet_overlay: str = ""
     #: The ``hits:`` block (:func:`lomax_modern.engine.hits.hits_report`, FL15d).
     hits: str = ""
     #: FL38: the ``pots:`` and ``lid:`` lines (:func:`lomax_modern.engine.pot_hop.pots_report`).
@@ -372,6 +375,8 @@ class SliceReport:
             lines.append(self.edge)
         if self.helmet:
             lines.append(self.helmet)
+        if self.helmet_overlay:
+            lines.append(self.helmet_overlay)
         if self.hits:
             lines.append(self.hits)
         if self.pots:
@@ -702,6 +707,7 @@ def run_slice(
         slope=_slope_report(slope_peaks, tumb_spans),
         edge="\n".join(edge_lines),
         helmet=helmet_report(state, start_helmet=start_helmet),
+        helmet_overlay=helmet_overlay_line(level),
         hits=hits_report(state),
         pots=pots_report(state),
         ropes=ropes_report(state),
