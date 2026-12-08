@@ -6,6 +6,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- FIX-K (§2.30.i): the `Thief` is no longer drawn facing against its motion; its keyframes' mirror flag `0x08` is now XOR-ed with its facing (the `WALK`/`JUMP`/`GRAB` art faces −x as stored).
+
 ### Added
 
 - `play --perf` (per-second frame timings on stderr), `--perf-out FILE` / `--perf-seconds N` (a cProfile capture) and `scripts/bench_play.py` (headless per-phase benchmark); see README, Performance.

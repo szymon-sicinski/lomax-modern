@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -480,8 +481,8 @@ def test_thief_draw_sprites_drops_the_static_placement(state) -> None:
 # --- clip resolution ---------------------------------------------------------------------
 
 
-def _clip_world(name: str) -> wld.World:
-    keyframes = [(1, 1, 0, 0, 0x80)]  # sprite byte and step are 1-based
+def _clip_world(name: str, flags: int = 0x80) -> wld.World:
+    keyframes = [(1, 1, 0, 0, flags)]  # sprite byte and step are 1-based
     tags = ("STAY", "WALK", "JUMP", "GRAB", "OUCH")
     records = [(name, 0, [(tag, keyframes) for tag in tags])]
     chunks = [
@@ -498,6 +499,103 @@ def test_resolve_thief_clips_by_tag() -> None:
     assert sorted(clips) == ["GRAB", "JUMP", "STAY", "WALK"]
     assert clips["STAY"].poses[0][0].width == 4
     assert resolve_thief_clips(_clip_world("Other")) == {}
+
+
+@pytest.mark.parametrize("flags,flip", [(0x88, True), (0x80, False)])
+def test_resolve_thief_clips_keeps_the_keyframe_mirror_flag(flags, flip) -> None:
+    clips = resolve_thief_clips(_clip_world("Thief", flags))
+    layers = [lay for clip in clips.values() for pose in clip.poses for lay in pose]
+    assert len(layers) == 4 and all(lay.flip is flip for lay in layers)
+
+
+# --- facing (the keyframe flag XOR the actor's mirror bit, §2.6.2) ---------------------
+
+
+def _nose_clip(flip: bool) -> SpriteClip:
+    """One 3x1 layer centred on the origin column; its only pixel is at the left edge."""
+    return SpriteClip(0, ((HudSprite(-1, 0, 3, 1, (1, 0, 0), flip=flip),),))
+
+
+def _drawn(state, t: th.Thief, clips) -> set[tuple[int, int]]:
+    """Pixels of a free thief, with its origin at (16, 16)."""
+    level = replace(state.level, thief_clips=clips)
+    fb = Framebuffer(32, 32)
+    th.draw_thieves(fb, level, state, _palettes, t.x - 16, t.y - 16)
+    return _painted(fb)
+
+
+@pytest.mark.parametrize(
+    "flip,facing_left,column",
+    [(True, False, 17), (True, True, 15), (False, False, 15), (False, True, 17)],
+)
+def test_draw_mirrors_by_facing_xor_layer_flip(state, flip, facing_left, column) -> None:
+    t = _thief(state, facing_left=facing_left)
+    assert _drawn(state, t, {"STAY": _nose_clip(flip)}) == {(column, 16)}
+
+
+@pytest.mark.parametrize("side", [1, -1])
+@pytest.mark.parametrize("distance", [40, 80, 150])
+def test_chasing_thief_faces_the_hero(state, side, distance) -> None:
+    """Art stored facing -x (``flip``): the nose must lead toward the hero."""
+    t = _thief(state, near=True)  # held radius 160, so 150 px is noticed
+    _hero(state, 300 + side * distance, SURFACE)
+    _step(state, 12)
+    assert t.clip == "WALK" and (t.x - 300) * side > 0
+    ((column, _row),) = _drawn(state, t, {"WALK": _nose_clip(True)})
+    assert (column - 16) * side > 0
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_facing_flips_only_after_passing_the_hero(state, side) -> None:
+    t = _thief(state, near=True)
+    hero_x = 300 + side * 60
+    _hero(state, hero_x, SURFACE)
+    state.hurt_timer = 1  # no lunge: the chase alone, back and forth
+    flips = []
+    heading = side
+    for tick in range(200):
+        facing = t.facing_left
+        _step(state)
+        if t.vx16 and (t.vx16 > 0) != (heading > 0):
+            heading = -heading
+            assert (hero_x - t.x) * heading > 0  # turned only once past the hero
+        if t.facing_left != facing:
+            flips.append(tick)
+        assert t.y == SURFACE
+    assert len(flips) > 1 and all(b - a > 1 for a, b in pairwise(flips))
+
+
+def test_chase_toward_the_map_edge_stays_on_the_floor(state) -> None:
+    t = _thief(state, x=950, near=True)  # the map ends at 1024
+    state.camera.cam_x = 700
+    _hero(state, 1060, SURFACE)
+    evaded = False
+    for _ in range(200):
+        _step(state)
+        evaded = evaded or t.evade > 0
+        assert t.spawned and t.y == SURFACE and t.x < W * 16
+    assert evaded
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_knocked_thief_lands_and_chases_again(state, side) -> None:
+    away = -side * 5 * ONE // 2
+    t = _thief(
+        state, x=400, near=True, hittable=False, hit_vx16=away, vx16=away, vy16=-4 * ONE
+    )
+    hero_x = 400 + side * 40
+    _hero(state, hero_x, SURFACE)
+    _step(state)
+    for _ in range(60):
+        if t.clip == "WALK":
+            break
+        _step(state)
+    assert (t.clip, t.y, t.hittable) == ("WALK", SURFACE, True)
+    _step(state, 40)
+    before = t.x
+    _step(state, 8)
+    assert (t.x - before) * side > 0 and (hero_x - before) * side > 0
+    assert t.hittable and t.facing_left is (side < 0)
 
 
 # --- pit and window --------------------------------------------------------------------
