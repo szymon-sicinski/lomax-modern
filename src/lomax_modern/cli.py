@@ -35,6 +35,7 @@ from .config import (
 from .doctor import find_world_files, format_report, inventory
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
+from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     default_script,
@@ -473,6 +474,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             skip_entry=bool(getattr(args, "skip_entry", False)),
             script_mode=script_mode,
             max_ticks_from_script=from_script,
+            text_box=resolve_text_box_style(None, args.textbox),
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -782,6 +784,15 @@ def _add_section_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_textbox_arg(parser: argparse.ArgumentParser, default_help: str) -> None:
+    parser.add_argument(
+        "--textbox",
+        choices=TEXT_BOX_STYLES,
+        default=None,
+        help=f"wizard text box style (default: {default_help})",
+    )
+
+
 def _non_negative_int(text: str) -> int:
     try:
         value = int(text)
@@ -892,6 +903,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
             on_frame=(
                 _frame_sink(out_dir, settings) if out_dir is not None else None
             ),
+            text_box=resolve_text_box_style(settings.modern, args.textbox),
         )
         plan = plan_presentation(settings, frame.width, frame.height)
         presentation = present_frame(frame, plan)
@@ -1081,6 +1093,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
             playfield=args.playfield,
             script=recording_script,
             on_frame=on_frame,
+            text_box=resolve_text_box_style(args.modern, args.textbox),
         )
     except _WindowQuit:
         pass
@@ -1442,6 +1455,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             music=director,
             perf=perf,
             warm_up=True,
+            text_box=resolve_text_box_style(args.modern, args.textbox),
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -1819,6 +1833,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="start at the first controlled tick instead of running the level entry "
         "(trapdoor hold + drop, ~260 ticks, file-formats §2.20); a witness replays unchanged",
     )
+    _add_textbox_arg(p_slice, "readable")
     p_slice.set_defaults(func=_cmd_slice)
 
     p_solve = sub.add_parser(
@@ -2057,6 +2072,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="directory for the --frames sequence (frame_0000.png ...; "
         "created if absent, refused inside the game folder)",
     )
+    _add_textbox_arg(p_pres, "readable; original when authentic")
     p_pres.set_defaults(func=_cmd_present)
 
     p_win = sub.add_parser(
@@ -2100,6 +2116,7 @@ def build_parser() -> argparse.ArgumentParser:
         const=False,
         help="authentic profile: native 320x240 at 1x",
     )
+    _add_textbox_arg(p_win, "readable; original when authentic")
     p_win.set_defaults(func=_cmd_window)
 
     p_play = sub.add_parser(
@@ -2240,6 +2257,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="0..128",
         help="music volume (default: 128)",
     )
+    _add_textbox_arg(p_play, "readable; original when authentic")
     p_play.set_defaults(func=_cmd_play)
 
     p_cd = sub.add_parser(
