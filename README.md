@@ -20,8 +20,8 @@ the game's own data on a modern screen.
 | Conformance harness: depth 16 vs 24, transparency, integer scale | **works**, `PASS 10/10` |
 | A window you can watch | **works** (`window`) — a live SDL2 window that letterboxes the 60 Hz frame with a HUD |
 | Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump, `E` to throw the helmet; gamepad and rebinding are still M5 / v0.7 |
-| Sound effects | **works** (`play`) from your install's `SFX/*.WAV`; ambience and jingles are **not yet** played |
-| Music | **opt-in** (`play --music-track N`) from your own cue/bin disc image; none is bundled |
+| Sound effects | **works** (`play`) from your install's `SFX/*.WAV`; the level-complete and game-over jingles too; ambience is **not yet** played |
+| Music | **works** (`play`): each level's own CD track, from your own cue/bin disc image; none is bundled |
 
 ## Why this exists
 
@@ -95,10 +95,10 @@ It refuses anything else with a file-by-file manifest instead of a traceback.
 | Entry | Required | Read by the engine? |
 |---|---|---|
 | `LOMAX.EXE` | **yes** — presence only | **never** (a layout marker, never executed) |
-| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only game bytes the engine reads** |
-| `SFX/` (67 WAVs) | expected | not yet (audio layer, M6) |
+| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only folder the simulation and graphics need** |
+| `SFX/` (67 WAVs) | expected | `play`: sound effects |
 | `AMBIENT/` (12 loops) | expected | not yet (M6) |
-| `JINGLES/` (3 stingers) | expected | not yet (M6) |
+| `JINGLES/` (3 stingers) | expected | `play`: `LEVELEND`, `GAMEOVER` |
 | `DEMOS/` (14 recordings) | expected | no |
 | `GAME.TXT` | expected | no (`measure` reads it as a diagnostic) |
 
@@ -194,8 +194,8 @@ If a key does nothing, run `play ... --debug-input` and send the lines it prints
 
 **An unpacked install has no music.** The PC soundtrack was CD audio on the disc.
 Nothing is bundled, downloaded or extracted. `play` plays the sound effects (see
-**Sound** below) and, on request, a CD track (see **Music**); every other command
-is silent.
+**Sound** below) and, with your disc image, the level's CD track (see **Music**);
+every other command is silent.
 
 ### Sound
 
@@ -209,8 +209,11 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
   the level entry, the wizard, checkpoints), with the original's volume, distance
   falloff and pan rules (`docs/file-formats.md` §2.21).
-- **What does not:** no ambience, no jingles (music is separate, below). There are no
-  footsteps and no level-end sound: the original requests none.
+- **Jingles:** `JINGLES/LEVELEND.WAV` on level complete and `GAMEOVER.WAV` on game
+  over (the Q68 correction, `docs/file-formats.md` §2.34.f). `WORLDEND` is not played:
+  the engine has no world-end event.
+- **What does not:** no ambience (music is separate, below). There are no
+  footsteps: the original requests none.
 - `--no-sound` plays silently. `--4channels` mixes at most 4 voices instead of 8
   (the original's `4Channels` option).
 - Unverified parts, marked `[H]` in `play --help`: the pan law and the volume
@@ -228,12 +231,18 @@ Music comes from **your own** `Lomax.cue`/`.bin` disc image (the CD-audio tracks
 
 ```bash
 lomax-modern cdinfo --cd-image /path/to/Lomax.cue          # list the tracks
-lomax-modern play "/path/to/Lomax" --music-track 2 --cd-image /path/to/Lomax.cue
+lomax-modern cdinfo --levels --game-dir "/path/to/Lomax"   # level -> track table
+lomax-modern play "/path/to/Lomax" --cd-image /path/to/Lomax.cue
 ```
 
-- **Default: no music.** Which track belongs to which level is not established
-  yet, so you pick one; it loops until you quit.
-- `--music-track N`, `--music-volume 0..128` (default 128), `--no-music`.
+- **Default: on** when a disc image is found. `play` loops the track named by the
+  level's own `Music` placement; dying does not restart it.
+- `--no-music` turns it off (no disc lookup). `--music-track N` forces one track
+  instead of the level's. `--music-volume 0..128` (default 128).
+- The music ducks under the jingles. `P` and losing window focus pause the **music
+  only** (the game keeps running) and resume from the same position.
+- Not implemented: the title screen's music, the credits, the attract demo's cue,
+  the continue screen, the bonus-tally pause.
 - Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
   folder, its parent or a sibling folder `Game files`.
 - The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once

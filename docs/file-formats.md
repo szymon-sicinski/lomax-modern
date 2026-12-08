@@ -2019,7 +2019,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings, turning at ±400 (`0x428226`–`0x428280`; from the first tick, amplitude ±805…±1025, period 168–186 ticks, §2.16.b) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h); in L1 that is after 4–5 landings, when it drops into a pit (§2.16.c). Only a `SPIN`/`TUMB` overlap or the helmet's mark starts the fall, and only while it hangs (Q63, §2.16.a) | yes | [V] |
 | `Exit` (1) | 2 → `0x427670` | level end (§2.10.b) | `EXIT` | §2.10.b: the last 50 px of the plane at its height | yes | [V] |
 | `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally, or \|wizard y − hero y − 20\| > 80 → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`); the removal re-arms the placement. Full behaviour, the text box and the builder list: §2.18. **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
-| `Music` (1) | 37 → `0x423A60` | **music cue** | none | at spawn: p1 > 0 → `0x40E0B0(p1)` (`0x423A65`–`0x423A6E`; "plays track p1" is **[V]**: disc track = p1 + 1, §2.34); flag bit 0 with K ≥ 1 → `0x59F170` := 1, else 0 (`0x423A76`–`0x423A92`) — the `Exit` copies it to `0x59E75C` (`0x42774E`); then removes itself (`0x423AA1`). L1: p1 1, flags `0x4001` (spawned at load) | **hidden by design** | [V] |
+| `Music` (1) | 37 → `0x423A60` | **music cue** | none | at spawn: p1 > 0 → `0x40E0B0(p1)` (`0x423A65`–`0x423A6E`; "plays track p1" is **[V]**: disc track = p1 + 1, §2.34); flag bit 0 with K ≥ 1 → `0x59F170` := 1, else 0 (`0x423A76`–`0x423A92`) — the `Exit` copies it to `0x59E75C` (`0x42774E`); then removes itself (`0x423AA1`). L1: p1 1, flags `0x4001` (spawned at load) | **hidden by design**; `play` requests the cue (FL57) | [V] |
 | `Parallax` (1) | 88 → `0x42D460` | foreground backdrop layer (§2.11.c) | `PARA`, own draw `0x42D6B0`, screen-space flag `0x40` (`0x42D490`) | none | drawn as a tiled layer (§2.11.c), not as a sprite at its placement | [V] |
 | `Revive` (1) | 3 → `0x427760` | checkpoint (§2.10.b) | `EINS`; `ZWEI` once touched | §2.10.b | yes | [V] |
 | `Start` (1) | 0 → `0x42A780` | hero entry point (§2.10.c) | record replaced by `MAIN`'s `Trapdoor` (`0x42A780`–`0x42A791`); fresh entry forces `EINS` and sets `+0x58` \|= `0x4` (`0x42AC46`–`0x42AC62`), timer 240; at 120 it calls `0x42B2D0(4)` (`0x42B163`–`0x42B16B`; four `Trapdoor` `STA1`/`STA2` star bursts, a `PUFF` and sound `0x2F`, §2.18.c), at 104 it clears `0x4` (`0x42B179`–`0x42B184`) | the shared init also **creates the HUD** (`0x42A862` → `0x42A2F0`) unless the demo flag `0x52C6D0` is set (`0x42A859`) | **hidden for the first 136 ticks** of a fresh entry [derived: 240 − 104], then `Trapdoor` `EINS`; also hidden on the after-`Exit` walk-in (`0x42AA1A`–`0x42AA20`) and on a `Revive` respawn when the node's bit 0 is set (`0x42AB57`–`0x42AB5D`) | [V] |
@@ -5234,7 +5234,7 @@ and reset it to −1.
 | Hurt without the helmet = death (`hits.py`) | `0x20` `OHNO` | `0x412ECC` in `0x412E9F`–`0x412ECC` | the toucher (`edx`), but `0x20` ignores distance (§2.21.c.5) | [V] |
 | Pit death (`contact.py`) | `0x20` `OHNO` | `0x410238` in `0x4101B4`–`0x41025A` (death timer 300, vy −6.0) | 0 | [V] |
 | Death burst (§2.22), death timer = 250 (`state.py`) | `0x43` `DIEXPLOS` | `0x43001B` in `0x42FFB0` (called from `0x4102AA`–`0x4102FB`) | 0 | [V] |
-| Life lost / game over (`state.py`) | none | no request in `0x41025F`–`0x4102FB` other than the row above; the game-over banner `0x427940(2)` requests no effect and no jingle [V by scan] | — | [V] |
+| Life lost / game over (`state.py`) | none | no request in `0x41025F`–`0x4102FB` other than the row above; the game-over banner `0x427940(2)` requests no effect; it does play the `GAMEOVER` jingle (Q68 correction, §2.34.f; the engine requests it on game over) | — | [V] |
 | Stomp bounce on an enemy (`hits.py`) | `0x02` `BOUNCE3` | `0x412E10` in `0x412D90` | 0 | [V] |
 | `Henchlemming` take-off (`enemies.py`) | `0x19` `JUMPX` (vol 150) | `0x42DF1D` in `0x42DEFE`–`0x42DF22` (§2.13.c) | self | [V] |
 | `Henchlemming` landing (`enemies.py`) | `0x0D` `FALL2` (vol 80) | `0x42DF6C` in `0x42DF69`–`0x42DF82` | self | [V] |
@@ -5258,7 +5258,7 @@ and reset it to −1.
 | `Lorock` touch puff (`lorock.py`) | `0x2F` `TDOREXPL` | `0x42B2D0` called at `0x433AB4` (§2.18) | the hat | [V] |
 | `Lorock` leaves (`lorock.py`) | `0x1B` `LOROKZIP` (rate 300) | `0x433D77` (`0x433D47`–`0x433DAA`, §2.18.d) | self | [V] |
 | `Revive` first touch (`state.py`) | `0x21` `OK` | `0x4278AF` (`0x427837`–`0x4278AF`) | self | [V] |
-| `Exit` / level complete (`state.py`) | none | no request in the `Exit` handler `0x427670`–`0x42775F` [V by scan]. `FANFARE` is the helmet pickup and `YIPPEE` the freed lemming, not level-end sounds. The only jingle request is `0x40D860(2)` (`WORLDEND`) in the kind-6 banner (`0x427BF9`) | — | [V] |
+| `Exit` / level complete (`state.py`) | none | no request in the `Exit` handler `0x427670`–`0x42775F` [V by scan]. `FANFARE` is the helmet pickup and `YIPPEE` the freed lemming, not level-end sounds. No effect; the jingles are separate (Q68 correction, §2.34.f): `LEVELEND` at banner kind 4 (the engine requests it on level complete), `WORLDEND` at kind 6 (not modelled) | — | [V] |
 | Weapon wheel open / close / cycle (not modelled) | `0x17` `ICONIN` / `0x18` `ICONOUT` / `0x41` `ICONSLCT` | `0x430C4A` / `0x430D05` / `0x430E07` (§2.14.f) | E = the wheel / 0 / 0 | [V] |
 | Run steps | **none** | `GRSTEP02` (`0x10`), `SNDSTEP1` (`0x29`) and `WOODSTP2` (`0x38`) are never requested; `SNDSTEP2` (`0x2A`) only by the handler `0x41F700`. The hero has no footstep sound [V by scan of all 132 call sites] | — | [V] |
 
@@ -5310,7 +5310,7 @@ one `sound: disabled (…)` line.
 255), the volume curve (linear 0..255 → 0..128), and the voices beyond the mixed-voice limit
 (they keep playing muted; only the oldest N active ones are audible). The plane depth of an
 event comes from §2.11.a's table in load order, with no zoom [derived]. The fade uses the
-entry counter, because the level-end fade is not modelled. The looped voices' per-tick mute
+entry counter, because the level-end fade of the effects is not modelled. The looped voices' per-tick mute
 states (`0x40DAF0`, §2.21.d) are not modelled.
 
 1. **Library**: `pyproject.toml` has `dependencies = []` and `play` uses ctypes + SDL2
@@ -7264,7 +7264,8 @@ by any section. It is independent of the CD music and uses `Ambient-Volume`.
 
 #### §2.34.i Builder list and known-answer tests
 
-Builder items (card FL54 owns the disc reader; this list is the policy layer):
+Builder items (card FL54 owns the disc reader; this list is the policy layer, built by FL57 —
+what differs or is not wired is listed in [`music.md`](music.md)):
 
 1. **Cue source.** On level build, read `p1` from the playfield plane's `Music` placement; request
    the cue only if `p1 > 0`; disc track = `p1 + 1`. No EXE table, no hard-coded map — keep §2.34.c

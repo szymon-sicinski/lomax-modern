@@ -34,6 +34,7 @@ from .config import (
 )
 from .doctor import find_world_files, format_report, inventory
 from .engine.entities import Input
+from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     default_script,
@@ -44,7 +45,7 @@ from .engine.run import (
 )
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
-from .input import controls_hint, keymap_for
+from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
@@ -1108,14 +1109,15 @@ def _cmd_window(args: argparse.Namespace) -> int:
 
 
 def _open_play_audio(args: argparse.Namespace, root: Path) -> tuple:
-    """``play``'s audio: ``(sound mixer or None, close function)``; music starts here.
+    """``play``'s audio: ``(sound mixer, music director, close function)``.
 
     FL34 sound and FL54 music share one device when both are on; it is closed once.
+    Music is on by default (FL57) and silent without a disc image.
     """
     with_sound = not getattr(args, "no_sound", False)
-    track = getattr(args, "music_track", None)
+    with_music = not getattr(args, "no_music", False)
     shared = None
-    if with_sound and track is not None:
+    if with_sound and with_music:
         try:
             shared = audio.new_backend()
         except (audio.AudioError, OSError, AttributeError):
@@ -1129,28 +1131,67 @@ def _open_play_audio(args: argparse.Namespace, root: Path) -> tuple:
             else audio.MIX_LIMIT_DEFAULT,
             backend=shared,
         )
-    player = None
-    if track is not None:
-        player = music.open_music(
+    director = None
+    if with_music:
+        director = music.open_director(
             root,
             cd_image=args.cd_image,
-            track=track,
+            forced_track=args.music_track,
             volume=args.music_volume,
             backend=shared,
         )
-    elif getattr(args, "debug_input", False) and not getattr(args, "no_music", False):
-        print("music: use --music-track N", file=sys.stderr, flush=True)
 
     def close() -> None:
-        for part in (player, sound, shared):  # the shared device last, once
+        for part in (director, sound, shared):  # the shared device last, once
             if part is not None:
                 part.close()
 
-    return sound, close
+    return sound, director, close
+
+
+def section_music(root: Path) -> list[tuple[ResolvedLevel, MusicCue | None]]:
+    """Every sub-level of the section table with its playfield's ``Music`` placement."""
+    table = _read_exe_table(root)
+    planes: dict[str, tuple[MusicCue | None, ...]] = {}
+    rows = []
+    for section, entry in enumerate(table.entries):
+        for sublevel in range(len(entry.sublevels)):
+            level = resolve_level(table, section, sublevel)
+            if level.world_file not in planes:
+                path = _section_world_path(root, level)
+                planes[level.world_file] = plane_music_cues(path)
+            rows.append((level, planes[level.world_file][level.playfield]))
+    return rows
+
+
+def _cmd_cdinfo_levels(args: argparse.Namespace) -> int:
+    """The section -> cue -> disc track table, decoded from the user's WLDs (§2.34)."""
+    game_dir = args.game_dir_option or args.game_dir or os.environ.get("LOMAX_GAME_DIR")
+    if not game_dir:
+        print("cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR", file=sys.stderr)
+        return 2
+    try:
+        rows = section_music(Path(game_dir).expanduser())
+    except (OSError, ValueError, LookupError) as exc:
+        print(f"cdinfo: {exc}", file=sys.stderr)
+        return 1
+    print("world section sublevel -> plane p1 track [fade]")
+    for level, cue in rows:
+        head = (
+            f"{level.world} {level.section} {level.sublevel} -> plane {level.playfield}"
+        )
+        if cue is None or cue.p1 <= 0:
+            print(f"{head} no cue")
+        else:
+            fade = " fade" if cue.fade_on_exit else ""
+            print(f"{head} p1 {cue.p1} track {disc_track(cue.p1)}{fade}")
+    return 0
 
 
 def _cmd_cdinfo(args: argparse.Namespace) -> int:
     """Print the track table of the user's disc image (cue text and file size only)."""
+    if args.levels:
+        return _cmd_cdinfo_levels(args)
     cue = cdaudio.find_cd_image(args.game_dir, args.cd_image)
     if cue is None:
         print(
@@ -1218,7 +1259,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(
             "hint: play expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). A disc image is not an install "
-            "(play reads one only for --music-track).",
+            "(play reads one only for the music).",
             file=sys.stderr,
         )
         return 2
@@ -1266,8 +1307,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
     announced: set[str] = set()
     debug: InputDebugger | None = None
 
+    director = None
+
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
+        if director is not None:  # music only: the simulation is not paused
+            for focused in getattr(window, "focus_events", ()):
+                director.set_focus(focused)
+            if SDLK_p in pressed:
+                director.toggle_pause()
         poll_cell["quit"] = quit_
         state_cell[0] = state
         inp = keymap.update(held, pressed)
@@ -1333,7 +1381,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         debug = InputDebugger(window.key_name)
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
-    sound, close_audio = _open_play_audio(args, manifest.root)
+    sound, director, close_audio = _open_play_audio(args, manifest.root)
 
     try:
         _report, _frame = run_slice(
@@ -1349,6 +1397,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             entry=True,
             skip_entry=bool(getattr(args, "skip_entry", False)),
             sound=sound,
+            music=director,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -2097,7 +2146,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help=(
             "loop CD-audio track N from your own disc image (cue/bin, read-only); "
-            "default: no music (the level-to-track mapping is not known yet)"
+            "default: each level's own track (its Music placement) when a disc image "
+            "is found"
         ),
     )
     play_music.add_argument(
@@ -2107,7 +2157,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--cd-image",
         metavar="PATH",
         help=(
-            "the disc image's .cue for --music-track (default: $LOMAX_CD_IMAGE, then "
+            "the disc image's .cue (default: $LOMAX_CD_IMAGE, then "
             "*.cue in the game folder, its parent or a sibling 'Game files')"
         ),
     )
@@ -2134,6 +2184,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--cd-image",
         metavar="PATH",
         help="the .cue file (default: $LOMAX_CD_IMAGE, then a search from game_dir)",
+    )
+    p_cd.add_argument(
+        "--levels",
+        action="store_true",
+        help="print each sub-level's music track from the game's WLDs (no disc needed)",
+    )
+    p_cd.add_argument(
+        "--game-dir",
+        dest="game_dir_option",
+        metavar="PATH",
+        help="game folder for --levels (default: game_dir, then $LOMAX_GAME_DIR)",
     )
     p_cd.set_defaults(func=_cmd_cdinfo)
 

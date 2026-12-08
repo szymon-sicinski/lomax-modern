@@ -21,3 +21,5 @@ for path in (str(ROOT), str(SRC)):
 def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     """``play`` opens SDL2_mixer when installed; tests never touch a real sound card."""
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    # Music is on by default: no test may reach the developer's real disc image.
+    monkeypatch.delenv("LOMAX_CD_IMAGE", raising=False)
