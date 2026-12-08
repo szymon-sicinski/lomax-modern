@@ -80,6 +80,22 @@ def _build() -> tuple[SoundRecord, ...]:
 
 SOUND_TABLE: tuple[SoundRecord, ...] = _build()
 
+# §2.34.f: the three jingles are a separate table (``0x4624C8``, ids 0..2, volume 255,
+# files under ``JINGLES/``).  Here they are 0x100 + that id, so they share ``state.sounds``.
+SND_JINGLE_GAMEOVER = 0x100
+SND_JINGLE_LEVELEND = 0x101
+SND_JINGLE_WORLDEND = 0x102  # banner kind 6; the engine has no banner to emit it from
+JINGLES: dict[int, SoundRecord] = {
+    i: SoundRecord(i, stem, 255, 256, False, None)
+    for i, stem in enumerate(("GAMEOVER", "LEVELEND", "WORLDEND"), SND_JINGLE_GAMEOVER)
+}
+
+
+def sound_record(sound_id: int) -> SoundRecord:
+    """The effect or jingle record of ``sound_id``."""
+    return JINGLES[sound_id] if sound_id in JINGLES else SOUND_TABLE[sound_id]
+
+
 # Named ids used by the engine's emit sites (§2.21.e).
 SND_BOUNCE3 = 0x02
 SND_1UP = 0x03
@@ -142,7 +158,7 @@ MIN_VOLUME = 10
 
 def sound_file(sound_id: int) -> str:
     """The file stem of ``sound_id`` (an alias resolves to its target's stem)."""
-    return SOUND_TABLE[sound_id].stem
+    return sound_record(sound_id).stem
 
 
 def sound_volume_pan(
@@ -161,7 +177,7 @@ def sound_volume_pan(
     ``hero_x`` the hero's x (pan side), ``fade`` the transition counter ``0x52C5F4`` and
     ``master`` the ``Effects-Volume`` 0..100.  ``None`` = not played (back plane, or v < 10).
     """
-    rec = SOUND_TABLE[sound_id]
+    rec = sound_record(sound_id)
     v, p = rec.volume, PAN_CENTRE
     if entity_xy is not None:
         if not DEPTH_MIN <= plane_depth <= DEPTH_MAX:

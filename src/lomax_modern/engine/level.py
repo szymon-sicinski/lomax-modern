@@ -1109,6 +1109,46 @@ def load_helmet_clip(main_world_path: str | Path) -> EnemyClip | None:
 ENEMY_CLIP_TAGS = ("STAY", "JUMP")
 
 
+def disc_track(cue: int) -> int:
+    """The disc track (1-based) of a music cue: ``p1 + 1`` (§2.34.b [V])."""
+    return cue + 1
+
+
+@dataclass(frozen=True)
+class MusicCue:
+    """A level's ``Music`` placement (§2.34.b): ``p1`` (signed) and its flags."""
+
+    p1: int
+    flags: int
+
+    @property
+    def fade_on_exit(self) -> bool:
+        return bool(self.flags & 0x0001)
+
+    @property
+    def spawned(self) -> bool:
+        """``False`` for ``0x2000``: the build pass never spawns it (``TITLE``)."""
+        return not self.flags & 0x2000
+
+    @property
+    def requested(self) -> int | None:
+        """The cue the level build requests, or ``None`` (whatever plays goes on)."""
+        return self.p1 if self.spawned and self.p1 > 0 else None
+
+
+def music_cue_of(gnmy: Sequence[GnmyEntry]) -> MusicCue | None:
+    for entry in gnmy:
+        if (entry.name or "").startswith("Musi") and entry.params:
+            return MusicCue(_signed16(entry.params[0]), entry.flags)
+    return None
+
+
+def plane_music_cues(path: str | Path) -> tuple[MusicCue | None, ...]:
+    """The ``Music`` placement of every plane of a ``.WLD``, in plane order."""
+    world = wld.parse_file(Path(path))
+    return tuple(music_cue_of(gnmy) for gnmy in _decode_gnmy_per_plane(world))
+
+
 @dataclass(frozen=True)
 class Level:
     """One world file loaded for play.
@@ -1229,6 +1269,11 @@ class Level:
         if not poses:
             return ()
         return poses[pose_index % len(poses)]
+
+    @property
+    def music_cue(self) -> MusicCue | None:
+        """The playfield plane's ``Music`` placement (never drawn)."""
+        return music_cue_of(self.gnmy)
 
     @property
     def plane(self) -> art.MapPlane:

@@ -10,8 +10,8 @@ Two statements up front, because they shape everything below:
 - **This project ships no game data.** No world files, no audio, no sprites, no
   executable, no disc images. It reads *your* copy in place and writes nothing
   into it.
-- **An unpacked install has no music.** It cannot be downloaded here; `play` can
-  loop a CD track from your own disc image — see [§7](#7-audio-sfx-and-optional-cd-music).
+- **An unpacked install has no music.** It cannot be downloaded here; `play`
+  loops the level's CD track from your own disc image — see [§7](#7-audio-sfx-and-optional-cd-music).
 
 ## 1. What you need
 
@@ -71,10 +71,10 @@ on the CD only, which is the whole reason for [§7](#7-audio-ambience-jingles-an
 | Entry | Required | Read by the engine today? | What it is |
 |---|---|---|---|
 | `LOMAX.EXE` | **yes** (presence only) | **never opened or executed by the engine**; only the read-only `doctor` inventory reports a 16-character digest prefix of it | the retail Win32 binary |
-| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only game bytes the engine reads** | 9 world containers: levels, tiles, sprites |
-| `SFX/` | expected | not yet — the audio layer (M6, v0.7) will read it | 67 WAVs, mono 22,050 Hz 16-bit |
+| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only folder the simulation and graphics need** | 9 world containers: levels, tiles, sprites |
+| `SFX/` | expected | `play`: sound effects | 67 WAVs, mono 22,050 Hz 16-bit |
 | `AMBIENT/` | expected | not yet — M6 | 12 loops, 6 worlds × stereo `_L`/`_R` |
-| `JINGLES/` | expected | not yet — M6 | 3 stingers |
+| `JINGLES/` | expected | `play`: `LEVELEND`, `GAMEOVER` | 3 stingers |
 | `DEMOS/` | expected | no | recorded input for the original's demo mode |
 | `GAME.TXT` | expected | no (`measure` inspects it as a diagnostic) | localised text, marker-delimited |
 
@@ -271,12 +271,13 @@ What *is* on disk (measured, 82 RIFF/WAVE files, mono 22,050 Hz 16-bit):
 |---|---|---|
 | `SFX/` | 67 | sound effects, played by `play` (`--no-sound` to mute) |
 | `AMBIENT/` | 12 | 6 worlds × a stereo `_L`/`_R` pair — not played yet |
-| `JINGLES/` | 3 | `LEVELEND`, `GAMEOVER`, `WORLDEND` — not played yet |
+| `JINGLES/` | 3 | `play`: `LEVELEND` on level complete, `GAMEOVER` on game over (§2.34.f); `WORLDEND` — not played yet |
 
-Music is opt-in: `play --music-track N` loops a CD-audio track read from your own
-cue/bin disc image (`--cd-image /path/to/Lomax.cue` or `$LOMAX_CD_IMAGE`);
-`cdinfo` lists the tracks. See [`music.md`](music.md). `present`, `window` and
-`slice` are silent.
+Music is on by default: `play` loops the level's CD-audio track read from your own
+cue/bin disc image (`--cd-image /path/to/Lomax.cue`, `$LOMAX_CD_IMAGE` or a nearby
+`*.cue`); `--no-music` turns it off, `--music-track N` forces a track, `cdinfo`
+lists the tracks and `cdinfo --levels` the level table. See [`music.md`](music.md).
+`present`, `window` and `slice` are silent (`slice` prints the cue it would request).
 
 ## 8. When data is missing or wrong
 

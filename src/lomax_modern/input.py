@@ -47,6 +47,7 @@ SDLK_SPACE = 0x20  # 32
 SDLK_a = 0x61  # 97
 SDLK_d = 0x64  # 100
 SDLK_e = 0x65  # 101
+SDLK_p = 0x70  # 112; music pause (FL57), no engine action
 SDLK_s = 0x73  # 115
 SDLK_w = 0x77  # 119
 SDLK_UP = 0x40000052  # 1073741906
@@ -86,6 +87,7 @@ __all__ = [
     "SDLK_a",
     "SDLK_d",
     "SDLK_e",
+    "SDLK_p",
     "SDLK_s",
     "SDLK_w",
     "SDL_SCANCODE_A",

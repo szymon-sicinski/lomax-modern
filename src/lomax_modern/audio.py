@@ -32,12 +32,13 @@ from typing import Protocol
 
 from .engine.sound import (
     DEPTH_FULL,
+    JINGLES,
     LOOP_HELI,
     LOOP_HELMET,
     PAN_CENTRE,
-    SOUND_TABLE,
     STOP_LOOP,
     SoundEvent,
+    sound_record,
     sound_volume_pan,
 )
 from .install import _child
@@ -194,6 +195,10 @@ class MixerBackend(Protocol):
 
     def halt(self, channel: int) -> None: ...
 
+    def pause(self, channel: int) -> None: ...
+
+    def resume(self, channel: int) -> None: ...
+
     def close(self) -> None: ...
 
 
@@ -234,20 +239,24 @@ class SoundMixer:
 
     def _stem_pcm(self, stem: str) -> bytes | None:
         if stem not in self._pcm:
-            path = _child(self.sfx_dir, f"{stem}.WAV")
+            folder, name = self.sfx_dir, "SFX"
+            if any(stem == jingle.stem for jingle in JINGLES.values()):
+                name = "JINGLES"  # beside SFX
+                folder = _child(self.sfx_dir.parent, name)
+            path = None if folder is None else _child(folder, f"{stem}.WAV")
             try:
                 if path is None:
                     raise WavFormatError("missing")
                 self._pcm[stem] = read_wav(path)
             except (OSError, WavFormatError) as exc:
-                self.warn(f"sound: skipped SFX/{stem}.WAV ({exc})")
+                self.warn(f"sound: skipped {name}/{stem}.WAV ({exc})")
                 self._pcm[stem] = None
         return self._pcm[stem]
 
     def chunk(self, sound_id: int) -> object | None:
         """The id's chunk: its stem read on first use, resampled to its rate, cached."""
         if sound_id not in self._chunks:
-            rec = SOUND_TABLE[sound_id]
+            rec = sound_record(sound_id)
             pcm = self._stem_pcm(rec.stem)
             self._chunks[sound_id] = (
                 None
@@ -310,7 +319,7 @@ class SoundMixer:
         fade: int = 0,
     ) -> int | None:
         """Play one event; the channel used, or ``None`` when nothing plays."""
-        rec = SOUND_TABLE[event.id]
+        rec = sound_record(event.id)
         key = event.key or _DEFAULT_LOOP_KEY.get(event.id)
         if event.action == STOP_LOOP:
             channel = self._loops.pop(key, None) if key else None
@@ -461,6 +470,10 @@ class SDLMixerBackend:
         mix.Mix_Playing.restype = c_int
         mix.Mix_HaltChannel.argtypes = [c_int]
         mix.Mix_HaltChannel.restype = c_int
+        mix.Mix_Pause.argtypes = [c_int]
+        mix.Mix_Pause.restype = None
+        mix.Mix_Resume.argtypes = [c_int]
+        mix.Mix_Resume.restype = None
         mix.Mix_CloseAudio.restype = None
         mix.Mix_Quit.restype = None
 
@@ -555,6 +568,12 @@ class SDLMixerBackend:
     def halt(self, channel: int) -> None:
         self._mix.Mix_HaltChannel(channel)
         self._free_raw(channel)
+
+    def pause(self, channel: int) -> None:
+        self._mix.Mix_Pause(channel)  # SDL_mixer keeps the position
+
+    def resume(self, channel: int) -> None:
+        self._mix.Mix_Resume(channel)
 
     def close(self) -> None:
         if not self._opened:

@@ -100,6 +100,12 @@ class FakeBackend:
         self.halts.append(channel)
         self.busy.discard(channel)
 
+    def pause(self, channel: int) -> None:
+        pass
+
+    def resume(self, channel: int) -> None:
+        pass
+
     def close(self) -> None:
         self.closed = True
 

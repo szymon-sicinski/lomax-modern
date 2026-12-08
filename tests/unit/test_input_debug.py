@@ -164,13 +164,13 @@ def test_play_wires_debug_input(tmp_path, monkeypatch, capsys, flag) -> None:
     monkeypatch.setattr(cli, "Window", _KeyWindow)
     monkeypatch.setattr(time, "sleep", lambda *_: None)
     argv = ["play", str(root), "--seconds", "1", "--no-sound", "--skip-entry"]
+    argv.append("--no-music")
 
     assert main(argv + (["--debug-input"] if flag else [])) == 0
     err = capsys.readouterr().err.splitlines()
 
     expected = [
         "debug-input: on (stderr)",
-        "music: use --music-track N",
         "key down sym=0x65 (E) scancode=8",
         "input: throw",
         "throw: ignored (no helmet)",

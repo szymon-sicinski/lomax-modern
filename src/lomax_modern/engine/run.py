@@ -34,6 +34,7 @@ from .level import (
     PLAYER_STAND_ANIM,
     PLAYER_WALK_ANIM,
     Level,
+    disc_track,
     drawn_clips_line,
     load_level,
 )
@@ -61,6 +62,14 @@ FrameSink = Callable[[int, Frame], None]
 
 class SoundSink(Protocol):
     """Plays a tick's ``state.sounds`` (``lomax_modern.audio.SoundMixer``)."""
+
+    def update(self, state: GameState) -> None: ...
+
+
+class MusicSink(Protocol):
+    """The CD-music policy (``lomax_modern.music.MusicDirector``)."""
+
+    def build(self, level: Level) -> None: ...
 
     def update(self, state: GameState) -> None: ...
 
@@ -234,6 +243,9 @@ class SliceReport:
     #: FL31 (§2.21.g.6): one ``sound: tick N id 0xNN FILE`` line per logged request, in tick
     #: order; no audio device is opened.
     sounds: tuple[str, ...] = ()
+    #: FL57 (§2.34): the ``music: track N (p1 P) at tick T`` line of the run's cue request
+    #: (one level, so rebuilds repeat the cue); empty without a request.
+    music: str = ""
 
     def format(self) -> str:
         if self.spawn_name is not None:
@@ -374,6 +386,8 @@ class SliceReport:
         drawn = [f"{tag} {count}" for tag, count in self.clip_ticks if count]
         if drawn:
             lines.append("clips: " + ", ".join(drawn))
+        if self.music:
+            lines.append(self.music)
         lines.extend(self.sounds)
         return "\n".join(lines)
 
@@ -460,6 +474,7 @@ def run_slice(
     max_ticks_from_script: bool = False,
     stop_on_end: bool = True,
     sound: SoundSink | None = None,
+    music: MusicSink | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -494,7 +509,8 @@ def run_slice(
 
     ``sound`` (``play``'s :class:`lomax_modern.audio.SoundMixer`) gets ``update(state)`` once per
     tick, after the ``sound:`` lines are taken and before ``state.sounds`` is cleared;
-    ``None`` (the default) keeps the engine silent.
+    ``None`` (the default) keeps the engine silent.  ``music`` gets ``build(level)`` once,
+    before the entry sequence (§2.34.e), and ``update(state)`` every tick before ``sound``.
 
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
@@ -511,6 +527,8 @@ def run_slice(
         raise FileNotFoundError(f"no world file at {resolved}")
 
     level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
+    if music is not None:
+        music.build(level)
     state = new_game_state(level, entry=entry)
     witness_note = ""
     if state.entry is not None and skip_entry:
@@ -551,6 +569,8 @@ def run_slice(
         state.tick(script(tick, state))
         ticks += 1
         sound_lines.extend(event.line() for event in state.sounds)
+        if music is not None:
+            music.update(state)  # before the mixer, which consumes state.sounds
         if sound is not None:
             sound.update(state)
         state.sounds.clear()
@@ -602,6 +622,7 @@ def run_slice(
             f"player: no {PLAYER_WALK_ANIM} clip resolved (no sibling MAIN.WLD) "
             "-- the standing sprite is reused while moving"
         )
+    cue = level.music_cue.requested if level.music_cue is not None else None
     histogram = _collision_histogram(level)
     report = SliceReport(
         world=world_name,
@@ -653,5 +674,8 @@ def run_slice(
         witness_note=witness_note,
         life_lost=life_lost,
         sounds=tuple(sound_lines),
+        music=""
+        if cue is None
+        else f"music: track {disc_track(cue)} (p1 {cue}) at tick 0",
     )
     return report, final_frame

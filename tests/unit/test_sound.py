@@ -32,7 +32,8 @@ from tests.unit.test_spin import _air
 
 IDLE = Input()
 JUMP = Input(jump=True)
-#: Ids the engine must never request: footsteps, a rope grab, a level end (§2.21.e).
+#: Ids the engine must never request: footsteps, a rope grab (§2.21.e).  A level end has no
+#: effect, but it does request the LEVELEND jingle (Q68 correction, §2.34.f).
 NEVER = {0x10, 0x29, 0x38, 0x0E, 0x00, 0x0F, 0x23, 0x24, 0x28}
 
 
@@ -354,7 +355,7 @@ def test_entry_puff_release_and_landing(tmp_path: Path) -> None:
     assert (control - 2, 0x0C) in _ids(state)
 
 
-def test_long_scripted_run_has_no_footsteps_or_level_end(
+def test_long_scripted_run_has_no_footsteps(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     game = ts._game(tmp_path, [ts.START_ENTRY, ts.EXIT_ENTRY])
