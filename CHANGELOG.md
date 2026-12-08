@@ -6,6 +6,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- FIX-L: `play` no longer loses a jump or throw key tapped within one poll (down and up together now count for one tick); `--debug-input` notes such taps and reports gaps over 40 ms between ticks.
+
 ### Added
 
 - `play --perf` (per-second frame timings on stderr), `--perf-out FILE` / `--perf-seconds N` (a cProfile capture) and `scripts/bench_play.py` (headless per-phase benchmark); see README, Performance.
