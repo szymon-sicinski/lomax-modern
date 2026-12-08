@@ -313,9 +313,29 @@ your game folder**.
 | `filter` | `"nearest"` / `"epx-aa"` | Pixel-art filter used when scaling. |
 | `surface` | `[width, height]` | Presentation surface; content is centred with integer padding. |
 | `scale` | `null` or a positive integer | `null` = the largest integer that fits (the CLI spells this `--scale auto`); a number pins that factor. |
+| `launcher` | object, optional | The launcher's own settings (below). `present --save` keeps it. |
 
-An unknown key, a corrupt file, or a `version` from the future is an error —
-never a silent fallback — and invalid JSON is reported with its line and column.
+An unknown key (at the top level or inside `launcher`), a corrupt file, or a
+`version` from the future is an error — never a silent fallback — and invalid
+JSON is reported with its line and column. A build older than the launcher
+rejects a file that has the `launcher` key.
+
+### Launcher
+
+A demo-only front end for `play`; you need your own copy of the game.
+
+```bash
+lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` opens it too
+lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
+```
+
+It finds the game folder (saved value, `$LOMAX_GAME_DIR`, a few usual places),
+checks sound effects, music and SDL2, and starts `play`. `--game-dir`,
+`--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
+`sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
+`textbox` (stored, not used yet) under `launcher`, and writes `launcher.log`
+beside the config file — never inside the game folder. The launcher's `modern`
+is separate from the top-level one used by `present`.
 
 ### Precedence
 
