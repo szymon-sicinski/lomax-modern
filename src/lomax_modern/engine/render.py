@@ -830,6 +830,7 @@ def render_tiles(
     state: GameState,
     *,
     viewport: tuple[int, int] = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
+    text_box: str = "original",
 ) -> Frame:
     """Compose the visible tile art: MAP -> TTAB -> CELL -> HEAD palette.
 
@@ -1009,7 +1010,7 @@ def render_tiles(
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     # FL28: the wizard's text box, in screen space, before the HUD.
-    draw_text_boxes(fb, level, state, palettes)
+    draw_text_boxes(fb, level, state, palettes, style=text_box)
     draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)
 
     # The HUD goes last, in screen coordinates (not camera-relative).
