@@ -1,6 +1,6 @@
 # Runbook — from your own copy to a running presenter
 
-This is the long form of the README's **Runbook** section: how to install the
+This is the long form of the README and [`usage.md`](usage.md): how to install the
 project, what to put where, how to run `lomax-modern present`, what the modern
 defaults and the authentic toggle actually do, and what happens when files are
 missing. It assumes one thing you supply yourself: **an unpacked game directory**.

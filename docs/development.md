@@ -201,3 +201,89 @@ python -m pytest tests -m "not realgame" -q
 grep -rn "LOMAX.GAME\|\.WLD" --include="*.py" tests | head   # sanity: fixtures only
 git status --short
 ```
+
+## Repository layout
+```
+runbook.md        the long-form guide: manifest, config, examples, exit codes
+docs/demo.md           the alpha in seven commands, with the output each printed
+examples/demo.sh       runs those seven against your own copy, into ./demo-out
+docs/architecture.md   layering, the windowed-presenter plan, clean-room boundary
+docs/file-formats.md   what is known about .WLD / CELL / TTAB / MAP / ANIM / NMY
+docs/roadmap/          milestones, releases, risks, budget
+docs/research/         the research deliverables (read in order)
+src/lomax_modern/      CLI, engine core, renderer, scaler, presenter, config,
+                       install gate, conformance harness
+native/                C99 hot path + golden smoke test
+tests/                 unit tests on synthetic fixtures + opt-in real-install tests
+```
+
+## Research documents
+1. [Platform assessment](research/01-platform-assessment.md) — what the
+   binary actually is, and what that rules out.
+2. [Resolution and display](research/02-resolution.md) — the main question,
+   in three layers, with the numbers.
+3. [Prior art and licensing](research/03-prior-art.md) — what exists, what
+   may be reused, what may not.
+4. [Improvement backlog](research/04-improvement-backlog.md) — ranked, with
+   effort and risk.
+5. [Open questions](research/05-open-questions.md) — what needed a real
+   installation to answer, and which are now answered.
+6. [Measurements and improvements](research/06-measurements-and-improvements.md)
+   — what a retail install actually contains.
+7. [Sources](research/sources.md) — every claim's provenance.
+
+## What this repository is not
+- Not a game download, and it contains **no game assets**.
+- Not a CD-check bypass, and it does not patch or redistribute `LOMAX.EXE`.
+- Not a fork of `Lomax+` (that project has no licence; see
+  [`docs/research/03-prior-art.md`](research/03-prior-art.md)).
+- Not a finished engine: the playable part is the demo described in the README.
+
+## Why this exists
+The question the project starts from: *what can actually be improved in Lomax
+today, and which improvements are still missing?* The headline answer is in
+[`docs/research/02-resolution.md`](research/02-resolution.md):
+
+- **The game is Windows-only, Win32 + MFC 4.2 + DirectDraw 7**, with an optional
+  Direct3D 3 path. It is not a DOS game, so DOSBox is the wrong tool.
+- **The internal resolution is hard-coded at 320x240** (8 or 16 bpp, 256-colour
+  palettes). Height is effectively locked; only width can grow, and the level
+  data does not impose a 512 px ceiling: of the 104 planes, 16 are narrower than
+  432 px, 18 than 512 px and 24 than 640 px — beyond 512 the binding constraint
+  is the engine, not the data ([measurements](research/06-measurements-and-improvements.md)).
+- **The widescreen/high-refresh space is occupied** by a closed-source project,
+  `Lomax+`. Competing feature-for-feature is not a good use of effort.
+- **What is still open**: an open-source, Linux/Wine-usable presentation layer
+  with pixel-art filters; a documented asset pipeline for the `.WLD` files; and —
+  as a spike, not a promise — higher-resolution internal rendering.
+
+## Tooling and engine status
+| | State |
+|---|---|
+| Read the game's data (`.WLD` worlds, `CELL`/`TTAB`/`MAP` tiles, `ANIM`/`NMY` sprites, audio headers) | **works**, read-only |
+| Decode tile art to PNG sheets | **works** (`export`) |
+| Headless engine slice: map, collision, 60 Hz tick, 16-bit frame | **works** (`slice`) |
+| Present the frame at an integer scale, modern or authentic profile | **works**, writes a PNG (`present`) |
+| Fold a frame sequence into one looping animated GIF | **works** (`gif`) |
+| Conformance harness: depth 16 vs 24, transparency, integer scale | **works**, `PASS 10/10` |
+| A window you can watch | **works** (`window`) — a live SDL2 window that letterboxes the 60 Hz frame with a HUD |
+| Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump, `E` to throw the helmet; gamepad and rebinding are still M5 / v0.7 |
+| Sound effects | **works** (`play`) from your install's `SFX/*.WAV`; the level-complete and game-over jingles too; ambience is **not yet** played |
+| Music | **works** (`play`): each level's own CD track, from your own cue/bin disc image; none is bundled |
+
+## Conformance harness and native renderer
+```bash
+pip install -e ".[dev]"
+
+python -m pytest tests -m "not realgame"                  # synthetic fixtures only
+LOMAX_GAME_DIR="/path/to/Lomax" python -m pytest tests    # + real-install checks
+
+make -C native && ./native/smoke                          # C99 renderer, 20 golden checks
+python -m lomax_modern.conformance                        # M4 exit criterion, PASS 10/10
+```
+
+The conformance harness is the interesting one: it renders the same synthetic
+scene through the 16-bit renderer and an independent RGB888 reference and
+asserts pixels, with a tolerance **measured** over all 32,768 colour words
+(`(0, 2, 0)`). It exists because a checker that cannot fail proves nothing —
+it is what caught a green-channel bug in three separate copies.
