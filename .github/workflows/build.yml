@@ -7,8 +7,6 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
-    # TEMPORARY (FL62): lets the branch run before the workflow exists on main.
-    branches: ["wt/t_82fb267b"]
 
 permissions:
   contents: read
