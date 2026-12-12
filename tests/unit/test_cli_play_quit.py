@@ -104,7 +104,7 @@ def test_play_end_state_keeps_running_and_announces_once(
 
     monkeypatch.setattr(cli, "run_slice", spy)
 
-    code = main(["play", str(root)])
+    code = main(["play", str(root), "--no-end-dialog"])
     out = capsys.readouterr().out
 
     assert code == 0

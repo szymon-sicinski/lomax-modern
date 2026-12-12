@@ -34,6 +34,7 @@ from .config import (
     write_config,
 )
 from .doctor import find_world_files, format_report, inventory
+from .end_dialog import EndDialogGate, draw_end_dialog
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
@@ -1334,8 +1335,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
     # The per-tick poll result and live state reference, shared between the
     # pre-tick script and the post-tick sink without copying the window's key
     # state or the whole game state every frame.
-    poll_cell: dict = {"quit": False}
+    poll_cell: dict = {"quit": False, "pressed": frozenset()}
     state_cell: list = [None]
+    end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
+    end_cell: list = [None]  # the cached dialog frame (frozen backdrop)
     frame_count = 0
     started: float | None = None
     last_hud: float | None = None
@@ -1359,6 +1362,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if SDLK_p in pressed:
                 director.toggle_pause()
         poll_cell["quit"] = quit_
+        poll_cell["pressed"] = pressed
         state_cell[0] = state
         inp = keymap.update(held, pressed)
         if debug is not None:
@@ -1376,6 +1380,19 @@ def _cmd_play(args: argparse.Namespace) -> int:
             hud_frames = 1  # the interval starts at this frame
         if perf is not None:
             perf.lap("other")
+        if end_gate is not None and state_cell[0] is not None:
+            verdict = end_gate.step(
+                state_cell[0].complete, poll_cell["pressed"], poll_cell["quit"], tick_index
+            )
+            if "demo end" not in announced and end_gate.start_tick is not None:
+                announced.add("demo end")
+                print(f"demo end: level complete at tick {end_gate.start_tick}")
+            if verdict == "dismiss":
+                raise _WindowQuit()
+            if verdict == "show":
+                if end_cell[0] is None:
+                    end_cell[0] = draw_end_dialog(frame)
+                frame = end_cell[0]
         window.present(frame)
         if poll_cell["quit"]:
             raise _WindowQuit()
@@ -1385,7 +1402,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if live.game_over and "game over" not in announced:
                 announced.add("game over")
                 print("game over: press Esc to quit")
-            if live.complete and "level complete" not in announced:
+            if end_gate is None and live.complete and "level complete" not in announced:
                 announced.add("level complete")
                 print("level complete: press Esc to quit")
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
@@ -2217,6 +2234,14 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "play silently (default: sound effects from the install's SFX/*.WAV through "
             "SDL2_mixer, read-only; missing library or device = one line, then silent)"
+        ),
+    )
+    p_play.add_argument(
+        "--no-end-dialog",
+        action="store_true",
+        help=(
+            "do not show the end-of-demo dialog when the level is complete "
+            "(keep running until Esc)"
         ),
     )
     p_play.add_argument(
