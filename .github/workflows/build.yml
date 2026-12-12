@@ -54,7 +54,9 @@ jobs:
 
       - name: Install SDL2 runtime libraries to bundle (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y libsdl2-2.0-0 libsdl2-mixer-2.0-0
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-2.0-0 libsdl2-mixer-2.0-0
 
       - name: Unit tests
         run: python -m pytest tests -m "not realgame" -q

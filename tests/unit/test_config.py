@@ -234,7 +234,8 @@ def test_config_path_env_override(tmp_path: Path) -> None:
     assert default_config_path({CONFIG_ENV: str(explicit)}) == explicit
 
 
-def test_config_path_follows_xdg(tmp_path: Path) -> None:
+def test_config_path_follows_xdg(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
     env = {"XDG_CONFIG_HOME": str(tmp_path / "xdg")}
 
     assert (
@@ -244,6 +245,7 @@ def test_config_path_follows_xdg(tmp_path: Path) -> None:
 
 
 def test_config_path_defaults_to_dot_config(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("HOME", str(tmp_path))
 
     assert (
