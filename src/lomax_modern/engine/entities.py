@@ -419,6 +419,8 @@ class Player:
     spin_phase: int = 0
     prev_jump: bool = False
     spin_started: bool = False  # transient: this step_player call began a fresh spin
+    spin_pressed: bool = False  # transient: an air press armed ``spin_air`` (FL60 chain)
+    spin_launch_bridged: bool = False  # transient: a launch made while spin_active
     #: FL15d TUMB (§2.14.g, §2.26.c, state 0x8): Down on a steep cell; held until the clip
     #: wraps once Down is released.  No motion of its own (the slide is the steep row).
     tumb_active: bool = False
@@ -476,7 +478,10 @@ class Player:
         return self.spin_air or self.spin_ground > 0
 
     def cancel_spin(self) -> None:
-        """Hurt, death, respawn and a ground launch zero the spin [V] §2.14.c."""
+        """Hurt, death, rope grab, respawn and level entry zero the spin [V] §2.14.c, §2.35.
+
+        A jump launch does not: it clears only ``spin_air`` (§2.35.b item 3).
+        """
         self.tumb_active = False
         self.spin_air = False
         self.spin_ground = 0

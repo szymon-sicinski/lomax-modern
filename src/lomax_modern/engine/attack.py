@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 RULES_LINE = (
     "attack rules: spin = jump newly pressed while airborne with hold counter < 0x9000, "
-    "8-pose loop at rate 128, 15-17 ground ticks, no LND1, contact skipped [V §2.14.c]; "
+    "8-pose loop at rate 128, 15-17 ground ticks, no LND1, a launch keeps the ground phase (FL60), contact skipped [V §2.14.c]; "
     f"cooldown none ({SPIN_COOLDOWN_TICKS}) [V]; box (-7,-50,7,-8) not mirrored [M]; "
     "ground-phase off-by-one (wrap tick drawn as SPIN) and sound 0x2B not played [H]; "
     "kill = FL15d (see hits); TUMB = Down on a steep cell, box (-12,-41,12,-9) [M], held until the clip wraps, slide = steep movement row [V §2.26]"
@@ -56,6 +56,28 @@ def attack_hits(snapshot: Snapshot) -> list[tuple[int, int, int, int]]:
     return [box for _source, box, _vx in attack_sources(snapshot)]
 
 
+def track_spin_chain(state: GameState) -> None:
+    """FL60: extend or open the current SPIN chain at the end of a tick (§2.35).
+
+    A chain is a maximal run of ticks with ``spin_active``; entries are
+    ``[A, B, N, K]`` = first tick, last tick, air presses, bridged launches.
+    """
+    p = state.player
+    pressed, bridged = p.spin_pressed, p.spin_launch_bridged
+    p.spin_pressed = p.spin_launch_bridged = False
+    if not p.spin_active:
+        return
+    tick = state.tick_count
+    if state.spin_chains and state.spin_chains[-1][1] == tick - 1:
+        chain = state.spin_chains[-1]
+        chain[1] = tick
+    else:
+        chain = [tick, tick, 0, 0]
+        state.spin_chains.append(chain)
+    chain[2] += pressed
+    chain[3] += bridged
+
+
 def attack_report(state: GameState) -> str:
     """The ``attacks:`` block of the slice report."""
     if state.attacks:
@@ -63,6 +85,10 @@ def attack_report(state: GameState) -> str:
         lines += [f"  {a}" for a in state.attacks]
     else:
         lines = [f"attacks: none in {state.tick_count} ticks"]
+    lines += [
+        f"  spin: chain of {n} spins from tick {a} to {b} (relaunch lockouts bridged: {k})"
+        for a, b, n, k in state.spin_chains
+    ]
     lines.append(f"  {RULES_LINE}")
     lines.append(f"  {THROW_RULES_LINE}")
     return "\n".join(lines)

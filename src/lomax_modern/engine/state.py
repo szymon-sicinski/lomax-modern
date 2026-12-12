@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from random import Random
 
+from .attack import track_spin_chain
 from .boom import (
     BOOM_SEED,
     BoomBurst,
@@ -654,22 +655,23 @@ def _update_air_and_landing(
         )
 
 
-def _update_spin(player: Player, *, was_active: bool, launched: bool) -> None:
+def _update_spin(player: Player, *, was_active: bool, landed: bool) -> None:
     """One tick of the SPIN bookkeeping, after the landing bookkeeping.
 
-    Air phase: the loop advances at ``SPIN_RATE``.  Touchdown while ``spin_air``
-    [V 0x410ED8-0x410EEB]: ``spin_air`` := 0, ``spin_ground`` := 15, no ``LND1``.
+    Air phase: the loop advances at ``SPIN_RATE``.  Touchdown (``landed``: airborne at the
+    start of the tick, grounded after physics) [V 0x410ED8-0x410F04]: with ``spin_air``
+    it becomes ``spin_air`` := 0, ``spin_ground`` := 15, no ``LND1``; without it the
+    ground counter is zeroed and the spin ends (§2.35.b item 2).
     Ground phase [V 0x412004-0x41202D]: each tick the counter drops by one; once it
     is 0 or less it is held at 1 until the 16-tick loop wraps, which ends the spin.
-    [H] convention: the touchdown tick is the first ground-phase tick drawn as SPIN
-    and the wrap tick ends the spin (it is not drawn), so SPIN is drawn for 16 / 15 /
+    [H] convention: the touchdown tick is the first ground-phase tick drawn as SPIN and
+    the wrap tick ends the spin (it is not drawn), so SPIN is drawn for 16 / 15 /
     17 ticks counted from the touchdown tick for a touchdown at loop tick 0 / 1 / 15
     (the §2.14.c derived figures); the loop does not advance on the trigger tick, so
-    the first drawn pose is 0.  A new jump launch on the ground cancels it [V 0x410710].
+    the first drawn pose is 0.  A jump launch clears only ``spin_air`` [V 0x410710], and
+    a grounded hero has none, so the ground counter and the clip survive the launch and
+    keep running in the air (§2.35.b item 3, FL60).
     """
-    if launched:
-        player.cancel_spin()
-        return
     if not (was_active or player.spin_air):
         return
     wrapped = False
@@ -678,11 +680,13 @@ def _update_spin(player: Player, *, was_active: bool, launched: bool) -> None:
         if player.spin_phase >= SPIN_LOOP:
             player.spin_phase -= SPIN_LOOP
             wrapped = True
-    if player.spin_air and player.on_ground:
+    if landed and player.spin_air:
         player.spin_air = False
         player.spin_ground = SPIN_GROUND_TICKS
         player.landing_counter = 0  # touchdown arms no LND1
         player.lnd1_shown = False
+    elif landed:
+        player.spin_ground = 0  # a touchdown without an air spin ends the ground phase
     elif player.spin_ground > 0 and was_active:
         player.spin_ground -= 1
         if player.spin_ground <= 0:
@@ -949,7 +953,7 @@ def step_player(
     spin_was_active = player.spin_active
     throw_was_active = player.throw_active
     player.throw_started = player.throw_release_now = False
-    player.spin_started = False
+    player.spin_started = player.spin_pressed = False
     # SPIN trigger [V] 0x410726-0x41074D: a newly pressed jump while airborne at the
     # start of the tick, hold counter below 0x9000, not hurt.  The launch press is on
     # the ground and a held jump gives no edge, so neither can spin.
@@ -962,6 +966,7 @@ def step_player(
     ):
         player.spin_started = not spin_was_active
         player.spin_air = True
+        player.spin_pressed = True
     # Throw start [V] 0x4107ED-0x410817: throw newly pressed, helmet worn, not already
     # throwing.  A throw during SPIN is allowed [H] (SPIN is not in the 0x188100 gate).
     if inp.throw and not player.prev_throw and can_throw and not player.throw_active:
@@ -1092,7 +1097,12 @@ def step_player(
             if not was_grounded:
                 emit(SND_FALL1, 0)  # 0x410DE6: every touchdown, a pad landing too
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
-    _update_spin(player, was_active=spin_was_active, launched=launched)
+    _update_spin(
+        player,
+        was_active=spin_was_active,
+        landed=not was_grounded and player.on_ground,
+    )
+    player.spin_launch_bridged = launched and spin_was_active
     if player.spin_active and player.spin_phase > SPIN_SOUND_POSITION:
         emit(SND_SPIN02, LOCK_SPIN)  # 0x411FFC
     player.prev_jump = inp.jump
@@ -1236,6 +1246,8 @@ class GameState:
     #: FL15b: ``attack at tick N: spin`` log, and whether the hero's clip at the start
     #: of this tick was SPIN (targets and the contact loop see the previous clip).
     attacks: list[str] = field(default_factory=list)
+    # hotspot: engine/state.py — chain tracker (FL60, engine/attack.py ``track_spin_chain``)
+    spin_chains: list[list[int]] = field(default_factory=list)  # [A, B, N, K]
     spin_seen_by_targets: bool = False
     tumb_seen_by_targets: bool = False
     #: FL15d (§2.14.h): freed-lemming counter ``0x52C5A8`` (50 -> bonus flag ``0x59C718``,
@@ -1365,6 +1377,7 @@ class GameState:
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(self.level, self.player)
         self._tick_sound_locks()
+        track_spin_chain(self)
         self.tick_count += 1
 
     def emit_sound(
