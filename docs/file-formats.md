@@ -7605,7 +7605,9 @@ Per tick: jump section (held word) → SPIN test (new-press word) → touchdown 
 
 **Hold, release, press again in the air** (held 1–20, released 21, held again from 27 and kept; first hop touches down at tick 52): C = `0x9800` at 1–10, `0x9000` at 11 … `0x4800` at 20, −1 at 21–26; tick 27: edge, air, C = −1 → F = 1, clip `SPIN`; tick 52 touchdown: F := 0, G := 15 then 14; the key is still held with C = −1, so tick 53 **relaunches** (C := `0x9800`, F := 0, G = 13, `SPIN` still drawn); with no second edge G runs down and the next touchdown (F = 0) zeroes it.
 
-#### §2.35.d Builder list (engine; no code in this card)
+#### §2.35.d Builder list (engine; implemented by FL60)
+
+*FL60 implemented items 1–5 (`_update_spin`, `tests/unit/test_spin_chain.py`). The engine's ground counter reads 15 on the touchdown tick, so its G column is one above the tables here; touchdowns land on ticks 31 / 56 / 52 / 67 as scripted.*
 
 1. `_update_spin`: **remove** `cancel_spin()` on `launched`. A launch clears only `spin_air` (`0x59F164`), keeps `spin_ground`/`spin_phase`, and the ground counter keeps running in the air.
 2. Touchdown: `spin_air` → `spin_ground` := 15; otherwise `spin_ground` := 0 (ends the clip). Hurt, death, rope grab and respawn keep zeroing both.

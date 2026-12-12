@@ -95,8 +95,9 @@ def _feet(state) -> tuple[int, int]:
 
 
 def _spin(state) -> None:
-    """The hero is spinning at the start of the next tick."""
-    state.player.spin_air = True
+    """The hero is spinning at the start of the next tick (a grounded hero is in the
+    ground phase; FL60: an air flag on the ground would never see a touchdown)."""
+    state.player.spin_ground = 15
 
 
 def _enemy_at(state, x, y=FLOOR_Y):

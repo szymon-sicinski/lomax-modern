@@ -202,14 +202,16 @@ def test_walking_continues_in_the_ground_phase(tmp_path: Path) -> None:
 # --- cancel -----------------------------------------------------------------
 
 
-def test_a_ground_launch_cancels_the_spin(tmp_path: Path) -> None:
+def test_a_ground_launch_keeps_the_ground_phase(tmp_path: Path) -> None:
+    """FL60 (§2.35.b item 3): a launch clears only the air flag."""
     state = _state(tmp_path)
     state.player.spin_ground = 9
     state.player.spin_phase = 640
     state.tick(JUMP)
     p = state.player
-    assert (p.spin_air, p.spin_ground, p.spin_phase) == (False, 0, 0)
-    assert _clip(state) != "SPIN"
+    assert not p.on_ground
+    assert (p.spin_air, p.spin_ground) == (False, 8) and p.spin_phase == 768
+    assert _clip(state) == "SPIN"
 
 
 def test_a_hurt_cancels_the_spin(tmp_path: Path) -> None:
