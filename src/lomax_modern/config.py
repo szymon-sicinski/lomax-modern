@@ -54,12 +54,16 @@ __all__ = [
     "UNSET",
     "default_config_path",
     "load_config",
+    "load_launcher",
     "load_or_create",
     "resolve_settings",
+    "save_launcher",
     "write_config",
 ]
 
 #: Schema version of the config file.  Bumped only on an incompatible change.
+#: The optional ``launcher`` key (FL61) is additive: every older file stays valid,
+#: so the version stays 1.
 SETTINGS_VERSION = 1
 
 #: Environment variable that overrides the config location (mostly for tests and
@@ -202,7 +206,8 @@ class PresentSettings:
             raise ConfigError(
                 f"{prefix}config must be a JSON object, got {_describe(data)}"
             )
-        known = {"version", "modern", "filter", "surface", "scale"}
+        # hotspot: config.py — launcher block added to the shared config file
+        known = {"version", "modern", "filter", "surface", "scale", "launcher"}
         unknown = sorted(set(data) - known)
         if unknown:
             raise ConfigError(
@@ -221,6 +226,8 @@ class PresentSettings:
 
         fields = {key: data[key] for key in ("modern", "filter", "surface", "scale") if key in data}
         try:
+            if "launcher" in data:
+                _launcher_settings(data["launcher"])
             return cls(**fields)
         except ConfigError as exc:
             raise ConfigError(f"{prefix}{exc}") from None
@@ -285,35 +292,85 @@ def default_config_path(env: Mapping[str, str] | None = None) -> Path:
     return base / "lomax-modern" / DEFAULT_CONFIG_FILENAME
 
 
-def load_config(path: str | Path) -> PresentSettings:
-    """Read and validate a config file; every failure is a :class:`ConfigError`."""
-    path = Path(path)
+def _launcher_settings(block: Any) -> Any:
+    from .launcher.core import LauncherSettings  # lazy: core imports this module
+
+    return LauncherSettings.from_mapping(block)
+
+
+def _read_mapping(path: Path) -> Any:
     try:
         text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfigError(f"{path}: config file not found") from None
     except OSError as exc:
         raise ConfigError(f"{path}: cannot read config ({exc.strerror or exc})") from None
+    except UnicodeDecodeError:
+        raise ConfigError(f"{path}: config is not UTF-8 text") from None
     try:
-        data = json.loads(text)
+        return json.loads(text)
     except json.JSONDecodeError as exc:
         raise ConfigError(
             f"{path}: invalid JSON at line {exc.lineno} column {exc.colno}: {exc.msg}"
         ) from None
-    return PresentSettings.from_mapping(data, source=path)
+
+
+def load_config(path: str | Path) -> PresentSettings:
+    """Read and validate a config file; every failure is a :class:`ConfigError`."""
+    path = Path(path)
+    return PresentSettings.from_mapping(_read_mapping(path), source=path)
 
 
 def write_config(path: str | Path, settings: PresentSettings) -> None:
-    """Write ``settings`` atomically, creating parent directories as needed.
+    """Write ``settings``, keeping a valid ``launcher`` block already in the file."""
+    path = Path(path)
+    mapping = settings.to_mapping()
+    if path.is_file():
+        try:
+            data = _read_mapping(path)
+            if isinstance(data, Mapping) and "launcher" in data:
+                _launcher_settings(data["launcher"])
+                mapping["launcher"] = data["launcher"]
+        except ConfigError:
+            pass  # nothing valid to keep
+    _write_mapping(path, mapping)
+
+
+def load_launcher(path: str | Path) -> Any:
+    """The file's ``LauncherSettings``; defaults when the file or block is absent."""
+    path = Path(path)
+    if not path.exists():
+        return _launcher_settings({})
+    data = _read_mapping(path)
+    PresentSettings.from_mapping(data, source=path)
+    return _launcher_settings(data.get("launcher", {}))
+
+
+def save_launcher(path: str | Path, launcher: Any) -> None:
+    """Replace the ``launcher`` block (read-modify-write, atomic).
+
+    A corrupt file raises :class:`ConfigError` and is left untouched.
+    """
+    path = Path(path)
+    if path.exists():
+        data = _read_mapping(path)
+        PresentSettings.from_mapping(data, source=path)
+    else:
+        data = PresentSettings().to_mapping()
+    data["launcher"] = launcher.to_mapping()
+    _write_mapping(path, data)
+
+
+def _write_mapping(path: Path, mapping: Mapping[str, Any]) -> None:
+    """Write ``mapping`` atomically, creating parent directories as needed.
 
     A half-written config is worse than none: it would make the next run fail
     with a parse error and no way back.  The file is therefore staged in the
     target directory and moved into place with :func:`os.replace`.
     """
-    path = Path(path)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps(settings.to_mapping(), indent=2) + "\n"
+        payload = json.dumps(mapping, indent=2) + "\n"
         fd, staged = tempfile.mkstemp(
             prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
         )

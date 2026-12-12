@@ -104,6 +104,38 @@ working copy, every slot has a `.gitignore` containing `*`, and this
 repository's own `.gitignore` covers `game-files/`, `gamedata/`, `GAMES/` plus
 the data extensions.
 
+## Launcher architecture
+
+`src/lomax_modern/launcher/`: `core.py` holds every decision (settings,
+install validation, autodetect, detection report, the `play` command line) and
+never imports tkinter; `gui.py` is a thin tkinter/ttk view, imported only inside
+`launcher.run` when a window is wanted. Importing `lomax_modern.launcher` must
+not load tkinter (a test checks this in a clean interpreter).
+
+**Play runs a subprocess**, not an in-process `cmd_play`:
+
+- the SDL window and audio get their own process, so a game crash or
+  `SystemExit` cannot kill the launcher;
+- the tkinter and SDL event loops would conflict in one process;
+- the game's output is captured through a pipe (log pane and `launcher.log`);
+- a frozen build can do the same by re-executing its own executable.
+
+Normally the command is `sys.executable -m lomax_modern play ...`. When
+`sys.frozen` is set (PyInstaller) it is `sys.executable play ...` without
+`-m lomax_modern`: the frozen executable's entry point must dispatch its
+arguments to `lomax_modern.cli.main` (which also opens the launcher when there
+are none). Because the game writes into the launcher's pipe, closing the
+launcher ends a running game.
+
+`core.TEXTBOX_FLAG_AVAILABLE` is `False` (TODO, FL58 / PR #162): the `textbox`
+setting is stored but not passed to `play`, and its combobox is disabled.
+
+**Tests** (`tests/unit/test_launcher_*.py`) need neither tkinter nor a display.
+The one GUI smoke test skips without them; run it with
+`xvfb-run -a env PYTHONPATH=src python3 -m pytest tests/unit/test_launcher_cli.py -k smoke`
+on a Python that has tkinter. CI does not cover the window itself, Windows
+paths on real Windows, or a frozen build; the workflow is unchanged.
+
 ## Style
 
 - Standard library first; `pathlib` over `os.path`; type hints on public
