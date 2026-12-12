@@ -247,6 +247,7 @@ def test_config_path_follows_xdg(tmp_path: Path, monkeypatch) -> None:
 def test_config_path_defaults_to_dot_config(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
 
     assert (
         default_config_path({})
