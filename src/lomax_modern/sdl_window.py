@@ -28,7 +28,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable, Iterator
 
-from . import scaler
+from . import _sdl_lib, scaler
 from .input import scancode_key
 
 __all__ = [
@@ -97,7 +97,7 @@ class SDL2MissingError(RuntimeError):
 
 def _find_sdl2() -> str | None:
     """The SDL2 shared library name, or ``None`` when it is not installed."""
-    return ctypes.util.find_library("SDL2")
+    return _sdl_lib.find_library_path("SDL2")
 
 
 class _SDL2:
