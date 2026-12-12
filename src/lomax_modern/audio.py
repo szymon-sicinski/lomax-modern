@@ -30,6 +30,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
+from . import _sdl_lib
 from .engine.sound import (
     DEPTH_FULL,
     JINGLES,
@@ -409,19 +410,12 @@ def playback_context(state: object) -> dict:
 
 
 def _find_sdl2_mixer() -> str | None:
-    """The SDL2_mixer library name, or ``None`` when it is not installed."""
-    name = ctypes.util.find_library("SDL2_mixer")
-    if name:
-        return name
-    try:
-        ctypes.CDLL("libSDL2_mixer-2.0.so.0")
-    except OSError:
-        return None
-    return "libSDL2_mixer-2.0.so.0"
+    """The SDL2_mixer library name or path, or ``None`` when it is not installed."""
+    return _sdl_lib.find_library_path("SDL2_mixer", fallback="probe")
 
 
 def _find_sdl2() -> str | None:
-    return ctypes.util.find_library("SDL2") or "libSDL2-2.0.so.0"
+    return _sdl_lib.find_library_path("SDL2", fallback="name")
 
 
 class SDLMixerBackend:

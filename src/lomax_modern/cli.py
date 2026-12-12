@@ -13,6 +13,7 @@ from typing import Callable
 from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png
 from . import art as _art_mod
 from . import wld as _wld_mod
+from ._console import ensure_std_streams
 from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
 from .anim_nmy import probe_anim_nmy as probe_recovered_framings
 from .art import (
@@ -2392,6 +2393,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    ensure_std_streams()
     argv = sys.argv[1:] if argv is None else list(argv)
     # hotspot: cli.py — launcher subcommand and no-arg dispatch
     if not argv and (getattr(sys, "frozen", False) or launcher.gui_available()):

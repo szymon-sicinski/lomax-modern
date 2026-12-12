@@ -1,0 +1,48 @@
+THIRD-PARTY NOTICES for the lomax-modern binary bundle
+======================================================
+
+The bundle built by scripts/build_bundle.py contains the software below in
+addition to lomax-modern itself. Licence texts are in the licenses/ folder of the
+bundle; they are referenced here, not repeated.
+
+lomax-modern
+    MIT licence, see LICENSE. It contains no game data: you need your own copy
+    of The Adventures of Lomax and your own disc image.
+
+SDL2 2.32.10
+    zlib licence, Copyright (C) Sam Lantinga and contributors.
+    Source: https://github.com/libsdl-org/SDL
+    Text: licenses/SDL2-LICENSE.txt
+
+SDL2_mixer 2.8.2
+    zlib licence, Copyright (C) Sam Lantinga and contributors.
+    Source: https://github.com/libsdl-org/SDL_mixer
+    Text: licenses/SDL2_mixer-LICENSE.txt
+    Windows: only SDL2_mixer.dll is bundled. The "optional/" codec DLLs of the
+    official zip are NOT bundled; WAV and raw audio, which the game uses, need
+    none of them.
+    Linux: the bundle holds the distribution's libSDL2_mixer and the libraries
+    it links against that are not part of the base system (a documented exclude
+    list in scripts/build_bundle.py leaves out the C/C++ runtime and the host's
+    display, GL, audio-server and device libraries). Those libraries carry their
+    own licences (LGPL, BSD, MIT, zlib and similar, depending on the library).
+    Each package's Debian copyright file is copied to
+    licenses/linux/<package>-copyright when the build machine has dpkg; consult
+    /usr/share/doc/<package>/copyright of the package that provided the library.
+
+Python
+    PSF License Version 2, https://docs.python.org/3/license.html
+    Text: licenses/PYTHON-LICENSE.txt (or a pointer to the URL above when the
+    build machine's Python ships no licence file).
+
+Tcl/Tk
+    Tcl/Tk licence (BSD-style), https://www.tcl-lang.org/software/tcltk/license.html
+    Text: licenses/TCL-TK-LICENSE.txt (or a pointer to the URL above).
+
+PyInstaller 6.22.3
+    GNU General Public License version 2 or later, with a special exception that
+    lets the PyInstaller bootloader be bundled into an executable whatever the
+    licence of the application. That exception covers the bootloader that is part
+    of the executables in this bundle. lomax-modern is MIT-licensed; it is not
+    GPL-licensed and does not become so by being built with PyInstaller.
+    Text: licenses/PyInstaller-COPYING.txt
