@@ -216,6 +216,7 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   footsteps: the original requests none.
 - `--no-sound` plays silently. `--4channels` mixes at most 4 voices instead of 8
   (the original's `4Channels` option).
+- `--no-end-dialog` skips the end-of-demo dialog (shown 2 s after the level is completed; any key closes it) and keeps the old behaviour of running on until Esc.
 - Unverified parts, marked `[H]` in `play --help`: the pan law and the volume
   curve (both linear), and what happens to voices beyond the 8/4 limit (here
   they play muted).
