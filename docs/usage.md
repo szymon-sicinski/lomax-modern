@@ -143,6 +143,10 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Fullscreen | `F11` (or start with `play --fullscreen`) |
 | Quit | Esc |
 
+`play --filter sharp` smooths non-integer window fits (sharp-bilinear: integer
+prescale, then a linear pass) and keeps the dither; it cannot be combined with
+`--authentic`. Default is `nearest`.
+
 `--keys original` switches to the retail layout: arrows only to move, climb and
 duck, `W` to jump, `E` to throw, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);

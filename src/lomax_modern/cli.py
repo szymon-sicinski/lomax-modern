@@ -1288,6 +1288,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
     usage = _check_selection_args(args)
     if usage is not None:
         return usage
+    if args.modern is False and getattr(args, "filter", None) == "sharp":
+        print("error: --authentic cannot be combined with --filter sharp", file=sys.stderr)
+        return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
@@ -1472,6 +1475,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             resizable=True,
             scale_mode=scale_mode,
             fullscreen=bool(getattr(args, "fullscreen", False)),
+            filter_mode=getattr(args, "filter", None) or "nearest",
         )
     except SDL2MissingError as exc:
         print(str(exc))
@@ -2232,6 +2236,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--fullscreen",
         action="store_true",
         help="start in desktop fullscreen; F11 toggles",
+    )
+    p_play.add_argument(
+        "--filter",
+        choices=("nearest", "sharp"),
+        default=None,
+        help=(
+            "window scaling filter: nearest (default) or sharp (sharp-bilinear: smooths "
+            "non-integer window fits and keeps the dither; not with --authentic). "
+            "epx-aa stays present-only"
+        ),
     )
     p_play.add_argument(
         "--keys",
