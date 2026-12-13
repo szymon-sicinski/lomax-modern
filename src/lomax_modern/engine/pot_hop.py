@@ -133,7 +133,7 @@ def _lid_gone(state, lid: Lid) -> bool:
     x, y = lid.x >> 16, lid.y >> 16
     return (
         x < cam.cam_x - LID_MARGIN
-        or x > cam.cam_x + VIEW_W + LID_MARGIN
+        or x > cam.cam_x + state.view_w + LID_MARGIN
         or y < cam.cam_y - LID_MARGIN
         or y > cam.cam_y + VIEW_H + LID_MARGIN
         or y > state.level.height_px + LID_MARGIN

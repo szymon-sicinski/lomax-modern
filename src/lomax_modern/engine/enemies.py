@@ -250,7 +250,7 @@ def step_enemies(state: GameState) -> None:
             if e.spawned or e.static_fallback or e.killed:
                 continue
             if (
-                cx - mx <= e.place_x <= cx + VIEW_W + mx
+                cx - mx <= e.place_x <= cx + getattr(state, "view_w", VIEW_W) + mx
                 and cy - my <= e.place_y <= cy + VIEW_H + my
             ):
                 init_enemy(e)
@@ -271,7 +271,7 @@ def step_enemies(state: GameState) -> None:
         mx, my = HENCH_DESPAWN_MARGIN
         for e in enemies:
             if e.spawned and not (
-                cx - mx <= e.x <= cx + VIEW_W + mx
+                cx - mx <= e.x <= cx + getattr(state, "view_w", VIEW_W) + mx
                 and cy - my <= e.y <= cy + VIEW_H + my
             ):
                 e.spawned = False

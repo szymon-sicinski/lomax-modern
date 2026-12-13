@@ -436,11 +436,11 @@ def step_beestje(level, be: Beestje, player, rng) -> None:
 # --- the per-tick step ---------------------------------------------------------------------------
 
 
-def in_class0_window(x: int, y: int, cam_x: int, cam_y: int) -> bool:
+def in_class0_window(x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> bool:
     """§2.13.f class 0: [cam - 80, cam + 320 + 80] x [cam - 80, cam + 240 + 80]."""
     mx, my = HENCH_SPAWN_MARGIN
     return (
-        cam_x - mx <= x <= cam_x + VIEW_W + mx
+        cam_x - mx <= x <= cam_x + view_w + mx
         and cam_y - my <= y <= cam_y + VIEW_H + my
     )
 
@@ -472,20 +472,20 @@ def step_critters(state: GameState) -> None:
             step_beestje(level, be, player, rng)
     if tick % RELEASE_PERIOD == RELEASE_PHASE:
         for sp in c.spawners:
-            if sp.alive and not in_class0_window(sp.px, sp.py, cam_x, cam_y):
+            if sp.alive and not in_class0_window(sp.px, sp.py, cam_x, cam_y, state.view_w):
                 sp.alive = False
         for be in c.beestjes:
-            if be.alive and not in_class0_window(be.x, be.y, cam_x, cam_y):
+            if be.alive and not in_class0_window(be.x, be.y, cam_x, cam_y, state.view_w):
                 be.alive = False
-        c.bugs = [b for b in c.bugs if in_class0_window(b.x, b.y, cam_x, cam_y)]
+        c.bugs = [b for b in c.bugs if in_class0_window(b.x, b.y, cam_x, cam_y, state.view_w)]
     if tick % HENCH_SPAWN_PERIOD == HENCH_SPAWN_PHASE_TICK:
         for sp in c.spawners:
-            if not sp.alive and in_class0_window(sp.px, sp.py, cam_x, cam_y):
+            if not sp.alive and in_class0_window(sp.px, sp.py, cam_x, cam_y, state.view_w):
                 sp.alive = True
                 sp.countdown = sp.interval
                 sp.seq = c.next_seq()
         for be in c.beestjes:
-            if not be.alive and in_class0_window(be.px, be.py, cam_x, cam_y):
+            if not be.alive and in_class0_window(be.px, be.py, cam_x, cam_y, state.view_w):
                 init_beestje(be, rng, c.next_seq())
 
 
