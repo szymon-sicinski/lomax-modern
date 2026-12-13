@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `play --widescreen [16:9|16:10|N]`: widens the view to 426 / 384 / N px (320..512, multiple of 16); the window source size follows the view and re-fits when a narrow level caps it. A wider window pillarboxes and never shows more world. Off by default, `--authentic` rejects it, and `slice`/`window`/`present` stay at 320 and refuse the flag (roadmap 51, B5).
 - A level narrower than the requested view gets a view as wide as its plane (`fit_view_w`), and the ambient bird/Ufo bands (entry, re-seed limit, bug band) follow `view_w`; identical at 320, no user-visible option yet (roadmap 51, B4).
 - HUD parts carry a left / centre / right anchor (`+0`, `+(W-320)//2`, `+(W-320)`) and the positional-sound pan centre is `view_w // 2`; both are identical at 320, so nothing changes by default (roadmap 51, B3). The Lorock text box and the end dialog already centre on the view.
 - `play --scanlines`: optional scanline overlay (one darkened row per source row) at integer window scales of 3x or more; off by default, refused with a stderr note at other scales, and `--authentic` rejects it (roadmap 51, S2).

@@ -364,6 +364,7 @@ class _Window:
     def __init__(self, source_size, surface_size, **_window_kwargs):
         from lomax_modern import sdl_window
 
+        self.source_size = source_size
         self.layout = sdl_window.plan_layout(source_size, surface_size)
 
     def present(self, frame):
