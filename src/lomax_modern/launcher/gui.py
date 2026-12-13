@@ -76,6 +76,10 @@ class Launcher:
         self.music = tk.BooleanVar(value=s.music)
         self.volume = tk.DoubleVar(value=s.music_volume)
         self.textbox = tk.StringVar(value=s.textbox)
+        self.widescreen = tk.StringVar(value=s.widescreen)
+        self.fullscreen = tk.BooleanVar(value=s.fullscreen)
+        self.filter = tk.StringVar(value=s.filter)
+        self.scanlines = tk.BooleanVar(value=s.scanlines)
         self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
@@ -164,6 +168,29 @@ class Launcher:
         if not core.TEXTBOX_FLAG_AVAILABLE:
             ttk.Label(box, text="not available yet").pack(side="left")
 
+        _, box = labelled("Widescreen")
+        ttk.Combobox(
+            box,
+            textvariable=self.widescreen,
+            values=list(core.WIDESCREEN_MODES),
+            state="readonly",
+        ).pack(side="left", padx=4)
+        ttk.Checkbutton(box, text="Fullscreen", variable=self.fullscreen).pack(
+            side="left", padx=4
+        )
+
+        _, box = labelled("Filter")
+        ttk.Combobox(
+            box,
+            textvariable=self.filter,
+            values=list(core.FILTERS),
+            state="readonly",
+        ).pack(side="left", padx=4)
+        ttk.Checkbutton(box, text="Scanlines", variable=self.scanlines).pack(
+            side="left", padx=4
+        )
+        ttk.Label(box, text="Modern profile only").pack(side="left")
+
         buttons = ttk.Frame(frame)
         full(buttons)
         self.play_button = ttk.Button(buttons, text="Play", command=self.play)
@@ -189,6 +216,10 @@ class Launcher:
             self.music,
             self.volume,
             self.textbox,
+            self.widescreen,
+            self.fullscreen,
+            self.filter,
+            self.scanlines,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -210,6 +241,10 @@ class Launcher:
             music_volume=round(self.volume.get()),
             level=(section, sublevel),
             textbox=self.textbox.get(),
+            widescreen=self.widescreen.get(),
+            fullscreen=self.fullscreen.get(),
+            filter=self.filter.get(),
+            scanlines=self.scanlines.get(),
         )
 
     def schedule(self) -> None:
