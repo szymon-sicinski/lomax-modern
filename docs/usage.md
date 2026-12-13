@@ -143,6 +143,12 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Fullscreen | `F11` (or start with `play --fullscreen`) |
 | Quit | Esc |
 
+The `play` window is resizable. `--scale auto|N|fit` sets its size: `auto`
+(default) opens at the profile surface and re-fits on resize; `N` opens at N times
+the source size, which then caps the size when you resize; `fit` opens at the
+integer-fit content size with no bars. `F11` or `--fullscreen` uses the desktop
+fullscreen.
+
 `play --filter sharp` smooths non-integer window fits (sharp-bilinear: integer
 prescale, then a linear pass) and keeps the dither; it cannot be combined with
 `--authentic`. Default is `nearest`.
@@ -305,10 +311,13 @@ lomax-modern launcher --report   # no window: what was found; exit 1 if the inst
 ```
 
 It finds the game folder (saved value, `$LOMAX_GAME_DIR`, a few usual places),
-checks sound effects, music and SDL2, and starts `play`. `--game-dir`,
+checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen, Filter and Scanlines controls;
+they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--scanlines`. Widescreen,
+filter and scanlines are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
-`textbox` (stored, not used yet) under `launcher`, and writes `launcher.log`
+`textbox` (stored, not used yet), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
+`filter` (`nearest` or `sharp`) and `scanlines` under `launcher`, and writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
 
