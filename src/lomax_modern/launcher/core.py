@@ -491,8 +491,11 @@ class Report:
         install = self.install.summary()
         if self.install.root is not None:
             install += f" [{self.install.root}]"
+        bundled = self.hint == "bundled"  # frozen build: SDL2 ships inside it
         mixer = "yes" if self.libraries.mixer_found else f"no ({self.hint})"
         sdl = "yes" if self.libraries.sdl2_found else f"no ({self.hint})"
+        if bundled:
+            mixer = sdl = "bundled"
         music = self.music
         track = "unknown" if music.level_track is None else music.level_track
         sfx_folder = "found" if self.sfx_folder else "not found"

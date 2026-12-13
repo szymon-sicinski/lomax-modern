@@ -460,3 +460,20 @@ def test_retail_install_numbers() -> None:
     if music.found:
         assert music.audio_tracks == 25
         assert music.level_track == 2
+
+
+def test_report_says_bundled_in_a_frozen_build(tmp_path: Path) -> None:
+    root = _install(tmp_path / "g")
+    report = core.build_report(
+        core.LauncherSettings(game_dir=str(root), keys="original"),
+        {},
+        platform="linux",
+        frozen=True,
+        os_release_text="ID=fedora\n",
+        finder=lambda name: None,
+        level_track=lambda *_: 2,
+    )
+    text = report.format()
+    assert "Display: SDL2 bundled" in text
+    assert "SDL2_mixer bundled" in text
+    assert "Display: SDL2 no" not in text
