@@ -2120,8 +2120,10 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
      rows are reversed (row r drawn at dy + h−1−r, dx and columns unchanged);
      the in-place choice is [H] (the "about the origin" rule would put it at
      y 52..67, contradicting the screenshots).
-  5. the spare helmet, only if `0x59F1E4` | `HELM`, pose ((`+0x80` >> 2) & 7) ·
-     2 | (160, 51) | `0x42A581`–`0x42A5BD`
+  5. the spare helmet, only if `0x59F1E4` | `HELM`, keyframe ((`+0x80` >> 2) & 7) ·
+     2 = the first keyframe of run (`+0x80` >> 2) & 7. `HELM` has 16 keyframes =
+     8 poses, each a run of two layers (top flag 0, bottom flag 0x80, §2.6.2 d);
+     both layers are drawn [V by scan] | (160, 51) | `0x42A581`–`0x42A5BD`
   6. the lemming figure | `DREI`, pose 1 while `0x52C700` > 0 (decremented per
      draw), else 0 | (130, 51) | `0x42A5C5`–`0x42A5F9`. Pose 1 is the
      **thumbs-up**; the draw runs once per logic tick, so a kill shows it for 60
@@ -2181,7 +2183,10 @@ runtime from `MAIN.WLD` (nothing is stored). A pose is one keyframe (the box
   `tick >> 2`), the digits are `weapon_counts[weapon_select]`, and the icon is dimmed
   (meaning [H]) when that count is 0; a helmet throw changes no count, so it changes
   no HUD pixel of the weapon. The spare helmet (draw 5, `Display.HELM`, (160, 51),
-  keyframe `((tick >> 2) & 7) * 2`) is drawn only while `spare_helmet` is set. Icons
+  keyframe `((tick >> 2) & 7) * 2`) is drawn only while `spare_helmet` is set. The
+  pose is a run of two layers (top flag 0, bottom flag 0x80); the pose index is the
+  run index `(tick >> 2) & 7`, equal to the original keyframe `* 2`, and both layers
+  are drawn [V by scan]. Icons
   clips other than `FUNF` and `Display.HELM` are optional: a part whose clip is
   absent is skipped. **Initial only:** freed lemmings "0".
 - **Box layers (FL13b):** `HudPart.vflip_layers` / `bonus_layers` are per-part,
@@ -2866,7 +2871,9 @@ Update `0x42F660` per tick [V]:
   `0x42E690`–`0x42E753`); touching it gives the helmet, or the spare again
   if one is worn (`0x42E781`–`0x42E7C5`). Losing the helmet to a hurt with a
   spare and no death in progress drops the spare the same way (`0x42E8A6`–
-  `0x42E8B8`). HUD: the spare is drawn in the box (§2.12.d draw 5).
+  `0x42E8B8`). HUD: the spare is drawn in the box (§2.12.d draw 5) as the
+  two-layer `HELM` pose (top flag 0, bottom flag 0x80; run index `(tick >> 2) & 7`
+  = original keyframe `* 2`) [V by scan].
 - **Worn helmet on the hero sprite:** `0x52C570` ≠ 0 clears bit `0x2` of hero
   `+0x70`, else sets it (`0x41050F`–`0x410523`); `+0x70` is a draw-layer
   mask whose meaning is [H] ("helmet layer shown" is the reading).
