@@ -147,7 +147,7 @@ LOOP_HELI = "heli"
 # §2.21.c constants.
 DEPTH_MIN, DEPTH_MAX = 77, 176  # 0x4D..0xB0
 DEPTH_FULL = 144
-SCREEN_CX = 160
+SCREEN_CX = 160  # the 320-wide view's centre; ``view_w // 2`` otherwise
 SCREEN_CY = 240 // 2  # 0x464424 / 2
 FALLOFF_START = 12
 DX_SPAN = 15
@@ -170,13 +170,14 @@ def sound_volume_pan(
     hero_x: int = 0,
     fade: int = 0,
     master: int = 100,
+    view_w: int = 320,
 ) -> tuple[int, int, int] | None:
     """§2.21.c steps 2-7 with integer truncation: ``(volume, pan, rate)`` or ``None``.
 
     ``entity_xy`` ``None`` is the unpositioned request (entity −1: steps 3-4 skipped).
     ``plane_depth`` is the entity's plane depth, ``scroll`` that plane's scroll,
     ``hero_x`` the hero's x (pan side), ``fade`` the transition counter ``0x52C5F4`` and
-    ``master`` the ``Effects-Volume`` 0..100.  ``None`` = not played (back plane, or v < 10).
+    ``master`` the ``Effects-Volume`` 0..100, ``view_w`` the view width (centre ``view_w // 2``).  ``None`` = not played (back plane, or v < 10).
     """
     rec = sound_record(sound_id)
     v, p = rec.volume, PAN_CENTRE
@@ -184,7 +185,7 @@ def sound_volume_pan(
         if not DEPTH_MIN <= plane_depth <= DEPTH_MAX:
             return None
         x, y = entity_xy
-        dx = abs(x - scroll[0] - SCREEN_CX) >> 3
+        dx = abs(x - scroll[0] - view_w // 2) >> 3
         if dx > FALLOFF_START:
             k = min(dx - FALLOFF_START, DX_SPAN)
             v = v * (DX_SPAN - k) // DX_SPAN
