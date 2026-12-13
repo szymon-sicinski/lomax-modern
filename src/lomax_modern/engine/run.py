@@ -500,6 +500,7 @@ def run_slice(
     perf: PerfClock | None = None,
     warm_up: bool = False,
     text_box: str = "original",
+    view_w: int = 320,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -543,6 +544,8 @@ def run_slice(
 
     ``text_box`` (FL58) is the Lorock box style of every rendered frame and of the report.
 
+    ``view_w`` (FL68) is the logic view's width, 320 as in the original; the frames are that wide too.
+
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
     ``HELM``, the first comes from a ``Pots``, FL15d).
     """
@@ -560,7 +563,7 @@ def run_slice(
     level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
     if music is not None:
         music.build(level)
-    state = new_game_state(level, entry=entry)
+    state = new_game_state(level, entry=entry, view_w=view_w)
     witness_note = ""
     if state.entry is not None and skip_entry:
         if script_mode == "entry":

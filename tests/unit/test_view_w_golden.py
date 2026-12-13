@@ -99,3 +99,27 @@ def test_clamp_cam_x_known_answers() -> None:
     assert _clamp_cam_x(wide, 500, 427) == 287
     assert _clamp_cam_x(wide, 100, 427) == 0
     assert _clamp_cam_x(wide, 990, 427) == 573
+
+
+def test_view_w_reaches_the_camera_and_the_frame(tmp_path: Path) -> None:
+    """At a width other than 320 the frame and the camera follow ``view_w`` (opt-in)."""
+    world = _world_file(tmp_path)
+    frames = []
+    run_slice(
+        tmp_path,
+        world_path=world,
+        max_ticks=40,
+        on_frame=lambda i, frame: frames.append(frame),
+        view_w=427,
+        stop_on_end=False,
+    )
+    assert {(f.width, f.height) for f in frames} == {(427, 240)}
+    narrow = []
+    run_slice(
+        tmp_path,
+        world_path=world,
+        max_ticks=40,
+        on_frame=lambda i, frame: narrow.append(frame),
+        stop_on_end=False,
+    )
+    assert {(f.width, f.height) for f in narrow} == {(320, 240)}

@@ -140,7 +140,7 @@ def init_entry(state: GameState) -> None:
     # §2.20.b: camera top = respawn y - 160 (x by the usual rule); the per-tick code then
     # runs on the frozen hero.
     ry = entry.respawn_point[1]
-    cam = CameraRig.snap(state.level, state.player)
+    cam = CameraRig.snap(state.level, state.player, state.view_w)
     cam.cam_y_fp = (ry - 160) << 16
     cam._clamp_y(state.level, 240)
     state.camera = cam
