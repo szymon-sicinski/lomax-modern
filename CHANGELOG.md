@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Launcher: `widescreen` (off/16:9/16:10), `fullscreen`, `filter` (nearest/sharp) and `scanlines` settings with GUI controls, passed to `play`; stored in the config only when set, and the report gains an `Output:` line. The authentic profile drops widescreen, sharp and scanlines (roadmap 51 §5, B6).
 - `play --widescreen [16:9|16:10|N]`: widens the view to 426 / 384 / N px (320..512, multiple of 16); the window source size follows the view and re-fits when a narrow level caps it. A wider window pillarboxes and never shows more world. Off by default, `--authentic` rejects it, and `slice`/`window`/`present` stay at 320 and refuse the flag (roadmap 51, B5).
 - A level narrower than the requested view gets a view as wide as its plane (`fit_view_w`), and the ambient bird/Ufo bands (entry, re-seed limit, bug band) follow `view_w`; identical at 320, no user-visible option yet (roadmap 51, B4).
 - HUD parts carry a left / centre / right anchor (`+0`, `+(W-320)//2`, `+(W-320)`) and the positional-sound pan centre is `view_w // 2`; both are identical at 320, so nothing changes by default (roadmap 51, B3). The Lorock text box and the end dialog already centre on the view.

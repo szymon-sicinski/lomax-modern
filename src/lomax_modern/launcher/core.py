@@ -24,8 +24,12 @@ from ..install import _child, check_install, is_inside_tree
 __all__ = [
     "DEMO_LEVELS",
     "EXPECTED_SFX",
+    "FILTER_FLAG_AVAILABLE",
+    "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
+    "SCANLINES_FLAG_AVAILABLE",
     "TEXTBOX_FLAG_AVAILABLE",
+    "WIDESCREEN_FLAG_AVAILABLE",
     "ConfigError",
     "InstallStatus",
     "LauncherSettings",
@@ -57,6 +61,12 @@ EXPECTED_SFX = 67
 # While False the setting is stored but not put in argv, and the GUI disables it.
 TEXTBOX_FLAG_AVAILABLE = False
 
+# `play` already has these flags; the launcher puts them in argv when set.
+WIDESCREEN_FLAG_AVAILABLE = True
+FULLSCREEN_FLAG_AVAILABLE = True
+FILTER_FLAG_AVAILABLE = True
+SCANLINES_FLAG_AVAILABLE = True
+
 #: ``(label, section, sub-level)`` rows offered by the level picker.
 DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
 
@@ -65,6 +75,10 @@ DEMO_WORLD_FILE = "MEDIEVAL.WLD"
 
 KEY_LAYOUTS = ("default", "original")
 TEXTBOX_STYLES = ("original", "readable")
+WIDESCREEN_MODES = ("off", "16:9", "16:10")
+FILTERS = ("nearest", "sharp")
+#: Window source width per widescreen mode (height is always 240).
+_SOURCE_WIDTH = {"off": 320, "16:9": 426, "16:10": 384}
 
 #: Same wording as ``play --keys`` help (a test keeps them equal).
 KEY_HELP = (
@@ -108,6 +122,10 @@ class LauncherSettings:
     cd_image: str | None = None
     level: tuple[int, int] = (0, 0)
     textbox: str = "original"
+    widescreen: str = "off"
+    fullscreen: bool = False
+    filter: str = "nearest"
+    scanlines: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -116,11 +134,23 @@ class LauncherSettings:
                 raise ConfigError(
                     f"{name} must be null or a non-empty string, got {value!r}"
                 )
-        for name in ("modern", "sound", "four_channels", "music"):
+        for name in (
+            "modern",
+            "sound",
+            "four_channels",
+            "music",
+            "fullscreen",
+            "scanlines",
+        ):
             value = getattr(self, name)
             if not isinstance(value, bool):
                 raise ConfigError(f"{name} must be true or false, got {value!r}")
-        for name, choices in (("keys", KEY_LAYOUTS), ("textbox", TEXTBOX_STYLES)):
+        for name, choices in (
+            ("keys", KEY_LAYOUTS),
+            ("textbox", TEXTBOX_STYLES),
+            ("widescreen", WIDESCREEN_MODES),
+            ("filter", FILTERS),
+        ):
             value = getattr(self, name)
             if value not in choices:
                 raise ConfigError(
@@ -144,6 +174,11 @@ class LauncherSettings:
     def to_mapping(self) -> dict[str, Any]:
         data = asdict(self)
         data["level"] = list(self.level)
+        # The display keys are written only when set, so default settings
+        # serialise exactly as before they existed.
+        for name in ("widescreen", "fullscreen", "filter", "scanlines"):
+            if data[name] == self.__dataclass_fields__[name].default:
+                del data[name]
         return data
 
     @classmethod
@@ -485,6 +520,7 @@ class Report:
     music: MusicReport
     keys: str
     level: tuple[int, int]
+    output: str = ""
 
     def format(self) -> str:
         """Names and numbers only: no file contents, no digests."""
@@ -516,7 +552,24 @@ class Report:
             lines.append(f"  reason: {music.reason}")
         lines.append(f"Display: SDL2 {sdl}")
         lines.append(f"Keys: {self.keys} ({_KEY_SUMMARY[self.keys]})")
+        if self.output:
+            lines.append(f"Output: {self.output}")
         return "\n".join(lines)
+
+
+def _output_summary(settings: LauncherSettings) -> str:
+    mode = settings.widescreen if settings.modern else "off"
+    text = f"{_SOURCE_WIDTH[mode]}x240 source"
+    if mode != "off":
+        text += f" ({mode})"
+    parts = [text]
+    if settings.modern and settings.filter == "sharp":
+        parts.append("filter sharp")
+    if settings.modern and settings.scanlines:
+        parts.append("scanlines")
+    if settings.fullscreen:
+        parts.append("fullscreen")
+    return ", ".join(parts)
 
 
 def build_report(
@@ -555,6 +608,7 @@ def build_report(
         ),
         keys=settings.keys,
         level=settings.level,
+        output=_output_summary(settings),
     )
 
 
@@ -613,6 +667,17 @@ def play_argv(
         if settings.cd_image:
             argv += ["--cd-image", _path_arg(settings.cd_image)]
         argv += ["--music-volume", str(settings.music_volume)]
+    # `play --authentic` refuses --widescreen, --filter sharp and --scanlines,
+    # so only --fullscreen is emitted in authentic mode.
+    if settings.modern:
+        if WIDESCREEN_FLAG_AVAILABLE and settings.widescreen != "off":
+            argv += ["--widescreen", settings.widescreen]
+        if FILTER_FLAG_AVAILABLE and settings.filter == "sharp":
+            argv += ["--filter", "sharp"]
+        if SCANLINES_FLAG_AVAILABLE and settings.scanlines:
+            argv.append("--scanlines")
+    if FULLSCREEN_FLAG_AVAILABLE and settings.fullscreen:
+        argv.append("--fullscreen")
     if TEXTBOX_FLAG_AVAILABLE:
         argv += ["--textbox", settings.textbox]
     return argv

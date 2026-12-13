@@ -477,3 +477,123 @@ def test_report_says_bundled_in_a_frozen_build(tmp_path: Path) -> None:
     assert "Display: SDL2 bundled" in text
     assert "SDL2_mixer bundled" in text
     assert "Display: SDL2 no" not in text
+
+
+# -- display settings (widescreen / fullscreen / filter / scanlines) ----------
+
+_DISPLAY = {
+    "widescreen": "16:9",
+    "fullscreen": True,
+    "filter": "sharp",
+    "scanlines": True,
+}
+_DISPLAY_FLAGS = {
+    "widescreen": ["--widescreen", "16:9"],
+    "fullscreen": ["--fullscreen"],
+    "filter": ["--filter", "sharp"],
+    "scanlines": ["--scanlines"],
+}
+_DISPLAY_AVAILABLE = {
+    "widescreen": "WIDESCREEN_FLAG_AVAILABLE",
+    "fullscreen": "FULLSCREEN_FLAG_AVAILABLE",
+    "filter": "FILTER_FLAG_AVAILABLE",
+    "scanlines": "SCANLINES_FLAG_AVAILABLE",
+}
+_OLD_DEFAULT_MAPPING = {
+    "game_dir": None,
+    "modern": True,
+    "keys": "default",
+    "sound": True,
+    "four_channels": False,
+    "music": True,
+    "music_volume": 128,
+    "cd_image": None,
+    "level": [0, 0],
+    "textbox": "original",
+}
+
+
+def test_default_mapping_is_the_old_one() -> None:
+    assert core.LauncherSettings().to_mapping() == _OLD_DEFAULT_MAPPING
+    loaded = core.LauncherSettings.from_mapping(_OLD_DEFAULT_MAPPING)
+    assert loaded == core.LauncherSettings()
+
+
+@pytest.mark.parametrize("key", list(_DISPLAY))
+def test_display_key_round_trips(key: str, tmp_path: Path) -> None:
+    settings = core.LauncherSettings(**{key: _DISPLAY[key]})
+    mapping = settings.to_mapping()
+    assert mapping[key] == _DISPLAY[key]
+    assert set(mapping) - set(_OLD_DEFAULT_MAPPING) == {key}
+    assert core.LauncherSettings.from_mapping(mapping) == settings
+    path = tmp_path / "config.json"
+    core.save_launcher(path, settings)
+    assert core.load_launcher(path) == settings
+
+
+def test_display_keys_refuse_bad_input() -> None:
+    with pytest.raises(core.ConfigError, match="bogus"):
+        core.LauncherSettings.from_mapping({"bogus": 1})
+    bad_values = (
+        {"widescreen": "4:3"},
+        {"filter": "linear"},
+        {"fullscreen": "yes"},
+        {"scanlines": 1},
+    )
+    for bad in bad_values:
+        with pytest.raises(core.ConfigError, match=next(iter(bad))):
+            core.LauncherSettings(**bad)
+
+
+def _argv(**changes) -> list[str]:
+    settings = core.LauncherSettings(game_dir="/g", **changes)
+    return core.play_argv(settings, frozen=False, executable="PY")
+
+
+def test_play_argv_display_defaults_add_nothing() -> None:
+    argv = _argv()
+    for flags in _DISPLAY_FLAGS.values():
+        assert flags[0] not in argv
+
+
+@pytest.mark.parametrize("key", list(_DISPLAY))
+def test_play_argv_display_flag_alone(key: str) -> None:
+    base = _argv()
+    argv = _argv(**{key: _DISPLAY[key]})
+    assert [a for a in argv if a not in base] == _DISPLAY_FLAGS[key]
+
+
+def test_play_argv_authentic_keeps_only_fullscreen() -> None:
+    argv = _argv(modern=False, **_DISPLAY)
+    assert "--fullscreen" in argv
+    for flag in ("--widescreen", "--filter", "--scanlines"):
+        assert flag not in argv
+
+
+@pytest.mark.parametrize("key", list(_DISPLAY))
+def test_play_argv_unavailable_flag_is_dropped(key: str, monkeypatch) -> None:
+    monkeypatch.setattr(core, _DISPLAY_AVAILABLE[key], False)
+    argv = _argv(**{key: _DISPLAY[key]})
+    assert _DISPLAY_FLAGS[key][0] not in argv
+
+
+def _report_text(**changes) -> str:
+    report = core.build_report(
+        core.LauncherSettings(**changes),
+        {},
+        platform="linux",
+        frozen=False,
+        os_release_text="ID=fedora\n",
+        finder=lambda name: None,
+    )
+    return report.format()
+
+
+def test_report_output_line() -> None:
+    text = _report_text(**_DISPLAY)
+    assert "Output: 426x240 source (16:9), filter sharp, scanlines, fullscreen" in text
+    assert text.index("Keys:") < text.index("Output:")
+    assert "Output: 320x240 source" in _report_text()
+    assert "Output: 384x240 source (16:10)" in _report_text(widescreen="16:10")
+    authentic = _report_text(modern=False, **_DISPLAY)
+    assert "Output: 320x240 source, fullscreen" in authentic
