@@ -31,7 +31,7 @@ needs_sdl2 = pytest.mark.skipif(not _SDL2_AVAILABLE, reason="SDL2 not installed"
 class _FakeWindow:
     """Records presented frames and polls a scripted keyboard, no real SDL2."""
 
-    def __init__(self, source_size, surface_size):
+    def __init__(self, source_size, surface_size, **_window_kwargs):
         self.source_size = source_size
         self.surface_size = surface_size
         self.layout = sdl_window.plan_layout(source_size, surface_size)
@@ -61,7 +61,7 @@ class _FakeWindow:
 class _MissingSDL2Window:
     """A Window that fails at construction exactly like a missing system lib."""
 
-    def __init__(self, source_size, surface_size):
+    def __init__(self, source_size, surface_size, **_window_kwargs):
         raise SDL2MissingError(MISSING_SDL2_MESSAGE)
 
 
@@ -115,8 +115,8 @@ def test_play_presents_exactly_seconds_times_60_frames(tmp_path, monkeypatch, ca
     created: list = []
 
     class RecordingWindow(_FakeWindow):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             created.append(self)
 
     monkeypatch.setattr(cli, "Window", RecordingWindow)
@@ -195,8 +195,8 @@ def test_play_quits_on_esc_signal(tmp_path, monkeypatch) -> None:
     created: list = []
 
     class QuitWindow(_FakeWindow):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             created.append(self)
 
         def poll_input(self):

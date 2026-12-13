@@ -17,8 +17,8 @@ from tests.unit.test_cli_play import _FakeWindow
 
 def _window_class(created: list, *, quit_at=None, raise_at=None, hook=None):
     class W(_FakeWindow):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             created.append(self)
 
         def poll_input(self):
