@@ -75,6 +75,13 @@ SDL_SCALE_MODE_LINEAR = 1
 #: SDL_PACKEDLAYOUT_565, 16, 2)`` == 0x15151002.  ``B5G6R5``: the same word
 #: layout as :func:`lomax_modern.engine.render.pack_rgb565`.
 SDL_PIXELFORMAT_RGB565 = 0x15151002
+#: ``SDL_PIXELFORMAT_ARGB8888`` (bytes B, G, R, A on little-endian): the
+#: scanline overlay texture.
+SDL_PIXELFORMAT_ARGB8888 = 0x16362004
+#: ``SDL_BLENDMODE_BLEND`` (``SDL_SetTextureBlendMode``).
+SDL_BLENDMODE_BLEND = 1
+#: Alpha of a darkened scanline row (black at ~38 % opacity).
+SCANLINE_ALPHA = 0x60
 
 SDL_QUIT = 0x100
 SDL_KEYDOWN = 0x300
@@ -161,6 +168,9 @@ class _SDL2:
         if hasattr(lib, "SDL_SetTextureScaleMode"):
             lib.SDL_SetTextureScaleMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
             lib.SDL_SetTextureScaleMode.restype = ctypes.c_int
+        if hasattr(lib, "SDL_SetTextureBlendMode"):
+            lib.SDL_SetTextureBlendMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            lib.SDL_SetTextureBlendMode.restype = ctypes.c_int
         lib.SDL_RenderPresent.argtypes = [ctypes.c_void_p]
         lib.SDL_RenderPresent.restype = None
         lib.SDL_PollEvent.argtypes = [ctypes.c_void_p]
@@ -294,6 +304,13 @@ class _SDL2:
         finally:
             self._lib.SDL_SetHint(b"SDL_RENDER_SCALE_QUALITY", b"nearest")
         return handle
+
+    def set_texture_blend(self, texture: int) -> None:
+        """Alpha-blend ``texture`` when copied (``SDL_BLENDMODE_BLEND``)."""
+        self._check(
+            "SDL_SetTextureBlendMode",
+            self._lib.SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND),
+        )
 
     def set_render_target(self, renderer: int, texture: int | None) -> None:
         self._check("SDL_SetRenderTarget", self._lib.SDL_SetRenderTarget(renderer, texture))
@@ -498,6 +515,45 @@ def clamp_to_display(
     return (min(size[0], display[0]), min(size[1], display[1]))
 
 
+def scanline_rows(k: int) -> tuple[int, ...]:
+    """Rows within each ``k``-row period that the overlay darkens.
+
+    The last row of every source pixel's ``k`` output rows; none below 3x,
+    where a dark row would be a third or more of the picture.
+    """
+    return (k - 1,) if k >= 3 else ()
+
+
+def scanline_scale(source_size: tuple[int, int], rect_size: tuple[int, int]) -> int | None:
+    """The integer scale ``k >= 3`` when ``rect_size`` is exactly ``source * k``."""
+    sw, sh = source_size
+    rw, rh = rect_size
+    if sw <= 0 or sh <= 0 or rw % sw or rh % sh or rw // sw != rh // sh:
+        return None
+    k = rw // sw
+    return k if k >= 3 else None
+
+
+def scanline_refusal(source_size: tuple[int, int], rect_size: tuple[int, int]) -> str | None:
+    """Why scanlines cannot be drawn on this rect, or ``None`` when they can."""
+    if scanline_scale(source_size, rect_size) is not None:
+        return None
+    sw, sh = source_size
+    rw, rh = rect_size
+    if sw <= 0 or sh <= 0 or rw % sw or rh % sh or rw // sw != rh // sh:
+        scale = rw / sw if sw > 0 else 0.0
+        return f"non-integer scale {scale:.2f}x (needs an integer window scale; it would moiré)"
+    return f"{rw // sw}x (needs an integer scale of 3 or more)"
+
+
+def scanline_mask(width: int, height: int, k: int) -> bytes:
+    """``ARGB8888`` overlay pixels: darkened rows black at ``SCANLINE_ALPHA``, rest clear."""
+    clear = bytes(width * 4)
+    dark = bytes((0, 0, 0, SCANLINE_ALPHA)) * width
+    rows = frozenset(scanline_rows(k))
+    return b"".join(dark if k > 0 and y % k in rows else clear for y in range(height))
+
+
 def _decode_key_event(raw: bytes) -> tuple[int, int, int]:
     """``(event_type, key_sym, repeat)`` from a 56-byte ``SDL_Event``.
 
@@ -631,6 +687,11 @@ class Window:
     filter_mode = "nearest"
     _target: int | None = None
     _target_size: tuple[int, int] | None = None
+    #: Scanline overlay (``play --scanlines``): on/off, its texture and size.
+    scanlines = False
+    _overlay: int | None = None
+    _overlay_size: tuple[int, int] | None = None
+    _scan_refusal: str | None = None
 
     def __init__(
         self,
@@ -643,10 +704,12 @@ class Window:
         scale_mode: int | str = "auto",
         fullscreen: bool = False,
         filter_mode: str = "nearest",
+        scanlines: bool = False,
     ) -> None:
         if filter_mode not in ("nearest", "sharp"):
             raise ValueError(f"unknown filter mode: {filter_mode!r}")
         self.filter_mode = filter_mode
+        self.scanlines = bool(scanlines)
         self.resizable = resizable
         self.fullscreen = fullscreen
         self.scale_mode = scale_mode
@@ -654,6 +717,9 @@ class Window:
         self.surface_size = (int(surface_size[0]), int(surface_size[1]))
         self._target: int | None = None
         self._target_size: tuple[int, int] | None = None
+        self._overlay: int | None = None
+        self._overlay_size: tuple[int, int] | None = None
+        self._scan_refusal: str | None = None
         self.layout = plan_layout(self.source_size, self.surface_size)
         if self.filter_mode == "sharp":
             self._sharp = plan_sharp_layout(self.source_size, self.surface_size, self.scale_mode)
@@ -709,6 +775,7 @@ class Window:
         )
         if self.filter_mode == "sharp":
             self._sync_target()
+        self._sync_overlay()
 
     @staticmethod
     def _sharp_as_layout(plan: SharpLayout) -> Layout:
@@ -771,6 +838,8 @@ class Window:
         else:
             self._sdl.render_clear(self._renderer)
             self._sdl.render_copy(self._renderer, self._texture, self._dst_rect)
+        if self._overlay is not None:
+            self._sdl.render_copy(self._renderer, self._overlay, self._dst_rect)
         self._sdl.render_present(self._renderer)
         if self.perf is not None:
             self.perf.lap("flip")
@@ -791,6 +860,48 @@ class Window:
         )
         if self.filter_mode == "sharp":
             self._sync_target()
+        self._sync_overlay()
+
+    def _sync_overlay(self) -> None:
+        """Create / resize / destroy the scanline overlay for the final dst rect.
+
+        Never raises: a refused or failed overlay prints one stderr line per
+        transition and leaves the picture unchanged.
+        """
+        if not self.scanlines:
+            return
+        size = (self.layout.width, self.layout.height)
+        reason = scanline_refusal(self.source_size, size)
+        if reason is not None:
+            self._drop_overlay()
+            if reason != self._scan_refusal:
+                print(f"play: --scanlines refused at {reason}; overlay off", file=sys.stderr)
+            self._scan_refusal = reason
+            return
+        self._scan_refusal = None
+        if self._overlay is not None and self._overlay_size == size:
+            return
+        self._drop_overlay()
+        k = scanline_scale(self.source_size, size)
+        sdl = self._sdl
+        try:
+            overlay = sdl.create_texture(self._renderer, SDL_PIXELFORMAT_ARGB8888, *size)
+            self._overlay = overlay
+            sdl.set_texture_blend(overlay)
+            mask = scanline_mask(size[0], size[1], k or 0)
+            sdl.update_texture(overlay, ctypes.create_string_buffer(mask, len(mask)), size[0] * 4)
+        except SDL2Error as exc:
+            self._drop_overlay()
+            self.scanlines = False
+            print(f"play: --scanlines unavailable on this renderer ({exc}); overlay off", file=sys.stderr)
+            return
+        self._overlay_size = size
+
+    def _drop_overlay(self) -> None:
+        if self._overlay is not None:
+            self._sdl.destroy_texture(self._overlay)
+        self._overlay = None
+        self._overlay_size = None
 
     def _toggle_fullscreen(self) -> None:
         self.fullscreen = not self.fullscreen
@@ -856,6 +967,7 @@ class Window:
 
     def close(self) -> None:
         sdl = self._sdl
+        self._drop_overlay()
         if self._target is not None:
             sdl.destroy_texture(self._target)
             self._target = None
