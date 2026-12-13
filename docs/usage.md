@@ -193,7 +193,7 @@ Music comes from **your own** `Lomax.cue`/`.bin` disc image (the CD-audio tracks
 ```bash
 lomax-modern cdinfo --cd-image /path/to/Lomax.cue          # list the tracks
 lomax-modern cdinfo --levels --game-dir "/path/to/Lomax"   # level -> track table
-lomax-modern play "/path/to/Lomax" --cd-image /path/to/Lomax.cue
+lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/Lomax.cue
 ```
 
 - **Default: on** when a disc image is found. `play` loops the track named by the
@@ -223,8 +223,8 @@ If `play` is slow or stutters, measure it. The `fps=` in the window title covers
 the last interval only; the mean of the whole run is in the final `play:` line.
 
 ```sh
-lomax-modern play "$LOMAX_GAME_DIR" --perf
-lomax-modern play "$LOMAX_GAME_DIR" --perf-out /tmp/play.prof --perf-seconds 20
+lomax-modern play "$LOMAX_GAME_DIR" --section 0 --sublevel 0 --perf
+lomax-modern play "$LOMAX_GAME_DIR" --section 0 --sublevel 0 --perf-out /tmp/play.prof --perf-seconds 20
 python3 scripts/bench_play.py "$LOMAX_GAME_DIR" --ticks 600   # headless, from a checkout
 ```
 

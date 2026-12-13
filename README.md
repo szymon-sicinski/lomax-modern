@@ -56,7 +56,7 @@ git clone https://github.com/szymon-sicinski/lomax-modern.git
 cd lomax-modern
 python3 -m venv .venv && . .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e .
-lomax-modern launcher    # or: lomax-modern play "/path/to/Lomax" --cd-image /path/to/Lomax.cue
+lomax-modern launcher    # or: lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/Lomax.cue
 ```
 
 From source, sound needs the SDL2 and SDL2_mixer libraries on your system
@@ -97,7 +97,7 @@ options and the full list of settings are in [docs/usage.md](docs/usage.md).
 |---|---|
 | No sound | The launcher's status lines say why. Check that the game folder has `SFX/` and, from source, that SDL2_mixer is installed. |
 | No music | Music needs your disc image. Pick the `.cue` file in the launcher, or set `LOMAX_CD_IMAGE`. Otherwise the game looks for a `.cue` in the game folder, its parent folder and a sibling folder named `Game files`. The `.bin` must sit where the `.cue` says. |
-| The window does not open | Run `lomax-modern play "<game folder>"` in a terminal and read the message it prints. A folder without `WORLDS/` is refused. |
+| The window does not open | Run `lomax-modern play "<game folder>" --section 0 --sublevel 0` in a terminal and read the message it prints. A folder without `WORLDS/` is refused. |
 | Low frame rate | Add `--perf`. It prints timings once a second; paste them into a bug report. |
 | A key does nothing | Add `--debug-input`. It prints every key it sees; paste those lines into a bug report. |
 | The launcher says tkinter is missing | Install it (`python3-tkinter` or `python3-tk`), or skip the launcher and use `lomax-modern play`. The downloaded builds carry their own copy. |

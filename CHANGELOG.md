@@ -6,6 +6,11 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- README and `docs/usage.md` `play` examples now pass `--section 0 --sublevel 0`; bare `play` starts VILLAGE, not the demo level.
+- `launcher --report` says `SDL2 bundled` in a frozen build instead of `SDL2 no (bundled)`.
+
 ## [0.5.0-rc.1] - 2026-12-12
 
 ### Added
