@@ -1291,6 +1291,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and getattr(args, "filter", None) == "sharp":
         print("error: --authentic cannot be combined with --filter sharp", file=sys.stderr)
         return 2
+    if args.modern is False and getattr(args, "scanlines", False):
+        print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
+        return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
@@ -1476,6 +1479,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             scale_mode=scale_mode,
             fullscreen=bool(getattr(args, "fullscreen", False)),
             filter_mode=getattr(args, "filter", None) or "nearest",
+            scanlines=bool(getattr(args, "scanlines", False)),
         )
     except SDL2MissingError as exc:
         print(str(exc))
@@ -2245,6 +2249,14 @@ def build_parser() -> argparse.ArgumentParser:
             "window scaling filter: nearest (default) or sharp (sharp-bilinear: smooths "
             "non-integer window fits and keeps the dither; not with --authentic). "
             "epx-aa stays present-only"
+        ),
+    )
+    p_play.add_argument(
+        "--scanlines",
+        action="store_true",
+        help=(
+            "darken one output row per source row; integer window scale of 3x or more "
+            "only (refused with a note otherwise); off by default; not with --authentic"
         ),
     )
     p_play.add_argument(
