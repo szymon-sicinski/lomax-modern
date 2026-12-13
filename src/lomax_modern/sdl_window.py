@@ -22,10 +22,12 @@ from __future__ import annotations
 
 import ctypes
 import ctypes.util
+import math
 import struct
 import sys
 import time
 from dataclasses import dataclass
+from fractions import Fraction
 from typing import Callable, Iterable, Iterator
 
 from . import _sdl_lib, scaler
@@ -64,6 +66,10 @@ SDL_WINDOWPOS_CENTERED = 0x2FFF0000
 SDL_RENDERER_SOFTWARE = 0x00000001
 SDL_RENDERER_ACCELERATED = 0x00000002
 SDL_TEXTUREACCESS_STREAMING = 1
+SDL_TEXTUREACCESS_TARGET = 2
+#: ``SDL_ScaleMode`` (``SDL_SetTextureScaleMode``, SDL >= 2.0.12).
+SDL_SCALE_MODE_NEAREST = 0
+SDL_SCALE_MODE_LINEAR = 1
 
 #: ``SDL_DEFINE_PIXELFORMAT(SDL_PIXELTYPE_PACKED16, SDL_PACKEDORDER_XRGB,
 #: SDL_PACKEDLAYOUT_565, 16, 2)`` == 0x15151002.  ``B5G6R5``: the same word
@@ -150,6 +156,11 @@ class _SDL2:
         lib.SDL_RenderClear.restype = ctypes.c_int
         lib.SDL_RenderCopy.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
         lib.SDL_RenderCopy.restype = ctypes.c_int
+        lib.SDL_SetRenderTarget.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        lib.SDL_SetRenderTarget.restype = ctypes.c_int
+        if hasattr(lib, "SDL_SetTextureScaleMode"):
+            lib.SDL_SetTextureScaleMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            lib.SDL_SetTextureScaleMode.restype = ctypes.c_int
         lib.SDL_RenderPresent.argtypes = [ctypes.c_void_p]
         lib.SDL_RenderPresent.restype = None
         lib.SDL_PollEvent.argtypes = [ctypes.c_void_p]
@@ -253,13 +264,39 @@ class _SDL2:
             raise SDL2Error(f"SDL_CreateRenderer: {self.error()}")
         return handle
 
-    def create_texture(self, renderer: int, pixel_format: int, width: int, height: int) -> int:
-        handle = self._lib.SDL_CreateTexture(
-            renderer, pixel_format, SDL_TEXTUREACCESS_STREAMING, width, height
-        )
-        if not handle:
-            raise SDL2Error(f"SDL_CreateTexture: {self.error()}")
+    #: How the last texture's filter was set: ``"texture"`` (per-texture call,
+    #: SDL >= 2.0.12) or ``"hint"`` (creation-time hint, older SDL).
+    scale_mode_path = "hint"
+
+    def create_texture(
+        self,
+        renderer: int,
+        pixel_format: int,
+        width: int,
+        height: int,
+        *,
+        target: bool = False,
+        linear: bool = False,
+    ) -> int:
+        # Old SDL reads the hint at creation; newer SDL also gets the explicit call.
+        self._lib.SDL_SetHint(b"SDL_RENDER_SCALE_QUALITY", b"linear" if linear else b"nearest")
+        access = SDL_TEXTUREACCESS_TARGET if target else SDL_TEXTUREACCESS_STREAMING
+        try:
+            handle = self._lib.SDL_CreateTexture(renderer, pixel_format, access, width, height)
+            if not handle:
+                raise SDL2Error(f"SDL_CreateTexture: {self.error()}")
+            if hasattr(self._lib, "SDL_SetTextureScaleMode"):
+                self.scale_mode_path = "texture"
+                mode = SDL_SCALE_MODE_LINEAR if linear else SDL_SCALE_MODE_NEAREST
+                self._lib.SDL_SetTextureScaleMode(handle, mode)
+            else:
+                self.scale_mode_path = "hint"
+        finally:
+            self._lib.SDL_SetHint(b"SDL_RENDER_SCALE_QUALITY", b"nearest")
         return handle
+
+    def set_render_target(self, renderer: int, texture: int | None) -> None:
+        self._check("SDL_SetRenderTarget", self._lib.SDL_SetRenderTarget(renderer, texture))
 
     # -- per-frame -----------------------------------------------------------
 
@@ -269,11 +306,9 @@ class _SDL2:
     def render_clear(self, renderer: int) -> None:
         self._check("SDL_RenderClear", self._lib.SDL_RenderClear(renderer))
 
-    def render_copy(self, renderer: int, texture: int, dst_rect: "SDL_Rect") -> None:
-        self._check(
-            "SDL_RenderCopy",
-            self._lib.SDL_RenderCopy(renderer, texture, None, ctypes.byref(dst_rect)),
-        )
+    def render_copy(self, renderer: int, texture: int, dst_rect: SDL_Rect | None) -> None:
+        dst = None if dst_rect is None else ctypes.byref(dst_rect)
+        self._check("SDL_RenderCopy", self._lib.SDL_RenderCopy(renderer, texture, None, dst))
 
     def render_present(self, renderer: int) -> None:
         self._lib.SDL_RenderPresent(renderer)
@@ -410,6 +445,47 @@ def plan_resize_layout(
         y=fit.offset_y,
         width=fit.content_width,
         height=fit.content_height,
+    )
+
+
+@dataclass(frozen=True)
+class SharpLayout:
+    """Sharp-bilinear plan: integer ``prescale`` then a linear pass to the rect."""
+
+    prescale: int
+    x: int
+    y: int
+    width: int
+    height: int
+    linear_pass: bool
+
+
+def plan_sharp_layout(
+    source_size: tuple[int, int],
+    window_size: tuple[int, int],
+    scale_mode: int | str = "auto",
+) -> SharpLayout:
+    """Fractional fit of the source in the window plus its integer prescale.
+
+    Exact (``Fraction``) math; never raises.  ``scale_mode`` an int N caps the
+    scale at N.  ``linear_pass`` is False exactly when the fit is an integer.
+    """
+    w = max(1, int(source_size[0]))
+    h = max(1, int(source_size[1]))
+    win_w, win_h = int(window_size[0]), int(window_size[1])
+    s = min(Fraction(win_w, w), Fraction(win_h, h))
+    if isinstance(scale_mode, int) and not isinstance(scale_mode, bool) and scale_mode > 0:
+        s = min(s, Fraction(scale_mode))
+    rect_w = max(1, math.floor(w * s))
+    rect_h = max(1, math.floor(h * s))
+    prescale = max(1, math.floor(s))
+    return SharpLayout(
+        prescale=prescale,
+        x=(win_w - rect_w) // 2,
+        y=(win_h - rect_h) // 2,
+        width=rect_w,
+        height=rect_h,
+        linear_pass=(rect_w, rect_h) != (w * prescale, h * prescale),
     )
 
 
@@ -551,6 +627,10 @@ class Window:
     resizable = False
     #: True while the window is in desktop fullscreen (F11 toggles).
     fullscreen = False
+    #: ``"nearest"`` or ``"sharp"`` (sharp-bilinear via a prescale target).
+    filter_mode = "nearest"
+    _target: int | None = None
+    _target_size: tuple[int, int] | None = None
 
     def __init__(
         self,
@@ -562,13 +642,22 @@ class Window:
         resizable: bool = False,
         scale_mode: int | str = "auto",
         fullscreen: bool = False,
+        filter_mode: str = "nearest",
     ) -> None:
+        if filter_mode not in ("nearest", "sharp"):
+            raise ValueError(f"unknown filter mode: {filter_mode!r}")
+        self.filter_mode = filter_mode
         self.resizable = resizable
         self.fullscreen = fullscreen
         self.scale_mode = scale_mode
         self.source_size = (int(source_size[0]), int(source_size[1]))
         self.surface_size = (int(surface_size[0]), int(surface_size[1]))
+        self._target: int | None = None
+        self._target_size: tuple[int, int] | None = None
         self.layout = plan_layout(self.source_size, self.surface_size)
+        if self.filter_mode == "sharp":
+            self._sharp = plan_sharp_layout(self.source_size, self.surface_size, self.scale_mode)
+            self.layout = self._sharp_as_layout(self._sharp)
         self._sdl = load_sdl2(finder)
         self._byte_count = self.source_size[0] * self.source_size[1] * 2
         self._pixels = ctypes.create_string_buffer(self._byte_count)
@@ -596,7 +685,15 @@ class Window:
             target = clamp_to_display(self.surface_size, display)
         if target != self.surface_size:
             self.surface_size = target
-            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
+            if self.filter_mode == "sharp":
+                self._sharp = plan_sharp_layout(
+                    self.source_size, self.surface_size, self.scale_mode
+                )
+                self.layout = self._sharp_as_layout(self._sharp)
+            else:
+                self.layout = plan_resize_layout(
+                    self.source_size, self.surface_size, self.scale_mode
+                )
         self._window = sdl.create_window(
             self._title,
             *self.surface_size,
@@ -610,6 +707,51 @@ class Window:
         self._dst_rect = SDL_Rect(
             self.layout.x, self.layout.y, self.layout.width, self.layout.height
         )
+        if self.filter_mode == "sharp":
+            self._sync_target()
+
+    @staticmethod
+    def _sharp_as_layout(plan: SharpLayout) -> Layout:
+        return Layout(
+            scale=plan.prescale, x=plan.x, y=plan.y, width=plan.width, height=plan.height
+        )
+
+    def _sync_target(self) -> None:
+        """Create / resize / destroy the prescale target to match ``self._sharp``.
+
+        On ``SDL2Error`` falls back to nearest geometry (one stderr line).
+        """
+        sdl = self._sdl
+        plan = self._sharp
+        needed = (
+            (self.source_size[0] * plan.prescale, self.source_size[1] * plan.prescale)
+            if plan.linear_pass
+            else None
+        )
+        if needed == self._target_size:
+            return
+        if self._target is not None:
+            sdl.destroy_texture(self._target)
+            self._target = None
+            self._target_size = None
+        if needed is None:
+            return
+        try:
+            self._target = sdl.create_texture(
+                self._renderer, SDL_PIXELFORMAT_RGB565, *needed, target=True, linear=True
+            )
+        except SDL2Error as exc:
+            print(
+                f"play: --filter sharp unavailable on this renderer ({exc}); using nearest",
+                file=sys.stderr,
+            )
+            self.filter_mode = "nearest"
+            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
+            self._dst_rect = SDL_Rect(
+                self.layout.x, self.layout.y, self.layout.width, self.layout.height
+            )
+            return
+        self._target_size = needed
 
     def present(self, frame: object) -> None:
         """Upload one ``B5G6R5`` frame and blit it to the letterboxed rect."""
@@ -620,8 +762,15 @@ class Window:
         self._sdl.update_texture(self._texture, self._pixels, self.source_size[0] * 2)
         if self.perf is not None:
             self.perf.lap("upload")
-        self._sdl.render_clear(self._renderer)
-        self._sdl.render_copy(self._renderer, self._texture, self._dst_rect)
+        if self._target is not None:
+            self._sdl.set_render_target(self._renderer, self._target)
+            self._sdl.render_copy(self._renderer, self._texture, None)
+            self._sdl.set_render_target(self._renderer, None)
+            self._sdl.render_clear(self._renderer)
+            self._sdl.render_copy(self._renderer, self._target, self._dst_rect)
+        else:
+            self._sdl.render_clear(self._renderer)
+            self._sdl.render_copy(self._renderer, self._texture, self._dst_rect)
         self._sdl.render_present(self._renderer)
         if self.perf is not None:
             self.perf.lap("flip")
@@ -632,10 +781,16 @@ class Window:
             return
         width, height = struct.unpack_from("<ii", raw, _WINDOW_DATA_OFFSET)
         self.surface_size = (width, height)
-        self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
+        if self.filter_mode == "sharp":
+            self._sharp = plan_sharp_layout(self.source_size, self.surface_size, self.scale_mode)
+            self.layout = self._sharp_as_layout(self._sharp)
+        else:
+            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
         self._dst_rect = SDL_Rect(
             self.layout.x, self.layout.y, self.layout.width, self.layout.height
         )
+        if self.filter_mode == "sharp":
+            self._sync_target()
 
     def _toggle_fullscreen(self) -> None:
         self.fullscreen = not self.fullscreen
@@ -701,6 +856,10 @@ class Window:
 
     def close(self) -> None:
         sdl = self._sdl
+        if self._target is not None:
+            sdl.destroy_texture(self._target)
+            self._target = None
+            self._target_size = None
         if self._texture is not None:
             sdl.destroy_texture(self._texture)
             self._texture = None

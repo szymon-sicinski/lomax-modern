@@ -79,6 +79,8 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Fullscreen | `F11` (or `play --fullscreen`) |
 | Quit | Esc |
 
+`play --filter sharp` smooths non-integer window fits (sharp-bilinear); not with `--authentic`.
+
 `--keys original` (or the "original" key layout in the launcher) switches to
 the retail layout: arrows to move, climb and duck, `W` to jump, and the same
 keys for the rest.
