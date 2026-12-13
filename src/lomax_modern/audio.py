@@ -330,6 +330,7 @@ class SoundMixer:
         scroll: tuple[int, int] = (0, 0),
         hero_x: int = 0,
         fade: int = 0,
+        view_w: int = 320,
     ) -> int | None:
         """Play one event; the channel used, or ``None`` when nothing plays."""
         rec = sound_record(event.id)
@@ -342,7 +343,7 @@ class SoundMixer:
             return None
         xy = None if event.x is None or event.y is None else (event.x, event.y)
         result = sound_volume_pan(
-            event.id, xy, plane_depth, scroll, hero_x, fade, self.master
+            event.id, xy, plane_depth, scroll, hero_x, fade, self.master, view_w
         )
         if result is None:
             return None
@@ -403,7 +404,8 @@ def playback_context(state: object) -> dict:
     hero_x = int(player.x + player.width / 2)
     entry = getattr(state, "entry", None)
     fade = entry.fade if entry is not None else 0
-    return {"scroll": scroll, "hero_x": hero_x, "fade": fade}
+    view_w = getattr(state, "view_w", 320)
+    return {"scroll": scroll, "hero_x": hero_x, "fade": fade, "view_w": view_w}
 
 
 # -- SDL2_mixer through ctypes ----------------------------------------------

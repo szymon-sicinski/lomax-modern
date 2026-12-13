@@ -113,6 +113,9 @@ class HudPart:
     #: draw); ``optional_clips`` = further clips ``clip_of`` may choose, same rule.
     optional: bool = False
     optional_clips: tuple[str, ...] = ()
+    #: Screen anchor [M, widescreen]: ``"left"`` (offset 0), ``"centre"``
+    #: (``(W - 320) // 2``) or ``"right"`` (``W - 320``).  At 320 every offset is 0.
+    anchor: str = "left"
 
 
 @dataclass(frozen=True)
@@ -126,6 +129,20 @@ class HudElement:
     #: Grade of the meaning, always ``[H]`` here: positions are [V], names [H].
     grade: str = "[H]"
     note: str = ""
+
+
+#: The layout width the origins below are authored for.
+DESIGN_W = 320
+
+
+def anchor_offset(anchor: str, view_w: int) -> int:
+    """x shift of a part anchored ``left`` / ``centre`` / ``right`` in a ``view_w`` view."""
+    extra = max(0, view_w - DESIGN_W)
+    if anchor == "centre":
+        return extra // 2
+    if anchor == "right":
+        return extra
+    return 0
 
 
 # Pose = run of keyframes closed by a 0x80-flagged one (§2.6.2 d); every other
@@ -220,7 +237,7 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
         "lemmings",
         True,
         (
-            HudPart(1, "Display.KLEI", "digits", (138, 41), (133, 41), _freed),
+            HudPart(1, "Display.KLEI", "digits", (138, 41), (133, 41), _freed, anchor="centre"),
             HudPart(
                 4,
                 "Display.EINS",
@@ -229,6 +246,7 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 stacked=True,
                 vflip_layers=frozenset({1}),
                 bonus_layers=frozenset({0}),
+                anchor="centre",
             ),
             HudPart(
                 5,
@@ -238,8 +256,16 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 pose=_helmet_pose,
                 when=_spare_helmet,
                 optional=True,
+                anchor="centre",
             ),
-            HudPart(6, "Display.DREI", "sprite", (130, 51), pose_of=_thumbs_up),
+            HudPart(
+                6,
+                "Display.DREI",
+                "sprite",
+                (130, 51),
+                pose_of=_thumbs_up,
+                anchor="centre",
+            ),
         ),
         _freed,
         note="figure Display.DREI pose 0 (pose 1, the thumbs-up, while the flash timer runs) + freed count + box Display.EINS "
@@ -251,8 +277,10 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
         "coins",
         True,
         (
-            HudPart(2, "Display.KLEI", "digits", (184, 41), (179, 41), _coins),
-            HudPart(7, "Display.VIER", "sprite", (190, 51), pose=_spin),
+            HudPart(
+                2, "Display.KLEI", "digits", (184, 41), (179, 41), _coins, anchor="centre"
+            ),
+            HudPart(7, "Display.VIER", "sprite", (190, 51), pose=_spin, anchor="centre"),
         ),
         _coins,
         note="spinning coin Display.VIER + count (mod 100)",
@@ -261,8 +289,10 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
         "lives",
         True,
         (
-            HudPart(3, "Display.GROS", "digits", (285, 43), (278, 43), _lives),
-            HudPart(8, "Display.ZWEI", "sprite", (295, 51)),
+            HudPart(
+                3, "Display.GROS", "digits", (285, 43), (278, 43), _lives, anchor="right"
+            ),
+            HudPart(8, "Display.ZWEI", "sprite", (295, 51), anchor="right"),
         ),
         _lives,
         note="face Display.ZWEI (meaning [H]) + life count (mod 100)",
@@ -402,12 +432,15 @@ class Hud:
             clip = self.clips.get(key)
             if clip is None:
                 continue
+            off = anchor_offset(part.anchor, vw)
+            origin = (part.origin[0] + off, part.origin[1])
             if part.kind == "digits":
                 assert part.source is not None
                 tens, units = digits(part.source(state))
                 if tens is not None and part.tens_origin is not None:
-                    self._blit(pix, vw, vh, clip, tens, part.tens_origin, False, False)
-                self._blit(pix, vw, vh, clip, units, part.origin, False, False)
+                    tens_origin = (part.tens_origin[0] + off, part.tens_origin[1])
+                    self._blit(pix, vw, vh, clip, tens, tens_origin, False, False)
+                self._blit(pix, vw, vh, clip, units, origin, False, False)
             else:
                 self._blit(
                     pix,
@@ -415,7 +448,7 @@ class Hud:
                     vh,
                     clip,
                     part.pose_of(state) if part.pose_of is not None else part.pose(tick),
-                    part.origin,
+                    origin,
                     part.dim_of(state) if part.dim_of is not None else part.dim,
                     part.stacked,
                     part.vflip_layers,
