@@ -230,11 +230,11 @@ def test_keymap_for() -> None:
 def test_controls_hint() -> None:
     assert controls_hint("default") == (
         "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
-        "Right Ctrl run, Down/S duck, Up/W climb rope, Esc quit"
+        "Right Ctrl run, Down/S duck, Up/W climb rope, F11 fullscreen, Esc quit"
     )
     assert controls_hint("original") == (
         "controls (original layout): arrows move, W jump (again in air = SPIN), "
-        "E throw helmet, Right Ctrl run, Down duck, Up climb rope, Esc quit"
+        "E throw helmet, Right Ctrl run, Down duck, Up climb rope, F11 fullscreen, Esc quit"
     )
     with pytest.raises(ValueError):
         controls_hint("junk")

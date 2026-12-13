@@ -76,6 +76,7 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Duck | Down arrow, or `S` |
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |
+| Fullscreen | `F11` (or `play --fullscreen`) |
 | Quit | Esc |
 
 `--keys original` (or the "original" key layout in the launcher) switches to
