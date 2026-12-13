@@ -776,6 +776,27 @@ def _parse_play_scale(text: str) -> int | str:
     return value
 
 
+#: ``play --widescreen`` presets (source width at 240 rows) and the free-form range.
+_WIDESCREEN_PRESETS = {"16:9": 426, "16:10": 384}
+_WIDESCREEN_MIN, _WIDESCREEN_MAX = 320, 512
+
+
+def parse_widescreen(text: str) -> int:
+    """Parse ``play --widescreen``: ``16:9`` (426), ``16:10`` (384) or N (320..512, step 16)."""
+    if text in _WIDESCREEN_PRESETS:
+        return _WIDESCREEN_PRESETS[text]
+    accepted = (
+        f"16:9, 16:10 or a width {_WIDESCREEN_MIN}..{_WIDESCREEN_MAX} that is a multiple of 16"
+    )
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid widescreen {text!r}: use {accepted}") from None
+    if not _WIDESCREEN_MIN <= value <= _WIDESCREEN_MAX or value % 16:
+        raise argparse.ArgumentTypeError(f"invalid widescreen {text!r}: use {accepted}")
+    return value
+
+
 class _Given(argparse._StoreAction):
     """Store the value and record that the option was given explicitly."""
 
@@ -1294,6 +1315,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and getattr(args, "scanlines", False):
         print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
         return 2
+    widescreen = getattr(args, "widescreen", None)
+    if args.modern is False and widescreen is not None:
+        print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
+        return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
@@ -1349,7 +1374,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     modern = True if args.modern is None else args.modern
     settings = PresentSettings().with_profile(modern)
-    source_size = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    view_w = widescreen if widescreen is not None else VIEWPORT_WIDTH
+    source_size = (view_w, VIEWPORT_HEIGHT)
     surface_size = settings.surface
 
     print(controls_hint(args.keys))
@@ -1415,6 +1441,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 if end_cell[0] is None:
                     end_cell[0] = draw_end_dialog(frame)
                 frame = end_cell[0]
+        if frame.width != window.source_size[0]:
+            window.set_source_size((frame.width, frame.height))
         window.present(frame)
         if poll_cell["quit"]:
             raise _WindowQuit()
@@ -1514,6 +1542,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             perf=perf,
             warm_up=True,
             text_box=resolve_text_box_style(args.modern, args.textbox),
+            view_w=view_w,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -2257,6 +2286,19 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "darken one output row per source row; integer window scale of 3x or more "
             "only (refused with a note otherwise); off by default; not with --authentic"
+        ),
+    )
+    p_play.add_argument(
+        "--widescreen",
+        nargs="?",
+        const=parse_widescreen("16:9"),
+        default=None,
+        type=parse_widescreen,
+        metavar="16:9|16:10|N",
+        help=(
+            "widen the view: 16:9 (426 px, default when bare), 16:10 (384) or a width "
+            "320..512 in steps of 16. A wider window pillarboxes, it never shows more "
+            "world; off by default; not with --authentic"
         ),
     )
     p_play.add_argument(

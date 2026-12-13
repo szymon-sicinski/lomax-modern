@@ -152,6 +152,10 @@ rows is darkened. It only draws at an integer window scale of 3x or more; at any
 other size (for example `--filter sharp` at 4.5x) it prints one `play:` note on
 stderr and leaves the picture alone. Off by default; not with `--authentic`.
 
+`play --widescreen [16:9|16:10|N]` widens the view to 426, 384 or N pixels (320..512, a
+multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
+with `--authentic`.
+
 `--keys original` switches to the retail layout: arrows only to move, climb and
 duck, `W` to jump, `E` to throw, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);

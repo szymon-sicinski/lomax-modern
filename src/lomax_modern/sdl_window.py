@@ -850,6 +850,10 @@ class Window:
             return
         width, height = struct.unpack_from("<ii", raw, _WINDOW_DATA_OFFSET)
         self.surface_size = (width, height)
+        self._relayout()
+
+    def _relayout(self) -> None:
+        """Re-plan the layout for the current source and surface sizes."""
         if self.filter_mode == "sharp":
             self._sharp = plan_sharp_layout(self.source_size, self.surface_size, self.scale_mode)
             self.layout = self._sharp_as_layout(self._sharp)
@@ -861,6 +865,30 @@ class Window:
         if self.filter_mode == "sharp":
             self._sync_target()
         self._sync_overlay()
+
+    def set_source_size(self, size: tuple[int, int]) -> None:
+        """Switch to a new source frame size (a level narrower than the view).
+
+        Recreates the streaming texture and pixel buffer and re-fits the layout
+        to the current surface; the same size is a no-op.
+        """
+        size = (int(size[0]), int(size[1]))
+        if size == self.source_size:
+            return
+        texture = self._sdl.create_texture(self._renderer, SDL_PIXELFORMAT_RGB565, *size)
+        if self._texture is not None:
+            self._sdl.destroy_texture(self._texture)
+        self._texture = texture
+        self.source_size = size
+        self._byte_count = size[0] * size[1] * 2
+        self._pixels = ctypes.create_string_buffer(self._byte_count)
+        # The prescale target and overlay are sized from the old source.
+        if self._target is not None:
+            self._sdl.destroy_texture(self._target)
+            self._target = None
+            self._target_size = None
+        self._drop_overlay()
+        self._relayout()
 
     def _sync_overlay(self) -> None:
         """Create / resize / destroy the scanline overlay for the final dst rect.
