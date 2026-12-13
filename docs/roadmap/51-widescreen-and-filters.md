@@ -81,7 +81,7 @@ the 320 wake windows ("naive") and once with them widened ("windows"). Level 1 i
 | End dialog | `end_dialog.py:189-204` `layout_panel(view_w)`, `scale = max(1, view_w // 320)` | centred in the frame at any width; scale stays 1 below 640 | none | [V], not rendered |
 | Fade / transitions | `entry.py:35` uniform 64-tick fade; `render.py:1019` `apply_fade` | full-frame, width-independent (the original's dissolve tiles are not drawn, [H] already) | none | [V] |
 | Sound pan / falloff | `sound.py:150` `SCREEN_CX = 160` (§2.21.c) | **on-screen sounds go silent on the right 12 %** (§2.5) | `SCREEN_CX = view_w // 2` | [M] |
-| Ambient bands | `critters.py:82,93,117` (birds enter at `plane.x + 320 + 20…51`, bug band −10…330) | birds enter **inside** a 427 view; no bugs spawn in the right 97 px. Already marked "[H] widescreen windows kept at 320" | rebase on the view width | [V] |
+| Ambient bands | `critters.py:82,93,117` (birds enter at `plane.x + 320 + 20…51`, bug band −10…330) | birds enter **inside** a 427 view; no bugs spawn in the right 97 px. Was marked "[H] widescreen windows kept at 320" | rebased on the view width in B4 (FL75): entry `view_w + 20…51`, limit `view_w + 100`, bug band `−10…view_w + 10`; 320 reproduces the original | [V] |
 | Hero look bias | `state.py` `CameraRig` docstring: Page Up/Down bias is not implemented | nothing to widen | none | [V] |
 | Music | CD audio, no x | unaffected | none | [V] |
 | Window / layout | `cli.py:1021,1329` source size; `sdl_window.py` `plan_layout` | the window is created for 320×240 sources; a 427 frame fails `_frame_bytes` (wrong length is an error by design) | pass the viewport through | [V] |
