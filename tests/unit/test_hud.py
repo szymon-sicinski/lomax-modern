@@ -302,7 +302,10 @@ def _extra_sprites() -> tuple[bytes, ...]:
 
 
 def _full_hud(tmp_path: Path) -> Hud:
-    display = (*DISPLAY[:2], (*DISPLAY[2], ("HELM", _kfs(HELM_B, 16))))
+    helm = tuple(
+        (HELM_B + i, 1, 0, i % 2, 0x80 if i % 2 else 0) for i in range(16)
+    )  # 8 poses, each a top layer + a bottom layer closed by 0x80
+    display = (*DISPLAY[:2], (*DISPLAY[2], ("HELM", helm)))
     icons = (
         "Icons",
         0,
@@ -389,6 +392,18 @@ def test_spare_helmet_drawn_only_with_flag_and_pose_follows_tick(
     for tick, pose in ((0, 0), (4, 2), (8, 4), (28, 14), (32, 0)):
         state.tick_count = tick
         assert _px(_draw(hud, state), 160, 51) == 0x1000 + HELM_B + pose
+
+
+def test_spare_helmet_draws_every_layer_of_its_pose(tmp_path: Path) -> None:
+    hud = _full_hud(tmp_path)
+    assert len(hud.clips["Display.HELM"].poses) == 8
+    state = new_game_state(_level(tmp_path))
+    state.spare_helmet = True
+    for phase in range(8):
+        state.tick_count = phase * 4
+        fb = _draw(hud, state)
+        assert _px(fb, 160, 51) == 0x1000 + HELM_B + phase * 2
+        assert _px(fb, 160, 52) == 0x1000 + HELM_B + phase * 2 + 1
 
 
 def test_missing_optional_clips_are_skipped_not_fatal(tmp_path: Path) -> None:

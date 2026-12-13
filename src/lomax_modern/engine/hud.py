@@ -128,6 +128,11 @@ class HudElement:
     note: str = ""
 
 
+# Pose = run of keyframes closed by a 0x80-flagged one (§2.6.2 d); every other
+# HUD clip stays one keyframe per pose.
+RUN_POSE_CLIPS = frozenset({"Display.HELM"})
+
+
 def _spin(tick: int) -> int:
     return (tick >> 2) & 7  # [V] 0x42A601: (+0x80 >> 2) & 7
 
@@ -159,7 +164,9 @@ def _spare_helmet(state: GameState) -> bool:
 
 
 def _helmet_pose(tick: int) -> int:
-    return _spin(tick) * 2  # §2.12.d draw 5: ((tick >> 2) & 7) * 2
+    # §2.12.d draw 5: the original's keyframe ((tick >> 2) & 7) * 2 is the
+    # first keyframe of run (tick >> 2) & 7, so the pose index is the run index.
+    return _spin(tick)
 
 
 def _lives(state: GameState) -> int:
@@ -492,16 +499,24 @@ def _resolve_clip(records, sprites, key: str, keyframe_layer) -> HudClip | None:
     )
     if anim is None or not anim.frames:
         return None
-    layers: list[HudSprite] = []
-    for kf in anim.frames:  # one pose per keyframe [H] (pose index = keyframe)
-        layer = keyframe_layer(sprites, kf)
-        if layer is None:
-            return None
-        dx, dy, pixels = layer
-        layers.append(
-            HudSprite(dx, dy, pixels.width, pixels.height, tuple(pixels.indices))
-        )
-    return HudClip(record_name, tag, tuple((layer,) for layer in layers))
+    groups = (
+        anim_clip.pose_runs(anim.frames)
+        if key in RUN_POSE_CLIPS
+        else [[kf] for kf in anim.frames]  # one pose per keyframe [H]
+    )
+    poses: list[tuple[HudSprite, ...]] = []
+    for group in groups:
+        layers: list[HudSprite] = []
+        for kf in group:
+            layer = keyframe_layer(sprites, kf)
+            if layer is None:
+                return None
+            dx, dy, pixels = layer
+            layers.append(
+                HudSprite(dx, dy, pixels.width, pixels.height, tuple(pixels.indices))
+            )
+        poses.append(tuple(layers))
+    return HudClip(record_name, tag, tuple(poses))
 
 
 def hud_from_world(

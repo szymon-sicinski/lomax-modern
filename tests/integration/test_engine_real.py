@@ -216,3 +216,38 @@ def test_sta2_idle_clip_resolves_from_the_retail_clip_table() -> None:
     player = Player(x=0.0, y=0.0, on_ground=True, idle_clip_tag="STA2", idle_frame=9)
     assert select_clip(player) == ("STA2", 9)
     assert level.clip_pose("STA2", 9) is not None
+
+
+def test_hud_spare_helmet_draws_both_layers_at_every_phase() -> None:
+    """Each of the 8 HELM poses is two stacked layers, so the drawn box is tall."""
+    from lomax_modern.engine import load_level, new_game_state
+    from lomax_modern.engine.hud import load_hud
+    from lomax_modern.renderer import Framebuffer
+
+    worlds = Path(GAME_DIR or "") / "WORLDS"
+    main = worlds / "MAIN.WLD"
+    level_path = worlds / "VILLAGE.WLD"
+    if not main.is_file() or not level_path.is_file():
+        pytest.skip("MAIN.WLD / VILLAGE.WLD not present in this install")
+    hud = load_hud(main)
+    assert hud is not None and "Display.HELM" in hud.clips
+    assert len(hud.clips["Display.HELM"].poses) == 8
+
+    class _Pal:
+        @staticmethod
+        def word(i: int) -> int:
+            return 0x1000 + i + 1  # every index maps to a nonzero word
+
+    state = new_game_state(load_level(level_path))
+    for phase in range(8):
+        state.tick_count = phase * 4
+        drawn = []
+        for flag in (True, False):
+            state.spare_helmet = flag
+            fb = Framebuffer(320, 240, fill=0)
+            hud.draw(fb, state, _Pal())
+            drawn.append(fb.pixels)
+        on, off = drawn
+        rows = [i // 320 for i, (a, b) in enumerate(zip(on, off)) if a != b]
+        assert rows, f"phase {phase}: nothing drawn"
+        assert max(rows) - min(rows) + 1 >= 20, f"phase {phase}: height too small"
