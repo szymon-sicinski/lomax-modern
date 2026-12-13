@@ -7,6 +7,7 @@ must never leave the user's machine, and never enter this repository.
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,9 +111,18 @@ def find_world_files(game_dir: str | Path) -> list[Path]:
     root = Path(game_dir)
     if not root.is_dir():
         return []
-    return sorted(p for p in root.rglob("*.WLD") if p.is_file()) + sorted(
+    found = sorted(p for p in root.rglob("*.WLD") if p.is_file()) + sorted(
         p for p in root.rglob("*.wld") if p.is_file()
     )
+    # Case-insensitive filesystems return the same files for both globs.
+    seen: set[str] = set()
+    unique: list[Path] = []
+    for p in found:
+        key = os.path.normcase(str(p))
+        if key not in seen:
+            seen.add(key)
+            unique.append(p)
+    return unique
 
 
 def format_report(reports: list[EntryReport], worlds: list[Path]) -> str:

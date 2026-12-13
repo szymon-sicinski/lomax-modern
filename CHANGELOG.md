@@ -6,24 +6,19 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Added
-
-- FL63: `play` shows an end-of-demo dialog 2 s after the level is completed (any key closes the window); `--no-end-dialog` restores the old run-until-Esc behaviour.
-- FL58 (§2.18): a readable wizard text box for the modern profile (dark panel, outlined off-white glyphs, 3 px more padding, 10 px line pitch), selected by `--textbox {original,readable}` on `play`, `window`, `slice` and `present`; `--authentic` keeps the original look. `slice` prints a `lorock: box ...` line.
-
-### Research
-
-- **`Thief` with an empty purse and its ledge look-ahead (FL66, §2.36, Q87):** re-read `LOMAX.EXE`: the purse is read only inside the cling update, so the `Thief` notices, lunges and clings with 0 coins (30-tick hold, nothing flung, release); the 16-tick look-ahead treats a 0.5 half-slope as a ledge once 32 px of it lie ahead, which blocks four 50-px bands on L1. §2.30 stands; docs only, no engine change.
-
 ### Fixed
 
-- FL60 (§2.35): the `SPIN` clip now survives a jump relaunch: a launch clears only the air flag, the ground counter keeps running in the air (clip, hit box and contact protection included), a touchdown without an air spin ends it, and `slice` prints one `spin: chain of N spins from tick A to B (relaunch lockouts bridged: K)` line per chain.
-- FIX-L: `play` no longer loses a jump or throw key tapped within one poll (down and up together now count for one tick); `--debug-input` notes such taps and reports gaps over 40 ms between ticks.
-- FIX-M (§2.28.d): the worn helmet is no longer drawn twice or detached in the hero's idle clips (`STA1`, `STA2`) and `JMP1`; each body pose now takes the overlay of its own keyframe run instead of every overlay sharing its `step`. `slice` prints a `helmet overlay:` line.
-- FIX-K (§2.30.i): the `Thief` is no longer drawn facing against its motion; its keyframes' mirror flag `0x08` is now XOR-ed with its facing (the `WALK`/`JUMP`/`GRAB` art faces −x as stored).
+- HUD spare helmet draws both layers of its `Display.HELM` pose (a run of two keyframes closed by flag 0x80) instead of only the top one.
+- README and `docs/usage.md` `play` examples now pass `--section 0 --sublevel 0`; bare `play` starts VILLAGE, not the demo level.
+- `launcher --report` says `SDL2 bundled` in a frozen build instead of `SDL2 no (bundled)`.
+
+## [0.5.0-rc.1] - 2026-12-12
 
 ### Added
 
+- FL62: a PyInstaller bundle for Windows x64 and Linux x86_64 (`scripts/build_bundle.py`, `build/lomax-modern.spec`, `.github/workflows/build.yml`; see `docs/development.md`): `lomax-modern` plus `lomax-modern-launcher`, SDL2 and SDL2_mixer, licences and `THIRD_PARTY_NOTICES.txt`; SDL libraries are looked up in the bundle first (`_sdl_lib.py`); a windowed exe without a console no longer crashes on `print` and logs to `launcher.log` in the user state folder; the launcher decodes the game's output as UTF-8.
+- FL63: `play` shows an end-of-demo dialog 2 s after the level is completed (any key closes the window); `--no-end-dialog` restores the old run-until-Esc behaviour.
+- FL58 (§2.18): a readable wizard text box for the modern profile (dark panel, outlined off-white glyphs, 3 px more padding, 10 px line pitch), selected by `--textbox {original,readable}` on `play`, `window`, `slice` and `present`; `--authentic` keeps the original look. `slice` prints a `lorock: box ...` line.
 - FL61: a tkinter launcher (`lomax-modern launcher`, `lomax-modern-launcher`, `python -m lomax_modern.launcher`) that finds the install, reports sound/music/SDL2, saves its settings under a new optional `launcher` key in the config file and starts `play` as a subprocess; `launcher --report` prints the detection report without a window. Running `lomax-modern` with no arguments opens it when a display and tkinter are available. Standard library only.
 - FIX-N (§2.30.h f): regression guards for the `Thief` (tick-loop unit tests; opt-in real-L1 attack and draw tests). No logic regression was found since #148; no engine code changed.
 - FL67: `docs/roadmap/51-widescreen-and-filters.md` — a study (docs only; nothing ships) of a true 16:9 `play` view and display filters: what depends on 320 px (wake windows, HUD, sound centre, ambient bands) measured on level 1 at 427 wide, why 426 rather than 427 is the 16:9 width, what `play` does today (no filter, fixed 1920×1080 window, no config), filter costs on the software renderer, the flag/config plan and a ~11-card builder list. Opens Q88.
@@ -82,6 +77,18 @@ Versioning: [Semantic Versioning](https://semver.org/).
   with the §2.21.c volume/pan rule, 16 voices and no stealing, the two loops, and the rate
   resampled at load. New switches `--no-sound` and `--4channels`. A missing library, device or
   `SFX` folder prints one `sound: disabled (...)` line and play continues silently.
+- FL64: README rewritten as a short end-user page; the developer material moved to docs/usage.md and docs/development.md; docs/release-notes-rc1.md drafted; version 0.5.0-rc.1.
+
+### Research
+
+- **`Thief` with an empty purse and its ledge look-ahead (FL66, §2.36, Q87):** re-read `LOMAX.EXE`: the purse is read only inside the cling update, so the `Thief` notices, lunges and clings with 0 coins (30-tick hold, nothing flung, release); the 16-tick look-ahead treats a 0.5 half-slope as a ledge once 32 px of it lie ahead, which blocks four 50-px bands on L1. §2.30 stands; docs only, no engine change.
+
+### Fixed
+
+- FL60 (§2.35): the `SPIN` clip now survives a jump relaunch: a launch clears only the air flag, the ground counter keeps running in the air (clip, hit box and contact protection included), a touchdown without an air spin ends it, and `slice` prints one `spin: chain of N spins from tick A to B (relaunch lockouts bridged: K)` line per chain.
+- FIX-L: `play` no longer loses a jump or throw key tapped within one poll (down and up together now count for one tick); `--debug-input` notes such taps and reports gaps over 40 ms between ticks.
+- FIX-M (§2.28.d): the worn helmet is no longer drawn twice or detached in the hero's idle clips (`STA1`, `STA2`) and `JMP1`; each body pose now takes the overlay of its own keyframe run instead of every overlay sharing its `step`. `slice` prints a `helmet overlay:` line.
+- FIX-K (§2.30.i): the `Thief` is no longer drawn facing against its motion; its keyframes' mirror flag `0x08` is now XOR-ed with its facing (the `WALK`/`JUMP`/`GRAB` art faces −x as stored).
 
 ### Changed
 
