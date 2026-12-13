@@ -118,11 +118,11 @@ def spawn_burst(origin: tuple[int, int], rand: Rand) -> DeathBurst:
     return DeathBurst(origin=(int(origin[0]), int(origin[1])), particles=particles, frames=frames)
 
 
-def _in_view(x: int, y: int, cam_x: int, cam_y: int) -> bool:
-    return cam_x <= x < cam_x + VIEW_W and cam_y <= y < cam_y + VIEW_H
+def _in_view(x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> bool:
+    return cam_x <= x < cam_x + view_w and cam_y <= y < cam_y + VIEW_H
 
 
-def update_burst(burst: DeathBurst, cam_x: int, cam_y: int) -> None:
+def update_burst(burst: DeathBurst, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> None:
     """One tick of both children (``0x42FD20``, ``0x430180``) and the end rule [H]."""
     burst.age += 1
     if burst.plop_pos is not None:
@@ -137,7 +137,7 @@ def update_burst(burst: DeathBurst, cam_x: int, cam_y: int) -> None:
             p[3] += GRAVITY
             p[0] += p[2]
             p[1] += p[3]
-            if not seen and _in_view(p[0] >> 16, p[1] >> 16, cam_x, cam_y):
+            if not seen and _in_view(p[0] >> 16, p[1] >> 16, cam_x, cam_y, view_w):
                 seen = True
     frames = burst.frames
     for k in range(len(frames)):
@@ -153,7 +153,7 @@ def step_burst(state: GameState) -> None:
     if burst is None:
         return
     cam = state.camera
-    update_burst(burst, cam.cam_x, cam.cam_y)
+    update_burst(burst, cam.cam_x, cam.cam_y, state.view_w)
     if not burst.alive and burst.plop_pos is None:
         state.death_burst = None
 

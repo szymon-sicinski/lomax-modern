@@ -132,7 +132,7 @@ def step_pot_items(state: GameState) -> None:
     if state.tick_count % 3 == DESPAWN_PHASE and state.camera is not None:
         cam = state.camera
         state.entities.pot_items = [
-            i for i in items if not _outside(i.x, i.y, cam.cam_x, cam.cam_y)
+            i for i in items if not _outside(i.x, i.y, cam.cam_x, cam.cam_y, state.view_w)
         ]
 
 
