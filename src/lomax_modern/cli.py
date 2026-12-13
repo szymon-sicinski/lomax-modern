@@ -1467,7 +1467,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
             pass
     try:
         window = Window(
-            source_size, open_size, resizable=True, scale_mode=scale_mode
+            source_size,
+            open_size,
+            resizable=True,
+            scale_mode=scale_mode,
+            fullscreen=bool(getattr(args, "fullscreen", False)),
         )
     except SDL2MissingError as exc:
         print(str(exc))
@@ -2223,6 +2227,11 @@ def build_parser() -> argparse.ArgumentParser:
             "N (open at N x source; a cap when resizing), fit (open at the integer-fit "
             "content size, no bars). The window is resizable (default: auto)"
         ),
+    )
+    p_play.add_argument(
+        "--fullscreen",
+        action="store_true",
+        help="start in desktop fullscreen; F11 toggles",
     )
     p_play.add_argument(
         "--keys",

@@ -140,6 +140,7 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Run | Right Ctrl |
 | Duck | ↓ or `S` |
 | Climb rope | ↑ or `W` |
+| Fullscreen | `F11` (or start with `play --fullscreen`) |
 | Quit | Esc |
 
 `--keys original` switches to the retail layout: arrows only to move, climb and

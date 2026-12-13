@@ -36,6 +36,7 @@ __all__ = [
     "SDL2Error",
     "SDL2MissingError",
     "Window",
+    "clamp_to_display",
     "fold_key_events",
     "load_sdl2",
     "open_window",
@@ -58,6 +59,7 @@ DEFAULT_MAX_FRAMES = 60
 SDL_INIT_VIDEO = 0x00000020
 SDL_WINDOW_SHOWN = 0x00000004
 SDL_WINDOW_RESIZABLE = 0x00000020
+SDL_WINDOW_FULLSCREEN_DESKTOP = 0x00001001
 SDL_WINDOWPOS_CENTERED = 0x2FFF0000
 SDL_RENDERER_SOFTWARE = 0x00000001
 SDL_RENDERER_ACCELERATED = 0x00000002
@@ -79,6 +81,7 @@ _FOCUS_EVENTS = {12: True, 13: False}
 SDL_WINDOWEVENT_SIZE_CHANGED = 6
 _WINDOW_DATA_OFFSET = 16
 SDLK_ESCAPE = 0x1B
+SDLK_F11 = 0x40000044
 
 #: ``SDL_Event`` is a fixed 56-byte union (compile-time asserted in SDL2).
 _SDL_EVENT_SIZE = 56
@@ -170,6 +173,10 @@ class _SDL2:
         lib.SDL_DestroyRenderer.restype = None
         lib.SDL_DestroyWindow.argtypes = [ctypes.c_void_p]
         lib.SDL_DestroyWindow.restype = None
+        lib.SDL_GetDesktopDisplayMode.argtypes = [ctypes.c_int, ctypes.c_void_p]
+        lib.SDL_GetDesktopDisplayMode.restype = ctypes.c_int
+        lib.SDL_SetWindowFullscreen.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        lib.SDL_SetWindowFullscreen.restype = ctypes.c_int
         lib.SDL_Quit.argtypes = []
         lib.SDL_Quit.restype = None
         lib.SDL_GetError.argtypes = []
@@ -200,8 +207,29 @@ class _SDL2:
 
     # -- creation ------------------------------------------------------------
 
+    def display_size(self) -> tuple[int, int] | None:
+        """Desktop size of display 0, or ``None`` when SDL cannot say."""
+        # SDL_DisplayMode: u32 format, int w, int h, int refresh_rate, void* data.
+        buf = (ctypes.c_int * 8)()
+        if self._lib.SDL_GetDesktopDisplayMode(0, buf) != 0:
+            return None
+        width, height = int(buf[1]), int(buf[2])
+        if width <= 0 or height <= 0:
+            return None
+        return width, height
+
+    def set_fullscreen(self, window: int, on: bool) -> None:
+        flags = SDL_WINDOW_FULLSCREEN_DESKTOP if on else 0
+        self._check("SDL_SetWindowFullscreen", self._lib.SDL_SetWindowFullscreen(window, flags))
+
     def create_window(
-        self, title: str, width: int, height: int, *, resizable: bool = False
+        self,
+        title: str,
+        width: int,
+        height: int,
+        *,
+        resizable: bool = False,
+        fullscreen: bool = False,
     ) -> int:
         handle = self._lib.SDL_CreateWindow(
             title.encode("utf-8"),
@@ -209,7 +237,9 @@ class _SDL2:
             SDL_WINDOWPOS_CENTERED,
             width,
             height,
-            SDL_WINDOW_SHOWN | (SDL_WINDOW_RESIZABLE if resizable else 0),
+            SDL_WINDOW_SHOWN
+            | (SDL_WINDOW_RESIZABLE if resizable else 0)
+            | (SDL_WINDOW_FULLSCREEN_DESKTOP if fullscreen else 0),
         )
         if not handle:
             raise SDL2Error(f"SDL_CreateWindow: {self.error()}")
@@ -383,6 +413,15 @@ def plan_resize_layout(
     )
 
 
+def clamp_to_display(
+    size: tuple[int, int], display: tuple[int, int] | None
+) -> tuple[int, int]:
+    """``size`` shrunk to fit ``display``; unchanged when the display is unknown."""
+    if display is None:
+        return size
+    return (min(size[0], display[0]), min(size[1], display[1]))
+
+
 def _decode_key_event(raw: bytes) -> tuple[int, int, int]:
     """``(event_type, key_sym, repeat)`` from a 56-byte ``SDL_Event``.
 
@@ -510,6 +549,8 @@ class Window:
     perf = None
     #: Only a resizable window reacts to ``SDL_WINDOWEVENT_SIZE_CHANGED``.
     resizable = False
+    #: True while the window is in desktop fullscreen (F11 toggles).
+    fullscreen = False
 
     def __init__(
         self,
@@ -520,8 +561,10 @@ class Window:
         finder: Callable[[], str | None] = _find_sdl2,
         resizable: bool = False,
         scale_mode: int | str = "auto",
+        fullscreen: bool = False,
     ) -> None:
         self.resizable = resizable
+        self.fullscreen = fullscreen
         self.scale_mode = scale_mode
         self.source_size = (int(source_size[0]), int(source_size[1]))
         self.surface_size = (int(surface_size[0]), int(surface_size[1]))
@@ -546,8 +589,19 @@ class Window:
         sdl = self._sdl
         sdl.init_video()
         sdl.set_scale_quality_nearest()
+        display = sdl.display_size()
+        if self.fullscreen and display:
+            target = display
+        else:
+            target = clamp_to_display(self.surface_size, display)
+        if target != self.surface_size:
+            self.surface_size = target
+            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
         self._window = sdl.create_window(
-            self._title, *self.surface_size, resizable=self.resizable
+            self._title,
+            *self.surface_size,
+            resizable=self.resizable,
+            fullscreen=self.fullscreen,
         )
         self._renderer = sdl.create_renderer(self._window)
         self._texture = sdl.create_texture(
@@ -583,12 +637,18 @@ class Window:
             self.layout.x, self.layout.y, self.layout.width, self.layout.height
         )
 
+    def _toggle_fullscreen(self) -> None:
+        self.fullscreen = not self.fullscreen
+        self._sdl.set_fullscreen(self._window, self.fullscreen)
+
     def poll_quit(self) -> bool:
         """True when the window was closed (``SDL_QUIT``) or Esc was pressed."""
         while self._sdl.poll_event(ctypes.byref(self._event_buf)) != 0:
-            event_type, key_sym = _decode_event(self._event_buf.raw)
+            event_type, key_sym, repeat = _decode_key_event(self._event_buf.raw)
             if event_type == SDL_QUIT or (event_type == SDL_KEYDOWN and key_sym == SDLK_ESCAPE):
                 return True
+            if event_type == SDL_KEYDOWN and key_sym == SDLK_F11 and not repeat:
+                self._toggle_fullscreen()
             if event_type == SDL_WINDOWEVENT:
                 self._on_window_event(self._event_buf.raw)
         return False
@@ -614,6 +674,8 @@ class Window:
             ):
                 quit_ = True
                 break
+            if event_type == SDL_KEYDOWN and key_sym == SDLK_F11 and not repeat:
+                self._toggle_fullscreen()
             if event_type == SDL_WINDOWEVENT:
                 self._on_window_event(self._event_buf.raw)
                 focused = _FOCUS_EVENTS.get(self._event_buf.raw[12])
