@@ -1305,8 +1305,13 @@ class GameState:
     #: modern, opt-in option (docs/roadmap/51 §2.2, option L: the camera follows the view).
     #: Not in :class:`Snapshot`: it is a session setting, not game state.
     view_w: int = 320
+    #: FL75 (B4): the width the session asked for; ``view_w`` is this fitted to the level
+    #: (:func:`fit_view_w`).  0 = same as ``view_w``.  Not in :class:`Snapshot`.
+    requested_view_w: int = 0
 
     def __post_init__(self) -> None:
+        if self.requested_view_w == 0:
+            self.requested_view_w = self.view_w
         if self.camera is None:
             self.camera = CameraRig.snap(self.level, self.player, self.view_w)
         if self.critters is None:
@@ -1639,6 +1644,15 @@ def rebuild_report(state: GameState) -> str:
     )
 
 
+def fit_view_w(level: Level, requested: int) -> int:
+    """FL75 (B4): a widened view never exceeds the plane, so a narrow level shows no overhang.
+
+    The original 320 is never narrowed (a plane under 320 px keeps the 320 view, as before), so
+    this is ``min(requested, plane width)`` for every request above 320 on a plane of 320+.
+    """
+    return min(requested, max(level.width_px, 320))
+
+
 def new_game_state(
     level: Level,
     *,
@@ -1665,7 +1679,8 @@ def new_game_state(
     ``entry`` builds the FL30 level-entry state (§2.20) when the level has a ``Start``: the hero
     is frozen in the trapdoor and drops after 240 ticks.  The default keeps the legacy start.
 
-    ``view_w`` is the logic view's width (:attr:`GameState.view_w`); 320 reproduces the original.
+    ``view_w`` is the *requested* logic view width; the state's ``view_w`` is that capped at the
+    plane width (:func:`fit_view_w`).  320 reproduces the original.
     """
     fresh_entry = False
     if spawn_x is None or spawn_y is None:
@@ -1706,7 +1721,8 @@ def new_game_state(
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
         rand=default_random_bits(seed),
-        view_w=view_w,
+        view_w=fit_view_w(level, view_w),
+        requested_view_w=view_w,
     )
     if entry and fresh_entry and level.spawn is not None:
         init_entry(state)

@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A level narrower than the requested view gets a view as wide as its plane (`fit_view_w`), and the ambient bird/Ufo bands (entry, re-seed limit, bug band) follow `view_w`; identical at 320, no user-visible option yet (roadmap 51, B4).
 - HUD parts carry a left / centre / right anchor (`+0`, `+(W-320)//2`, `+(W-320)`) and the positional-sound pan centre is `view_w // 2`; both are identical at 320, so nothing changes by default (roadmap 51, B3). The Lorock text box and the end dialog already centre on the view.
 - `play --scanlines`: optional scanline overlay (one darkened row per source row) at integer window scales of 3x or more; off by default, refused with a stderr note at other scales, and `--authentic` rejects it (roadmap 51, S2).
 - `play --filter sharp`: sharp-bilinear window scaling (integer prescale into a render target, then a linear pass) for non-integer fits; `nearest` stays the default and `--authentic` rejects `sharp` (roadmap 51, S1).
