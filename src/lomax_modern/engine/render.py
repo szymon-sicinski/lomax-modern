@@ -199,10 +199,10 @@ def render(
     level: Level,
     state: GameState,
     *,
-    viewport: tuple[int, int] = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
+    viewport: tuple[int, int] | None = None,
 ) -> Frame:
     """Compose the visible geometric frame: collision grid + entities."""
-    vw, vh = viewport
+    vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
     cam_x, cam_y = camera(level, state.player, vw, vh, state.camera)
     frame = Frame(vw, vh)
 
@@ -829,7 +829,7 @@ def render_tiles(
     level: Level,
     state: GameState,
     *,
-    viewport: tuple[int, int] = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT),
+    viewport: tuple[int, int] | None = None,
     text_box: str = "original",
 ) -> Frame:
     """Compose the visible tile art: MAP -> TTAB -> CELL -> HEAD palette.
@@ -856,7 +856,7 @@ def render_tiles(
     ``HEAD`` palette with index-0 transparency.  A world without the global bank
     (a synthetic world) falls back to the marker.
     """
-    vw, vh = viewport
+    vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
     cam_x, cam_y = camera(level, state.player, vw, vh, state.camera)
     section = level.sections[level.playfield]
     plane = section.plane

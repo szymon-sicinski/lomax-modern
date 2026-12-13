@@ -1301,10 +1301,14 @@ class GameState:
     #: The per-id retrigger lock of ``0x40D570`` (id -> ticks left, absent = 0).  State: it
     #: decides which later requests are emitted, so it is in :class:`Snapshot`.
     sound_locks: dict[int, int] = field(default_factory=dict)
+    #: FL68 (B1): the logic view's width in px.  320 is the original's; a wider value is a
+    #: modern, opt-in option (docs/roadmap/51 §2.2, option L: the camera follows the view).
+    #: Not in :class:`Snapshot`: it is a session setting, not game state.
+    view_w: int = 320
 
     def __post_init__(self) -> None:
         if self.camera is None:
-            self.camera = CameraRig.snap(self.level, self.player)
+            self.camera = CameraRig.snap(self.level, self.player, self.view_w)
         if self.critters is None:
             self.critters = new_critters(self.level)
 
@@ -1375,7 +1379,7 @@ class GameState:
             if not self.game_over and not (self.entry is not None and self.entry.frozen):
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
-                self.camera.update(self.level, self.player)
+                self.camera.update(self.level, self.player, self.view_w)
         self._tick_sound_locks()
         track_spin_chain(self)
         self.tick_count += 1
@@ -1518,7 +1522,7 @@ class GameState:
         if self.entry is not None:
             respawn_standing(self, self.player)
         self.rebuild_level()
-        self.camera = CameraRig.snap(self.level, self.player)
+        self.camera = CameraRig.snap(self.level, self.player, self.view_w)
         self.hurt_timer = self.death_timer = 0
         self.blink_frames = 0
         self.hurt_by = -1
@@ -1609,7 +1613,7 @@ class GameState:
             self.hurt_timer = self.blink_frames = 0  # the hero build, §2.31.b
             self.hurt_by = -1
             self.rebuild_level()
-            self.camera = CameraRig.snap(self.level, player)
+            self.camera = CameraRig.snap(self.level, player, self.view_w)
 
 
 def _placement_entities(level: Level) -> dict[str, list]:
@@ -1644,6 +1648,7 @@ def new_game_state(
     revives: list[Revive] | None = None,
     seed: int = IDLE_DEFAULT_SEED,
     entry: bool = False,
+    view_w: int = 320,
 ) -> GameState:
     """Build a fresh state from the level's ``GNMY`` placements (Q32 **[V]**).
 
@@ -1659,6 +1664,8 @@ def new_game_state(
 
     ``entry`` builds the FL30 level-entry state (§2.20) when the level has a ``Start``: the hero
     is frozen in the trapdoor and drops after 240 ticks.  The default keeps the legacy start.
+
+    ``view_w`` is the logic view's width (:attr:`GameState.view_w`); 320 reproduces the original.
     """
     fresh_entry = False
     if spawn_x is None or spawn_y is None:
@@ -1699,6 +1706,7 @@ def new_game_state(
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
         rand=default_random_bits(seed),
+        view_w=view_w,
     )
     if entry and fresh_entry and level.spawn is not None:
         init_entry(state)
@@ -2256,7 +2264,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
         state.player.spin_air = snapshot.attack_air
         state.player.spin_ground = snapshot.attack_ground
         state.player.spin_phase = snapshot.attack_phase
-    state.camera = CameraRig.snap(state.level, state.player)
+    state.camera = CameraRig.snap(state.level, state.player, state.view_w)
     if snapshot.cam_y_fp is not None:
         state.camera.cam_y_fp = snapshot.cam_y_fp
         state.camera.speed_fp = snapshot.cam_speed_fp
