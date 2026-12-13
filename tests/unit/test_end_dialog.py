@@ -118,8 +118,8 @@ def _play(tmp_path, monkeypatch, extra, *, press_at, ticks, complete_at=10):
     holder: dict = {}
 
     class W(_FakeWindow):
-        def __init__(self, *a):
-            super().__init__(*a)
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
             created.append(self)
 
         def poll_input(self):

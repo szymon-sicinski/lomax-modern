@@ -64,6 +64,7 @@ from .probe_anim_nmy import format_report as format_probe_report
 from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
+from . import scaler as _scaler_mod
 from .scaler import Filter
 from .sdl_window import SDL2Error, SDL2MissingError, Window
 from .wld import WLDError, parse_file
@@ -760,6 +761,21 @@ def _parse_scale(text: str) -> int | str:
     return value
 
 
+def _parse_play_scale(text: str) -> int | str:
+    """Parse ``play --scale``: ``auto``, ``fit`` or a positive integer."""
+    if text.casefold() in ("auto", "fit"):
+        return text.casefold()
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"scale must be a positive int, 'auto' or 'fit', got {text!r}"
+        ) from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"scale must be >= 1, got {value}")
+    return value
+
+
 class _Given(argparse._StoreAction):
     """Store the value and record that the option was given explicitly."""
 
@@ -1439,8 +1455,20 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 profile.poll()
                 perf.lap("profile")  # writing the .prof is not a frame cost
 
+    scale_mode = getattr(args, "scale", "auto")
+    open_size = surface_size
+    if isinstance(scale_mode, int):
+        open_size = (source_size[0] * scale_mode, source_size[1] * scale_mode)
+    elif scale_mode == "fit":
+        try:
+            fitted = _scaler_mod.fit_scale(*source_size, *surface_size)
+            open_size = (fitted.content_width, fitted.content_height)
+        except ValueError:
+            pass
     try:
-        window = Window(source_size, surface_size)
+        window = Window(
+            source_size, open_size, resizable=True, scale_mode=scale_mode
+        )
     except SDL2MissingError as exc:
         print(str(exc))
         return 1
@@ -2184,6 +2212,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_const",
         const=False,
         help="authentic profile: native 320x240 at 1x",
+    )
+    p_play.add_argument(
+        "--scale",
+        type=_parse_play_scale,
+        default="auto",
+        metavar="auto|N|fit",
+        help=(
+            "window size / integer scale: auto (profile surface, re-fit on resize), "
+            "N (open at N x source; a cap when resizing), fit (open at the integer-fit "
+            "content size, no bars). The window is resizable (default: auto)"
+        ),
     )
     p_play.add_argument(
         "--keys",

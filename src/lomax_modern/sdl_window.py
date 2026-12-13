@@ -40,6 +40,7 @@ __all__ = [
     "load_sdl2",
     "open_window",
     "plan_layout",
+    "plan_resize_layout",
 ]
 
 #: The one line printed (and exit 1) when SDL2 is not installed.
@@ -56,6 +57,7 @@ DEFAULT_MAX_FRAMES = 60
 
 SDL_INIT_VIDEO = 0x00000020
 SDL_WINDOW_SHOWN = 0x00000004
+SDL_WINDOW_RESIZABLE = 0x00000020
 SDL_WINDOWPOS_CENTERED = 0x2FFF0000
 SDL_RENDERER_SOFTWARE = 0x00000001
 SDL_RENDERER_ACCELERATED = 0x00000002
@@ -72,6 +74,10 @@ SDL_KEYUP = 0x301
 SDL_WINDOWEVENT = 0x200
 #: ``SDL_WindowEvent.event`` (byte 12) -> has focus.
 _FOCUS_EVENTS = {12: True, 13: False}
+#: ``SDL_WindowEvent.event`` (byte 12) -> the window size changed; ``data1`` /
+#: ``data2`` (``int32`` at 16 / 20) are the new width / height.
+SDL_WINDOWEVENT_SIZE_CHANGED = 6
+_WINDOW_DATA_OFFSET = 16
 SDLK_ESCAPE = 0x1B
 
 #: ``SDL_Event`` is a fixed 56-byte union (compile-time asserted in SDL2).
@@ -194,14 +200,16 @@ class _SDL2:
 
     # -- creation ------------------------------------------------------------
 
-    def create_window(self, title: str, width: int, height: int) -> int:
+    def create_window(
+        self, title: str, width: int, height: int, *, resizable: bool = False
+    ) -> int:
         handle = self._lib.SDL_CreateWindow(
             title.encode("utf-8"),
             SDL_WINDOWPOS_CENTERED,
             SDL_WINDOWPOS_CENTERED,
             width,
             height,
-            SDL_WINDOW_SHOWN,
+            SDL_WINDOW_SHOWN | (SDL_WINDOW_RESIZABLE if resizable else 0),
         )
         if not handle:
             raise SDL2Error(f"SDL_CreateWindow: {self.error()}")
@@ -340,6 +348,41 @@ def plan_layout(
     )
 
 
+def plan_resize_layout(
+    source_size: tuple[int, int],
+    window_size: tuple[int, int],
+    scale_mode: int | str = "auto",
+) -> Layout:
+    """Integer fit of the source in a (resized) window; never raises.
+
+    ``scale_mode`` is ``"auto"``/``"fit"`` (largest integer fit) or a positive
+    int N (a cap: the scale only shrinks below N when the window is too small).
+    A window smaller than the source (or empty) gets scale 1 with the centred,
+    possibly negative, offsets.
+    """
+    cap = scale_mode if isinstance(scale_mode, int) else None
+    try:
+        fit = scaler.fit_scale(
+            source_size[0], source_size[1], window_size[0], window_size[1], max_scale=cap
+        )
+    except ValueError:
+        width, height = source_size
+        return Layout(
+            scale=1,
+            x=(window_size[0] - width) // 2,
+            y=(window_size[1] - height) // 2,
+            width=width,
+            height=height,
+        )
+    return Layout(
+        scale=fit.scale,
+        x=fit.offset_x,
+        y=fit.offset_y,
+        width=fit.content_width,
+        height=fit.content_height,
+    )
+
+
 def _decode_key_event(raw: bytes) -> tuple[int, int, int]:
     """``(event_type, key_sym, repeat)`` from a 56-byte ``SDL_Event``.
 
@@ -465,6 +508,8 @@ class Window:
 
     #: A :class:`lomax_modern.perf.PerfClock` while ``play --perf`` runs.
     perf = None
+    #: Only a resizable window reacts to ``SDL_WINDOWEVENT_SIZE_CHANGED``.
+    resizable = False
 
     def __init__(
         self,
@@ -473,7 +518,11 @@ class Window:
         *,
         title: str = DEFAULT_TITLE,
         finder: Callable[[], str | None] = _find_sdl2,
+        resizable: bool = False,
+        scale_mode: int | str = "auto",
     ) -> None:
+        self.resizable = resizable
+        self.scale_mode = scale_mode
         self.source_size = (int(source_size[0]), int(source_size[1]))
         self.surface_size = (int(surface_size[0]), int(surface_size[1]))
         self.layout = plan_layout(self.source_size, self.surface_size)
@@ -497,7 +546,9 @@ class Window:
         sdl = self._sdl
         sdl.init_video()
         sdl.set_scale_quality_nearest()
-        self._window = sdl.create_window(self._title, *self.surface_size)
+        self._window = sdl.create_window(
+            self._title, *self.surface_size, resizable=self.resizable
+        )
         self._renderer = sdl.create_renderer(self._window)
         self._texture = sdl.create_texture(
             self._renderer, SDL_PIXELFORMAT_RGB565, *self.source_size
@@ -521,12 +572,25 @@ class Window:
         if self.perf is not None:
             self.perf.lap("flip")
 
+    def _on_window_event(self, raw: bytes) -> None:
+        """Re-fit the layout when a resizable window reports a new size."""
+        if not self.resizable or raw[12] != SDL_WINDOWEVENT_SIZE_CHANGED:
+            return
+        width, height = struct.unpack_from("<ii", raw, _WINDOW_DATA_OFFSET)
+        self.surface_size = (width, height)
+        self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
+        self._dst_rect = SDL_Rect(
+            self.layout.x, self.layout.y, self.layout.width, self.layout.height
+        )
+
     def poll_quit(self) -> bool:
         """True when the window was closed (``SDL_QUIT``) or Esc was pressed."""
         while self._sdl.poll_event(ctypes.byref(self._event_buf)) != 0:
             event_type, key_sym = _decode_event(self._event_buf.raw)
             if event_type == SDL_QUIT or (event_type == SDL_KEYDOWN and key_sym == SDLK_ESCAPE):
                 return True
+            if event_type == SDL_WINDOWEVENT:
+                self._on_window_event(self._event_buf.raw)
         return False
 
     def poll_input(self) -> tuple[frozenset[int], frozenset[int], bool]:
@@ -551,6 +615,7 @@ class Window:
                 quit_ = True
                 break
             if event_type == SDL_WINDOWEVENT:
+                self._on_window_event(self._event_buf.raw)
                 focused = _FOCUS_EVENTS.get(self._event_buf.raw[12])
                 if focused is not None:
                     self.focus_events.append(focused)

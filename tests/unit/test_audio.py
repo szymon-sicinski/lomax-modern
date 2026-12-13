@@ -361,7 +361,7 @@ def test_play_help_labels_the_hypotheses(capsys) -> None:
 
 
 class _Window:
-    def __init__(self, source_size, surface_size):
+    def __init__(self, source_size, surface_size, **_window_kwargs):
         from lomax_modern import sdl_window
 
         self.layout = sdl_window.plan_layout(source_size, surface_size)
