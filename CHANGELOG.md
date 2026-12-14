@@ -6,6 +6,8 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-14
+
 ### Added
 
 - FL83: a pot's `HELM` and `UP` carry the coin's `TAIL` sparkle emitter (§2.37.d): stepped before the item moves, drawn unclipped, left to fade in place on pickup; `coin trail:` report gains a `pot items N sparkles spawned` line; snapshots carry the trail (old saves load with a fresh one). Visual only. The spare helmet, weapon icon and 100th-coin `UP` have none.
@@ -22,9 +24,14 @@ Versioning: [Semantic Versioning](https://semver.org/).
 - `play` window is resizable and re-fits the integer scale when resized; `--scale auto|N|fit` (roadmap 51, F1). Default and `--authentic` frames are unchanged.
 - `play --fullscreen` and F11 toggle desktop fullscreen; the default window shrinks to the display when the surface is larger (roadmap 51, F2). Default and `--authentic` frames are unchanged.
 
+- **Changelog fragments (FL84).** Each PR adds one fragment file under `changelog.d/` (`<id>.<category>.md`) instead of editing `CHANGELOG.md`; `scripts/changelog_assemble.py` (`--check`, `--dry-run`, `--write`) folds the fragments into the new version section at release, so PRs no longer conflict on `CHANGELOG.md`.
+- **Four more Lorock text box looks (FL85, §2.18).** `--textbox shadow|spaced|plain|large` on `play`, `window`, `slice` and `present` (`readable` stays the default, `--authentic` the original): `shadow` keeps the game's glyph tones with a 1 px drop shadow, `spaced` adds letter/line spacing and re-wraps the message, `plain` sets it in the project's own 5x7 font, `large` doubles the glyphs and falls back to `shadow` when it does not fit. `readable` flattens the glyph's tone ramp, so R/A, W/U and N/H differ in only 13, 10 and 6 pixels; the new looks keep the ramp (27 or more). No new art; `docs/file-formats.md` §2.18 has the numbers.
+
 ### Changed
 
 - `GameState.view_w` (default 320) is plumbed through the camera, `render_tiles`, level entry and `run_slice`; behaviour at 320 is unchanged and pinned by a synthetic-level golden test (default and `--authentic`). No user-visible option yet (roadmap 51, B1).
+
+- **Default Lorock text box look is now `shadow` (FL86).** It was `readable`; `--authentic` still gives `original`, and `--textbox readable|spaced|plain|large|original` still works on `play`, `window`, `slice` and `present`. In the launcher a config without a saved `textbox` now means `shadow` (the key is written only when changed); a saved `original` or `readable` keeps its meaning.
 
 ### Removed
 
@@ -36,6 +43,8 @@ Versioning: [Semantic Versioning](https://semver.org/).
 - HUD spare helmet draws both layers of its `Display.HELM` pose (a run of two keyframes closed by flag 0x80) instead of only the top one.
 - README and `docs/usage.md` `play` examples now pass `--section 0 --sublevel 0`; bare `play` starts VILLAGE, not the demo level.
 - `launcher --report` says `SDL2 bundled` in a frozen build instead of `SDL2 no (bundled)`.
+
+- The launcher's text box setting did nothing: `play` never received `--textbox`. The modern profile now passes the chosen look (`shadow`, `readable`, `spaced`, `plain` or `large`; the game's own box is the authentic profile, not a choice in the modern one) to `play`; `--authentic` passes none and keeps the original box. The launcher report has a `Text box:` line. A config with `"textbox": "original"` written by the earlier launcher (which wrote it for default settings and never applied it) now loads as the default `shadow`; other saved values keep their meaning.
 
 ## [0.5.0-rc.1] - 2026-12-12
 
