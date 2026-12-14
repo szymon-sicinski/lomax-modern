@@ -1041,6 +1041,57 @@ def load_tail_clip(main_world_path: str | Path) -> SpriteClip | None:
     return _star_clip(_clip_of(_records_by_name(world).get("Items"), "TAIL"), sprites)
 
 
+def _mirror_layer(sprite: HudSprite, *, horizontal: bool, vertical: bool) -> HudSprite:
+    """``sprite`` with its pixels mirrored; dx, dy, size and slot are kept, ``flip`` stays False."""
+    w, h = sprite.width, sprite.height
+    rows = [sprite.indices[r * w : (r + 1) * w] for r in range(h)]
+    if horizontal:
+        rows = [row[::-1] for row in rows]
+    if vertical:
+        rows.reverse()
+    indices = tuple(i for row in rows for i in row)
+    return replace(sprite, indices=indices)
+
+
+def load_star_item_clip(main_world_path: str | Path) -> SpriteClip | None:
+    """``Items`` ``STAR`` from ``MAIN.WLD`` (the dropped spare helmet's ring).
+
+    Measured on the real file: 16 keyframes = 4 poses of 4 layers, the same 28x25
+    sprite per pose at ``(0,-2) 0x910``, ``(-27,-2) 0x918``, ``(-27,-24) 0x908`` and
+    ``(0,-24) 0x980`` -- the upper-right quadrant (``0x80`` closes the pose) mirrored.
+    Flag ``0x08`` = horizontal mirror; [H] ``0x10`` = vertical mirror (inferred from the
+    geometry, the draw ``0x42E7E0`` is not read).  ``dx``/``dy`` already place the
+    mirrored layer.
+    """
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    anim = _clip_of(_records_by_name(world).get("Items"), "STAR")
+    if anim is None or not anim.frames:
+        return None
+    poses = []
+    for kfs in _pose_groups(anim.frames):
+        layers = []
+        for kf in kfs:
+            layer = _keyframe_layer(sprites, kf)
+            if layer is None:
+                return None
+            dx, dy, px = layer
+            sprite = HudSprite(dx, dy, px.width, px.height, tuple(px.indices))
+            layers.append(
+                _mirror_layer(
+                    sprite, horizontal=bool(kf[4] & 0x08), vertical=bool(kf[4] & 0x10)
+                )
+            )
+        poses.append(tuple(layers))
+    return SpriteClip(anim.rate, tuple(poses), _keyframe_slot(sprites, anim.frames[0]))
+
+
 #: ``(record, tag)`` of the clips FL36 draws (§2.23.d/e); the dict key is ``record.tag``.
 LEMMING_CLIPS = (
     *(("Classic", f"CLA{n}") for n in range(1, 7)),
@@ -1287,6 +1338,7 @@ class Level:
     coin_clip: SpriteClip | None = None
     #: FL55 (§2.32): ``Items`` ``TAIL``; ``None`` = no trail is drawn.
     tail_clip: SpriteClip | None = None
+    star_item_clip: SpriteClip | None = None
     #: FL36 (§2.23.d/e): ``Classic.CLA1..CLA6`` and ``Lemming.PLOP/EINS/ZWEI/DREI`` from
     #: ``MAIN.WLD``; empty when absent (nothing is drawn then).
     lemming_clips: dict[str, SpriteClip] = field(default_factory=dict)
@@ -1699,5 +1751,6 @@ def load_level(
         moneybag_clip=resolve_moneybag_clip(world, gnmy),
         coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),
         tail_clip=load_tail_clip(source.parent / "MAIN.WLD"),
+        star_item_clip=load_star_item_clip(source.parent / "MAIN.WLD"),
         lemming_clips=load_lemming_clips(source.parent / "MAIN.WLD"),
     )

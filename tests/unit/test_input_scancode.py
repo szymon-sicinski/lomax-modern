@@ -31,7 +31,8 @@ from lomax_modern.sdl_window import (
     [
         ("default", SDL_SCANCODE_A, "left"),
         ("default", SDL_SCANCODE_D, "right"),
-        ("default", SDL_SCANCODE_S, "down"),
+        ("default", SDL_SCANCODE_S, "spare"),
+        ("original", SDL_SCANCODE_S, "spare"),
         ("default", SDL_SCANCODE_W, "up"),
         ("default", SDL_SCANCODE_E, "throw"),
         ("original", SDL_SCANCODE_W, "jump"),
@@ -43,8 +44,8 @@ def test_scancode_binds(layout: str, scancode: int, axis: str) -> None:
     assert getattr(inp, axis) is True
 
 
-# The original layout binds no A/D/S, by keysym or by position.
-@pytest.mark.parametrize("scancode", [SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_S])
+# The original layout binds no A/D, by keysym or by position (S is the spare key, FL79).
+@pytest.mark.parametrize("scancode", [SDL_SCANCODE_A, SDL_SCANCODE_D])
 def test_original_layout_leaves_wasd_letters_unbound(scancode: int) -> None:
     inp = keymap_for("original").update({scancode_key(scancode)}, set())
     assert inp == keymap_for("original").update(set(), set())

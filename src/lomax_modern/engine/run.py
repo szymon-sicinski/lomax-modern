@@ -489,6 +489,7 @@ def run_slice(
     script: InputScript | None = None,
     on_frame: FrameSink | None = None,
     start_helmet: bool = False,
+    start_spare: bool = False,
     stop_on_life_lost: bool = False,
     entry: bool = False,
     skip_entry: bool = False,
@@ -547,7 +548,8 @@ def run_slice(
     ``view_w`` (FL68) is the logic view's width, 320 as in the original; the frames are that wide too.
 
     ``start_helmet`` gives the hero the helmet at the start (QA hook: L1 holds no free
-    ``HELM``, the first comes from a ``Pots``, FL15d).
+    ``HELM``, the first comes from a ``Pots``, FL15d); ``start_spare`` likewise gives the spare
+    helmet (FL79: exercises the ``S`` drop without a second pot).
     """
     script = script or default_script
     root = Path(game_dir)
@@ -582,6 +584,7 @@ def run_slice(
             level, script, max_ticks, script_mode, max_ticks_from_script
         )
     state.helmet = start_helmet
+    state.spare_helmet = start_spare
     spawn_pos = (
         (float(level.spawn[0]), float(level.spawn[1]))
         if level.spawn is not None
@@ -714,7 +717,7 @@ def run_slice(
         attacks=attack_report(state),
         slope=_slope_report(slope_peaks, tumb_spans),
         edge="\n".join(edge_lines),
-        helmet=helmet_report(state, start_helmet=start_helmet),
+        helmet=helmet_report(state, start_helmet=start_helmet, start_spare=start_spare),
         helmet_overlay=helmet_overlay_line(level),
         hits=hits_report(state),
         pots=pots_report(state),

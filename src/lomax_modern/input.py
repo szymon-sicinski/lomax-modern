@@ -20,17 +20,18 @@ tick:
 :class:`~lomax_modern.engine.entities.Input`.  ``left``/``right`` are
 level-triggered and mutually exclusive (both held ⇒ neutral), ``down`` is
 level-triggered too (true while any down key is held), as are ``up`` and
-``run``.  ``throw`` and ``jump`` are set while the key is held *or* when it was
-pressed this tick, so a key tapped within one poll (down and up together) still
-registers for one tick.  ``jump`` is the held button (the original's
+``run``.  ``throw``, ``jump`` and ``spare`` (the spare-helmet drop, FL79) are set while the
+key is held *or* when it was pressed this tick, so a key tapped within one poll (down and
+up together) still registers for one tick.  ``jump`` is the held button (the original's
 ``0x464434``, ``docs/file-formats.md`` §2.17).  A held jump key does not re-jump
 on landing because the engine's hold counter gates the launch, not the keymap —
 the ``Input.jump`` contract (``engine/entities.py``).  The engine likewise
 derives the throw's press edge itself.
 
 Two layouts exist (:func:`keymap_for`, ``play --keys``): ``default`` (arrows and
-WASD, Space jumps) and ``original`` (the retail defaults the engine has inputs
-for, §2.28.a: arrows only, ``W`` jumps).  Both throw the helmet with ``E``.
+A/D/W, Space jumps) and ``original`` (the retail defaults the engine has inputs
+for, §2.28.a: arrows only, ``W`` jumps).  Both throw the helmet with ``E`` and drop the spare
+with ``S`` (§2.28.b).
 """
 
 from __future__ import annotations
@@ -121,29 +122,31 @@ class Keymap:
     up: frozenset[int] = field(default_factory=frozenset)
     run: frozenset[int] = field(default_factory=frozenset)
     throw: frozenset[int] = field(default_factory=frozenset)
+    spare: frozenset[int] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        for name in ("left", "right", "jump", "down", "up", "run", "throw"):
+        for name in ("left", "right", "jump", "down", "up", "run", "throw", "spare"):
             binding = getattr(self, name)
             if not isinstance(binding, frozenset):
                 object.__setattr__(self, name, frozenset(binding))
 
     @classmethod
     def default(cls) -> "Keymap":
-        """Arrow keys and WASD: Space jumps, Up / W climb a rope, Down / S duck or descend.
+        """Arrow keys and WASD: Space jumps, Up / W climb a rope, Down ducks or descends.
 
         Up / W are the original's held ``Up`` (a rope climb, FL17 §2.15.i), not jump: a jump
-        press on a rope releases it.  Right Ctrl is the run button and ``E`` throws the
-        helmet (§2.28.b).
+        press on a rope releases it.  Right Ctrl is the run button, ``E`` throws the
+        helmet (§2.28.b) and ``S`` drops the spare helmet (FL79, §2.14.f).
         """
         return cls(
             left=(SDLK_LEFT, SDLK_a, scancode_key(SDL_SCANCODE_A)),
             right=(SDLK_RIGHT, SDLK_d, scancode_key(SDL_SCANCODE_D)),
             jump=(SDLK_SPACE,),
-            down=(SDLK_DOWN, SDLK_s, scancode_key(SDL_SCANCODE_S)),
+            down=(SDLK_DOWN,),
             up=(SDLK_UP, SDLK_w, scancode_key(SDL_SCANCODE_W)),
             run=(SDLK_RCTRL,),
             throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
+            spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
         )
 
     @classmethod
@@ -157,6 +160,7 @@ class Keymap:
             up=(SDLK_UP,),
             run=(SDLK_RCTRL,),
             throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
+            spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -180,6 +184,7 @@ class Keymap:
             up=bool(self.up & held_keys),
             run=bool(self.run & held_keys),
             throw=bool(self.throw & held_keys) or bool(self.throw & pressed_keys),
+            spare=bool(self.spare & held_keys) or bool(self.spare & pressed_keys),
         )
 
 
@@ -203,9 +208,11 @@ def controls_hint(keys: str) -> str:
     if keymap_for(keys) is ORIGINAL_KEYMAP:
         return (
             "controls (original layout): arrows move, W jump (again in air = SPIN), "
-            "E throw helmet, Right Ctrl run, Down duck, Up climb rope, F11 fullscreen, Esc quit"
+            "E throw helmet, S drop spare helmet, Right Ctrl run, Down duck, Up climb rope, "
+            "F11 fullscreen, Esc quit"
         )
     return (
         "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
-        "Right Ctrl run, Down/S duck, Up/W climb rope, F11 fullscreen, Esc quit"
+        "S drop spare helmet, Right Ctrl run, Down duck, Up/W climb rope, "
+        "F11 fullscreen, Esc quit"
     )

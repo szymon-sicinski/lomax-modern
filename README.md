@@ -73,7 +73,8 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Spin attack | Space again while in the air |
 | Throw helmet | `E` (you need a helmet; the first level has one in a pot) |
 | Run | Right Ctrl |
-| Duck | Down arrow, or `S` |
+| Duck | Down arrow |
+| Drop the spare helmet | `S` (you need a spare: pick up a second helmet while wearing one; walk into the helmet that falls to wear it, or keep it as the spare) |
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |
 | Fullscreen | `F11` (or `play --fullscreen`) |

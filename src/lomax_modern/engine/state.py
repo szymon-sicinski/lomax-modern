@@ -180,7 +180,7 @@ from .pot_hop import (  # hotspot: FL38 pots in play
     restore_pot_hops,
     step_pots_in_play,
 )
-from .pot_items import capture_pot_items, restore_pot_items, step_pot_items
+from .pot_items import capture_pot_items, drop_spare, restore_pot_items, step_pot_items
 from .rock import ROCK_SEED, RockBurst, capture_rocks, restore_rocks, step_rocks
 from .rope import (
     capture_ropes,
@@ -1372,6 +1372,8 @@ class GameState:
                 self.player.throw_release_now = False
                 if self.helmet:
                     spawn_projectile(self, inp)
+            if inp.spare and not (self.entry is not None and self.entry.frozen):
+                drop_spare(self)
             step_contact(self)
             step_generators(self)
             self._collect_and_exit()

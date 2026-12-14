@@ -37,6 +37,9 @@ UP_WOBBLE = 0x8000  # [V] +-0.5
 UP_WOBBLE_STEP = 0x800  # [V] steps of 0x800
 ITEM_BOX = (-8, -16, 8, 0)  # [H] pick-up box relative to the item origin
 HELM_RATE = 122  # [M] clip HELM rate
+#: [H] centre the ring on the helmet sprite (the helmet's rows span y-18..y-1); read from
+#: the recording's visual only, not from 0x42E7E0.
+STAR_RING_DY = -9
 NO_CLIP = -(1 << 30)
 
 
@@ -52,6 +55,8 @@ class PotItem:
     clip_y: int = NO_CLIP
     age: int = 0
     wobble_dir: int = 1
+    #: A dropped spare helmet: drawn with the ``Items`` ``STAR`` ring (FL79).
+    star: bool = False
 
     @property
     def x(self) -> int:
@@ -80,6 +85,33 @@ def spawn_item(state: GameState, pot, kind: int) -> PotItem | None:
     return item
 
 
+def drop_spare(state: GameState) -> bool:
+    """FL79 (``0x42E690``): the spare key drops the spare helmet at camera + (view_w // 2, 40).
+
+    ``False`` (nothing changes) without a spare, during a death, without a camera, or when
+    the shared pool is full [H] (the spare is kept).
+    """
+    from .lemming import POOL_SLOTS, pool_used
+
+    if not state.spare_helmet or state.death_timer != 0 or state.camera is None:
+        return False
+    if pool_used(state) >= POOL_SLOTS:
+        return False
+    cam = state.camera
+    state.spare_helmet = False
+    state.entities.pot_items.append(
+        PotItem(
+            HELM,
+            (cam.cam_x + state.view_w // 2) << 16,
+            (cam.cam_y + 40) << 16,
+            0,
+            0x10000,  # +1.0
+            star=True,
+        )
+    )
+    return True
+
+
 def _step_item(state: GameState, item: PotItem) -> bool:
     """One tick (the coin's update ``0x42C6A0`` / ``0x42C970``); ``False`` when picked up."""
     from .state import _feet, select_clip
@@ -89,7 +121,11 @@ def _step_item(state: GameState, item: PotItem) -> bool:
     if item.delay > 0:
         item.delay -= 1
     item.age += 1
-    if item.kind == HELM:
+    if item.kind == HELM and item.star:
+        # [H] constant fall: the recording shows no acceleration; 0x42E760 is not read
+        item.x16 += item.vx16
+        item.y16 += item.vy16
+    elif item.kind == HELM:
         if wall_blocked(level, item.x, item.y, item.vx16):
             item.vx16 = -item.vx16
         item.vy16 = min(item.vy16 + COIN_GRAVITY16, COIN_CAP16)
@@ -150,6 +186,13 @@ def draw_pot_items(
         pose = clip.poses[((HELM_RATE * item.age) >> 8) % len(clip.poses)]
         line = None if item.clip_y == NO_CLIP else item.clip_y - cam_y
         blit_layers_clipped(fb, pose, pal, item.x - cam_x, item.y - cam_y, line)
+        star = level.star_item_clip
+        if item.kind == HELM and item.star and star is not None and star.poses:
+            star_pal = palette(star.palette_slot) if callable(palette) else palette
+            rate = star.rate if star.rate > 0 else 256
+            star_pose = star.poses[((rate * item.age) >> 8) % len(star.poses)]  # [H] timing
+            sy = item.y - cam_y + STAR_RING_DY
+            blit_layers_clipped(fb, star_pose, star_pal, item.x - cam_x, sy, None)
 
 
 def capture_pot_items(state: GameState) -> dict:
@@ -165,6 +208,7 @@ def capture_pot_items(state: GameState) -> dict:
                 i.clip_y,
                 i.age,
                 i.wobble_dir,
+                i.star,
             )
             for i in state.entities.pot_items
         )

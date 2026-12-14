@@ -358,6 +358,9 @@ class Input:
     #: Level-triggered: the original's held mask ``0x000A`` (Right Ctrl by default,
     #: §2.17.d); selects the run rows of the movement table.  The name is [H].
     run: bool = False
+    #: Level-triggered: the original's spare key mask ``0x46AB54`` drops the spare helmet
+    #: (``docs/file-formats.md`` §2.14.f/§2.28).
+    spare: bool = False
 
 
 @dataclass
