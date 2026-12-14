@@ -5560,6 +5560,11 @@ until 1 s after pickup, 2–3 s at native resolution, with no coin pot in view.
 - **M (later, not in L1)**: weapon icon, mask 0 → 15 at the `+0x88` latch; the 100th-coin `UP` (`0x42CA60`) if it is modelled.
 - **No change** for the spare helmet (FL79): its `STAR` overlay is the whole effect.
 
+**Implemented (FL83).** `HELM` and `UP` carry a `SparkleTrail` (stepped before the motion, drawn unclipped after the
+item, handed to `fading_trails` on pickup, counted in `state.item_trail_spawns`, captured in `Snapshot`; old 10-field
+rows load with a fresh trail). The weapon icon and the 100th-coin `UP` are **not** modelled by the engine (coins ≥ 100
+grant a life at once; weapon icons are ignored), so they have no emitter yet.
+
 Known answers: pot at (521, 560), so the item starts at (521, 544) (§2.25.c, y − 16); hero facing right so vx = +1.25;
 vy = −5.5; gravity 0.25; no wall or floor; 16.16 arithmetic, integer parts used for e.x/e.y; `u` = update number from 1.
 Computed by a scratch simulation of the rules above, not read from the game:
