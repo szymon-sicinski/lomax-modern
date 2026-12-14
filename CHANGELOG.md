@@ -23,6 +23,10 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 - `GameState.view_w` (default 320) is plumbed through the camera, `render_tiles`, level entry and `run_slice`; behaviour at 320 is unchanged and pinned by a synthetic-level golden test (default and `--authentic`). No user-visible option yet (roadmap 51, B1).
 
+### Removed
+
+- Launcher: the Scanlines checkbox and `scanlines` setting are removed (use `play --scanlines`); a `scanlines` key in an existing config is still accepted and ignored (FL80).
+
 ### Fixed
 
 - HUD spare helmet draws both layers of its `Display.HELM` pose (a run of two keyframes closed by flag 0x80) instead of only the top one.

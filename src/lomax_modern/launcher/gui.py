@@ -79,7 +79,6 @@ class Launcher:
         self.widescreen = tk.StringVar(value=s.widescreen)
         self.fullscreen = tk.BooleanVar(value=s.fullscreen)
         self.filter = tk.StringVar(value=s.filter)
-        self.scanlines = tk.BooleanVar(value=s.scanlines)
         self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
@@ -186,9 +185,6 @@ class Launcher:
             values=list(core.FILTERS),
             state="readonly",
         ).pack(side="left", padx=4)
-        ttk.Checkbutton(box, text="Scanlines", variable=self.scanlines).pack(
-            side="left", padx=4
-        )
         ttk.Label(box, text="Modern profile only").pack(side="left")
 
         buttons = ttk.Frame(frame)
@@ -219,7 +215,6 @@ class Launcher:
             self.widescreen,
             self.fullscreen,
             self.filter,
-            self.scanlines,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -244,7 +239,6 @@ class Launcher:
             widescreen=self.widescreen.get(),
             fullscreen=self.fullscreen.get(),
             filter=self.filter.get(),
-            scanlines=self.scanlines.get(),
         )
 
     def schedule(self) -> None:

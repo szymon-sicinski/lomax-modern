@@ -95,10 +95,10 @@ it. `F11` switches fullscreen on and off.
 | `--widescreen [16:9\|16:10\|N]` | Makes the view 426 pixels (16:9), 384 pixels (16:10) or N pixels wide (320 to 512, a multiple of 16). A wider window gets bars at the sides; it does not show more of the level. |
 
 `--filter sharp`, `--scanlines` and `--widescreen` are off by default and are
-refused with `--authentic`. The launcher has the same choices: **Widescreen**
-(off, 16:9 or 16:10), **Fullscreen**, **Filter** (nearest or sharp) and
-**Scanlines**. With the original look (authentic) selected, only Fullscreen is
-passed on.
+refused with `--authentic`. The launcher has the same choices for the first
+three: **Widescreen** (off, 16:9 or 16:10), **Fullscreen** and **Filter**
+(nearest or sharp). Scanlines are a command-line option only (`play --scanlines`).
+With the original look (authentic) selected, only Fullscreen is passed on.
 
 `--keys original` (or the "original" key layout in the launcher) switches to
 the retail layout: arrows to move, climb and duck, `W` to jump, and the same
@@ -107,8 +107,8 @@ keys for the rest.
 ## Settings
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,
-music and its volume, picture profile, widescreen, fullscreen, filter
-and scanlines) in a small JSON file and remembers them
+music and its volume, picture profile, widescreen, fullscreen and filter)
+in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
 `launcher.log` sits next to it. Deleting the file resets everything. Command-line

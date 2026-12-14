@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import itertools
+import json
 import os
 import re
 import sys
@@ -479,25 +480,22 @@ def test_report_says_bundled_in_a_frozen_build(tmp_path: Path) -> None:
     assert "Display: SDL2 no" not in text
 
 
-# -- display settings (widescreen / fullscreen / filter / scanlines) ----------
+# -- display settings (widescreen / fullscreen / filter) ----------
 
 _DISPLAY = {
     "widescreen": "16:9",
     "fullscreen": True,
     "filter": "sharp",
-    "scanlines": True,
 }
 _DISPLAY_FLAGS = {
     "widescreen": ["--widescreen", "16:9"],
     "fullscreen": ["--fullscreen"],
     "filter": ["--filter", "sharp"],
-    "scanlines": ["--scanlines"],
 }
 _DISPLAY_AVAILABLE = {
     "widescreen": "WIDESCREEN_FLAG_AVAILABLE",
     "fullscreen": "FULLSCREEN_FLAG_AVAILABLE",
     "filter": "FILTER_FLAG_AVAILABLE",
-    "scanlines": "SCANLINES_FLAG_AVAILABLE",
 }
 _OLD_DEFAULT_MAPPING = {
     "game_dir": None,
@@ -538,11 +536,51 @@ def test_display_keys_refuse_bad_input() -> None:
         {"widescreen": "4:3"},
         {"filter": "linear"},
         {"fullscreen": "yes"},
-        {"scanlines": 1},
     )
     for bad in bad_values:
         with pytest.raises(core.ConfigError, match=next(iter(bad))):
             core.LauncherSettings(**bad)
+
+
+def test_legacy_scanlines_key_is_accepted_and_ignored(tmp_path: Path) -> None:
+    for value in (True, False):
+        mapping = {**_OLD_DEFAULT_MAPPING, "widescreen": "16:9", "scanlines": value}
+        loaded = core.LauncherSettings.from_mapping(mapping)
+        assert loaded == core.LauncherSettings(widescreen="16:9")
+        path = tmp_path / f"config-{value}.json"
+        path.write_text(json.dumps({"launcher": mapping}), encoding="utf-8")
+        assert core.load_launcher(path) == loaded
+    # the value is not validated
+    assert core.LauncherSettings.from_mapping({"scanlines": "junk"}) == (
+        core.LauncherSettings()
+    )
+
+
+def test_legacy_scanlines_key_is_never_written_back(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    mapping = {**_OLD_DEFAULT_MAPPING, "scanlines": True}
+    path.write_text(json.dumps({"launcher": mapping}), encoding="utf-8")
+    loaded = core.load_launcher(path)
+    assert "scanlines" not in loaded.to_mapping()
+    assert "scanlines" not in core.LauncherSettings(**_DISPLAY).to_mapping()
+    out = tmp_path / "resaved.json"
+    core.save_launcher(out, loaded)
+    assert "scanlines" not in out.read_text(encoding="utf-8")
+
+
+def test_legacy_scanlines_key_never_reaches_argv(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    mapping = {**_OLD_DEFAULT_MAPPING, "game_dir": "/g", "scanlines": True}
+    path.write_text(json.dumps({"launcher": mapping}), encoding="utf-8")
+    argv = core.play_argv(core.load_launcher(path), frozen=False, executable="PY")
+    assert "--scanlines" not in argv
+
+
+@pytest.mark.parametrize("data", [{"bogus": 1}, {"scanlines": True, "bogus": 1}])
+def test_other_unknown_keys_still_raise(data: dict) -> None:
+    with pytest.raises(core.ConfigError, match="bogus") as info:
+        core.LauncherSettings.from_mapping(data)
+    assert "scanlines" not in str(info.value)
 
 
 def _argv(**changes) -> list[str]:
@@ -566,7 +604,7 @@ def test_play_argv_display_flag_alone(key: str) -> None:
 def test_play_argv_authentic_keeps_only_fullscreen() -> None:
     argv = _argv(modern=False, **_DISPLAY)
     assert "--fullscreen" in argv
-    for flag in ("--widescreen", "--filter", "--scanlines"):
+    for flag in ("--widescreen", "--filter"):
         assert flag not in argv
 
 
@@ -591,7 +629,7 @@ def _report_text(**changes) -> str:
 
 def test_report_output_line() -> None:
     text = _report_text(**_DISPLAY)
-    assert "Output: 426x240 source (16:9), filter sharp, scanlines, fullscreen" in text
+    assert "Output: 426x240 source (16:9), filter sharp, fullscreen" in text
     assert text.index("Keys:") < text.index("Output:")
     assert "Output: 320x240 source" in _report_text()
     assert "Output: 384x240 source (16:10)" in _report_text(widescreen="16:10")
