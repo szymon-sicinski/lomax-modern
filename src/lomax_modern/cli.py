@@ -12,6 +12,8 @@ from typing import Callable
 
 from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png
 from . import art as _art_mod
+from . import scaler as _scaler_mod
+from . import sdl_window as _sdl_window_mod
 from . import wld as _wld_mod
 from ._console import ensure_std_streams
 from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
@@ -35,6 +37,7 @@ from .config import (
 )
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
+from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
@@ -64,10 +67,8 @@ from .probe_anim_nmy import format_report as format_probe_report
 from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
-from . import scaler as _scaler_mod
 from .scaler import Filter
-from .sdl_window import SDL2Error, SDL2MissingError, Window
-from . import sdl_window as _sdl_window_mod
+from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
 from .wld import WLDError, parse_file
 from .wldscan import format_report as format_wld_report
 from .wldscan import scan_file
@@ -410,6 +411,14 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     script_len: int | None = None
     script_mode: str | None = None
     input_file = getattr(args, "input", None)
+    debug = _debug_options(args)
+    if input_file and debug.any():
+        print(
+            f"error: --input replays a witness of the faithful game and cannot be combined "
+            f"with {_debug_flag_names(debug)}",
+            file=sys.stderr,
+        )
+        return 2
     if input_file:
         try:
             text = Path(input_file).read_text(encoding="utf-8")
@@ -480,6 +489,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             script_mode=script_mode,
             max_ticks_from_script=from_script,
             text_box=resolve_text_box_style(None, args.textbox),
+            debug=debug,
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -823,6 +833,52 @@ def _add_section_args(parser: argparse.ArgumentParser) -> None:
         metavar="M",
         help="sub-level within --section (default: 0)",
     )
+
+
+#: DBG-1: the QA flags, in :class:`DebugOptions` field order.  The launcher's ``play_argv`` names
+#: the same flags (``tests/unit/test_launcher_debug.py`` compares them with ``play --help``).
+DEBUG_FLAGS = ("--debug-lives", "--debug-helmet", "--debug-spare", "--debug-weapons")
+
+
+def _add_debug_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group(
+        "debug (for testing, off by default; never a faithful run)",
+        "QA options for hand-testing.  The window title, a stderr line and the report say so; "
+        "refused with --authentic (and, on slice, with --input).",
+    )
+    group.add_argument(
+        "--debug-lives",
+        action="store_true",
+        help="infinite lives: a death still plays and respawns, the count stays",
+    )
+    group.add_argument(
+        "--debug-helmet",
+        action="store_true",
+        help="start every level load with the helmet worn",
+    )
+    group.add_argument(
+        "--debug-spare",
+        action="store_true",
+        help="start every level load with a spare helmet (the S key drops it)",
+    )
+    group.add_argument(
+        "--debug-weapons",
+        action="store_true",
+        help="start every level load with every weapon the engine models, the first selected",
+    )
+
+
+def _debug_options(args: argparse.Namespace) -> DebugOptions:
+    return DebugOptions(
+        lives=bool(getattr(args, "debug_lives", False)),
+        helmet=bool(getattr(args, "debug_helmet", False)),
+        spare=bool(getattr(args, "debug_spare", False)),
+        weapons=bool(getattr(args, "debug_weapons", False)),
+    )
+
+
+def _debug_flag_names(options: DebugOptions) -> str:
+    return " ".join(f"--debug-{name}" for name in options.names())
 
 
 def _add_textbox_arg(parser: argparse.ArgumentParser, default_help: str) -> None:
@@ -1332,6 +1388,14 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and widescreen is not None:
         print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
         return 2
+    qa = _debug_options(args)
+    if args.modern is False and qa.any():
+        print(
+            f"error: --authentic cannot be combined with {_debug_flag_names(qa)} "
+            "(debug options are never a faithful run)",
+            file=sys.stderr,
+        )
+        return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
@@ -1345,6 +1409,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
         )
         return 2
     print(manifest.format())
+    if qa.any():
+        print(
+            f"debug: {' '.join(qa.names())} (QA options, not a faithful run)",
+            file=sys.stderr,
+            flush=True,
+        )
 
     perf_out = getattr(args, "perf_out", None)
     if perf_out is not None:
@@ -1485,7 +1555,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )
                 print(line)
-                window.set_title(line)
+                window.set_title(line + title_suffix(qa))
             last_hud = now
             hud_frames = frame_count
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
@@ -1521,6 +1591,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             fullscreen=bool(getattr(args, "fullscreen", False)),
             filter_mode=getattr(args, "filter", None) or "nearest",
             scanlines=bool(getattr(args, "scanlines", False)),
+            **({"title": DEFAULT_TITLE + title_suffix(qa)} if qa.any() else {}),
         )
     except SDL2MissingError as exc:
         print(str(exc))
@@ -1556,6 +1627,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             warm_up=True,
             text_box=resolve_text_box_style(args.modern, args.textbox),
             view_w=view_w,
+            debug=qa,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -1932,6 +2004,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="give the hero a spare helmet at the start (QA hook for the `spare` key, FL79)",
     )
+    _add_debug_args(p_slice)
     p_slice.add_argument(
         "--skip-entry",
         action="store_true",
@@ -2424,6 +2497,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="music volume (default: 128)",
     )
     _add_textbox_arg(p_play, "shadow; original when authentic")
+    _add_debug_args(p_play)
     p_play.set_defaults(func=_cmd_play)
 
     p_cd = sub.add_parser(

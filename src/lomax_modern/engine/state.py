@@ -36,6 +36,7 @@ from .critters import (
     restore_critters,
     step_critters,
 )
+from .debug import NO_DEBUG, DebugOptions, apply_debug_start
 from .enemies import apply_tuple, enemy_to_tuple, new_enemies, step_enemies
 from .entities import (
     AIR_POSE2_MAX_VY_MOVING,
@@ -1312,6 +1313,9 @@ class GameState:
     #: FL75 (B4): the width the session asked for; ``view_w`` is this fitted to the level
     #: (:func:`fit_view_w`).  0 = same as ``view_w``.  Not in :class:`Snapshot`.
     requested_view_w: int = 0
+    #: DBG-1: the QA options this session was started with (``engine/debug.py``).  Set once, not
+    #: in :class:`Snapshot`: a restored snapshot keeps the session's options.
+    debug: DebugOptions = NO_DEBUG
 
     def __post_init__(self) -> None:
         if self.requested_view_w == 0:
@@ -1525,11 +1529,13 @@ class GameState:
     def _take_life(self, note: str = "") -> Player:
         """Lose one life, log it, and return the respawn body (not yet applied)."""
         before = self.lives
-        self.lives -= 1
+        if not self.debug.lives:  # DBG-1: infinite lives, the death still plays
+            self.lives -= 1
         player, (fx, fy) = self._respawn_player()
+        kept = " (debug: lives kept)" if self.debug.lives else ""
         self.events.append(
             f"life lost at tick {self.tick_count}: lives {before} -> {self.lives}, "
-            f"respawn ({fx}, {fy}){note}"
+            f"respawn ({fx}, {fy}){note}{kept}"
         )
         return player
 
@@ -1608,6 +1614,11 @@ class GameState:
             )
         )
         self.rebuilds.append((self.tick_count, recreated, cleared, self.coins))
+        self.apply_debug_start()  # DBG-1: a rebuild is a level start
+
+    def apply_debug_start(self) -> None:
+        """DBG-1: apply the session's QA options (a no-op when none is on)."""
+        apply_debug_start(self)
 
     def _check_fail(self) -> None:
         """Fail rule [H]: the box bottom reaches the plane's bottom edge."""

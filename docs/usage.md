@@ -163,6 +163,20 @@ stderr and leaves the picture alone. Off by default; not with `--authentic`.
 multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
 with `--authentic`.
 
+**Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all
+are off by default and none is part of the faithful game: `--debug-lives` (a death still
+plays and respawns but the lives count never drops, so there is no game over),
+`--debug-helmet` (every level start, the first load and each respawn, begins with the helmet
+worn), `--debug-spare` (the same with a spare helmet; `S` drops it) and `--debug-weapons`
+(every weapon the engine models is in the inventory, the first one selected; today that is the
+six counts the HUD can show, each set to 99 — the weapons themselves arrive with their own
+cards). A run with any of them says so: the window title ends in `[DEBUG: lives helmet ...]`,
+`play` prints one `debug:` line on stderr, and `slice` prints a `debug:` line in its report.
+They are refused with `--authentic`, and `slice --input` (a witness replay) refuses them. The
+launcher has the same four as checkboxes under **Debug (for testing)** (modern profile only);
+the saved keys `debug_lives`, `debug_helmet`, `debug_spare` and `debug_weapons` are written only
+when on, and `launcher --report` has a `Debug:` line.
+
 `--keys original` switches to the retail layout: arrows only to move, climb and
 duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);
@@ -318,7 +332,8 @@ and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
-and `filter` (`nearest` or `sharp`) under `launcher`; a `scanlines` key in an old
+and `filter` (`nearest` or `sharp`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
+`debug_weapons` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.

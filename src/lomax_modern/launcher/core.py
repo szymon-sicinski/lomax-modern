@@ -22,6 +22,7 @@ from ..config import ConfigError, load_launcher
 from ..install import _child, check_install, is_inside_tree
 
 __all__ = [
+    "DEBUG_OPTIONS",
     "DEMO_LEVELS",
     "EXPECTED_SFX",
     "FILTER_FLAG_AVAILABLE",
@@ -61,6 +62,21 @@ EXPECTED_SFX = 67
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
+
+# DBG-1: `play`'s QA options.  Off by default, written to the config only when on, never passed
+# in the authentic profile.  Every flag exists in `play`, so all four are on.
+DEBUG_LIVES_FLAG_AVAILABLE = True
+DEBUG_HELMET_FLAG_AVAILABLE = True
+DEBUG_SPARE_FLAG_AVAILABLE = True
+DEBUG_WEAPONS_FLAG_AVAILABLE = True
+
+#: ``(setting, plain label the GUI shows, play flag)`` in the order of ``play --help``.
+DEBUG_OPTIONS: tuple[tuple[str, str, str], ...] = (
+    ("debug_lives", "Infinite lives", "--debug-lives"),
+    ("debug_helmet", "Start with helmet", "--debug-helmet"),
+    ("debug_spare", "Start with a spare helmet", "--debug-spare"),
+    ("debug_weapons", "All weapons", "--debug-weapons"),
+)
 
 # Keys an earlier build wrote under `launcher` and the launcher no longer has.
 # `scanlines` was removed in FL80 (scanlines are `play --scanlines` only): an old
@@ -137,6 +153,10 @@ class LauncherSettings:
     widescreen: str = "off"
     fullscreen: bool = False
     filter: str = "nearest"
+    debug_lives: bool = False
+    debug_helmet: bool = False
+    debug_spare: bool = False
+    debug_weapons: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -151,6 +171,7 @@ class LauncherSettings:
             "four_channels",
             "music",
             "fullscreen",
+            *(key for key, _label, _flag in DEBUG_OPTIONS),
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -186,7 +207,13 @@ class LauncherSettings:
         data["level"] = list(self.level)
         # The textbox and display keys are written only when changed from their
         # default, so default settings carry none of them.
-        for name in ("textbox", "widescreen", "fullscreen", "filter"):
+        for name in (
+            "textbox",
+            "widescreen",
+            "fullscreen",
+            "filter",
+            *(key for key, _label, _flag in DEBUG_OPTIONS),
+        ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
         return data
@@ -538,6 +565,7 @@ class Report:
     level: tuple[int, int]
     output: str = ""
     text_box: str = ""
+    debug: str = "none"
 
     def format(self) -> str:
         """Names and numbers only: no file contents, no digests."""
@@ -573,6 +601,7 @@ class Report:
             lines.append(f"Output: {self.output}")
         if self.text_box:
             lines.append(f"Text box: {self.text_box}")
+        lines.append(f"Debug: {self.debug}")
         return "\n".join(lines)
 
 
@@ -587,6 +616,23 @@ def _output_summary(settings: LauncherSettings) -> str:
     if settings.fullscreen:
         parts.append("fullscreen")
     return ", ".join(parts)
+
+
+def _active_debug(settings: LauncherSettings) -> tuple[str, ...]:
+    return tuple(
+        flag.removeprefix("--debug-")
+        for key, _label, flag in DEBUG_OPTIONS
+        if getattr(settings, key)
+    )
+
+
+def _debug_summary(settings: LauncherSettings) -> str:
+    active = " ".join(_active_debug(settings))
+    if not active:
+        return "none"
+    if not settings.modern:
+        return f"none (the authentic profile ignores: {active})"
+    return active
 
 
 def build_report(
@@ -627,6 +673,7 @@ def build_report(
         level=settings.level,
         output=_output_summary(settings),
         text_box=settings.textbox if settings.modern else "original (authentic)",
+        debug=_debug_summary(settings),
     )
 
 
@@ -700,6 +747,20 @@ def play_argv(
     # silently alter a saved choice.
     if settings.modern:
         argv += ["--textbox", settings.textbox]
+    # DBG-1: QA options; `play --authentic` refuses them, so the authentic profile drops all four.
+    if settings.modern:
+        for (key, _label, flag), available in zip(
+            DEBUG_OPTIONS,
+            (
+                DEBUG_LIVES_FLAG_AVAILABLE,
+                DEBUG_HELMET_FLAG_AVAILABLE,
+                DEBUG_SPARE_FLAG_AVAILABLE,
+                DEBUG_WEAPONS_FLAG_AVAILABLE,
+            ),
+            strict=True,
+        ):
+            if available and getattr(settings, key):
+                argv.append(flag)
     return argv
 
 
