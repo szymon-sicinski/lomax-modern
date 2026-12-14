@@ -416,6 +416,8 @@ def coin_trail_report(state: GameState) -> str:
     )
     if state.trail_first_tick >= 0:
         line += f"\ncoin trail: first coin burst sparkles from tick {state.trail_first_tick}"
+    if state.item_trail_spawns > 0:
+        line += f"\ncoin trail: pot items {state.item_trail_spawns} sparkles spawned"
     return line
 
 
