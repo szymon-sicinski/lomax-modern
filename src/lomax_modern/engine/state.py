@@ -190,6 +190,7 @@ from .rope import (
     step_hero_on_rope,
     step_ropes,
 )
+from .sequence import ExitRun, forced_run_step, start_exit_run, step_exit_run
 from .sound import (
     LOCK_DIZZY,
     LOCK_SPIN,
@@ -203,7 +204,6 @@ from .sound import (
     SND_HELMSPN2,
     SND_HUP,
     SND_JINGLE_GAMEOVER,
-    SND_JINGLE_LEVELEND,
     SND_OHNO,
     SND_OK,
     SND_SPIN02,
@@ -1316,6 +1316,18 @@ class GameState:
     #: DBG-1: the QA options this session was started with (``engine/debug.py``).  Set once, not
     #: in :class:`Snapshot`: a restored snapshot keeps the session's options.
     debug: DebugOptions = NO_DEBUG
+    #: S0-02 (§2.38): a following sub-level exists (the session has a ``LevelCursor``); an
+    #: ``Exit`` then starts the 94-tick exit run instead of ending the run.  Session setting,
+    #: not in :class:`Snapshot`, like the rest of this block.
+    has_next: bool = False
+    #: The exit run (``engine/sequence.py``) from the tick the ``Exit`` fired; ``None`` before.
+    exit_run: ExitRun | None = None
+    #: ``0x52C5F4`` after this tick's evaluation (-64 set in tick F+30, 0 at the end of F+93) and
+    #: the value evaluated *this* tick (what the fade picture and the music read); 0 = none.
+    transition: int = 0
+    fade_eval: int = 0
+    #: Set at the end of tick F+93: the caller swaps in the next sub-level's state.
+    advance_due: bool = False
 
     def __post_init__(self) -> None:
         if self.requested_view_w == 0:
@@ -1346,12 +1358,18 @@ class GameState:
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
             step_lorocks(self)  # so does the wizard's hat (FL28)
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
+            if self.has_next and not self.complete and self._exit_zone_hit():
+                start_exit_run(self)  # S0-02: the Exit's entity update, before the hero's
+            if self.exit_run is not None:
+                inp = Input()  # the lock 0x52C52C (§2.38.b)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
             was_hurt = self.hurt_timer != 0 and self.death_timer == 0
             if self.entry is not None and self.entry.frozen:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
+            elif self.forced_run:
+                forced_run_step(self.player)  # S0-02: exit run / walk-in, no collision
             elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
@@ -1395,9 +1413,26 @@ class GameState:
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(self.level, self.player, self.view_w)
+        step_exit_run(self)
         self._tick_sound_locks()
         track_spin_chain(self)
         self.tick_count += 1
+
+    @property
+    def forced_run(self) -> bool:
+        """The hero runs right on its own, keys ignored (§2.38.b exit run, §2.38.c walk-in)."""
+        return self.exit_run is not None or (self.entry is not None and self.entry.walk_in)
+
+    @property
+    def hurt_immune(self) -> bool:
+        """``0x59F174`` (§2.38.b/c): every hero hurt is ignored during the exit run and walk-in."""
+        return self.forced_run
+
+    @property
+    def ending(self) -> bool:
+        """The music's fade trigger: the original's -64 start (``F + 30``) with a next sub-level,
+        else the level-complete flag (a single-level run)."""
+        return self.fade_eval != 0 or (self.complete and not self.has_next)
 
     def emit_sound(
         self,
@@ -1458,22 +1493,25 @@ class GameState:
             # [H] the hum's stop on this path is not in §2.21; without it the loop dangles.
             self.emit_sound(SND_HELMSPN2, 0, key=LOOP_HELMET, action=STOP_LOOP)
 
-    def _collect_and_exit(self) -> None:
-        if self.complete:
-            return
+    def _exit_zone_hit(self) -> bool:
         # Exit [V] 0x427701-0x42772B: grounded, in the last EXIT_ZONE_PX of the
         # plane, feet within EXIT_Y_TOLERANCE_PX of the Exit's y; its x is unread.
         player = self.player
         if not player.on_ground or player.centre_x <= self.level.width_px - EXIT_ZONE_PX:
-            return
+            return False
         feet_y = player.y + player.height
-        for exit_ in self.entities.exits:
-            if abs(feet_y - exit_.y_px) < EXIT_Y_TOLERANCE_PX:
-                self.complete = True
-                # §2.34.f (corrects §2.21.f / Q68): LEVELEND is banner kind 4; the
-                # engine has no banner, so its level-complete event requests it.
-                self.emit_sound(SND_JINGLE_LEVELEND, None)
-                return
+        return any(
+            abs(feet_y - exit_.y_px) < EXIT_Y_TOLERANCE_PX for exit_ in self.entities.exits
+        )
+
+    def _collect_and_exit(self) -> None:
+        # With a next sub-level the Exit fires in the entity phase (tick), as the original's.
+        if self.complete or self.has_next:
+            return
+        if self._exit_zone_hit():
+            # No jingle: the Exit requests no sound (§2.38.g, builder list 7; corrected by S0-02,
+            # LEVELEND is the Finish lift's banner kind 4 only).
+            self.complete = True
 
     def _add_coins(self, amount: int, source: str | None = None) -> None:
         self.coins += amount
@@ -1624,6 +1662,7 @@ class GameState:
         """Fail rule [H]: the box bottom reaches the plane's bottom edge."""
         if (
             self.complete
+            or self.hurt_immune
             or self.death_timer > 0
             or self.player.y + self.player.height < self.level.height_px
         ):

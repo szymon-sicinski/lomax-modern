@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from lomax_modern.engine import Input
+from lomax_modern.engine import Input, load_level
 from lomax_modern.engine import debug as dbg
 from lomax_modern.engine.debug import (
     NO_DEBUG,
@@ -23,8 +23,10 @@ from lomax_modern.engine.debug import (
 )
 from lomax_modern.engine.hits import ONE_TIME_WEAPON_SLOT
 from lomax_modern.engine.hud import WEAPON_CLIPS
+from lomax_modern.engine.sequence import LevelCursor, build_next_state
 from lomax_modern.engine.state import GameState, capture, restore
 from tests.unit.test_contact import FLOOR_Y, _enemy, _park, _state, _tick_n
+from tests.unit.test_sequence import _old_state, _table, _world
 
 
 def _dying(tmp_path: Path, debug: DebugOptions, lives: int = 3) -> GameState:
@@ -204,3 +206,39 @@ def test_a_restored_snapshot_keeps_the_sessions_options(tmp_path: Path) -> None:
     restore(state, snap)
     assert state.debug == DebugOptions(lives=True, helmet=True)
     assert "debug" not in snap.to_dict()
+
+
+# --- the sub-level swap (S0-02) is a level start too ----------------------------------------------
+
+
+def _swap(tmp_path: Path, debug: DebugOptions) -> tuple[GameState, GameState]:
+    old = _old_state(tmp_path)
+    old.requested_view_w = 320
+    old.debug = debug
+    old.helmet = old.spare_helmet = False
+    old.weapon_select, old.weapon_counts = 1, [0] * 6
+    paths = {1: _world(tmp_path, "N.WLD", 53)}
+    cursor = LevelCursor(_table(2), 0, 0, lambda r: paths[r.sublevel])
+    _level, new, _resolved = build_next_state(
+        old, cursor, lambda path, r: load_level(path)
+    )
+    return old, new
+
+
+def test_the_sublevel_swap_keeps_the_options_and_applies_them(tmp_path: Path) -> None:
+    debug = DebugOptions(lives=True, helmet=True, spare=True, weapons=True)
+    _old, new = _swap(tmp_path, debug)
+    assert new.debug == debug
+    assert new.helmet and new.spare_helmet
+    assert all(count > 0 for count in new.weapon_counts)
+    lives = new.lives
+    new._take_life()
+    assert new.lives == lives  # infinite lives survives the swap
+
+
+def test_the_sublevel_swap_without_options_changes_nothing(tmp_path: Path) -> None:
+    old, new = _swap(tmp_path, NO_DEBUG)
+    assert new.debug == NO_DEBUG
+    assert (new.helmet, new.spare_helmet, new.weapon_counts) == (False, False, [0] * 6)
+    new._take_life()
+    assert new.lives == old.lives - 1

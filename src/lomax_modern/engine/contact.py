@@ -138,7 +138,9 @@ def step_contact(state: GameState) -> None:
     """Test the hero against every living enemy; at most one effect per tick."""
     from .state import _feet, select_clip
 
-    if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over or state.complete:
+    if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over:
+        return
+    if state.complete or state.hurt_immune:  # 0x412E4C: a hurt is ignored (§2.38.b/c)
         return
     if state.entry is not None and state.entry.holding:
         return  # [V] 0x42B24A-0x42B279: contact timer held at -1 until the landing (§2.20.c)

@@ -46,6 +46,8 @@ from .moneybag import coin_trail_report, coins_line, moneybags_report
 from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
+from .sections import ResolvedLevel
+from .sequence import EXIT_RUN_TICKS, LevelCursor, build_next_state
 from .state import (
     POSE_PHASE,
     GameState,
@@ -496,6 +498,13 @@ def _note_edge(level, player, tick: int, lines: list[str]) -> None:
     lines.append(f"edge: EDGE started at tick {tick} (feet x {feet_x}, drop {drop})")
 
 
+def _load_resolved(path: Path, resolved: ResolvedLevel) -> Level:
+    """Load a sub-level of the section table (a seam: tests replace it)."""
+    return load_level(
+        path, playfield=resolved.playfield, backdrop_planes=resolved.backdrop
+    )
+
+
 def run_slice(
     game_dir: str | Path,
     *,
@@ -521,6 +530,7 @@ def run_slice(
     text_box: str = "original",
     view_w: int = 320,
     debug: DebugOptions = NO_DEBUG,
+    cursor: LevelCursor | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -573,6 +583,10 @@ def run_slice(
     ``debug`` (DBG-1) are the QA options of the session (``engine/debug.py``): applied at this level
     start and again at every rebuild; their ``helmet`` / ``spare`` reuse ``start_helmet`` /
     ``start_spare``'s mechanism and are reported there.
+    ``cursor`` (S0-02, §2.38) is the session's :class:`LevelCursor` positioned on the level being
+    played: an ``Exit`` with a next sub-level runs the 94-tick exit run and then swaps in the next
+    sub-level (walk-in, carry-over, music) instead of ending the run.  The report describes the
+    last level; each transition adds one line to ``events``.  ``None`` = a single level.
     """
     script = script or default_script
     root = Path(game_dir)
@@ -612,6 +626,8 @@ def run_slice(
     state.apply_debug_start()
     start_helmet = start_helmet or debug.helmet
     start_spare = start_spare or debug.spare
+    state.has_next = cursor is not None and cursor.has_next()
+    transition_events: list[str] = []
     spawn_pos = (
         (float(level.spawn[0]), float(level.spawn[1]))
         if level.spawn is not None
@@ -659,7 +675,23 @@ def run_slice(
             if perf is not None:
                 perf.lap("draw")
             on_frame(ticks - 1, captured)
-        if stop_on_end and (state.complete or state.game_over):
+        if state.advance_due and cursor is not None:
+            old = state
+            exit_tick = old.tick_count - EXIT_RUN_TICKS  # F; the counter is already F + 94
+            level, state, resolved = build_next_state(old, cursor, _load_resolved)
+            transition_events.extend(old.events)
+            transition_events.append(
+                f"exit at tick {exit_tick}: section {resolved.section} sub-level "
+                f"{resolved.sublevel - 1} -> {resolved.sublevel}"
+            )
+            playfield, world_name = resolved.playfield, resolved.world
+            if level.spawn is not None:
+                spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
+            if music is not None:
+                music.build(level)  # a sub-level advance: no stop (§2.38.g)
+            if on_frame is not None:  # the next frame is the new level's
+                captured = None
+        if stop_on_end and ((state.complete and not state.has_next) or state.game_over):
             break
         if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:
             life_lost = (tick, state.hurt_by)
@@ -734,7 +766,7 @@ def run_slice(
         clip_ticks=tuple(clip_ticks.items()),
         next_level=next_level,
         debug=f"debug: {' '.join(debug.names())}" if debug.any() else "",
-        events=tuple(state.events),
+        events=(*transition_events, *state.events),
         lives=state.lives,
         game_over=state.game_over,
         coins=state.coins,

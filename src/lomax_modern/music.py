@@ -255,6 +255,14 @@ class MusicDirector:
         if music is not None and music.requested is not None:
             self.request(music.requested)
 
+    def _exit_fade_step(self) -> None:
+        """``0x40F530``: evaluate the counter, then increment it (-64 ... -1, §2.38.g).
+
+        The argument of ``0x438460`` is a byte: 256 at ``CD-Volume`` 100 and counter -64 wraps to 0.
+        """
+        self._set_byte((self.cd_volume * self.exit_counter * 4 // -100) & 0xFF)
+        self.exit_counter += 1
+
     def _set_byte(self, byte: int) -> None:
         if self.player is not None:
             self.player.set_level(max(0, min(255, byte)))
@@ -269,9 +277,7 @@ class MusicDirector:
             self.duck -= 1
             self._set_byte(self.cd_volume * self.duck * 8 // 100)
         elif self.exit_counter:
-            self.exit_counter += 1
-            if self.exit_counter:
-                self._set_byte(self.cd_volume * self.exit_counter * 4 // -100)
+            self._exit_fade_step()
         if len(state.rebuilds) > self._rebuilds:  # type: ignore[attr-defined]
             self._rebuilds = len(state.rebuilds)  # type: ignore[attr-defined]
             self._level_init()
@@ -282,11 +288,17 @@ class MusicDirector:
                 self.duck = JINGLE_DUCK_TICKS[event.id]
                 self._jingled = True
                 self.exit_counter = self._restore_in = 0
-        if state.complete and not self._ended:  # type: ignore[attr-defined]
+        # ``ending``: the original's counter reaching -64 (tick F + 30, §2.38.b); test doubles
+        # without it use ``complete`` (single-level runs: the old trigger).
+        ending = getattr(state, "ending", None)
+        if ending is None:
+            ending = state.complete  # type: ignore[attr-defined]
+        if ending and not self._ended:
             self._ended = True
             self.fade_flag = self.fade_flag or self._exit_bit
             if self.fade_flag and not self._jingled:
                 self.exit_counter = -EXIT_FADE_TICKS
+                self._exit_fade_step()  # the first evaluation is in this very tick (§2.38.g)
 
     # -- pause ---------------------------------------------------------------
 

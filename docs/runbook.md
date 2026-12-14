@@ -272,7 +272,7 @@ What *is* on disk (measured, 82 RIFF/WAVE files, mono 22,050 Hz 16-bit):
 |---|---|---|
 | `SFX/` | 67 | sound effects, played by `play` (`--no-sound` to mute) |
 | `AMBIENT/` | 12 | 6 worlds × a stereo `_L`/`_R` pair — not played yet |
-| `JINGLES/` | 3 | `play`: `LEVELEND` on level complete, `GAMEOVER` on game over (§2.34.f); `WORLDEND` — not played yet |
+| `JINGLES/` | 3 | `play`: `LEVELEND` at the `Finish` banner (not built yet; an `Exit` plays none, §2.38), `GAMEOVER` on game over (§2.34.f); `WORLDEND` — not played yet |
 
 Music is on by default: `play` loops the level's CD-audio track read from your own
 cue/bin disc image (`--cd-image /path/to/Lomax.cue`, `$LOMAX_CD_IMAGE` or a nearby

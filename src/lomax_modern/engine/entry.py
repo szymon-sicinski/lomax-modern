@@ -13,6 +13,7 @@ commented ``[H]``.  The engine has no audio: the sounds go to ``GameState.sounds
 from __future__ import annotations
 
 import functools
+import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -85,6 +86,11 @@ class EntryState:
         0  # set by fast_forward_entry (control tick rounded up to PHASE_PERIOD)
     )
     real_control_tick: int = -1  # the unrounded control tick seen by fast_forward_entry
+    #: S0-02 (§2.38.c): the walk-in into 0.1 / 0.2 after an ``Exit``: the lock flag and the forced
+    #: Right branch (``0x59F174``/``0x49C4B0``) until the hero reaches the ``Start``'s x.
+    walk_in: bool = False
+    #: S0-02: the ``Start``'s trapdoor stays hidden for this level (node bit 0, §2.38.c).
+    box_hidden: bool = False
 
     @property
     def frozen(self) -> bool:
@@ -147,6 +153,11 @@ def init_entry(state: GameState) -> None:
 
 
 # --- per tick -------------------------------------------------------------------------------
+
+
+def _feet_x(state: GameState) -> int:
+    """The hero's integer feet x, floored (the original's ``0x59F23C``)."""
+    return math.floor(state.player.x + state.player.width / 2)
 
 
 def _clip_info(state: GameState, tag: str):
@@ -229,6 +240,12 @@ def step_entry(state: GameState, inp: Input) -> Input:
     puff_now = False
     if entry.fade > 0:
         entry.fade -= 1
+    if entry.walk_in:
+        # §2.38.c, 0x42ADC3: the entity phase clears the flags once the hero's integer x has
+        # reached the Start's x; the input is locked for this tick still (derived at its start).
+        locked = True
+        if entry.respawn_point is not None and _feet_x(state) >= entry.respawn_point[0]:
+            entry.walk_in = False
     # 1. lock window
     if entry.lock > 0:
         entry.lock -= 1
@@ -237,7 +254,8 @@ def step_entry(state: GameState, inp: Input) -> Input:
             entry.lock = -1
             if entry.timer == PHASE_DONE:  # a respawn: sound 0x1A and the banner
                 _start_banner(state, entry, respawn=True)
-                entry.respawn_control_tick = tick + 1
+                if not entry.walk_in:  # the walk-in has its own control tick (§2.38.c)
+                    entry.respawn_control_tick = tick + 1
     # 2. entry timer
     if entry.timer > 0:
         entry.timer -= 1
@@ -294,7 +312,8 @@ def respawn_standing(state: GameState, player: Player) -> None:
     player.on_ground = True
     entry.timer = PHASE_DONE
     entry.lock = LOCK_TICKS
-    entry.box_visible = True
+    entry.box_visible = not entry.box_hidden  # S0-02: hidden for good after a walk-in
+    entry.walk_in = False
     entry.box_clip, entry.box_pos = "ZWEI", 0
     entry.hero_clip_top = None
     entry.banner_ttl = 0
@@ -365,7 +384,7 @@ _SCALARS = (
     "timer", "lock", "bob", "base_y", "box_x", "box_y", "box_visible", "box_clip", "box_pos",
     "hero_clip_top", "banner_ttl", "banner_c", "banner_a8", "banner_ac", "banner_b0",
     "puff_age", "puff_x", "puff_y", "fade", "control_tick", "respawn_control_tick",
-    "skipped_ticks", "real_control_tick",
+    "skipped_ticks", "real_control_tick", "walk_in", "box_hidden",
 )  # fmt: skip
 
 
@@ -462,6 +481,8 @@ def draw_banner(fb: Framebuffer, state: GameState, palette: Palette565) -> None:
     clip = state.level.entry_clips.get("BANNER") if state.level.entry_clips else None
     if entry is None or entry.banner_ttl <= 0 or clip is None or not clip.poses:
         return
+    if entry.walk_in:  # 0x427DE4: no draw while the lock flag 0x59F174 is set (§2.38.c)
+        return
     shift = (fb.width - 320) // 2
     rate = clip.rate if clip.rate > 0 else EINS_FALLBACK_RATE
     pose = ((BANNER_TICKS - entry.banner_ttl) * rate // POSE_UNIT) % len(clip.poses)
@@ -486,5 +507,19 @@ def apply_fade(fb: Framebuffer, state: GameState) -> None:
     red, green, blue = _fade_tables(FADE_TICKS - entry.fade)
     px = fb.pixels
     # A frame holds few distinct words, so fade each once and map the pixels.
+    faded = {w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(px)}
+    px[:] = map(faded.__getitem__, px)
+
+
+def apply_exit_fade(fb: Framebuffer, state: GameState) -> None:
+    """[H] §2.38.b: the dissolve out of an ``Exit`` as the same uniform fade, kept share ``-c/64``.
+
+    ``c`` is the counter evaluated this tick (``state.fade_eval``, -64 ... -1); 0 = no fade.
+    """
+    c = state.fade_eval
+    if c >= 0:
+        return
+    red, green, blue = _fade_tables(-c)
+    px = fb.pixels
     faded = {w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(px)}
     px[:] = map(faded.__getitem__, px)

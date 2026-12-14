@@ -33,7 +33,7 @@ from tests.unit.test_spin import _air
 IDLE = Input()
 JUMP = Input(jump=True)
 #: Ids the engine must never request: footsteps, a rope grab (§2.21.e).  A level end has no
-#: effect, but it does request the LEVELEND jingle (Q68 correction, §2.34.f).
+#: effect and no jingle (the Exit requests nothing; corrected by S0-02, §2.38).
 NEVER = {0x10, 0x29, 0x38, 0x0E, 0x00, 0x0F, 0x23, 0x24, 0x28}
 
 

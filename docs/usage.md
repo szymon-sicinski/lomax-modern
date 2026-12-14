@@ -166,8 +166,8 @@ with `--authentic`.
 **Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all
 are off by default and none is part of the faithful game: `--debug-lives` (a death still
 plays and respawns but the lives count never drops, so there is no game over),
-`--debug-helmet` (every level start, the first load and each respawn, begins with the helmet
-worn), `--debug-spare` (the same with a spare helmet; `S` drops it) and `--debug-weapons`
+`--debug-helmet` (every level start, the first load, each respawn and each sub-level entry, begins with the
+helmet worn), `--debug-spare` (the same with a spare helmet; `S` drops it) and `--debug-weapons`
 (every weapon the engine models is in the inventory, the first one selected; today that is the
 six counts the HUD can show, each set to 99 — the weapons themselves arrive with their own
 cards). A run with any of them says so: the window title ends in `[DEBUG: lives helmet ...]`,
@@ -204,7 +204,7 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
   the level entry, the wizard, checkpoints), with the original's volume, distance
   falloff and pan rules ([`file-formats.md`](file-formats.md) §2.21).
-- **Jingles:** `JINGLES/LEVELEND.WAV` on level complete and `GAMEOVER.WAV` on game
+- **Jingles:** `JINGLES/LEVELEND.WAV` at the `Finish` banner (not yet built; an `Exit` plays no jingle, S0-02 §2.38) and `GAMEOVER.WAV` on game
   over (the Q68 correction, [`file-formats.md`](file-formats.md) §2.34.f). `WORLDEND` is not played:
   the engine has no world-end event.
 - **What does not:** no ambience (music is separate, below). There are no
