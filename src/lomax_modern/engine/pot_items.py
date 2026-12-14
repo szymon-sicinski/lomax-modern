@@ -23,6 +23,7 @@ from .moneybag import (
     wall_blocked,
 )
 from .sound import SND_1UP, SND_FANFARE, SND_ITEMBNCE
+from .sparkle import SparkleTrail
 
 if TYPE_CHECKING:
     from .state import GameState, Snapshot
@@ -57,6 +58,8 @@ class PotItem:
     wobble_dir: int = 1
     #: A dropped spare helmet: drawn with the ``Items`` ``STAR`` ring (FL79).
     star: bool = False
+    #: FL83 (§2.37.d): the coin's ``TAIL`` emitter; ``None`` on a dropped spare helmet.
+    trail: SparkleTrail | None = None
 
     @property
     def x(self) -> int:
@@ -77,10 +80,16 @@ def spawn_item(state: GameState, pot, kind: int) -> PotItem | None:
     if kind == HELM:
         vx = HELM_VX16 if state.player.vx >= 0 else -HELM_VX16
         item = PotItem(
-            HELM, pot.x << 16, y16, vx, HELM_VY16, clip_y=pot.y + HELM_CLIP_DY
+            HELM,
+            pot.x << 16,
+            y16,
+            vx,
+            HELM_VY16,
+            clip_y=pot.y + HELM_CLIP_DY,
+            trail=SparkleTrail(),
         )
     else:
-        item = PotItem(UP, pot.x << 16, y16, 0, UP_VY16)
+        item = PotItem(UP, pot.x << 16, y16, 0, UP_VY16, trail=SparkleTrail())
     state.entities.pot_items.append(item)
     return item
 
@@ -117,6 +126,9 @@ def _step_item(state: GameState, item: PotItem) -> bool:
     from .state import _feet, select_clip
 
     level = state.level
+    if item.trail is not None:
+        item.trail.step(item.x, item.y, True)  # FL83: before the motion
+        state.item_trail_spawns += item.trail.spawned_now()
     armed = item.delay == 0
     if item.delay > 0:
         item.delay -= 1
@@ -156,6 +168,9 @@ def _step_item(state: GameState, item: PotItem) -> bool:
             else:
                 state.lives = min(state.lives + 1, MAX_LIVES)
                 state.emit_sound(SND_1UP, (item.x, item.y))  # 0x42CA45
+            if item.trail is not None:  # the sparkles fade in place without the item
+                item.trail.x, item.trail.y = item.x, item.y
+                state.entities.fading_trails.append(item.trail)
             return False
     return True
 
@@ -176,16 +191,29 @@ def draw_pot_items(
     fb, level, state: GameState, palette, cam_x: int, cam_y: int
 ) -> None:
     """``HELM`` / ``UP`` at their origin, the helmet clipped at its world ``clip_y`` while it rises."""
+    from .lorock import draw_particles
     from .rock import blit_layers_clipped
 
+    tail = level.tail_clip
     for item in state.entities.pot_items:
         clip = level.helm_item_clip if item.kind == HELM else level.up_item_clip
+        if clip is not None and clip.poses:
+            pal = palette(clip.palette_slot) if callable(palette) else palette
+            pose = clip.poses[((HELM_RATE * item.age) >> 8) % len(clip.poses)]
+            line = None if item.clip_y == NO_CLIP else item.clip_y - cam_y
+            blit_layers_clipped(fb, pose, pal, item.x - cam_x, item.y - cam_y, line)
+        # FL83: the sparkles are not clipped by clip_y; same cull as the coin's (§2.37.b)
+        if (
+            item.trail is not None
+            and tail is not None
+            and tail.poses
+            and -200 <= item.x - cam_x <= 520
+            and -200 <= item.y - cam_y <= 440
+        ):
+            tail_pal = palette(tail.palette_slot) if callable(palette) else palette
+            draw_particles(fb, tail, tail_pal, item.trail.parts, cam_x, cam_y)
         if clip is None or not clip.poses:
             continue
-        pal = palette(clip.palette_slot) if callable(palette) else palette
-        pose = clip.poses[((HELM_RATE * item.age) >> 8) % len(clip.poses)]
-        line = None if item.clip_y == NO_CLIP else item.clip_y - cam_y
-        blit_layers_clipped(fb, pose, pal, item.x - cam_x, item.y - cam_y, line)
         star = level.star_item_clip
         if item.kind == HELM and item.star and star is not None and star.poses:
             star_pal = palette(star.palette_slot) if callable(palette) else palette
@@ -209,11 +237,22 @@ def capture_pot_items(state: GameState) -> dict:
                 i.age,
                 i.wobble_dir,
                 i.star,
+                i.trail.capture() if i.trail is not None else None,
             )
             for i in state.entities.pot_items
-        )
+        ),
+        "item_trail_spawns": state.item_trail_spawns,
     }
 
 
 def restore_pot_items(state: GameState, snapshot: Snapshot) -> None:
-    state.entities.pot_items = [PotItem(*t) for t in snapshot.pot_items]
+    items = []
+    for row in snapshot.pot_items:
+        item = PotItem(*row[:10])
+        if len(row) > 10:
+            item.trail = None if row[10] is None else SparkleTrail.from_capture(row[10])
+        elif not item.star:  # a save from before FL83
+            item.trail = SparkleTrail()
+        items.append(item)
+    state.entities.pot_items = items
+    state.item_trail_spawns = snapshot.item_trail_spawns

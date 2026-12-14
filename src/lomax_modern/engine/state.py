@@ -1269,6 +1269,8 @@ class GameState:
     #: FL55 (§2.32): sparkle particles spawned in the run and the tick of the first.
     trail_spawns: int = 0
     trail_first_tick: int = -1
+    #: FL83 (§2.37.d): sparkles spawned by pot items (HELM / UP).
+    item_trail_spawns: int = 0
     #: FL30 (§2.20): the level-entry state; ``None`` = no entry (legacy behaviour).
     entry: EntryState | None = None
 
@@ -1870,6 +1872,7 @@ class Snapshot:
     fading_trails: tuple[tuple, ...] = ()
     trail_spawns: int = 0
     trail_first_tick: int = -1
+    item_trail_spawns: int = 0
     #: FL29: the ambient critters (:func:`critters.capture_critters`); empty loads as fresh.
     critters: dict = field(default_factory=dict)
     #: FL36: the freed lemmings (:func:`lemming.capture_freed`) and their stream/corpses/sparkles.
@@ -1995,6 +1998,7 @@ class Snapshot:
             ],
             "trail_spawns": self.trail_spawns,
             "trail_first_tick": self.trail_first_tick,
+            "item_trail_spawns": self.item_trail_spawns,
             "lorocks": [list(lorock) for lorock in self.lorocks],
             "entry": self.entry,
             "death_burst": self.death_burst,
@@ -2109,6 +2113,7 @@ class Snapshot:
             fading_trails=_freeze_tuple(data.get("fading_trails", ())),
             trail_spawns=data.get("trail_spawns", 0),
             trail_first_tick=data.get("trail_first_tick", -1),
+            item_trail_spawns=data.get("item_trail_spawns", 0),
             lorocks=_freeze_tuple(data.get("lorocks", ())),
             entry=data.get("entry"),
             death_burst=data.get("death_burst"),
@@ -2125,7 +2130,7 @@ class Snapshot:
             ),
             rock_rng=data.get("rock_rng", ROCK_SEED),
             rock_tick=data.get("rock_tick", -1),
-            pot_items=tuple(tuple(i) for i in data.get("pot_items", ())),
+            pot_items=_freeze_tuple(data.get("pot_items", ())),
             boom_bursts=tuple(
                 tuple(tuple(p) for p in pieces)
                 for pieces in data.get("boom_bursts", ())
