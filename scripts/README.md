@@ -16,6 +16,10 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   only (no objects, no enemies); says whether `Start` reaches `Exit` on geometry
   alone. Read-only; prints counts and coordinates only.
 
+- `changelog_assemble.py [--check | --dry-run | --write --version X --date YYYY-MM-DD]`
+  — validates the `changelog.d/` fragments and, at release, folds them into
+  `CHANGELOG.md`. See [`changelog.d/README.md`](../changelog.d/README.md).
+
 Planned:
 
 - `check_no_game_data.sh` — fail if a staged file looks like game data
