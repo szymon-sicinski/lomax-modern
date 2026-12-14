@@ -138,7 +138,8 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Spin | jump again in the air |
 | Throw helmet | `E` — needs a worn helmet (in L1 from a `Pots` pot) |
 | Run | Right Ctrl |
-| Duck | ↓ or `S` |
+| Duck | ↓ |
+| Drop the spare helmet | `S` — needs a spare (a second helmet picked up while one is worn); it falls from the middle of the HUD frame and you take it again by touching it |
 | Climb rope | ↑ or `W` |
 | Fullscreen | `F11` (or start with `play --fullscreen`) |
 | Quit | Esc |
@@ -163,7 +164,7 @@ multiple of 16). A wider window pillarboxes; it never shows more world. Off by d
 with `--authentic`.
 
 `--keys original` switches to the retail layout: arrows only to move, climb and
-duck, `W` to jump, `E` to throw, Right Ctrl to run. It runs until you press Esc or close the window (it stays
+duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);
 `--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
 `window` stay scripted — they run the engine's built-in walk-right input and
@@ -369,7 +370,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, `E` to throw the helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |

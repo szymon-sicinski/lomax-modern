@@ -193,8 +193,8 @@ def test_e_throws_when_held_or_pressed() -> None:
 
 def test_default_keeps_every_old_binding() -> None:
     keymap = _default()
-    for key in (SDLK_DOWN, SDLK_s):
-        assert keymap.update({key}, ()) == Input(down=True)
+    assert keymap.update({SDLK_DOWN}, ()) == Input(down=True)
+    assert keymap.update({SDLK_s}, ()) == Input(spare=True)  # FL79: S is the spare key now
     assert keymap.update({SDLK_RCTRL}, ()) == Input(run=True)
     assert keymap.update({SDLK_SPACE}, ()) == Input(jump=True)
     assert keymap.update({SDLK_w}, ()) == Input(up=True)
@@ -213,7 +213,7 @@ def test_default_keeps_every_old_binding() -> None:
         (SDLK_SPACE, Input()),
         (SDLK_a, Input()),
         (SDLK_d, Input()),
-        (SDLK_s, Input()),
+        (SDLK_s, Input(spare=True)),
     ],
 )
 def test_original_layout(key: int, expected: Input) -> None:
@@ -230,11 +230,13 @@ def test_keymap_for() -> None:
 def test_controls_hint() -> None:
     assert controls_hint("default") == (
         "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
-        "Right Ctrl run, Down/S duck, Up/W climb rope, F11 fullscreen, Esc quit"
+        "S drop spare helmet, Right Ctrl run, Down duck, Up/W climb rope, "
+        "F11 fullscreen, Esc quit"
     )
     assert controls_hint("original") == (
         "controls (original layout): arrows move, W jump (again in air = SPIN), "
-        "E throw helmet, Right Ctrl run, Down duck, Up climb rope, F11 fullscreen, Esc quit"
+        "E throw helmet, S drop spare helmet, Right Ctrl run, Down duck, Up climb rope, "
+        "F11 fullscreen, Esc quit"
     )
     with pytest.raises(ValueError):
         controls_hint("junk")

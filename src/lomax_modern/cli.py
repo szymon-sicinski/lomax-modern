@@ -471,6 +471,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
                 else None
             ),
             start_helmet=bool(getattr(args, "helmet", False)),
+            start_spare=bool(getattr(args, "spare", False)),
             script=script,
             stop_on_life_lost=script is not None,
             entry=True,
@@ -1876,7 +1877,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help=(
             "replay an input script (as written by `solve --out`): a JSON list, element "
-            "i = the list of key names held on tick i (left, right, jump, down, throw, up); "
+            "i = the list of key names held on tick i (left, right, jump, down, throw, up, run, spare); "
             "after the list ends no input is held.  Runs until the script ends or the "
             "level completes, and stops with `result: life lost at tick N: henchlemming "
             "i` when a Henchlemming costs a life (default: the built-in walk-and-jump)"
@@ -1913,6 +1914,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--helmet",
         action="store_true",
         help="give the hero the helmet at the start (QA hook until FL15d's Pots)",
+    )
+    p_slice.add_argument(
+        "--spare",
+        action="store_true",
+        help="give the hero a spare helmet at the start (QA hook for the `spare` key, FL79)",
     )
     p_slice.add_argument(
         "--skip-entry",
