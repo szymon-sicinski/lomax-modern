@@ -210,8 +210,8 @@ def test_contrast() -> None:
 @pytest.mark.parametrize(
     ("modern", "explicit", "want"),
     [
-        (None, None, "readable"),
-        (True, None, "readable"),
+        (None, None, "shadow"),
+        (True, None, "shadow"),
         (False, None, "original"),
         (False, "readable", "readable"),
         (True, "original", "original"),

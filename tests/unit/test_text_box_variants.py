@@ -139,11 +139,46 @@ def test_cli_accepts_every_variant(command: str) -> None:
         assert args.textbox == style
 
 
-def test_default_stays_readable_and_authentic_stays_original() -> None:
-    assert lk.resolve_text_box_style(None, None) == "readable"
-    assert lk.resolve_text_box_style(True, None) == "readable"
+def test_default_is_shadow_and_authentic_stays_original() -> None:
+    assert lk.resolve_text_box_style(None, None) == "shadow"
+    assert lk.resolve_text_box_style(True, None) == "shadow"
     assert lk.resolve_text_box_style(False, None) == "original"
-    assert lk.resolve_text_box_style(False, "shadow") == "shadow"
+    for style in lk.TEXT_BOX_STYLES:
+        for modern in (None, True, False):
+            assert lk.resolve_text_box_style(modern, style) == style
+
+
+def test_default_render_is_shadow_not_readable() -> None:
+    default = lk.resolve_text_box_style(None, None)
+    assert _render(style=default).pixels == _render(style="shadow").pixels
+    assert _render(style=default).pixels != _render(style="readable").pixels
+
+
+@pytest.mark.parametrize("command", ["play", "window", "slice", "present"])
+def test_cli_help_names_shadow_as_default(command: str) -> None:
+    sub = next(
+        a for a in build_parser()._actions if hasattr(a, "choices") and a.choices
+    ).choices[command]
+    text = " ".join(sub.format_help().split())
+    assert "(default: shadow" in text
+
+
+def test_slice_report_line_names_the_default_look(tmp_path) -> None:
+    from tests.unit.test_lorock import _state, _talking
+
+    state = _state(tmp_path)
+    lor = _talking(state)
+    lor.lines, lor.box_alive, lor.box_visible = (b"AB", b"CD"), True, True
+    lines = [
+        ln
+        for ln in lk.lorocks_report(
+            state, lk.resolve_text_box_style(None, None)
+        ).splitlines()
+        if ln.startswith("lorock: box")
+    ]
+    assert len(lines) == 1 and lines[0].startswith("lorock: box shadow, text contrast")
+    authentic = lk.lorocks_report(state, lk.resolve_text_box_style(False, None))
+    assert "lorock: box original (authentic look)" in authentic
 
 
 # --- the diagnosis: flat colour + the glyph's own outline merge confusable letters -----------

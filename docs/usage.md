@@ -317,7 +317,7 @@ they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
 and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
-`textbox` (stored, not used yet), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
+`textbox` (default `shadow`, written only when changed; stored, not used yet), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
 and `filter` (`nearest` or `sharp`) under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
@@ -351,7 +351,7 @@ Full runbook — config-file reference, example output, exit codes, the
 missing-data paths and the platform/packaging status:
 [`runbook.md`](runbook.md).
 
-`--textbox {original,readable,shadow,spaced,plain,large}` (on `play`, `window`, `slice`, `present`) picks the wizard's text box: `readable` by default, `original` with `--authentic`. `shadow`, `spaced`, `plain` and `large` (FL85) are alternative looks for the maintainer to compare: `shadow` keeps the game's glyph pixels with a 1 px drop shadow and a little more spacing, `spaced` adds more letter and line spacing and re-wraps the message, `plain` sets the game's text in this project's own 5x7 font (2x if it fits, else 1x), `large` doubles the game's glyphs (it falls back to `shadow` when the message does not fit the view under the HUD; widescreen gives it room).
+`--textbox {original,readable,shadow,spaced,plain,large}` (on `play`, `window`, `slice`, `present`) picks the wizard's text box: `shadow` by default, `original` with `--authentic`; `readable`, `spaced`, `plain` and `large` stay selectable. `shadow` keeps the game's glyph pixels with a 1 px drop shadow and a little more spacing, `spaced` adds more letter and line spacing and re-wraps the message, `plain` sets the game's text in this project's own 5x7 font (2x if it fits, else 1x), `large` doubles the game's glyphs (it falls back to `shadow` when the message does not fit the view under the HUD; widescreen gives it room).
 
 ## Command reference
 
