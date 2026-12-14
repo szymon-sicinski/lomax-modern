@@ -5,7 +5,7 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**Current version: 0.5.0-rc.1, a demo.** The demo contains the first level
+**Current version: 0.5.0, a demo.** The demo contains the first level
 only and ends with an "End of demo" screen.
 
 ## What you can do in the demo
@@ -34,9 +34,9 @@ place and never writes into your game folder.
 Get the archive for your system from the
 [Releases page](https://github.com/szymon-sicinski/lomax-modern/releases).
 
-- **Windows (64-bit):** unzip `lomax-modern-0.5.0-rc.1-windows-x64.zip`, open the
+- **Windows (64-bit):** unzip `lomax-modern-0.5.0-windows-x64.zip`, open the
   folder and run `lomax-modern-launcher.exe`.
-- **Linux (x86_64):** extract `lomax-modern-0.5.0-rc.1-linux-x86_64.tar.gz`, then
+- **Linux (x86_64):** extract `lomax-modern-0.5.0-linux-x86_64.tar.gz`, then
   run `./lomax-modern-launcher` from the extracted folder.
 
 In the launcher:

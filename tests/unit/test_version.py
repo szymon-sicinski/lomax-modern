@@ -11,7 +11,7 @@ import pytest
 import lomax_modern
 from lomax_modern import cli
 
-VERSION = "0.5.0-rc.1"
+VERSION = "0.5.0"
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 
 
@@ -43,4 +43,5 @@ def test_cli_version_output(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 def test_pep440_normalisation() -> None:
-    assert VERSION.replace("-rc.", "rc") == "0.5.0rc1"
+    # A final release has no pre-release tag, so PEP 440 leaves it unchanged.
+    assert re.fullmatch(r"\d+\.\d+\.\d+", VERSION)

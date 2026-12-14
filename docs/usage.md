@@ -25,18 +25,18 @@ cd lomax-modern
 python3 -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e .
-lomax-modern --version          # -> lomax-modern 0.5.0-rc.1
+lomax-modern --version          # -> lomax-modern 0.5.0
 ```
 
 **2. Build and install the wheel:**
 
 ```bash
 pip wheel . -w dist/
-pip install dist/lomax_modern-0.5.0rc1-py3-none-any.whl
+pip install dist/lomax_modern-0.5.0-py3-none-any.whl
 ```
 
-The wheel filename carries `0.5.0rc1` because PEP 440 normalises the `-alpha.1`
-tag; `lomax-modern --version` and the changelog keep the readable spelling.
+The wheel filename carries the plain version `0.5.0`; `lomax-modern --version`
+prints the same string.
 
 **3. No install at all** — run it from the checkout:
 

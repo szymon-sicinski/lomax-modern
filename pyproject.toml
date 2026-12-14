@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lomax-modern"
-version = "0.5.0-rc.1"
+version = "0.5.0"
 description = "Research and read-only tooling for The Adventures of Lomax (Psygnosis, 1996/97 PC)"
 readme = "README.md"
 requires-python = ">=3.10"
