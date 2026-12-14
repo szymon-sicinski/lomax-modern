@@ -552,8 +552,20 @@ def test_textbox_is_written_when_changed_and_round_trips(
 def test_textbox_styles_match_the_engine_looks() -> None:
     from lomax_modern.engine.lorock import TEXT_BOX_STYLES
 
-    assert set(core.TEXTBOX_STYLES) == set(TEXT_BOX_STYLES)
+    # `original` is the authentic profile's box, not a modern-profile choice.
+    assert set(core.TEXTBOX_STYLES) == set(TEXT_BOX_STYLES) - {"original"}
     assert core.TEXTBOX_STYLES[0] == "shadow"
+
+
+def test_original_is_not_a_modern_look_and_never_persists() -> None:
+    assert "original" not in core.TEXTBOX_STYLES
+    with pytest.raises(core.ConfigError):
+        core.LauncherSettings(textbox="original")
+    # A stored `original` (old default or hand-edited) loads as the default
+    # look, and writing it back stays stable instead of flipping per restart.
+    loaded = core.LauncherSettings.from_mapping({"textbox": "original"})
+    assert loaded.textbox == "shadow"
+    assert core.LauncherSettings.from_mapping(loaded.to_mapping()) == loaded
 
 
 @pytest.mark.parametrize("key", list(_DISPLAY))
@@ -692,8 +704,8 @@ def _play_choices() -> tuple[str, ...]:
 
 
 def test_launcher_offers_exactly_what_play_accepts() -> None:
-    assert set(core.TEXTBOX_STYLES) == set(_play_choices())
-    assert len(core.TEXTBOX_STYLES) == 6
+    assert set(core.TEXTBOX_STYLES) == set(_play_choices()) - {"original"}
+    assert len(core.TEXTBOX_STYLES) == 5
     assert set(core.TEXTBOX_LABELS) == set(core.TEXTBOX_STYLES)
     assert all(label.isascii() and label for label in core.TEXTBOX_LABELS.values())
 

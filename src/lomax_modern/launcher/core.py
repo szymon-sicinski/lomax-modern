@@ -75,11 +75,13 @@ DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
 DEMO_WORLD_FILE = "MEDIEVAL.WLD"
 
 KEY_LAYOUTS = ("default", "original")
-TEXTBOX_STYLES = ("shadow", "original", "readable", "spaced", "plain", "large")
+#: The looks the modern profile offers. `original` is not one of them: the old
+#: build wrote it for default settings, so a stored value cannot be told from a
+#: choice; the original box is the authentic profile (`play --authentic`).
+TEXTBOX_STYLES = ("shadow", "readable", "spaced", "plain", "large")
 #: Plain words the GUI shows for each look (same keys as ``TEXTBOX_STYLES``).
 TEXTBOX_LABELS = {
     "shadow": "Shadow (default)",
-    "original": "Original (the game's own box)",
     "readable": "Readable",
     "spaced": "Spaced out",
     "plain": "Plain font",
@@ -196,8 +198,8 @@ class LauncherSettings:
         known = set(cls.__dataclass_fields__)
         data = {k: v for k, v in data.items() if k not in _LEGACY_KEYS}
         # The FL61/FL77 build wrote `"textbox": "original"` for default settings and
-        # never applied it, so a stored `original` was never an explicit choice:
-        # it loads as the default look. Other values keep their meaning.
+        # never applied it, and `original` is not a modern-profile look, so a
+        # stored `original` loads as the default look. Other values keep meaning.
         if data.get("textbox") == "original":
             del data["textbox"]
         unknown = sorted(set(data) - known)
