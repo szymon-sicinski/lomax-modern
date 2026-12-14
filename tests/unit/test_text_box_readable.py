@@ -158,7 +158,7 @@ def test_readable_layout_numbers(n: int) -> None:
     }
 
 
-@pytest.mark.parametrize("style", lk.TEXT_BOX_STYLES)
+@pytest.mark.parametrize("style", ("original", "readable"))  # FL85 looks: own test file
 @pytest.mark.parametrize("width", WIDTHS)
 @pytest.mark.parametrize("n", range(1, 13))
 def test_box_stays_inside_the_view(n: int, width: int, style: str) -> None:

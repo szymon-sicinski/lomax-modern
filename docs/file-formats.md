@@ -4307,6 +4307,21 @@ drawn in off-white ≈ RGB (255, 244, 214) over a 1 px near-black ≈ RGB (8, 8,
 four directions, with no extra tracking; a box that would leave the view is shifted inside it.
 `--authentic` / `--textbox original` keep the original pixels described above.
 
+FL85 [M] (maintainer-requested; the maintainer still has to choose one): the flat repaint of
+`readable` also turns the glyph's own black outline (palette index 7, and the near-black index 5)
+into text colour. In the `CSET` glyphs the shape cue is a tone ramp (indices 1-4 body greys, 6 a
+light edge, 5 and 7 near black), so R/A, W/U and N/H, whose silhouettes differ in 6-13 pixels,
+differ in only that many pixels once flat (rendered, |ΔL| >= 0.05: 13, 10 and 6), against 30-31
+with the ramp. `--textbox shadow|spaced|large` therefore keep the ramp (stretched to 176..255, the
+black stays dark) and never dilate; `plain` uses the project's own 5x7 font. Layouts: `shadow`
+advance 9, pitch 11, +4 px padding, 1 px down-right shadow; `spaced` advance 10, pitch 12, 16 px
+side padding, re-wrapped to 19 columns and tightened by steps `(2,12) (1,11) (0,10) (0,9) (0,8)`
+until it fits; `plain` 5x7 at 2x (advance 12, pitch 18) else 1x (advance 6, pitch 8); `large` 2x
+(advance 16, pitch 15) else `shadow`. All draw an opaque panel `0x18E6` in the same 4 px frame,
+keep the text origin at (64, 60) (+ view centring), stay below y 44 (the HUD is drawn after the
+box) and join the engine's `DU-`/`RING` hyphenation back into words before re-wrapping. The
+original does not page a message; neither do these. See `engine/lorock_text.py`.
+
 #### §2.18.f `GAME.TXT`: the loader and the message used in L1 [V loader, M counts]
 
 - **Loader `0x416BA0`** (one caller, `0x407FEB`; "once at startup" is §6's `[S2]`) reads `GAME.TXT`

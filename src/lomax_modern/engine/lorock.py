@@ -95,7 +95,8 @@ PUFF_FALLBACK_TICKS = 24  # [H] how long PUFF shows when it has no clip data
 
 # --- FL58: the readable box -----------------------------------------------------------------
 # In this block [M] means "maintainer-requested deviation from the original", not "measured".
-TEXT_BOX_STYLES = ("original", "readable")
+#: FL85: four more looks, see :mod:`.lorock_text`; ``original`` and ``readable`` come first.
+TEXT_BOX_STYLES = ("original", "readable", "shadow", "spaced", "plain", "large")
 READABLE_PANEL_COLOUR = 0x10A4  # [M] dark navy, about RGB (16, 20, 36)
 #: [M] percent of the panel colour over the background: a white background keeps only 10 %
 #: of itself, and the worst-case text contrast stays above 7:1 (:func:`readable_contrast`).
@@ -640,6 +641,11 @@ def lorocks_report(state: GameState, text_box: str = "original") -> str:
             f"lorock: box readable, panel alpha {READABLE_PANEL_ALPHA}, "
             f"text contrast {readable_contrast():.1f}:1"
         )
+    elif text_box != "original":
+        from . import lorock_text
+
+        contrast = lorock_text.variant_contrast(text_box)
+        out.append(f"lorock: box {text_box}, text contrast {contrast:.1f}:1")
     else:
         out.append("lorock: box original (authentic look)")
     out.append(f"  {RULES_LINE}")
@@ -849,6 +855,31 @@ def _readable_text_pixels(font, lines: tuple) -> tuple:
     return tuple((x, y, colour) for (x, y), colour in out.items())
 
 
+def _paint_panel(fb: Framebuffer, rect: tuple, colour: int, alpha: int) -> None:
+    """The dark frame ``FRAME_PX`` wide and, inside it, ``colour`` at ``alpha`` percent."""
+    fx0, fy0, fx1, fy1 = rect
+    width, height = fb.width, fb.height
+    lut = _panel_lut(colour, alpha)
+    pixels = fb.pixels
+    left, right = max(fx0, 0), min(fx1, width)
+    inner_left = max(fx0 + FRAME_PX, 0)
+    inner_right = min(fx1 - FRAME_PX, width)
+    for y in range(max(fy0, 0), min(fy1, height)):
+        row = y * width
+        if not fy0 + FRAME_PX <= y < fy1 - FRAME_PX:
+            pixels[row + left : row + right] = [COLOUR_FRAME] * (right - left)
+            continue
+        if alpha >= 100:
+            middle = [colour] * (inner_right - inner_left)
+        else:
+            middle = [lut[p] for p in pixels[row + inner_left : row + inner_right]]
+        pixels[row + left : row + right] = (
+            [COLOUR_FRAME] * (inner_left - left)
+            + middle
+            + [COLOUR_FRAME] * (right - inner_right)
+        )
+
+
 def _draw_readable_box(fb: Framebuffer, font, lines: tuple) -> None:
     width, height = fb.width, fb.height
     key = (id(font), lines, "readable", width, height)
@@ -858,20 +889,8 @@ def _draw_readable_box(fb: Framebuffer, font, lines: tuple) -> None:
             del _TEXT_CACHE[next(iter(_TEXT_CACHE))]
         cached = _TEXT_CACHE[key] = (font, _readable_text_pixels(font, lines))
     fx0, fy0, fx1, fy1 = readable_frame_rect(len(lines), width, height)
-    lut = _panel_lut(READABLE_PANEL_COLOUR, READABLE_PANEL_ALPHA)
+    _paint_panel(fb, (fx0, fy0, fx1, fy1), READABLE_PANEL_COLOUR, READABLE_PANEL_ALPHA)
     pixels = fb.pixels
-    left, right = max(fx0, 0), min(fx1, width)
-    inner_left = max(fx0 + FRAME_PX, 0)
-    inner_right = min(fx1 - FRAME_PX, width)
-    for y in range(max(fy0, 0), min(fy1, height)):
-        row = y * width
-        pixels[row + left : row + right] = (
-            [COLOUR_FRAME] * (inner_left - left)
-            + [lut[p] for p in pixels[row + inner_left : row + inner_right]]
-            + [COLOUR_FRAME] * (right - inner_right)
-            if fy0 + FRAME_PX <= y < fy1 - FRAME_PX
-            else [COLOUR_FRAME] * (right - left)
-        )
     # the box origin moves with the panel when clamped
     ox = fx0 + FRAME_PX + GRID_PAD + READABLE_PAD
     oy = fy0 + FRAME_PX + GRID_PAD + READABLE_PAD
@@ -905,6 +924,11 @@ def draw_text_boxes(
             continue
         if style == "readable":
             _draw_readable_box(fb, font, tuple(lor.lines))
+            continue
+        if style != "original":  # FL85 looks
+            from . import lorock_text
+
+            lorock_text.draw_box(fb, font, tuple(lor.lines), palette, style)
             continue
         n = len(lor.lines)
         (w, h), rows = box_layout(n)

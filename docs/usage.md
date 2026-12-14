@@ -351,7 +351,7 @@ Full runbook — config-file reference, example output, exit codes, the
 missing-data paths and the platform/packaging status:
 [`runbook.md`](runbook.md).
 
-`--textbox {original,readable}` (on `play`, `window`, `slice`, `present`) picks the wizard's text box: `readable` by default, `original` with `--authentic`.
+`--textbox {original,readable,shadow,spaced,plain,large}` (on `play`, `window`, `slice`, `present`) picks the wizard's text box: `readable` by default, `original` with `--authentic`. `shadow`, `spaced`, `plain` and `large` (FL85) are alternative looks for the maintainer to compare: `shadow` keeps the game's glyph pixels with a 1 px drop shadow and a little more spacing, `spaced` adds more letter and line spacing and re-wraps the message, `plain` sets the game's text in this project's own 5x7 font (2x if it fits, else 1x), `large` doubles the game's glyphs (it falls back to `shadow` when the message does not fit the view under the HUD; widescreen gives it room).
 
 ## Command reference
 
