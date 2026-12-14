@@ -187,8 +187,10 @@ def build_next_state(
         level, view_w=old.requested_view_w
     )  # fresh streams [H], see carry
     new.has_next = cursor.has_next()
+    new.debug = old.debug  # DBG-1: a session setting, not part of the carry table
     begin_walk_in(new)
     carry_across_exit(old, new)
+    new.apply_debug_start()  # DBG-1: a sub-level entry is a level start
     return level, new, resolved
 
 

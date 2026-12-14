@@ -79,6 +79,10 @@ class Launcher:
         self.widescreen = tk.StringVar(value=s.widescreen)
         self.fullscreen = tk.BooleanVar(value=s.fullscreen)
         self.filter = tk.StringVar(value=s.filter)
+        self.debug_vars = {
+            key: tk.BooleanVar(value=getattr(s, key))
+            for key, _label, _flag in core.DEBUG_OPTIONS
+        }
         self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
@@ -187,6 +191,21 @@ class Launcher:
         ).pack(side="left", padx=4)
         ttk.Label(box, text="Modern profile only").pack(side="left")
 
+        # DBG-1: developer options, set apart in their own frame; off by default.
+        debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
+        full(debug_frame)
+        self.debug_checks = []
+        for key, label, _flag in core.DEBUG_OPTIONS:
+            check = ttk.Checkbutton(
+                debug_frame, text=label, variable=self.debug_vars[key]
+            )
+            check.pack(side="left", padx=4)
+            self.debug_checks.append(check)
+        ttk.Label(
+            debug_frame,
+            text="Modern profile only. The window title says DEBUG while any is on.",
+        ).pack(side="left", padx=8)
+
         buttons = ttk.Frame(frame)
         full(buttons)
         self.play_button = ttk.Button(buttons, text="Play", command=self.play)
@@ -215,6 +234,7 @@ class Launcher:
             self.widescreen,
             self.fullscreen,
             self.filter,
+            *self.debug_vars.values(),
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -239,6 +259,7 @@ class Launcher:
             widescreen=self.widescreen.get(),
             fullscreen=self.fullscreen.get(),
             filter=self.filter.get(),
+            **{key: var.get() for key, var in self.debug_vars.items()},
         )
 
     def schedule(self) -> None:
@@ -268,6 +289,8 @@ class Launcher:
         self.volume_text.configure(text=str(self.settings.music_volume))
         self.four_check.state(["!disabled" if self.settings.sound else "disabled"])
         self.volume_scale.state(["!disabled" if self.settings.music else "disabled"])
+        for check in self.debug_checks:  # the authentic profile drops all four
+            check.state(["!disabled" if self.settings.modern else "disabled"])
 
     def save(self) -> None:
         self.settings = self.read_widgets()

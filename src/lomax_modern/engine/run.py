@@ -22,6 +22,7 @@ from .attack import attack_report
 from .confetti import death_report
 from .contact import contact_report
 from .critters import critters_report
+from .debug import NO_DEBUG, DebugOptions
 from .enemies import enemies_report
 from .entities import LEDGE_PROBE_DX, START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .entry import entry_report, fast_forward_entry
@@ -207,6 +208,8 @@ class SliceReport:
     sprites: str = ""
     #: The ``drawn clips:`` line (:func:`lomax_modern.engine.level.drawn_clips_line`).
     drawn_clips: str = ""
+    #: DBG-1: ``debug: lives helmet ...`` when a QA option was on, else empty (no line).
+    debug: str = ""
     #: Rule events (lives lost, game over) in tick order.
     events: tuple[str, ...] = ()
     lives: int = 3
@@ -317,6 +320,7 @@ class SliceReport:
         else:
             result_line = f"result: did not reach exit after {self.ticks} ticks"
         lines = [
+            *([self.debug] if self.debug else []),
             f"world: {self.world} ({self.planes} planes, playfield plane {self.playfield})",
             f"playfield: {self.playfield_size[0]}x{self.playfield_size[1]} cells "
             f"({self.playfield_size[0] * 16}x{self.playfield_size[1] * 16} px)",
@@ -525,6 +529,7 @@ def run_slice(
     warm_up: bool = False,
     text_box: str = "original",
     view_w: int = 320,
+    debug: DebugOptions = NO_DEBUG,
     cursor: LevelCursor | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
@@ -575,6 +580,9 @@ def run_slice(
     ``HELM``, the first comes from a ``Pots``, FL15d); ``start_spare`` likewise gives the spare
     helmet (FL79: exercises the ``S`` drop without a second pot).
 
+    ``debug`` (DBG-1) are the QA options of the session (``engine/debug.py``): applied at this level
+    start and again at every rebuild; their ``helmet`` / ``spare`` reuse ``start_helmet`` /
+    ``start_spare``'s mechanism and are reported there.
     ``cursor`` (S0-02, §2.38) is the session's :class:`LevelCursor` positioned on the level being
     played: an ``Exit`` with a next sub-level runs the 94-tick exit run and then swaps in the next
     sub-level (walk-in, carry-over, music) instead of ending the run.  The report describes the
@@ -612,8 +620,12 @@ def run_slice(
         script, max_ticks, witness_note = _prefix_script(
             level, script, max_ticks, script_mode, max_ticks_from_script
         )
+    state.debug = debug
     state.helmet = start_helmet
     state.spare_helmet = start_spare
+    state.apply_debug_start()
+    start_helmet = start_helmet or debug.helmet
+    start_spare = start_spare or debug.spare
     state.has_next = cursor is not None and cursor.has_next()
     transition_events: list[str] = []
     spawn_pos = (
@@ -753,6 +765,7 @@ def run_slice(
         player_anim=player_anim,
         clip_ticks=tuple(clip_ticks.items()),
         next_level=next_level,
+        debug=f"debug: {' '.join(debug.names())}" if debug.any() else "",
         events=(*transition_events, *state.events),
         lives=state.lives,
         game_over=state.game_over,
