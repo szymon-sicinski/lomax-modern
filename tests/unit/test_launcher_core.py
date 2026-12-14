@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import itertools
 import json
 import os
@@ -379,6 +380,8 @@ HEAD = ["PY", "-m", "lomax_modern", "play", "/g", "--section", "0", "--sublevel"
 )
 def test_play_argv_golden(changes: dict, tail: list[str]) -> None:
     settings = core.LauncherSettings(game_dir="/g", textbox="readable", **changes)
+    if settings.modern:
+        tail = [*tail, "--textbox", "readable"]
     assert core.play_argv(settings, frozen=False, executable="PY") == HEAD + tail
 
 
@@ -396,6 +399,8 @@ def test_play_argv_frozen(monkeypatch) -> None:
         "--keys",
         "default",
         "--no-music",
+        "--textbox",
+        "shadow",
     ]
     assert core.play_argv(settings, frozen=True, executable="APP") == expected
     monkeypatch.setattr(sys, "frozen", True, raising=False)
@@ -426,7 +431,7 @@ def test_play_argv_invariants() -> None:
         assert not ({"--4channels", "--no-sound"} <= set(used))
         if "--no-music" in used:
             assert not {"--cd-image", "--music-volume"} & set(used)
-        assert "--textbox" not in used
+        assert ("--textbox" in used) == modern
         args = parser.parse_args(rest)
         assert args.game_dir == os.path.join(".", "-odd dir")
         assert (args.modern, args.keys) == (modern, keys)
@@ -518,15 +523,18 @@ def test_default_mapping_is_the_old_one_minus_textbox() -> None:
     assert "textbox" not in core.LauncherSettings().to_mapping()
 
 
-def test_old_default_mapping_keeps_its_textbox() -> None:
+def test_old_default_mapping_means_the_default_look() -> None:
+    # The FL61/FL77 build wrote `"textbox": "original"` for default settings and
+    # never applied it, so a stored `original` was never an explicit choice.
     loaded = core.LauncherSettings.from_mapping(_OLD_DEFAULT_MAPPING)
-    assert loaded == core.LauncherSettings(textbox="original")
-    assert loaded.to_mapping()["textbox"] == "original"
+    assert loaded == core.LauncherSettings()
+    assert loaded.textbox == "shadow"
+    assert "textbox" not in loaded.to_mapping()
     no_key = {k: v for k, v in _OLD_DEFAULT_MAPPING.items() if k != "textbox"}
     assert core.LauncherSettings.from_mapping(no_key).textbox == "shadow"
 
 
-@pytest.mark.parametrize("style", ["original", "readable"])
+@pytest.mark.parametrize("style", ["readable", "spaced", "plain", "large"])
 def test_textbox_is_written_when_changed_and_round_trips(
     style: str, tmp_path: Path
 ) -> None:
@@ -577,7 +585,7 @@ def test_legacy_scanlines_key_is_accepted_and_ignored(tmp_path: Path) -> None:
     for value in (True, False):
         mapping = {**_OLD_DEFAULT_MAPPING, "widescreen": "16:9", "scanlines": value}
         loaded = core.LauncherSettings.from_mapping(mapping)
-        assert loaded == core.LauncherSettings(widescreen="16:9", textbox="original")
+        assert loaded == core.LauncherSettings(widescreen="16:9")
         path = tmp_path / f"config-{value}.json"
         path.write_text(json.dumps({"launcher": mapping}), encoding="utf-8")
         assert core.load_launcher(path) == loaded
@@ -666,3 +674,51 @@ def test_report_output_line() -> None:
     assert "Output: 384x240 source (16:10)" in _report_text(widescreen="16:10")
     authentic = _report_text(modern=False, **_DISPLAY)
     assert "Output: 320x240 source, fullscreen" in authentic
+
+
+# -- FIX-R: the text box setting reaches `play` --------------------------------
+
+
+def _play_choices() -> tuple[str, ...]:
+    """The real ``play --textbox`` choices, read from the argparse parser."""
+    parser = cli.build_parser()
+    sub = next(
+        a for a in parser._actions if isinstance(a, argparse._SubParsersAction)
+    )
+    action = next(
+        a for a in sub.choices["play"]._actions if "--textbox" in a.option_strings
+    )
+    return tuple(action.choices)
+
+
+def test_launcher_offers_exactly_what_play_accepts() -> None:
+    assert set(core.TEXTBOX_STYLES) == set(_play_choices())
+    assert len(core.TEXTBOX_STYLES) == 6
+    assert set(core.TEXTBOX_LABELS) == set(core.TEXTBOX_STYLES)
+    assert all(label.isascii() and label for label in core.TEXTBOX_LABELS.values())
+
+
+@pytest.mark.parametrize("style", core.TEXTBOX_STYLES)
+def test_modern_play_argv_passes_every_look(style: str) -> None:
+    settings = core.LauncherSettings(game_dir="/g", textbox=style)
+    argv = core.play_argv(settings, frozen=False, executable="PY")
+    assert argv[argv.index("--textbox") :][:2] == ["--textbox", style]
+    args = cli.build_parser().parse_args(argv[3:])
+    assert args.textbox == style and args.modern is True
+
+
+@pytest.mark.parametrize("style", core.TEXTBOX_STYLES)
+def test_authentic_play_argv_never_carries_a_look(style: str) -> None:
+    settings = core.LauncherSettings(game_dir="/g", modern=False, textbox=style)
+    argv = core.play_argv(settings, frozen=False, executable="PY")
+    assert "--textbox" not in argv
+    args = cli.build_parser().parse_args(argv[3:])
+    assert args.textbox is None and args.modern is False
+
+
+def test_report_shows_the_text_box_look() -> None:
+    assert "Text box: shadow" in _report_text()
+    assert "Text box: large" in _report_text(textbox="large")
+    assert "Text box: original (authentic)" in _report_text(
+        modern=False, textbox="large"
+    )

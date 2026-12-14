@@ -127,8 +127,10 @@ arguments to `lomax_modern.cli.main` (which also opens the launcher when there
 are none). Because the game writes into the launcher's pipe, closing the
 launcher ends a running game.
 
-`core.TEXTBOX_FLAG_AVAILABLE` is `False` (TODO, FL58 / PR #162): the `textbox`
-setting is stored but not passed to `play`, and its combobox is disabled.
+The `textbox` setting is passed to `play` as `--textbox <look>` in the modern
+profile (always explicitly) and not at all with `--authentic`; a test compares
+`TEXTBOX_STYLES` with the real `play --textbox` choices. A stored `"textbox":
+"original"` (written by the FL61/FL77 build, never applied) loads as the default.
 
 **Tests** (`tests/unit/test_launcher_*.py`) need neither tkinter nor a display.
 The one GUI smoke test skips without them; run it with
