@@ -191,7 +191,9 @@ python scripts/build_bundle.py --sdl-dll-dir DIR --windowed --smoke   # Windows
 
 Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One topic
 per PR; research changes and code changes in separate PRs when possible.
-`CHANGELOG.md` gets an entry under `## [Unreleased]` for user-visible changes.
+For user-visible changes, add a fragment under `changelog.d/` (see
+`changelog.d/README.md`); do not edit `CHANGELOG.md`; the release step runs
+`scripts/changelog_assemble.py`.
 
 ## Local checks before pushing
 

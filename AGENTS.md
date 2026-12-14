@@ -36,8 +36,10 @@ Research + read-only tooling for **The Adventures of Lomax** (Psygnosis,
 - Conventional Commits; one topic per PR.
 - Before pushing: `python -m compileall -q src tests`,
   `python -m pytest tests -m "not realgame" -q`, `git diff --stat`, `git status`.
-- Update `CHANGELOG.md` (`## [Unreleased]`) for user-visible changes, and the
-  relevant `docs/` page when behaviour or a format claim changes.
+- For user-visible changes, add a fragment under `changelog.d/` (see
+  `changelog.d/README.md`); do not edit `CHANGELOG.md`; the release step runs
+  `scripts/changelog_assemble.py`. Update the relevant `docs/` page when
+  behaviour or a format claim changes.
 
 ## Where things live
 
