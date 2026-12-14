@@ -190,7 +190,7 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
   the level entry, the wizard, checkpoints), with the original's volume, distance
   falloff and pan rules ([`file-formats.md`](file-formats.md) §2.21).
-- **Jingles:** `JINGLES/LEVELEND.WAV` on level complete and `GAMEOVER.WAV` on game
+- **Jingles:** `JINGLES/LEVELEND.WAV` at the `Finish` banner (not yet built; an `Exit` plays no jingle, S0-02 §2.38) and `GAMEOVER.WAV` on game
   over (the Q68 correction, [`file-formats.md`](file-formats.md) §2.34.f). `WORLDEND` is not played:
   the engine has no world-end event.
 - **What does not:** no ambience (music is separate, below). There are no

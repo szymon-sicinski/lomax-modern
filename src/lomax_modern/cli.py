@@ -47,6 +47,7 @@ from .engine.run import (
     run_slice,
 )
 from .engine.sections import ResolvedLevel, find_level, resolve_level
+from .engine.sequence import LevelCursor
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
@@ -380,6 +381,43 @@ def _planes_present(world_path: Path, resolved: ResolvedLevel) -> bool:
 def _section_world_path(root: Path, resolved: ResolvedLevel) -> Path:
     worlds = _child(root, "WORLDS") or root / "WORLDS"
     return _child(worlds, resolved.world_file) or worlds / resolved.world_file
+
+
+def _play_cursor(
+    manifest, args: argparse.Namespace
+) -> tuple[LevelCursor | None, ResolvedLevel | None]:
+    """S0-02: the sub-level cursor for ``play`` and, with no level arguments, the start level.
+
+    ``--section``/``--world``+``--playfield`` that the exe table resolves give a cursor; any failure
+    gives ``None`` (the old single-level behaviour).  With no selection argument at all the start is
+    section 0 sub-level 0 from the table, ``None`` for the level when the table cannot be read
+    (a synthetic install) so the old ``VILLAGE`` / plane 0 default stays.
+    """
+
+    def world_path(resolved: ResolvedLevel) -> Path:
+        try:
+            return resolve_world(manifest, resolved.world)
+        except LookupError as exc:
+            raise FileNotFoundError(str(exc)) from exc
+
+    by_world = getattr(args, "world_given", False) or getattr(args, "playfield_given", False)
+    try:
+        table = _read_exe_table(manifest.root)
+        if args.section is not None:
+            section, sublevel = args.section, args.sublevel or 0
+        elif by_world:
+            section, sublevel = find_level(table, args.world, args.playfield)
+        else:
+            section, sublevel = 0, 0
+        resolved = resolve_level(table, section, sublevel)
+        start = None
+        if args.section is None and not by_world:
+            if not _planes_present(world_path(resolved), resolved):
+                return None, None
+            start = resolved
+        return LevelCursor(table, section, sublevel, world_path), start
+    except (LookupError, ValueError, OSError):
+        return None, None
 
 
 def _cmd_slice(args: argparse.Namespace) -> int:
@@ -1363,6 +1401,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     playfield = args.playfield
     backdrop: tuple[int, ...] = ()
+    cursor, default_start = _play_cursor(manifest, args)
     if args.section is not None:
         resolved = _resolve_section_arg(manifest.root, args)
         if resolved is None:
@@ -1377,6 +1416,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
         if not _planes_present(world_path, resolved):
             return 2
         print(_section_level_line(resolved))
+    elif default_start is not None:  # S0-02: no level arguments = section 0 sub-level 0
+        playfield = default_start.playfield
+        backdrop = default_start.backdrop
+        world_path = resolve_world(manifest, default_start.world)
+        print(_section_level_line(default_start))
     else:
         try:
             world_path = resolve_world(manifest, args.world)
@@ -1443,7 +1487,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
             perf.lap("other")
         if end_gate is not None and state_cell[0] is not None:
             verdict = end_gate.step(
-                state_cell[0].complete, poll_cell["pressed"], poll_cell["quit"], tick_index
+                state_cell[0].complete and not state_cell[0].has_next,  # S0-02: the last level
+                poll_cell["pressed"],
+                poll_cell["quit"],
+                tick_index,
             )
             if "demo end" not in announced and end_gate.start_tick is not None:
                 announced.add("demo end")
@@ -1465,7 +1512,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if live.game_over and "game over" not in announced:
                 announced.add("game over")
                 print("game over: press Esc to quit")
-            if end_gate is None and live.complete and "level complete" not in announced:
+            if (
+                end_gate is None
+                and live.complete
+                and not live.has_next
+                and "level complete" not in announced
+            ):
                 announced.add("level complete")
                 print("level complete: press Esc to quit")
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
@@ -1556,6 +1608,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             warm_up=True,
             text_box=resolve_text_box_style(args.modern, args.textbox),
             view_w=view_w,
+            cursor=cursor,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
