@@ -25,6 +25,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The `PLOP` star of a defeated enemy (and of the hero's death) is whole: its two layers are one half-star sprite and the first keyframe carries the mirror flags `0x08`/`0x10`, which were ignored, so two identical half-stars ended in a hard vertical edge on their right. The flags are now applied in place (FIX-Q, §2.23.e).
 - HUD spare helmet draws both layers of its `Display.HELM` pose (a run of two keyframes closed by flag 0x80) instead of only the top one.
 - README and `docs/usage.md` `play` examples now pass `--section 0 --sublevel 0`; bare `play` starts VILLAGE, not the demo level.
 - `launcher --report` says `SDL2 bundled` in a frozen build instead of `SDL2 no (bundled)`.
