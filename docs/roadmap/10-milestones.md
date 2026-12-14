@@ -30,7 +30,8 @@ level. Companion documents: [`00-research-plan.md`](00-research-plan.md),
 > (all three sub-levels of section 0 playable start to finish, every placed
 > object as in the original): see
 > [`53-section-0-milestone.md`](53-section-0-milestone.md) (acceptance list,
-> object inventory, card chain, pacing). The first-level plan is
+> object inventory incl. the weapon select screen and the one weapon section 0
+> uses, card chain S0-01 … S0-20, pacing). The first-level plan is
 > [`47-first-level-plan.md`](47-first-level-plan.md) (done, shipped as 0.5.0);
 > the whole-world estimate is [`50-first-world-estimate.md`](50-first-world-estimate.md).
 
