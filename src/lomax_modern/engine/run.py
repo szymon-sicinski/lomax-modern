@@ -148,6 +148,16 @@ def _collision_histogram(level: Level) -> dict[int, int]:
     return dict(sorted(counts.items()))
 
 
+def checkpoint_report(state) -> str:
+    """The ``checkpoint:`` lines of the slice report ("" without a Revive placement)."""
+    placed = len(state.level.revives)
+    if not placed:
+        return ""
+    if not state.checkpoint_log:
+        return f"checkpoint: none touched ({placed} Revive placed)"
+    return "\n".join(f"checkpoint: {line}" for line in state.checkpoint_log)
+
+
 @dataclass(frozen=True)
 class SliceReport:
     """What one vertical-slice run did; ``format()`` renders a text digest."""
@@ -245,6 +255,8 @@ class SliceReport:
     moneybags_report: str = ""
     #: FL50: the ``thief:`` lines (:func:`lomax_modern.engine.thief.thief_report`).
     thief: str = ""
+    #: FL81: the ``checkpoint:`` lines (:func:`checkpoint_report`).
+    checkpoint: str = ""
     #: ``(tick, enemy index)`` of a life lost to a Henchlemming when ``stop_on_life_lost``
     #: ended the run there, else ``None``.
     life_lost: tuple[int, int] | None = None
@@ -389,6 +401,8 @@ class SliceReport:
             lines.append(self.moneybags_report)
         if self.thief:
             lines.append(self.thief)
+        if self.checkpoint:
+            lines.append(self.checkpoint)
         if self.critters:
             lines.append(self.critters)
         if self.lorock:
@@ -694,6 +708,7 @@ def run_slice(
         coin_trail=coin_trail_report(state),
         moneybags_report=moneybags_report(state),
         thief=thief_report(state),
+        checkpoint=checkpoint_report(state),
         clean_exit=True,
         gnmy_entries=len(level.gnmy),
         gnmy_roles=dict(gnmy_roles),

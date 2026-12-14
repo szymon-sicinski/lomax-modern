@@ -1246,6 +1246,8 @@ class GameState:
     #: FL15b: ``attack at tick N: spin`` log, and whether the hero's clip at the start
     #: of this tick was SPIN (targets and the contact loop see the previous clip).
     attacks: list[str] = field(default_factory=list)
+    #: FL81: one ``touched at tick N, respawn at (x, y)`` line per checkpoint touch.
+    checkpoint_log: list[str] = field(default_factory=list)
     # hotspot: engine/state.py — chain tracker (FL60, engine/attack.py ``track_spin_chain``)
     spin_chains: list[list[int]] = field(default_factory=list)  # [A, B, N, K]
     spin_seen_by_targets: bool = False
@@ -1476,15 +1478,21 @@ class GameState:
             self.lives = min(self.lives + 1, MAX_LIVES)
 
     def _touch_revives(self) -> None:
+        if self.death_timer > 0:  # 0x59C708: no touch while a death is in progress
+            return
         player = self.player
         for i, revive in enumerate(self.entities.revives):
-            if i == self.entities.touched_revive:
+            if i == self.entities.touched_revive or i in self.entities.touched_revives:
                 continue
             if (
                 player.x <= revive.x < player.x + player.width
                 and player.y <= revive.y < player.y + player.height + REVIVE_SLACK_BELOW_PX
             ):
+                self.entities.touched_revives.add(i)
                 self.entities.touched_revive = i
+                self.checkpoint_log.append(
+                    f"touched at tick {self.tick_count}, respawn at ({revive.x}, {revive.y})"
+                )
                 self.emit_sound(SND_OK, (revive.x, revive.y))  # 0x4278AF
 
     def _respawn_player(self) -> tuple[Player, tuple[int, int]]:
@@ -1771,6 +1779,8 @@ class Snapshot:
     coins: int = 0
     game_over: bool = False
     touched_revive: int | None = None
+    #: FL81: every touched Revive index (sorted); ``()`` in old saves.
+    touched_revives: tuple[int, ...] = ()
     #: Camera 16.16 y and speed; ``None`` (old saves) snaps on restore.
     cam_y_fp: int | None = None
     cam_speed_fp: int = 0
@@ -1916,6 +1926,7 @@ class Snapshot:
             "coins": self.coins,
             "game_over": self.game_over,
             "touched_revive": self.touched_revive,
+            "touched_revives": list(self.touched_revives),
             "cam_y_fp": self.cam_y_fp,
             "cam_speed_fp": self.cam_speed_fp,
             "enemies": [list(e) for e in self.enemies],
@@ -2031,6 +2042,7 @@ class Snapshot:
             coins=data.get("coins", 0),
             game_over=data.get("game_over", False),
             touched_revive=data.get("touched_revive"),
+            touched_revives=tuple(data.get("touched_revives", ())),
             cam_y_fp=data.get("cam_y_fp"),
             cam_speed_fp=data.get("cam_speed_fp", 0),
             enemies=tuple(tuple(e) for e in data.get("enemies", ())),
@@ -2155,6 +2167,7 @@ def capture(state: GameState) -> Snapshot:
         coins=state.coins,
         game_over=state.game_over,
         touched_revive=state.entities.touched_revive,
+        touched_revives=tuple(sorted(state.entities.touched_revives)),
         cam_y_fp=state.camera.cam_y_fp,
         cam_speed_fp=state.camera.speed_fp,
         enemies=tuple(enemy_to_tuple(e) for e in state.entities.enemies),
@@ -2243,6 +2256,9 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.coins = snapshot.coins
     state.game_over = snapshot.game_over
     state.entities.touched_revive = snapshot.touched_revive
+    state.entities.touched_revives = set(snapshot.touched_revives)
+    if snapshot.touched_revive is not None:
+        state.entities.touched_revives.add(snapshot.touched_revive)
     state.helmet = snapshot.helmet
     state.hurt_timer = snapshot.hurt_timer
     state.death_timer = snapshot.death_timer

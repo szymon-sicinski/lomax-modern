@@ -580,7 +580,7 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
             tip_slot = _keyframe_slot(sprites, frames[1])
             out.append((*last, ROPE_STEP_PX * (p1 - 1), tip_slot))
         return out
-    if entry.name[:4] == "Jump":
+    if entry.name[:4] in ("Jump", "Revi"):
         # [M] ``PAD`` steps repeat across poses (19 keyframes, 7 steps): pose 0 is the
         # first ``0x80`` run (§2.15.f, 9 poses), not "every keyframe of the first step".
         pose0 = _pose_groups(frames)[0]
@@ -725,6 +725,57 @@ def resolve_pad_poses(
             )
         else:
             out[index] = tuple(poses)
+    return out
+
+
+def resolve_revive_poses(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, dict[str, tuple[PlacedSprite, ...]]]:
+    """Per ``Revive`` ordinal: every layer of pose run 0 of its ``EINS`` and ``ZWEI`` clips.
+
+    Each layer uses its own keyframe's palette slot.  A placement is included only when
+    both clips resolve completely; otherwise the static sprite stays (nothing invented).
+    """
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    records = {}
+    for record in decoded[0] if decoded else ():
+        records.setdefault(record.name, record)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, dict[str, tuple[PlacedSprite, ...]]] = {}
+    ordinal = -1
+    for entry in entries:
+        if placement_role(entry.name) != "revive":
+            continue
+        ordinal += 1
+        record = records.get(entry.name)
+        if record is None:
+            continue
+        clips: dict[str, tuple[PlacedSprite, ...]] = {}
+        for tag in ("EINS", "ZWEI"):
+            anim = next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
+            if anim is None or not anim.frames:
+                break
+            kfs = _pose_groups(anim.frames)[0]
+            layers = [_keyframe_layer(sprites, kf) for kf in kfs]
+            if any(layer is None for layer in layers):
+                break
+            layers = [(*lay, _keyframe_slot(sprites, kf)) for lay, kf in zip(layers, kfs)]
+            layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+            clips[tag] = tuple(
+                PlacedSprite(
+                    entry,
+                    entry.x + dx,
+                    entry.y + dy,
+                    pixels.width,
+                    pixels.height,
+                    tuple(pixels.indices),
+                    slot,
+                )
+                for dx, dy, pixels, slot in layers
+            )
+        else:
+            out[ordinal] = clips
     return out
 
 
@@ -1320,6 +1371,8 @@ class Level:
     placement_report: PlacementSpriteReport | None = None
     #: FL18: ``Jumppad`` placement index -> per-pose layers of ``PAD`` (empty when unresolved).
     pad_poses: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = field(default_factory=dict)
+    #: FL81: per ``Revive`` ordinal (file order), ``{"EINS": layers, "ZWEI": layers}``.
+    revive_poses: dict[int, dict[str, tuple[PlacedSprite, ...]]] = field(default_factory=dict)
     #: The HUD sprites decoded from ``MAIN.WLD`` (:mod:`lomax_modern.engine.hud`);
     #: ``None`` when ``Display``/``Icons`` do not resolve (nothing is drawn).
     hud: Hud | None = None
@@ -1732,6 +1785,7 @@ def load_level(
     # sprite, which is the table's ``STA1`` pose — they cannot disagree.
     placed, placement_report = resolve_placed_sprites(world, gnmy)
     pad_poses = resolve_pad_poses(world, gnmy)
+    revive_poses = resolve_revive_poses(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
     cset_font, puff_clip = load_text_box_clips(source.parent / "MAIN.WLD")
     stand_poses = clips.get(PLAYER_STAND_ANIM, ())
@@ -1753,6 +1807,7 @@ def load_level(
         placed_sprites=placed,
         placement_report=placement_report,
         pad_poses=pad_poses,
+        revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),
         thief_clips=resolve_thief_clips(world),
