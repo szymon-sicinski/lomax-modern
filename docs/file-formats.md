@@ -5435,7 +5435,7 @@ the particle motion differ.
   (`0x424AC1`) and the freed lemming's coin (`0x42CDED`). **There is no placed-coin handler**: no
   `Items COIN` placement can exist, so the idle coins of L1 do not exist as placements and there
   are none to check (coins in L1 come from the 2 bags and the `−5` pot, §2.12.c). `HELM` and `UP`
-  drops use the same emitter, mask 0 (`0x42C453`/`0x42C4AD`, `0x42C87E`).
+  drops use the same emitter, mask 0 (`0x42C453`/`0x42C4AD`, `0x42C87E`). Which items carry it, and the spare helmet that does not: §2.37.
 - **Reference screenshot [M, by eye, not committed]:** a rising/falling coin with ~4 small
   pale-blue/white dithered clouds above and beside it, the oldest smallest and highest, the whole
   cluster about 30 px wide and reaching about 25–40 px above the coin. This is what the code gives:
@@ -5463,6 +5463,105 @@ die at their first age-0 tick, updates 7, 13, 19).
 
 Falsifier: a recording with a coin picked up while four sparkles are visible — they keep fading
 without the coin for up to 25 ticks, and they do not follow the hero.
+
+### 2.37 Which items carry the `TAIL` sparkle emitter: the pot's `HELM`/`UP`/weapon icon do, the spare helmet does not (2026-12-14, FL82)
+
+Maintainer playtest 2026-12-14: *"Helmet spawned from the pot is missing a particle effect, similar to the one from
+coins."* Grades as §2.32: **[V]** read in `LOMAX.EXE` (read-only `objdump -d -M intel --no-show-raw-insn`, nothing
+executed), **[M]** measured on the user's `MAIN.WLD` (sizes only), **[derived]** arithmetic on [V]/[M], **[H]** guess.
+Reproduce (scratch): read `0x42C240`–`0x42CD00` and `0x42E690`–`0x42E860`, and list every `call 0x42B910` / `0x42B9B0` /
+`0x42BAD0` in the disassembly (23 call sites).
+
+**Verdict [V]: the helmet a pot releases carries the same 4-particle `TAIL` emitter as a coin, built and run by the same
+routines, so the engine is missing it.** It is not a different clip and not a ring.
+
+#### §2.37.a Item kind → emitter ([V by scan of all 23 call sites])
+
+| Item | Created at | Emitter built at (`0x42B910`) | Update / draw | Buffer | Spawn mask |
+|---|---|---|---|---|---|
+| Coin (any source) | `0x42C240` | `0x42C275` | `0x42C6A0` / `0x42C660` | `+0x90` | 0 |
+| **`HELM` from a pot** (`p1` = 0) | `0x42C3C3` (inside the pot release `0x42C2E0`) | **`0x42C453`** | `0x42C6A0` / `0x42C660`, the *coin's* routines (`+0x84` = `p1` = 0; a value ≥ 0 selects the item branch) | `+0x90` | 0 |
+| **`UP` from a pot** (`p1` = 1) | same | **`0x42C4AD`** | `0x42C970` / `0x42C660` | `+0x90` | 0 (`0x42C976`) |
+| **Weapon icon from a pot** (`p1` 2–7) | same | **`0x42C4FF`** | `0x42CB60` / `0x42CB20` | `+0x94` (`+0x90` = alive flag) | 0 until `+0x88` := 1, then 15 (`0x42CB67`–`0x42CB79`) |
+| `UP` after the 100th coin | `0x42C831` | `0x42C87E` | `0x42CA60` / `0x42C660` | `+0x90` | 0 |
+| Spare helmet (spare key, hurt drop; `HELM` + `STAR` overlay) | `0x42E69E` | **none** | `0x42E760` / `0x42E7E0` | n/a | n/a |
+| Placed `Items` object | n/a | no handler (§2.32: no placed coin; §2.12.c: L1 has no `HELM` placement) | n/a | n/a | n/a |
+
+- **The tag comes from a table.** The prologue of `0x42C2E0` stores the clip tags `HELM`, `UP`, `EINS`, `ZWEI`, `DREI`,
+  `VIER`, `FUNF`, `SECH` at stack slots 0…7 (`0x42C2E3`–`0x42C323`) and the item branch loads slot `p1` (`0x42C435`:
+  `mov ebx,[esp+eax*4+0x10]`). Each of the three branches first forces clip `TAIL` (`push 0x5441494C`, `0x42C43B` /
+  `0x42C490` / `0x42C4ED`), builds the emitter, then sets the real clip (`0x416140` with `ebx`, `0x42C561`). It is the §2.32
+  coin sequence, once per item kind.
+- **The spare helmet has no emitter [V by scan].** `0x42E690`–`0x42E853` (create, update `0x42E760`, draw `0x42E7E0`)
+  contains no call to `0x42B910`/`0x42B9B0`/`0x42BAD0`. It sets `STAR` (`0x42E6C4`) then `HELM` (`0x42E6DC`) as plain clips and
+  the draw blits `HELM`, then `STAR` frame `((+0x88) >> 2 & 3) << 2`, through `0x40C270`: a static overlay that cycles four
+  `Items` `STAR` frames, not a particle system (FL79 already draws it).
+- **Other creators of the item class** (`0x466974`: `0x41C5D5`, `0x41C6D3`, `0x41D393`, `0x41D47A`, `0x42E851`, `0x42F603`)
+  contain no call to `0x42B910` [V by scan]; what they draw is not read here. A shot-type object created at `0x420600`
+  does build the emitter (`0x420640`); it is outside this card.
+
+#### §2.37.b Spawn rule for the pot helmet (identical to the coin's, §2.32)
+
+- **Created with the item**, at the release tick of the pot (§2.25.c), in the same call. Four particles `(x, y, age)` =
+  (0, 0, −1), (0, 0, −7), (0, 0, −13), (0, 0, −19) (K = 6 `TAIL` keyframes [M]). A particle costs no pool slot [V]; the item
+  itself holds one slot, as before.
+- **Per tick, first thing in `0x42C6A0`**, before the motion: `0x42B9B0(e, buf, enabled = +0x88, mask 0)`: age += 1; at
+  age 0 or ≥ 24 the particle respawns at (e.x − 8, e.y − 10), age 0, where e.x/e.y are the item's integer position left
+  by the previous tick (`+0x3C`/`+0x40`). No scatter, no velocity. It runs every tick from creation: while the helmet
+  rises clipped to the pot's mouth, flies, bounces and lies. The 40-tick delay (`+0x80`) only gates the pickup test
+  (`0x42C6DD`).
+- **Not clipped.** The helmet's draw clip `+0x7C` (pot y − 23 until `vy > 0`, §2.25.c) is read by the item blit `0x40C270`
+  only; the particle draw `0x42BAD0` never reads `+0x7C` [V by scan of `0x42BAD0`–`0x42BBCF`]. So sparkles appear at
+  the spawn point even while the helmet itself is still hidden in the pot.
+- **Draw** `0x42C660`: the helmet (`0x40C270(e, 1000, 0, 0)`, only while `+0x88` ≠ 0), then the particles in the same depth
+  bucket; frame = age >> 2 (6 frames × 4 ticks, 16×16 down to 8×6); blit offsets as §2.32. Palette slot 9 [M], `Items`
+  `TAIL`.
+- **Pickup** (`0x42C915`: `+0x88` := 0): the helmet stops drawing, `enabled` = 0 so nothing respawns, the live particles
+  finish their ≤ 24 ticks in place (the update returns early, `0x42C6C9`, so the entity no longer moves), and the entity
+  (one pool slot) is released the first tick no particle is alive: **up to 25 ticks after pickup**.
+- **`UP`** is the same with its own update (`0x42C970`, mask 0). **Weapon icon:** mask 0 while it flies; `+0x88` := 1
+  (`0x42CC3C`, when the floor probe `0x413B90` finds ground less than 0x28 = 40 px below) switches the mask to 15, a
+  16 × 16 scatter box [V: the write and the mask; reading it as a "near the floor" latch is [H]]. L1 has no weapon pot
+  (§2.25.b), so this branch is not reachable in the first level.
+
+#### §2.37.c What the maintainer's frame shows [M by eye; nothing committed]
+
+The sparkles in the frame look like **`TAIL` frames**, not `STAR`: dithered four-armed crosses from about 16 × 16 down to
+8 × 6 in one blue/white palette. Measured on `MAIN.WLD` (sizes only): `Items` `TAIL` has 6 frames of 16×16, 16×15, 16×14,
+12×11, 12×8, 8×6; `Items` `STAR` is a different clip (16 frames of 28×25 / 24×23, long diagonal streaks) and is the
+spare-helmet overlay. The frame shows **more than 4 sparkles** at several sizes, which one emitter cannot produce (4 alive
+at most), so at least some are leftovers of other emitters, most likely our coin trails (FL55) from coins of a pot opened a
+few seconds earlier [H]. One frame cannot say whether they trail the helmet; **the code does: 4 world-fixed snapshots of the
+helmet's own path, 6 ticks apart, never a ring**. To confirm in the original, a clip is needed of a pot helmet from release
+until 1 s after pickup, 2–3 s at native resolution, with no coin pot in view.
+
+#### §2.37.d Builder list with known-answer tests [derived]
+
+- **S**: `pot_items.PotItem` gets a `SparkleTrail` (exists, `engine/sparkle.py`) for `HELM` and `UP`: `enabled` until pickup,
+  stepped **before** the item's motion, drawn after the item in the same depth bucket and **not** clipped by `clip_y`;
+  `TAIL` clip, slot 9, as the coin. On pickup the item leaves the list and its trail finishes alone (the FL55 coin rule;
+  the ≤ 25-tick pool-slot hold is negligible).
+- **S**: a test that the trail exists from the release tick, and that a pickup right after update 19 releases the entity at
+  update 44 (§2.32.a).
+- **M (later, not in L1)**: weapon icon, mask 0 → 15 at the `+0x88` latch; the 100th-coin `UP` (`0x42CA60`) if it is modelled.
+- **No change** for the spare helmet (FL79): its `STAR` overlay is the whole effect.
+
+Known answers: pot at (521, 560), so the item starts at (521, 544) (§2.25.c, y − 16); hero facing right so vx = +1.25;
+vy = −5.5; gravity 0.25; no wall or floor; 16.16 arithmetic, integer parts used for e.x/e.y; `u` = update number from 1.
+Computed by a scratch simulation of the rules above, not read from the game:
+
+| u | item (x, y) after update `u` | vy after | particle spawned during update `u` |
+|---|---|---|---|
+| 1 | (522, 538) | −5.25 | #0 at **(513, 534)** (the item's position *before* the update) |
+| 2 | (523, 533) | −5.0 | none |
+| 6 | (528, 516) | −4.0 | none |
+| 7 | (529, 512) | −3.75 | #1 at **(520, 506)** |
+| 13 | (537, 495) | −2.25 | #2 at **(528, 487)** |
+| 19 | (544, 487) | −0.75 | #3 at **(535, 477)** |
+| 25 | (552, 487) | +0.75 | #0 again at **(543, 477)**; later spawns depend on floor and walls |
+
+Visible count: 1 for u = 1–6, 2 for 7–12, 3 for 13–18, 4 from u = 19. Falsifier: a recording of a pot helmet in the original
+with fewer than 4 sparkles trailing it after about 20 ticks, or sparkles that follow the hero after the pickup.
 
 ## 3. `SFX/*.WAV` **[V]**
 

@@ -8,6 +8,7 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- FL82: `docs/file-formats.md` §2.37 — which items carry the coin's `TAIL` sparkle emitter: a pot's `HELM`, `UP` and weapon icon do (same routines, mask 0), the dropped spare helmet does not (a static `STAR` overlay); builder list and known-answer tests for a pot-released helmet; `05-open-questions.md` Q89. Docs only.
 - `play --scanlines`: optional scanline overlay (one darkened row per source row) at integer window scales of 3x or more; off by default, refused with a stderr note at other scales, and `--authentic` rejects it (roadmap 51, S2).
 - `play --filter sharp`: sharp-bilinear window scaling (integer prescale into a render target, then a linear pass) for non-integer fits; `nearest` stays the default and `--authentic` rejects `sharp` (roadmap 51, S1).
 - `play` window is resizable and re-fits the integer scale when resized; `--scale auto|N|fit` (roadmap 51, F1). Default and `--authentic` frames are unchanged.
