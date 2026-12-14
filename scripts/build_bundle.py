@@ -367,8 +367,14 @@ def _load_fixtures():
     return module
 
 
-def smoke(bundle: Path) -> bool:
-    """Run the BUILT executable on synthetic fixtures; ``True`` when every step passes."""
+def smoke(bundle: Path, *, x11: bool = False) -> bool:
+    """Run the BUILT executable on synthetic fixtures; ``True`` when every step passes.
+
+    By default SDL uses its ``dummy`` video driver.  With ``x11`` the caller's real
+    display is kept (CI runs this under ``xvfb-run``): the dummy driver never reaches
+    the window-system and GL code, which is how a 0.5.0 Linux bundle that segfaulted
+    in ``play`` on X11 passed CI (FIX-S).
+    """
     exe = bundle / (BUNDLE_NAME + (".exe" if sys.platform == "win32" else ""))
     fixtures = _load_fixtures()
     ok = True
@@ -378,11 +384,16 @@ def smoke(bundle: Path) -> bool:
         game = fixtures.write_install(tmp_path / "game")
         env = {
             **os.environ,
-            "SDL_VIDEODRIVER": "dummy",
             "SDL_AUDIODRIVER": "dummy",
             "LOMAX_CONFIG": str(tmp_path / "cfg" / "config.json"),
             "PYTHONIOENCODING": "utf-8",
         }
+        if x11:
+            if not os.environ.get("DISPLAY"):
+                print("smoke: --smoke-x11 needs a display (run it under xvfb-run)")
+                return False
+        else:
+            env["SDL_VIDEODRIVER"] = "dummy"
         steps = [
             ("--version", [exe, "--version"], "lomax-modern"),
             (
@@ -400,7 +411,22 @@ def smoke(bundle: Path) -> bool:
             ),
             ("cdinfo", [exe, "cdinfo", cue], "1 audio"),
             ("play --seconds 2", [exe, "play", game, "--seconds", "2"], "120 frames"),
+            ("window-selftest", [exe, "window-selftest"], "window-selftest: ok"),
         ]
+        if x11:
+            steps += [
+                (
+                    f"play --seconds 2 {' '.join(extra)}",
+                    [exe, "play", game, "--seconds", "2", *extra],
+                    "120 frames",
+                )
+                for extra in (
+                    ["--filter", "sharp"],
+                    ["--scale", "3", "--scanlines"],
+                    ["--widescreen"],
+                    ["--fullscreen"],
+                )
+            ]
         for label, cmd, expect in steps:
             result = subprocess.run(
                 [str(c) for c in cmd],
@@ -439,8 +465,15 @@ def main(argv=None) -> int:
         action="store_true",
         help="run the built executable on synthetic fixtures",
     )
+    parser.add_argument(
+        "--smoke-x11",
+        action="store_true",
+        help="only smoke-test the already built bundle on the real display (xvfb-run)",
+    )
     args = parser.parse_args(argv)
 
+    if args.smoke_x11:
+        return 0 if smoke(DIST / BUNDLE_NAME, x11=True) else 1
     check_prerequisites()
     if sys.platform == "win32" and not args.sdl_dll_dir:
         sys.exit("build_bundle: --sdl-dll-dir is required on Windows")

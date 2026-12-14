@@ -67,9 +67,6 @@ SDL_RENDERER_SOFTWARE = 0x00000001
 SDL_RENDERER_ACCELERATED = 0x00000002
 SDL_TEXTUREACCESS_STREAMING = 1
 SDL_TEXTUREACCESS_TARGET = 2
-#: ``SDL_ScaleMode`` (``SDL_SetTextureScaleMode``, SDL >= 2.0.12).
-SDL_SCALE_MODE_NEAREST = 0
-SDL_SCALE_MODE_LINEAR = 1
 
 #: ``SDL_DEFINE_PIXELFORMAT(SDL_PIXELTYPE_PACKED16, SDL_PACKEDORDER_XRGB,
 #: SDL_PACKEDLAYOUT_565, 16, 2)`` == 0x15151002.  ``B5G6R5``: the same word
@@ -165,9 +162,6 @@ class _SDL2:
         lib.SDL_RenderCopy.restype = ctypes.c_int
         lib.SDL_SetRenderTarget.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
         lib.SDL_SetRenderTarget.restype = ctypes.c_int
-        if hasattr(lib, "SDL_SetTextureScaleMode"):
-            lib.SDL_SetTextureScaleMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
-            lib.SDL_SetTextureScaleMode.restype = ctypes.c_int
         if hasattr(lib, "SDL_SetTextureBlendMode"):
             lib.SDL_SetTextureBlendMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
             lib.SDL_SetTextureBlendMode.restype = ctypes.c_int
@@ -274,8 +268,10 @@ class _SDL2:
             raise SDL2Error(f"SDL_CreateRenderer: {self.error()}")
         return handle
 
-    #: How the last texture's filter was set: ``"texture"`` (per-texture call,
-    #: SDL >= 2.0.12) or ``"hint"`` (creation-time hint, older SDL).
+    #: How a texture's filter is set: always ``"hint"`` (``SDL_RENDER_SCALE_QUALITY``
+    #: read at ``SDL_CreateTexture``).  ``SDL_SetTextureScaleMode`` is deliberately
+    #: never called: SDL 2.0.20's OpenGL renderer segfaults inside it on a real X11
+    #: display, and the hint gives identical pixels on 2.0.20 and 2.32 (FIX-S).
     scale_mode_path = "hint"
 
     def create_texture(
@@ -288,19 +284,13 @@ class _SDL2:
         target: bool = False,
         linear: bool = False,
     ) -> int:
-        # Old SDL reads the hint at creation; newer SDL also gets the explicit call.
+        # Every SDL reads the hint at creation (see ``scale_mode_path``).
         self._lib.SDL_SetHint(b"SDL_RENDER_SCALE_QUALITY", b"linear" if linear else b"nearest")
         access = SDL_TEXTUREACCESS_TARGET if target else SDL_TEXTUREACCESS_STREAMING
         try:
             handle = self._lib.SDL_CreateTexture(renderer, pixel_format, access, width, height)
             if not handle:
                 raise SDL2Error(f"SDL_CreateTexture: {self.error()}")
-            if hasattr(self._lib, "SDL_SetTextureScaleMode"):
-                self.scale_mode_path = "texture"
-                mode = SDL_SCALE_MODE_LINEAR if linear else SDL_SCALE_MODE_NEAREST
-                self._lib.SDL_SetTextureScaleMode(handle, mode)
-            else:
-                self.scale_mode_path = "hint"
         finally:
             self._lib.SDL_SetHint(b"SDL_RENDER_SCALE_QUALITY", b"nearest")
         return handle
@@ -1059,6 +1049,56 @@ def open_window(
             tick += 1
     finally:
         window.close()
+
+
+def run_selftest(finder: Callable[[], str | None] | None = None) -> list[str]:
+    """Open real windows and drive every SDL call ``play`` makes; no game data (FIX-S).
+
+    Four presents (nearest / sharp + scanlines, each at 320x240 and widescreen 426x240),
+    one resize relayout, fullscreen on and off, and event polling.  Returns the step
+    names in order; any SDL failure raises :class:`SDL2Error`, a native crash kills the
+    process.  CI runs it from the built bundle under a real X11 server, where the
+    dummy video driver used by the other smoke steps cannot see window-system bugs.
+    """
+
+    def find() -> str | None:
+        return (finder or _find_sdl2)()
+
+    steps: list[str] = []
+    wide = (426, 240)
+    for label, mode, scan in (("nearest", "nearest", False), ("sharp+scanlines", "sharp", True)):
+        with Window(
+            (320, 240),
+            (960, 720),  # 3x: an integer fit, so the scanline overlay is really created
+            finder=find,
+            resizable=True,
+            filter_mode=mode,
+            scanlines=scan,
+        ) as window:
+            frames = _synthetic_frames((320, 240))
+            window.present(next(frames))
+            window.poll_input()
+            steps.append(f"{label} 320x240")
+            window.set_source_size(wide)
+            window.surface_size = (wide[0] * 3, wide[1] * 3)
+            window._relayout()
+            window.present(next(_synthetic_frames(wide)))
+            window.poll_input()
+            steps.append(f"{label} widescreen 426x240")
+            if mode == "sharp":
+                window.surface_size = (1000, 700)  # a non-integer fit: the prescale path
+                window._relayout()
+                window.present(next(_synthetic_frames(wide)))
+                steps.append("resize")
+                window._toggle_fullscreen()
+                window.poll_input()
+                window.present(next(_synthetic_frames(wide)))
+                steps.append("fullscreen on")
+                window._toggle_fullscreen()
+                window.poll_input()
+                window.present(next(_synthetic_frames(wide)))
+                steps.append("fullscreen off")
+    return steps
 
 
 if __name__ == "__main__":  # pragma: no cover - manual smoke path

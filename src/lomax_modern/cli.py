@@ -67,6 +67,7 @@ from .probe_tiles import probe_tiles
 from . import scaler as _scaler_mod
 from .scaler import Filter
 from .sdl_window import SDL2Error, SDL2MissingError, Window
+from . import sdl_window as _sdl_window_mod
 from .wld import WLDError, parse_file
 from .wldscan import format_report as format_wld_report
 from .wldscan import scan_file
@@ -1022,6 +1023,17 @@ def _hud_line(
         f"fps={fps:.1f} plane={plane} tiles={tiles} camera=({cam_x},{cam_y})"
         f" collect {collected}/{total}"
     )
+
+
+def _cmd_window_selftest(args: argparse.Namespace) -> int:
+    """FIX-S: every SDL call ``play`` makes, on synthetic frames; exit 0 = all fine."""
+    try:
+        steps = _sdl_window_mod.run_selftest()
+    except (SDL2MissingError, SDL2Error) as exc:
+        print(f"window-selftest: {exc}", file=sys.stderr)
+        return 1
+    print("window-selftest: ok (" + ", ".join(steps) + ")")
+    return 0
 
 
 def _cmd_window(args: argparse.Namespace) -> int:
@@ -2211,6 +2223,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     _add_textbox_arg(p_win, "shadow; original when authentic")
     p_win.set_defaults(func=_cmd_window)
+
+    p_self = sub.add_parser(
+        "window-selftest",
+        help="open SDL2 windows and present synthetic frames (no game data; for CI)",
+    )
+    p_self.set_defaults(func=_cmd_window_selftest)
 
     p_play = sub.add_parser(
         "play",

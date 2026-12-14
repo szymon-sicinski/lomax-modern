@@ -83,13 +83,17 @@ def _sdl_with(lib) -> _SDL2:
     return sdl
 
 
-def test_create_texture_uses_per_texture_scale_mode_when_available() -> None:
+def test_create_texture_never_calls_set_texture_scale_mode() -> None:
+    # FIX-S: SDL 2.0.20's GL renderer segfaults inside SDL_SetTextureScaleMode on a
+    # real X11 display (measured; the dummy driver and SDL 2.32 are fine).  The
+    # creation-time hint sets the same filter on every SDL, so the call must not be made
+    # even when the library exports it.
     lib = _LibWithScaleMode()
     sdl = _sdl_with(lib)
     assert sdl.create_texture(1, 2, 10, 20, target=True, linear=True) == 77
-    assert ("scale_mode", 77, 1) in lib.calls
+    assert not [c for c in lib.calls if c[0] == "scale_mode"]
     assert ("create", sdl_window.SDL_TEXTUREACCESS_TARGET, 10, 20) in lib.calls
-    assert sdl.scale_mode_path == "texture"
+    assert sdl.scale_mode_path == "hint"
     assert lib.calls[0] == ("hint", b"linear")
     assert lib.calls[-1] == ("hint", b"nearest")
 
