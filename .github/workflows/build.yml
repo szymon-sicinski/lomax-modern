@@ -84,6 +84,15 @@ jobs:
         if: runner.os == 'Linux'
         run: python scripts/build_bundle.py --smoke
 
+      - name: Smoke-test the bundle on a real X11 server (Linux)
+        if: runner.os == 'Linux'
+        # The step above uses SDL's dummy video driver, which never reaches the window
+        # system or the OpenGL renderer: the 0.5.0 bundle (SDL 2.0.20) segfaulted in
+        # `play` on X11 and CI was green (FIX-S).  Same fixtures, a real X server.
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a -s "-screen 0 1280x800x24" python scripts/build_bundle.py --smoke-x11
+
       - name: Bundled libraries resolve (Linux, on the runner)
         if: runner.os == 'Linux'
         run: |
