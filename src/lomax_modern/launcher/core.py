@@ -27,7 +27,6 @@ __all__ = [
     "FILTER_FLAG_AVAILABLE",
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
-    "SCANLINES_FLAG_AVAILABLE",
     "TEXTBOX_FLAG_AVAILABLE",
     "WIDESCREEN_FLAG_AVAILABLE",
     "ConfigError",
@@ -65,7 +64,12 @@ TEXTBOX_FLAG_AVAILABLE = False
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
-SCANLINES_FLAG_AVAILABLE = True
+
+# Keys an earlier build wrote under `launcher` and the launcher no longer has.
+# `scanlines` was removed in FL80 (scanlines are `play --scanlines` only): an old
+# config that still has it is accepted and the value ignored. It is never mapped
+# to a flag and never written back.
+_LEGACY_KEYS = frozenset({"scanlines"})
 
 #: ``(label, section, sub-level)`` rows offered by the level picker.
 DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
@@ -125,7 +129,6 @@ class LauncherSettings:
     widescreen: str = "off"
     fullscreen: bool = False
     filter: str = "nearest"
-    scanlines: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -140,7 +143,6 @@ class LauncherSettings:
             "four_channels",
             "music",
             "fullscreen",
-            "scanlines",
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -176,7 +178,7 @@ class LauncherSettings:
         data["level"] = list(self.level)
         # The display keys are written only when set, so default settings
         # serialise exactly as before they existed.
-        for name in ("widescreen", "fullscreen", "filter", "scanlines"):
+        for name in ("widescreen", "fullscreen", "filter"):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
         return data
@@ -186,6 +188,7 @@ class LauncherSettings:
         if not isinstance(data, Mapping):
             raise ConfigError(f"launcher must be a JSON object, got {data!r}")
         known = set(cls.__dataclass_fields__)
+        data = {k: v for k, v in data.items() if k not in _LEGACY_KEYS}
         unknown = sorted(set(data) - known)
         if unknown:
             raise ConfigError(
@@ -565,8 +568,6 @@ def _output_summary(settings: LauncherSettings) -> str:
     parts = [text]
     if settings.modern and settings.filter == "sharp":
         parts.append("filter sharp")
-    if settings.modern and settings.scanlines:
-        parts.append("scanlines")
     if settings.fullscreen:
         parts.append("fullscreen")
     return ", ".join(parts)
@@ -667,15 +668,14 @@ def play_argv(
         if settings.cd_image:
             argv += ["--cd-image", _path_arg(settings.cd_image)]
         argv += ["--music-volume", str(settings.music_volume)]
-    # `play --authentic` refuses --widescreen, --filter sharp and --scanlines,
-    # so only --fullscreen is emitted in authentic mode.
+    # `play --authentic` refuses --widescreen and --filter sharp, so only
+    # --fullscreen is emitted in authentic mode. The launcher never passes
+    # --scanlines (it is a `play` command-line option only).
     if settings.modern:
         if WIDESCREEN_FLAG_AVAILABLE and settings.widescreen != "off":
             argv += ["--widescreen", settings.widescreen]
         if FILTER_FLAG_AVAILABLE and settings.filter == "sharp":
             argv += ["--filter", "sharp"]
-        if SCANLINES_FLAG_AVAILABLE and settings.scanlines:
-            argv.append("--scanlines")
     if FULLSCREEN_FLAG_AVAILABLE and settings.fullscreen:
         argv.append("--fullscreen")
     if TEXTBOX_FLAG_AVAILABLE:

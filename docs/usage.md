@@ -312,13 +312,14 @@ lomax-modern launcher --report   # no window: what was found; exit 1 if the inst
 ```
 
 It finds the game folder (saved value, `$LOMAX_GAME_DIR`, a few usual places),
-checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen, Filter and Scanlines controls;
-they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--scanlines`. Widescreen,
-filter and scanlines are not passed with the authentic profile. `--game-dir`,
+checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
+they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
+and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (stored, not used yet), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
-`filter` (`nearest` or `sharp`) and `scanlines` under `launcher`, and writes `launcher.log`
+and `filter` (`nearest` or `sharp`) under `launcher`; a `scanlines` key in an old
+config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
 
