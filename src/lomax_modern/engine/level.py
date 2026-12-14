@@ -765,6 +765,16 @@ class SpriteClip:
     palette_slot: int | None = None
 
 
+def _mirror_in_place(px, flags: int) -> tuple[int, ...]:
+    """``px.indices`` with columns reversed for flag ``0x08`` and rows for ``0x10``."""
+    rows = [px.indices[i : i + px.width] for i in range(0, len(px.indices), px.width)]
+    if flags & 0x08:
+        rows = [tuple(reversed(r)) for r in rows]
+    if flags & 0x10:
+        rows.reverse()
+    return tuple(v for r in rows for v in r)
+
+
 def _sprite_clip(
     anim,
     sprites,
@@ -772,6 +782,7 @@ def _sprite_clip(
     per_keyframe: bool,
     slot: bool = False,
     layer_flip: bool = False,
+    bake_mirror: bool = False,
 ) -> SpriteClip | None:
     """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
 
@@ -779,7 +790,10 @@ def _sprite_clip(
     keyframes are extra layers of the pose closed by the next flagged one (trailing
     unflagged ones form a final group).  Layers are sorted big first.  With ``slot``
     the clip records its first keyframe's palette slot (§2.11.e [V]).  With ``layer_flip``
-    each layer records its keyframe's horizontal mirror flag ``0x08`` (§2.6.2 [V]).
+    each layer records its keyframe's horizontal mirror flag ``0x08`` (§2.6.2 [V]).  With
+    ``bake_mirror`` a keyframe's ``0x08``/``0x10`` flags are applied to its pixels in place
+    (columns / rows reversed, ``dx``/``dy`` unchanged): the ``PLOP`` star is two layers of one
+    half-star sprite whose first layer is flagged ``0x18`` (FIX-Q, §2.23.e).
     """
     if anim is None or not anim.frames:
         return None
@@ -795,15 +809,18 @@ def _sprite_clip(
         slots = [_keyframe_slot(sprites, kf) if slot else None for kf in kfs]
         # Flag 0x10 (vertical mirror) is on no ``Thief`` keyframe: not implemented.
         flips = [layer_flip and bool(kf[4] & 0x08) for kf in kfs]
+        baked = [bake_mirror and kf[4] & 0x18 for kf in kfs]
         paired = sorted(
-            zip(layers, slots, flips),
+            zip(layers, slots, flips, baked),
             key=lambda ls: anim_clip._content_area(ls[0][2]),
             reverse=True,
         )
         poses.append(
             tuple(
-                HudSprite(dx, dy, px.width, px.height, tuple(px.indices), s, f)
-                for (dx, dy, px), s, f in paired
+                HudSprite(
+                    dx, dy, px.width, px.height, _mirror_in_place(px, b), s, f
+                )
+                for (dx, dy, px), s, f, b in paired
             )
         )
     palette_slot = _keyframe_slot(sprites, anim.frames[0]) if slot else None
@@ -1063,7 +1080,11 @@ def load_lemming_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     out: dict[str, SpriteClip] = {}
     for record, tag in LEMMING_CLIPS:
         clip = _sprite_clip(
-            _clip_of(records.get(record), tag), sprites, per_keyframe=False, slot=True
+            _clip_of(records.get(record), tag),
+            sprites,
+            per_keyframe=False,
+            slot=True,
+            bake_mirror=True,
         )
         if clip is not None:
             out[f"{record}.{tag}"] = clip
@@ -1111,7 +1132,7 @@ def load_burst_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     out: dict[str, SpriteClip] = {}
     for record, tag in wanted:
         anim = _art_frames(_clip_of(records.get(record), tag), sprites)
-        clip = _sprite_clip(anim, sprites, per_keyframe=False)
+        clip = _sprite_clip(anim, sprites, per_keyframe=False, bake_mirror=True)
         if clip is not None and clip.poses:
             out[tag] = replace(clip, palette_slot=_anim_slot(anim, sprites))
     return out

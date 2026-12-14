@@ -5908,6 +5908,13 @@ chunk `0x4B`: keyframe 0 the idle figure, keyframe 1 the **thumbs-up** (raised r
   (advance, release on wrap), flags `&= 0xFFD6FFC7` (no longer harmful, hittable or mirrored),
   clip lines 20000/−20000, class 3, depth index 1; the caller then moves it 10 px up. This is
   the white star burst in the recording.
+  **Mirror flags (FIX-Q) [M]:** the 10 keyframes are 5 poses of 2 layers, both the *same*
+  sprite frame, a left half-star with a flat right edge; the first layer of each pose has
+  flags `0x718` (`0x08` + `0x10`), the second `0x780` (`0x80`). The first is drawn mirrored in
+  place (columns and rows reversed, `dx`/`dy` unchanged): its flat edge then lands in the
+  column next to the other's, a whole star. Ignoring the flags drew two cut half-stars (the
+  maintainer's "boom cut on the right edge"). The same holds for `Hero` `PLOP` (§2.22.c). Other
+  `MAIN` clips with `0x08`/`0x10` keyframes: `Hero` `STA2` and `Items` `STAR` (Q89).
 - **Sparkles**: a child (`0x412800(corpse, 0)`, class 3 and depth 1 copied) with update
   `0x4304D0` and draw `0x430580` takes **2 particle blocks** from the 32-block pool of
   `0x412D10` (a full pool skips a block) with **16 particles** each (`0x4303B1`, `0x4303EA`).
