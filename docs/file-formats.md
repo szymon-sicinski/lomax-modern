@@ -1439,7 +1439,10 @@ handler 42 → `0x424500`.
   next sub-level's entry point instead places the hero at x = −100 on the
   floor under the `Start` (`0x42A95F`–`0x42AA15`), and `0x49C4B0` is cleared
   when the hero x reaches the `Start`'s x (`0x42ADB5`–`0x42ADD9`) — a walk-in
-  [V writes; that the hero walks in on its own is H].
+  [V writes]. **Corrected by S0-01 (§2.38):** the hero does walk in on its own — `0x49C4B0` ≠ 0
+  forces the "Right held" branch of the horizontal update (`0x4103EE` → `0x410429`) — and does so
+  from the tick the `Exit` fires, not only on the next level; the walk-in ends one tick after the
+  hero's integer x reaches the `Start`'s x (§2.38.b, §2.38.c).
 
 #### §2.10.c The spawn: origin, facing, jump kind, box (Q48, Q40a)
 
@@ -4924,7 +4927,10 @@ hero update clears the input words while it is set or while state has `0x10`
 (`0x40FBE3`–`0x40FBF8`). So the lock is re-derived every tick, and the entry keeps it set
 from the init until the landing tick. Whether the first free tick is the landing tick or
 the one after depends on the order of the hero and entity updates inside a tick, which was
-not traced [H]; the same holds for the contact immunity (`0x59E938` −1 → 0).
+not traced [H]; the same holds for the contact immunity (`0x59E938` −1 → 0). **Settled by S0-01
+(§2.38.a, §2.38.d):** the entity phase (`0x40EE50`, which also recomputes the lock) runs before the
+hero update in every tick, so the `Start` clears its hold in the tick *after* the hero's landing
+update and the first free input is that tick's hero update; the contact immunity is the same.
 
 **Camera [V init, M motion].** Only the init writes the camera (left = x − 160, top = floor
 y − 160); the per-tick camera code (§2.11.f) then runs as usual on the frozen hero. In
@@ -4991,8 +4997,9 @@ index 8 when the creator's draw is `0x419150`, else 3 (`0x42B384`–`0x42B391`),
   on the floor under the `Start`, trapdoor **hidden** (`+0x58 |= 4`, node bit 0 set), `+0x80`
   = −200, `+0x90` = 10, `0x59F174` := 1 (input locked by `0x40EE50` until the hero's x
   reaches the `Start`'s, `0x42ADB5`–`0x42ADD9`). The banner is raised after 10 ticks but its
-  draw is skipped while `0x59F174` is set, so a walk-in longer than 120 ticks shows no
-  banner [derived]. L1 is entered fresh, so this branch is outside the L1 build.
+  draw is skipped while `0x59F174` is set, so a walk-in longer than 130 ticks (10 + the banner's
+  120) shows no banner [derived; this line said 120 before S0-01, §2.38.c, which also gives the
+  walk-in lengths 78 and 63 ticks for sections 0.1 and 0.2 and the rest of the branch]. L1 is entered fresh, so this branch is outside the L1 build.
 - **The trapdoor afterwards.** It is never removed (class 3, no removal call in the entry
   role) and keeps looping `ZWEI` and bobbing for the whole level [V]; `video_C` shows it at
   the top left throughout [M].
@@ -5075,7 +5082,8 @@ frame (the original is a random dissolve); the banner drawn unscaled and unrotat
 counters `c`/`a8`/`ac`/`b0` are computed and in the snapshot; the wobble's integration is
 a reading of `0x427C92`–`0x427CF4`); the `PUFF` alone at (sx, Start y) with no star bursts
 (fallback 24 ticks without a clip); control begins on the tick **after** the landing
-tick (the hero/entity order inside a tick is untraced, §2.20.c "Input lock"); the input is
+tick (the hero/entity order inside a tick was untraced when this was written; S0-01 read it and it
+is the original's order, §2.38.d); the input is
 ignored, never buffered, while locked; the camera starts at the respawn y − 160 and is held
 still while the hero is frozen (the recording shows no motion; the per-tick camera rule
 would ease toward the hero, which stays unreconciled [H]) and follows him from the release;
@@ -5096,7 +5104,7 @@ without a `Revive` stands at (89, 496). `--skip-entry` runs 264 ticks (the next 
 
 #### §2.20.h What stays open
 
-[H]: the update order inside a tick (landing tick vs +1 for the first free input); the
+[H]: ~~the update order inside a tick~~ (read by S0-01, §2.38.a: entity phase, then hero update); the
 look of the fade (dissolve vs the recording's uniform dim) and the mask's key colour; the
 banner's scale and rotation units; the star-burst depth for the `Start`; `0x59F1DC`'s
 meaning; the meaning of state `0x40` and of world type 7's `0x20` clear; the puff → drop
@@ -5303,7 +5311,7 @@ and reset it to −1.
 | `Lorock` touch puff (`lorock.py`) | `0x2F` `TDOREXPL` | `0x42B2D0` called at `0x433AB4` (§2.18) | the hat | [V] |
 | `Lorock` leaves (`lorock.py`) | `0x1B` `LOROKZIP` (rate 300) | `0x433D77` (`0x433D47`–`0x433DAA`, §2.18.d) | self | [V] |
 | `Revive` first touch (`state.py`) | `0x21` `OK` | `0x4278AF` (`0x427837`–`0x4278AF`) | self | [V] |
-| `Exit` / level complete (`state.py`) | none | no request in the `Exit` handler `0x427670`–`0x42775F` [V by scan]. `FANFARE` is the helmet pickup and `YIPPEE` the freed lemming, not level-end sounds. No effect; the jingles are separate (Q68 correction, §2.34.f): `LEVELEND` at banner kind 4 (the engine requests it on level complete), `WORLDEND` at kind 6 (not modelled) | — | [V] |
+| `Exit` / level complete (`state.py`) | none | no request in the `Exit` handler `0x427670`–`0x42775F` [V by scan]. `FANFARE` is the helmet pickup and `YIPPEE` the freed lemming, not level-end sounds. No effect; the jingles are separate (Q68 correction, §2.34.f): `LEVELEND` at banner kind 4 — the `Finish` lift only (§2.38.e); the engine requested it at the `Exit` until S0-02 (wrong: the `Exit` plays no jingle, §2.38.g, builder list item 7), `WORLDEND` at kind 6 (not modelled) | — | [V] |
 | Weapon wheel open / close / cycle (not modelled) | `0x17` `ICONIN` / `0x18` `ICONOUT` / `0x41` `ICONSLCT` | `0x430C4A` / `0x430D05` / `0x430E07` (§2.14.f) | E = the wheel / 0 / 0 | [V] |
 | Run steps | **none** | `GRSTEP02` (`0x10`), `SNDSTEP1` (`0x29`) and `WOODSTP2` (`0x38`) are never requested; `SNDSTEP2` (`0x2A`) only by the handler `0x41F700`. The hero has no footstep sound [V by scan of all 132 call sites] | — | [V] |
 
@@ -7183,7 +7191,7 @@ Maintainer playtest 2026-12-07: "after dying we should reset pots, Moneybags and
 | T+49/50 | burst, lives − 1 (`0x4102AA`–`0x4102FB`), hero hidden (`0x4` on `0x59F258`) | §2.22.b |
 | T+149 | the `−64` transition starts (`0x52C5F4`) | §2.22.b |
 | **T+212** | the counter reaches 0 inside `0x40F530` (after the hero update, `0x404C79`): `0x405990` (display call; also `0x59F1DC` := 0), then **`0x40F670`** (rebuild) | `0x40F646`–`0x40F65D` |
-| in `0x40F670` | (1) stop two sound handles `0x4645CC`/`0x4645D0` (`0x40D840`), both := −1 (`0x40F6BF`–`0x40F6FC`); (2) lives = 0 or `0x59C748` ≠ 0 → only the rescan `0x40EC40(0)`; lives ≠ 0, `0x59C748` = 0 and the `Exit` flag `0x49C4B0` ≠ 0 → sub-level advance, world reload `0x40EB80(0)` and the rescan; on a plain death (lives ≠ 0, `0x59C748` = 0, `0x49C4B0` = 0) it **jumps over all of that** (`0x40F702`–`0x40F737`), so the respawn point `0x46AB44`/`0x46AB48` and the placements' low state bytes are kept (§2.10.b, §2.20.e); (3) `0x59C748` := 0; (4) a helmet in flight (`0x59E944` ≠ 0) is put back on the head if none is worn (`0x52C570` := 1, `0x40F741`–`0x40F753`); (5) **a pending 100-coin extra life `0x59E770` ≠ 0 grants it now** (lives + 1 if 0 < lives < 30, flag := 0, `0x40F75D`–`0x40F784`); (6) the hero build (below); (7) `0x40F420` (per-plane cell-bank words, purpose [H]); (8) **`0x4123A0`**, the spawn pass | `0x40F670`–`0x40FB5D` |
+| in `0x40F670` | (1) stop two sound handles `0x4645CC`/`0x4645D0` (`0x40D840`), both := −1 (`0x40F6BF`–`0x40F6FC`; they are the hero's looped effects `HELILOOP` and `HELMSPN2`, §2.21, stores `0x412094` and `0x42F4CC` — identified by S0-01, §2.38.b; an `Exit` stops them too); (2) lives = 0 or `0x59C748` ≠ 0 → only the rescan `0x40EC40(0)`; lives ≠ 0, `0x59C748` = 0 and the `Exit` flag `0x49C4B0` ≠ 0 → sub-level advance, world reload `0x40EB80(0)` and the rescan; on a plain death (lives ≠ 0, `0x59C748` = 0, `0x49C4B0` = 0) it **jumps over all of that** (`0x40F702`–`0x40F737`), so the respawn point `0x46AB44`/`0x46AB48` and the placements' low state bytes are kept (§2.10.b, §2.20.e); (3) `0x59C748` := 0; (4) a helmet in flight (`0x59E944` ≠ 0) is put back on the head if none is worn (`0x52C570` := 1, `0x40F741`–`0x40F753`); (5) **a pending 100-coin extra life `0x59E770` ≠ 0 grants it now** (lives + 1 if 0 < lives < 30, flag := 0, `0x40F75D`–`0x40F784`); (6) the hero build (below); (7) `0x40F420` (per-plane cell-bank words, purpose [H]); (8) **`0x4123A0`**, the spawn pass | `0x40F670`–`0x40FB5D` |
 | hero build | position, velocity, **entity flags `0x59F258` := 0 (this is what clears the hidden bit; §2.22.b's "store not traced" is closed [V], `0x40F8FD`)**, state `0x49C4C4` := 0, jump lockout, `0x59E938`/`0x59C708` := 0, `0x59F164`/`0x498F70` := 0 (no spin), `0x59E94C` := −1, **`0x59E944` := 0 (in-flight flag)**, `0x52C564` := 0 (the global tick counter restarts), `0x52C5F4` := 0, `0x59F174`, `0x59E75C`, `0x59F170` := 0, camera top := hero y − `0x464420`, `0x52C588`, input tables (`0x40F856`–`0x40FB40`) | |
 | **spawn pass `0x4123A0`** | zero the seven slot-occupancy words (`0x52C5A0`, `0x52C5AC`, `0x59E768`, `0x59F324`, `0x46ABB0`, `0x59F1F8`, `0x476DA8`: three 32/33-bit banks, each a used and an active word), the spawn phase `0x498F30` and the despawn phase `0x49B878`; write the **free marker `0x4D2` to `+0x60` of all 99 slots** (`0x46AC20` + 0x120·i, `0x4123D3`–`0x4123E7`); for **every placement of every plane**: `[node+0x14] &= 0xFF` (**clears the high byte = the "spawned" bit `0x8000` and the other run-time bits, keeps the low byte**, `0x412416`) and, if the placement has flag `0x4000`, spawn it now (`0x4126A0`) and set the spawned bit | `0x4123A0`–`0x41244C` |
 | next ticks | the ordinary window spawn `0x412450` (§2.13.f) re-creates every other placement as the camera window reaches it, one of four phases per tick; **it is not suppressed inside the screen margin** because `0x59F1DC` = 0 after `0x405990` and only becomes 1 when the fade-in counter passes 60 (`0x40F5BD`–`0x40F5C6`, **5 ticks** after the rebuild [derived]) — by then all four phases have run | `0x412450`–`0x41269C` |
@@ -7257,7 +7265,7 @@ Known answers (synthetic fixtures or the L1 placement list; every number from §
 
 #### §2.31.h What stays open (Q79)
 
-(a) A recording of a respawn that shows an opened pot and a killed enemy back (none exists); (b) the purposes of `0x40F420` and the two stopped sound handles (`0x4645CC`/`0x4645D0`; the music-restart half is answered: it does not restart, §2.34.e); (c) the meaning of the type record's word `+0x1A` that gates the one-time pots (§2.25.b) and the three other writers of the placements' low byte (`0x42125F`–`0x4212A1`, `0x429485`); (d) whether the count of 99 entity slots is the pool's real size (derived from the loop bounds `0x46AC20`–`0x471B80`); (e) the first-5-ticks window claim is derived from the counter arithmetic, not from a trace.
+(a) A recording of a respawn that shows an opened pot and a killed enemy back (none exists); (b) the purpose of `0x40F420` and ~~the two stopped sound handles (`0x4645CC`/`0x4645D0`: the hero's looped `HELILOOP`/`HELMSPN2`, §2.38.b)~~ (the music-restart half is answered: it does not restart, §2.34.e); (c) the meaning of the type record's word `+0x1A` that gates the one-time pots (§2.25.b) and the three other writers of the placements' low byte (`0x42125F`–`0x4212A1`, `0x429485`); (d) whether the count of 99 entity slots is the pool's real size (derived from the loop bounds `0x46AC20`–`0x471B80`); (e) the first-5-ticks window claim is derived from the counter arithmetic, not from a trace.
 
 ### 2.34 How the original plays music: CD-DA cues, loop, pause, fades, jingles (2026-12-07, FL53)
 
@@ -7428,7 +7436,8 @@ section 0 sub-level 0 (plane 0, `Music` at (117, 407), flags `0x4001`, `p1` = 1)
 - **Sub-level advance.** The music keeps playing; the next sub-level's cue replaces it only if
   it differs (e.g. section 0: sub-level 0 `MEDI1` → sub-level 1 `MEDI3`; section 6: both
   `HAUNTED1`, so the track does not restart) [V]. A fade-on-exit cue (†) is faded out over the
-  64-tick transition first (§2.34.f).
+  64-tick transition first (§2.34.f; the exact byte series, the first-tick silence and the new cue's
+  full-volume start are §2.38.g).
 - **Death and respawn [V; answers Q79 b].** A lost life neither stops nor fades the music
   (the fade flag `0x59E75C` is set only when the *last* life goes: `0x41016D`, `0x410302`). The
   rebuild runs the build pass again, the `Music` placement fires `0x40E0B0(p1)` again and the
@@ -7456,7 +7465,7 @@ counter (+64 at a start, −64 at an end, §2.10). Per-tick routine `0x40F530`:
 | Rule | Formula | Site |
 |---|---|---|
 | **Jingle duck** while `0x52C594` = n > 0 and not muted | n := n − 1 each tick; volume byte := `CD-Volume · n · 8 / 100` (integer) | `0x40F551`–`0x40F56C` |
-| Fade of a **fade-on-exit** level end | counter −64…−1, only if no jingle ran (`0x52C594` = 0 and `0x59E75C` ≠ 0): volume byte := `CD-Volume · e · 4 / (−100)`, e = counter (negative); i.e. linear over 64 ticks, 252/255 of the volume at the first tick | `0x40F60B`–`0x40F640` |
+| Fade of a **fade-on-exit** level end | counter −64…−1, only if no jingle ran (`0x52C594` = 0 and `0x59E75C` ≠ 0): volume byte := `CD-Volume · e · 4 / (−100)`, e = counter (negative); i.e. linear over 64 ticks. **Corrected by S0-01 (§2.38.g):** the first evaluation is counter −64, which at `CD-Volume` 100 gives 256, and `0x438460` takes a **byte** (`mov al, [esp+0x10]`, `0x438470`) so the first tick is volume 0; 252/255 is the second evaluation (counter −63), the one this row listed as the first | `0x40F60B`–`0x40F640` |
 | Restore | counter = 60 at the next start: volume byte := `CD-Volume·255/100` | `0x40F5BD`–`0x40F5F9` |
 
 `0x59E75C` is raised by: the last life lost (`0x41016D`, `0x410302`), a bonus level's end
@@ -7556,7 +7565,7 @@ Known-answer tests (all synthetic or arithmetic; no game bytes):
 11. **Volume.** Percent 0/25/50/75/100 → byte 0/63/127/191/255 → control 0/20874/38211/52857/65535.
 12. **Fades.** Jingle duck from `CD-Volume` 100: bytes 248, 240, … at ticks 1, 2, … (`100·n·8/100`
     with n = 31, 30, …); game over: 0 at tick 1. Exit fade (flag set, no jingle) at `CD-Volume`
-    100: bytes 252 at counter −63, 128 at −32, 4 at −1.
+    100: **byte 0 at counter −64 (256 wraps, §2.38.g)**, 252 at counter −63, 128 at −32, 4 at −1.
 13. **Title.** No cue for ticks 0–239 after the title entity appears (volume 0, mute flag set);
     at tick 240 one request for cue 20 and the mute flag cleared.
 14. **Absent disc.** No configured image → no command, no exception, `request` returns normally.
@@ -7761,3 +7770,189 @@ Per tick: jump section (held word) → SPIN test (new-press word) → touchdown 
 3. Selector, hit box and contact protection follow `spin_air or spin_ground > 0` while airborne too (the `SPIN` row outranks the air clips and the lockout's `JMP1` crouch).
 4. Keep the trigger (edge, airborne, counter < `0x9000`) and the level-triggered launch; a held key must not start a spin.
 5. Fix the `cancel_spin` docstring ("a ground launch zero the spin [V]") and add the §2.35.c tables as tests (tap, hold, mash, hold-release) over `step_player` on a flat level with scripted `Input`s; the mash test asserts `SPIN` drawn on ticks 37 and 44 and the touchdown at 67.
+
+
+### 2.38 Sub-level sequencing, the walk-in, the `Finish` lift, what carries over, music at transitions (2026-12-14, S0-01)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md)) by a read-only `objdump` pass over `LOMAX.EXE` (listing written outside the repository; line reader over `0x40EB10`–`0x40EDBF`, `0x40EDC0`–`0x40F040`, `0x40F530`–`0x40FB60`, `0x4101A4`–`0x41046F`, `0x410B00`–`0x410C90`, `0x411340`–`0x411480`, `0x413B90`–`0x413D40`, `0x417BD0`–`0x417C30`, `0x423A60`–`0x423AAA`, `0x424560`–`0x4245EB`, `0x42A2F0`–`0x42A470`, `0x42A780`–`0x42B2D0`, `0x42C7F0`–`0x42C840`, `0x42CAA0`–`0x42CAE0`, `0x42CD00`–`0x42CD7C`, `0x427670`–`0x427760`, `0x427940`–`0x427EA2`, `0x4055C0`–`0x4056F5`, `0x40DFF0`–`0x40E0A0`, `0x438460`–`0x4384D9`), the `MEDIEVAL.WLD` planes 0–2 through the repository's own loader (names and integers only) and arithmetic. Grades as in §2.10: **[V]** an instruction carries it, **[M]** measured by a command (integers and names only), **[derived]** arithmetic on graded numbers, **[H]** a guess or an unread step. Nothing was run in the original; no recording was taken; no game byte, frame or hash is stored. VAs can be re-read with `objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE"`.
+
+**Reproduce** (scratch scripts outside the repository, not committed):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/s001/lomax.asm
+python3 -I rng.py 40f530 40f860                       # address-range reader over lomax.asm
+python3 -I cstr.py "$LOMAX_GAME_DIR/LOMAX.EXE" 4669b4 4669c0 4669d8   # record names used by the entry, banner and lift
+env LOMAX_GAME_DIR=... python3 measure.py             # MEDIEVAL planes 0-2: Start/Finish/Exit/Revive/Music x, y, flags
+env LOMAX_GAME_DIR=... python3 measure2.py            # plane widths, floor probes under each Start and the Finish
+python3 -I kat.py                                     # the known-answer arithmetic of §2.38.g (no game data)
+```
+
+#### §2.38.a Verdict
+
+- **Order inside a tick is now read [V]** (`0x404C5B`–`0x404C9E`): input poll `0x416660` → window spawn `0x412450` → **`0x40EE50`: the input lock, then every entity's update (`[entity+0x18]`, three slot banks, `0x40EF45`–`0x40F03F`)** → **hero update `0x40FB70`** → **transition / volume `0x40F530`** → tick counter `0x52C564` + 1 → draw `0x40F040`. So an entity update (`Start`, `Exit`, the lift, the banner) always runs **before** the hero update of the same tick and **before** `0x40F530`. This closes §2.20.c's "[H] update order" and §2.20.h's first item: the engine's choice that control begins on the tick after the hero's landing update is the original's (§2.38.d).
+- **The Exit makes the hero run right on its own [V].** `0x49C4B0` ≠ 0 forces the "Right held" branch of the hero's horizontal update (`0x4103EE`–`0x4103F6` jumps to `0x410429`, §2.17.d) with no key, skips the ground probe (`0x410C31`) and the left-edge clamp (`0x41139F`), and is set at the Exit's firing tick `F`, not at the next level. So the hero accelerates 0.125 px/tick² to the row's maximum for **94 ticks** (`F` … `F + 93`) while input is locked and a hurt does nothing. The same flag drives the walk-in on the next level. This closes the "[H] that the hero walks in on its own" of §2.10.b.
+- **The next sub-level's entry is a walk-in, not the trapdoor drop [V].** The `Start` takes the branch `0x42A95F`–`0x42AAB8` whenever `0x49C4B0` ≠ 0: no 240-tick hold, no puff, no drop, no `0x2F`/`0x45` sound, the trapdoor hidden, the hero at x = −100 on the floor under the `Start`, state 0 (§2.38.c). The `LET'S GO!` banner and sound `0x1A` still fire, **10 ticks** after the level start, and the banner is not drawn until the walk-in ends.
+- **The transition is 30 + 64 ticks out, 64 in** (§2.38.b): 30 ticks of running, a 64-tick dissolve to black, the rebuild in the last tick of it, then the 64-tick dissolve in (§2.20.d) while the hero walks in.
+- **The `Finish` is the open trapdoor as a lift [V]** (§2.38.e). The section ends 120 + 64 ticks after its banner, not at the banner. With the bonus flag set the original loads a `BONUS` level before `MAP`.
+- **What carries** (§2.38.f): everything the hero owns carries across an `Exit`; only the placement-derived objects, the `Revive` state, the respawn point and the per-level timers are rebuilt. The six weapon counts and the selection **persist across `Exit`, death and the continue screen and are reset only by a new game** (`0x40EDC0`; the attract-demo overlay `0x41C93B`–`0x41C9A0` and the password path `0x417A74` write the selection too and are not reachable from play).
+- **Music** (§2.38.g): `0.0 → 0.1` fades `MEDI1` over the 64-tick transition (first tick silent at `CD-Volume` 100) and starts `MEDI3` at the rebuild at full volume; `0.1 → 0.2` is silent of music changes (no fade flag, same cue, no restart); `Exit` plays **no** jingle; the `Finish` banner plays `LEVELEND`, ducks the CD to 0 in 32 ticks and the CD is stopped only by the selector. The engine's request of `LEVELEND` at the `Exit` (`state.py`, `_collect_and_exit`) is not the original (§2.38.h, item 9).
+
+#### §2.38.b The `Exit` to the next sub-level, tick by tick [V unless marked]
+
+Let `F` be the tick whose **entity phase** runs the `Exit` update and fires it (§2.10.b: hero on its plane, not airborne, x > plane width in px − 50, |hero y − Exit y| < 48 = `0x30`, `0x427701`–`0x42772B`). Ticks are counted from `F`.
+
+| Tick | What | VA |
+|---|---|---|
+| `F` (entity phase) | `Exit` `+0x80` := 1, `0x59F174` := 1, `0x52C52C` := 1, **`0x49C4B0` := 1**, and `0x59E75C` := 1 **only if** `0x59F170` ≠ 0 (the level's `Music` placement carries flag bit 0, §2.34.b). Same tick, hero update: with `0x49C4B0` set the horizontal update takes the Right branch (vx += `+0xC` = 0.125, clamp at the row's right maximum, §2.17.d) with the keys cleared by the lock. | `0x42772D`–`0x42774E`; `0x4103EE`; `0x40FBE3`–`0x40FBF8` |
+| `F + 1` … `F + 30` | the lock `0x52C52C` := 1 each tick; `+0x84` counts 30 → 0. A hurt is ignored (`0x59F174` ≠ 0, `0x412E4C`); the ground probe is skipped (`0x410C31`: the floor stays what the last probe stored) and so is the wall probe (`0x4103EE`). | `0x4276AF`–`0x4276CC`; `0x412E30`–`0x412E65` |
+| `F + 30` (entity phase) | `0x52C5F4` := **−64** (only if it is 0). | `0x4276D2`–`0x4276DB` |
+| `F + 30` … `F + 93` | `0x40F530` runs once a tick after the hero update: it evaluates the counter **before** incrementing it, so the evaluations are −64, −63 … −1 (64 of them, the first in tick `F + 30` itself). The picture is the dissolve of `0x4055C0`: with the counter negative `esi` = −counter and a mask pixel is drawn when `rand & 63 < esi` — the share of the scene kept falls from 64/64 to 1/64 [V arithmetic; which mask value is black is [H], as §2.20.d]. Music: §2.38.g. | `0x40F5AA`, `0x40F605`–`0x40F647`; `0x4055E7`–`0x4055FF`, `0x405657`–`0x40566D` |
+| `F + 93` | the evaluation at −1 increments the counter to **0**: `0x405990` (a colour-fill `Blt`, flags `0x1000400`; the fill colour at `0x469FB8` was not read, black is [H]; it also writes `0x59F1DC` := 0) and, because `0x52C59C` is clear, **`0x40F670`**. The tick ends there; no `0x40F530` fade evaluation of the new level has run. | `0x40F64D`–`0x40F65D`; `0x405990` |
+| in `0x40F670` | stop the two looped sounds `0x4645CC` (`HELILOOP`) and `0x4645D0` (`HELMSPN2`), both := −1 (`0x40F6BF`–`0x40F6FC`; the handles are identified by their stores `0x412094` and `0x42F4CC`, §2.21; this closes §2.31.h (b)'s second half); lives ≠ 0, `0x59C748` = 0 and `0x49C4B0` ≠ 0 → **`0x4645BC` + 1**, `0x40EB80(0)` (world reload: `0x4645C0` := `0x4645C4`, `0x4645C8` re-stored from the same value, the plane list `0x40EB10`), then `0x40EC40(0)` (rescan: **`0x46AB44` := −1**, every placement's `+0x14` := 0, the playfield plane `0x52C540`); `0x59C748` := 0; an in-flight helmet returns (§2.31.b (4)); a pending 100-coin life is granted (§2.38.f); then the hero build and the spawn pass `0x4123A0` (§2.31.b), which spawns every flag-`0x4000` placement of the **new** plane: the `Start` (init `0x42A820` → walk-in branch), `Music`, `Parallax`, and in plane 2 a `Water`. There is **no check against the section's sub-level count**; a plane without an `Exit` ends on its `Finish`. | `0x40F670`–`0x40FB5D`; `0x40EB10`–`0x40ED9F` |
+| walk-in tick 1 = `F + 94` | first tick of the new level. The fade-in counter `0x52C5F4` was set to +64 by the `Start`'s init (only if 0, `0x42AA68`–`0x42AA72`); its evaluations are 64, 63 … 1 from this tick; at the 5th (counter 60) `0x59F1DC` := 1 and the music volume is re-asserted (§2.20.d). | `0x42AA68`; `0x40F5AA`–`0x40F5F9` |
+
+**Transition length [derived]:** the level is on screen for 30 ticks after the firing, dissolves out over 64, and the new level dissolves in over 64: `F` → `F + 93` is 94 ticks of old level, the first tick of the new level is `F + 94`, its dissolve ends at `F + 157`. For `L1` that is 94 ticks ≈ 1.57 s out, 64 ticks ≈ 1.07 s in. The pause key is ignored while the counter is non-zero (§2.34.e).
+
+**The hero during the 94 ticks [V + derived].** From rest the Right branch gives vx = 0.125·k up to 3.0 (flat row 1, §2.17.d; the row is chosen from `0x52C574`, the kind of the last ground probe, which the skipped probe no longer updates — for the `Exit`'s own floor this is the kind the hero last stood on [H]). Arithmetic [derived]: x gained in the first 30 ticks 55.5 px, in all 94 ticks **247.5 px** (37.5 px over the first 24 ticks, then 3.0 px/tick). A hero already faster than the row's maximum decays toward it (`0x410493`, over-speed rate). The hero leaves the plane: its x passes the plane width (§2.10.b: the trigger zone is the last 50 px) and the camera is not read here (Q91 (a)). The hero clip while running is the selector's usual `WALK` row for vx ≠ 0 [H].
+
+#### §2.38.c The next sub-level's entry: the walk-in (`0x42A95F`–`0x42AAB8`) [V writes; arithmetic derived]
+
+Branch taken when the init (`0x42A820`) runs with placement bit `0x4000` set (the `Start` role) and `0x49C4B0` ≠ 0. Section 0's planes 1 and 2 each have exactly one `Start` with flags `0x4000` (0.1 at (98, 221), 0.2 at (53, 141) [M]; 0.0's is (89, 407), §2.20). **The trapdoor sequence of §2.20 does not run again: no hold, no puff, no star bursts, no `0x2F`/`0x45`, no vy +4.0 drop** — those belong to the fresh branch `0x42ABA0`–`0x42ACDF` (`0x46AB44` < 0, `0x49C4B0` = 0), which an `Exit` makes impossible to take only through the flag: `0x40EC40(0)` has just set `0x46AB44` := −1 (the fresh branch's other condition), but `0x49C4B0` ≠ 0 is tested first (`0x42A95F`), so the walk-in branch wins and stores the respawn point itself (first row below), exactly as the fresh branch does at `0x42ABAB`/`0x42ABC1`.
+
+| Write | Value | VA |
+|---|---|---|
+| respawn point x / y `0x46AB44` / `0x46AB48` | the `Start`'s x / the floor probe `0x413B90(plane, x, y, 100)` (the 4th argument is a **row count**: up to 100 cell rows downward, `0x4E20` = 20000 if none, `0x413BD4`–`0x413C59`) | `0x42A977`, `0x42A98D` |
+| hero x, integer `0x59F23C` and word `0x59F246` | **−100** (`0xFFFFFF9C`) | `0x42AA04`–`0x42AA15` |
+| hero y `0x59F240`, word `0x59F24A`, floor `0x52C558` | the floor probe result (the feet **on** the floor, not 40 px above as the fresh entry) | `0x42A9D6`–`0x42A9E9` |
+| hero top clip `+0x7E` (`0x59F27E`) | `0xB1E0` (off) | `0x42A9F6` |
+| hero state `0x49C4C4` | **untouched = 0** from the build (not `0x53`): standing, not frozen, the moving jump kind (§2.10.c) | build `0x40F9A7` |
+| `Start` flags `+0x58` | `\|= 0x4` (the trapdoor is not drawn) and **node `+0x14` bit 0 set** (`or [placement+0x14], 1`, `0x42AA81`) — so a later respawn in this level also hides it (§2.20.e, tested at `0x42AB57`) | `0x42AA1A`–`0x42AA20`, `0x42AA7C`–`0x42AA81` |
+| clip, timers | clip `ZWEI` (`0x42AA0F`), `+0x80` := −200, `+0xA8` := 1 (walk-in pending), `+0x88` := 0, **`+0x90` := 10**, `+0x84` := the `Start`'s y | `0x42AA28`, `0x42AA88`–`0x42AA9F` |
+| camera `plane+4` / `+8` | `0x46AB44` − 160 / `0x46AB48` − 160 (`0x464420` = 160). For 0.1: left = −62; for 0.2: left = −107 (the view starts left of the plane; the camera rule of §2.11.f is not re-read here, Q91 (a)) | `0x42AA35`–`0x42AA5B` |
+| `0x59F1DC`, `0x52C5F4` | 0; +64 if it was 0 | `0x42AA5E`–`0x42AA72` |
+| **`0x59F174`, `0x52C52C`** | **1** (input locked, hurt ignored) | `0x42AAAA`, `0x42AAB1` |
+| `0x52C5C4`, `0x46AB7C`, `0x59E918` | the plane's top-clip word, the plane pointer (§2.20.b, same as the fresh path) | `0x42A992`–`0x42A9FF` |
+
+**Per tick, entity phase (`0x42ADAD`–`0x42ADD9`)** while `+0xA8` ≠ 0 and `0x49C4B0` ≠ 0: if the respawn x `0x46AB44` ≤ the hero's integer x `0x59F23C` (`cmp`/`jg` at `0x42ADC3`–`0x42ADCB`), then `0x49C4B0` := 0, `0x59F174` := 0, `+0xA8` := 0. Nothing zeroes the hero's speed: from the next hero update the keys are still locked (`0x40EE50` computed the lock at the start of the tick) but no Right branch is forced, so the hero **decays by 0.09375 px/tick² from 3.0 to 0 over 32 ticks and skids about 46.5 px past the point where he reached the `Start`'s x** [V by reading, derived numbers]. Control returns on the tick after the clear (the lock is re-derived at the start of every tick, `0x40EEAA`–`0x40EEC2`).
+
+**Known answers** (flat row, vx 0.125 per tick up to 3.0, x as 16.16, integer x = floor; `kat.py`): walk-in tick `k` = 1 is the first tick after the rebuild.
+
+| `Start` x | first walk-in tick with hero int x ≥ `Start` x | hero x at that tick | flags cleared in tick | first tick with live input | hero rest x after the skid |
+|---:|---:|---:|---:|---:|---:|
+| 98 (0.1 [M]) | 78 | 99.5 | 79 | 80 | 146.0 (32 skid ticks) |
+| 53 (0.2 [M]) | 63 | 54.5 | 64 | 65 | 101.0 |
+| 100 (synthetic) | 79 | 102.5 | 80 | 81 | 149.0 |
+
+The floor kinds under both `Start`s are flat (kind 0) and the floor y under them is 320 (0.1) and 240 (0.2) in the repository's collision model [M, `measure2.py`]; the walk-in's maximum is therefore the flat row's +3.0 [M + V]. The kind used during the walk-in is the last probe's, which is the `Start`'s own probe at `0x42A985` (it runs in the rebuild tick, after the build's placeholder probe at x = 160, which gives kind 1 on planes 0 and 2 [M]) [V order].
+
+**Sound, banner, HUD during the walk-in [V].** At walk-in tick 10 the lock window `+0x90` reaches 0: sound `0x1A` (`LETSGO`) and banner `0x427940(1)` (`0x42B0E6`–`0x42B12F`; `+0x80` = −200 holds). The banner entity (clip `ZWEI` of `Inserts`, lifetime 120, §2.20.d) is drawn by `0x427DD0`, which **skips the draw while `0x59F174` is set** (`0x427DE4`): with the clear in tick 64 (0.2) or 79 (0.1) the banner is visible from that tick until its lifetime ends at about walk-in tick 130 — roughly **67 ticks (0.2)** and **52 ticks (0.1)** [derived; whether the banner's first own update runs in its creation tick is [H], ±1]. A walk-in longer than 130 ticks would show none (this corrects §2.20.e's "longer than 120"). The HUD is a new entity of the new level, created by the `Start` init (`0x42A2F0`, unless the demo flag is set, `0x42A859`–`0x42A862`), reading the carried counters (§2.38.f); it is the same object as at level 0.0.
+
+#### §2.38.d What this settles in §2.20 and §2.10
+
+- **Update order [V]:** entity phase (including the `Start`'s lock writes `0x52C52C` := 1, `0x42B257`) → hero update → `0x40F530`. The `Start` detects the landing in the entity phase of the tick **after** the hero update that cleared the airborne bit, sets `+0x80` := −200 first (`0x42B1ED`–`0x42B247`, step 3 of §2.20.c) and only then evaluates the hold (step 4: `+0x80` > −200 is false), so the lock is not set that tick and **the first free input is in the hero update of that very tick = the tick after the hero's landing update** — the choice FL30 made as [H] ("control begins on the tick after the landing tick") is the original's.
+- **`0x49C4B0` is read in three places of the hero update** (`0x4103EE` forces Right, `0x410C31` skips the ground probe, `0x41139F` skips the left clamp) and at `0x42ADB5`; `0x40F70F` reads it in the rebuild. It is **set by the `Exit` and cleared only by the walk-in**; a level that is left by a death never sets it.
+
+#### §2.38.e The `Finish` lift of 0.2 (`0x42A7B0` → init `0x42A820`, update `0x42AD80`) [V unless marked]
+
+`Finish` and `Start` are one object (§2.10.b); the 3,776-byte span of the census (`0x42A7B0` up to the next routine at `0x42B670` [derived]) is the handler stub `0x42A7B0`–`0x42A7D1`, the shared init `0x42A820`, the update `0x42AD80`, the sparkle child `0x42ACF0`, the bob helper `0x42A7E0` and the puff/star routine `0x42B2D0`. Plane 2 of `MEDIEVAL`: `Finish` at **(5077, 458)**, placement flags `0x0000` (bit `0x4000` clear = lift role) [M]; no `Exit` in plane 2 [M]; plane width 5152 px [M]. The floor under it is at y = 560 (flat) and no cell of its column is solid [M, repository model; the original's ceiling code is unread, Q91 (d)].
+
+**Init, lift role** (`0x42A871`–`0x42A95E`): the record is `MAIN`'s `Trapdoor` (the same record as the `Start`, `0x42A780`/`0x42A7B0`), clip `ZWEI` with a random pose phase (`rand() & 0xFF` mod `+0x64`, `<< 8`), `+0x84` := y, **`+0x80` := −200**, `+0x94` := 1 (lift active), `+0x90` := −1, `+0x9C`, `+0xA0`, `+0xA4` := 0, `+0x62` := 0 (the despawn class: the lift role replaces the common 3 that the entry point keeps, §2.20.c; what class 0 does is §2.13.f's window despawn [H]). With **lives = 0** the init instead builds the continue screen's `YES`/`NO` text and `+0x80` := −201 (`0x42A8EC`–`0x42A950`); in play lives ≥ 1 (the third death takes lives to 0 and the level is left, §2.10.d), so a real `Finish` always keeps −200 [V + derived].
+
+**Per tick (entity phase), lift role** (`0x42ADF2`–`0x42B0DC`, then the bob/clip steps of §2.20.c 5 which also run):
+
+1. **Sparkle column.** `+0x98` counts up each tick; when `+0x98 & 3` = 0 a `Trapdoor` child is spawned (`0x4129B0`): clip `STE1`…`STE4` chosen by `rand() & 3`, x = lift x + (`rand` & 0x7F) − 0x40 (−64…+63), y = lift y + (`rand` & 0x1F) + 0x40 (+64…+95), upward speed `+0x50` = −0x4000 − ((`rand` & 0x1F) << 10) (−0.25…−0.72 px/tick), depth index 1; its update `0x42ACF0` homes its x to the lift's (vx = Δx · 2048 in 16.16, i.e. Δx/32 per tick), adds −1/16 px/tick² to vy, and removes it when its y rises above the lift's `+0x84` (the lift y − 16) or the parent is gone [V reading; the visual is the engine's "sparkle" family and is cosmetic, [H] for exact depth].
+2. **Bonus look.** With the bonus flag `0x59C718` set (50 freed lemmings, §2.38.f) and the hero within 100 px in x of the lift, on its plane, `0x52C568` = 0 and lift y < hero y < lift y + 120, a one-time change: `0x42B2D0(this, 4)` (the puff and four star bursts, sound `0x2F`), the record becomes `MAIN`'s `Bonus` (`0x4669D8`), clip `TRAP`, `+0xA0` := 1 (`0x42AEC9`–`0x42AF59`). Cosmetic; it does not change the launch rule.
+3. **Launch** (`0x42AFF2`–`0x42B09A`), while `+0x9C` = 0: hero on the lift's plane, `0x52C568` = 0, **|hero x − lift x| < 32** (`cmp 0x20`), **lift y < hero y < lift y + 120** (`0x78`; `+0x40` is the *bobbing* y, lift y − 4 … lift y − 1, §2.20.c 5), hero **not airborne** (state `0x1` clear), the lock `0x52C52C` = 0, and **Up held** (`0x464434` & `0x1000`, the held word, not an edge). Then `+0x9C` := 1, `0x52C52C` := 1, **`0x59F174` := 1**, hero state `|= 0x43` (airborne, straight kind, `0x40`), **vy := −4.0** (`0xFFFC0000`) — **no sound** is requested here.
+4. **Rise** (`0x42AF5C`–`0x42AFE8`), every tick while `+0x9C` ≠ 0 (from the tick after the launch): hero top clip `+0x7E` := lift y − 8 (the blit cuts the hero's rows above that line: he is swallowed by the trapdoor, §2.20.b); **vy −= 0x7000** (0.4375) on top of the hero update's own gravity (+0.375, state airborne, no jump lockout `0x59E764`, the keys are locked so no glide: `0x410B5A`–`0x410B7F`), a net **−0.0625 px/tick²**; **vx := (lift x − hero x) · 2048** (16.16, Δx/32 px per tick: the hero is pulled onto the lift's x); lock `0x52C52C` := 1.
+5. **Banner.** When `lift y − 50` > hero y (`0x42AFAF`–`0x42AFB4`: the feet are **more than 50 px above the lift's y**), once (`+0xA4` := 1) and only if `+0x80` = −200: **`0x427940(4)`** (`0x42AFE3`). The hero keeps rising for the rest of the section (his rows are cut above the lift line, so he is not drawn).
+
+**Banner kind 4** (`0x427AFE`–`0x427B6A`, clip `FUNF` of `Inserts`, update `0x427C50`, draw **`0x427E10`**): anchor x = 160, y = view height / 2 = **120** (`0x427B2F`–`0x427B39`; kind 1's y is `/3` = 80), lifetime `+0x88` = **120**, `+0xCC` := 1 ("end the level when the lifetime ends"); `0x59E75C` := 1 (fade flag), **`0x59E958` := 1 (map flag)**, **`0x52C59C` := 1** (level ended); **the story section `0x4645C8` += 1 if the loaded section's world index is ≤ 4** (`0x427B3C`–`0x427B62`; section 0 is `MEDIEVAL` = 0, so 0 → **1**); `push 1` → `0x40D860(1)` = the `LEVELEND` jingle (§2.34.f) at `0x427B68`/`0x427BFB`. The draw `0x427E10` tests only the pause flag `0x52C5F8`, not `0x59F174`, so **the banner is drawn while the hero is locked** (unlike kind 1). Kind 4 does **not** set `0x59F174` (the lift already did) and does **not** touch `0x4645C4` (the next section to load) — the `MAP` handler hands `0x4645C8` to the selector (§2.10.a (4)).
+
+**What happens after the banner [V].** At lifetime 0 the update `0x427C50` sets `0x52C5F4` := −64 (`0x427C74`–`0x427C7D`, only if 0); 64 evaluations later `0x40F530` calls `0x405990` and, because `0x52C59C` is set, **does not** call `0x40F670`. The main loop (`0x404AC4`–`0x404AD6`) sees `0x52C59C` ≠ 0 and `0x59F1DC` = 0 and calls **the selector `0x417BD0`**, which stops the CD (`0x417CFD`), clears `0x52C59C`, and — first match wins (§2.10.a (2)) — loads the **`BONUS` section 21 if the bonus flag `0x59C718` is set** (sub-level from `0x59F178`; the flag is cleared; the map flag stays set, so the bonus level's end returns to `MAP`), otherwise **`MAP` (section 22, sub-level 0)**; the `MAP` handler then writes sub-level 0 and section := `0x4645C8` = 1 (`0x424234`–`0x42424A`) and the selector loads section 1. **Time from the banner to the selector call [derived]:** 120 + 64 = **184 ticks** (± 2: whether the banner's first update runs in its creation tick is [H]); from the launch to the banner: **33–35 ticks** for a hero standing on the floor 102 px below the lift (y 560 under 458) — Σ of the per-tick vy −3.625, −3.6875, … (launch tick: −4.0 + 0.375; each later tick −0.0625 more) reaches 152 px [derived; the placement of the hero's vertical integration relative to the entity phase, `0x40EF1F` vs `0x410BED`, is not traced, Q91 (g)].
+
+**The instruction the milestone replaces.** The engine does not build `MAP`/`BONUS`. The stand-in replaces **the selector call at `0x404AD6` (`call 0x417BD0`)**, i.e. everything after the 64-tick dissolve that follows the banner; the story-section increment (`0x427B62`) is not needed (no `MAP` reads it). The original's selector also stops the CD at that point (§2.38.g) and would load `BONUS` first when the bonus flag is set — that branch is **not** modelled by the stand-in (say so in the PR that builds it).
+
+#### §2.38.f What carries across, per variable [V by write-site scan, `0x40F670`–`0x40FB5D`, `0x40EB10`–`0x40EDBF` and every writer found]
+
+Columns: **Exit** = the sub-level advance (`0x40F670` with `0x49C4B0`); **Death** = a lost life's rebuild (§2.31); **Continue** = a spent credit (§2.10.d, `0x42B0A4`–`0x42B0CE`, same sub-level restart); **Game over / new game** = `0x40EDC0` (§2.10.a (1)). "—" = untouched.
+
+| State | VA | Exit | Death | Continue | New game |
+|---|---|---|---|---|---|
+| lives | `0x52C56C` | — (+1 below) | −1 at the burst `0x4102FB` | := 3 (`0x42B0C3`) | := 3 |
+| credits | `0x59F160` | — | — | −1 (`0x42B0CE`) | := 3 |
+| **coin counter** | `0x498F2C` | **— (0…99)** | — | — | := 0 |
+| **100-coin rule** | counter == 100 → counter := 0, `0x59E770` := 1 (`0x42C814`–`0x42C827`), a flying `Items` icon; it grants lives + 1 (if < 30) and clears the flag when it reaches x > 295 (`0x42CAA0`–`0x42CAD6`); **if the level is rebuilt first, `0x40F75D`–`0x40F784` grants it (lives > 0 and < 30) and clears the flag in every case** | **carried by the flag**: granted at the rebuild if pending | same | := 0 (password `0x417A88`) | := 0 |
+| lemming (freed) counter | `0x52C5A8` | **—** (the HUD stores the value mod 100 back at its draw, `0x42A3CB`) | — | — | := 0 |
+| bonus flag | `0x59C718` | **—** (set at 50 freed: counter := 0, flag := 1, `0x42CD28`–`0x42CD37`); read by the `Finish` lift look and the selector | — | **:= 0** (`0x4245C0`) | := 0 |
+| worn helmet | `0x52C570` | — | := 0 at the burst (`0x4102DE`); a **pit** death with the helmet worn throws it (`0x42E850`, §2.10.d) | **:= 0** (`0x4245BB`) | := 0 |
+| helmet in flight | `0x59E944` | **returns to the head at the rebuild if none is worn** (`0x40F741`–`0x40F753`) | same | — | (build := 0, `0x40FA07`) |
+| spare helmet | `0x59F1E4` | — | — | **:= 0** (`0x4245B6`) | := 0 |
+| **weapon selection** | `0x52C58C` | **—** | — | — | **:= 1** (`0x40EDE3`); written elsewhere only by the wheel (`0x430DC8`–`0x430DF9`), the password (`0x417A74` := 1) and the attract-demo overlay (`0x41C9A0`) |
+| **six weapon counts** | `0x49C4C0`, `0x59F1E0`, `0x59F320`, `0x46ABB8`, `0x4777D4`, `0x52C544` | **—** | — | — | **:= 0** (`0x40EDC7`–`0x40EE00`); decremented only by use (`0x59F1E0` at `0x411A22`/`0x411BA5`, the glide) |
+| bonus-level counter | `0x59F178` | — | — | — | := 0 |
+| HUD lemming flash | `0x52C700` | — (set to 60 at a kill, `0x42CD3C`) | — | — | — |
+| story section | `0x4645C8` | — (re-stored with the same value, `0x40EBEF`) | — | — | := 0 |
+| sub-level | `0x4645BC` | **+ 1** (`0x40F720`) | — | — (restart: `0x59C748` skips the advance) | := 0 |
+| respawn point | `0x46AB44`/`0x46AB48` | **:= −1 by `0x40EC40(0)` (`0x40EC7A`), then := the new `Start`'s x and floor (§2.38.c)** | kept | := −1 (`0x40EC40(0)`) | — |
+| `Revive` touched bits, one-time-pot bits (`[node+0x14]`) | | **zeroed** (`0x40ED8B`); the planes are reloaded anyway | kept (§2.31.d) | zeroed | — |
+| `Start` node bit 0 (hidden trapdoor) | | set by the walk-in (`0x42AA81`) | kept | zeroed | — |
+| every placement-derived object, its children, coins in flight, lids, projectiles, freed lemmings, confetti | | re-created from the **new** plane | re-created from the same plane (§2.31) | same plane | — |
+| looped sounds `0x4645CC`/`0x4645D0` | | stopped | stopped | stopped | — |
+| hero state, vx, vy, clip, timers, `0x52C564` (tick counter), `0x59F174`, `0x59E75C`, `0x59F170`, `0x52C594` (duck), mute `0x498F6C`, camera | | rebuilt (`0x40F856`–`0x40FB5D`) | rebuilt | rebuilt | — |
+
+**One-time pots** (§2.31.c): the gate is "bit 0 of the placement flags **and** the node's persistent bit set **and** the item already held". At an `Exit` the node bits are zeroed and the planes are rebuilt, so **every pot of the new sub-level is created normally even if the hero holds the item**. In section 0 the question is moot: no `Pots` placement of planes 0–2 has flag bit 0 (flags `0x2000`, `0x2100`, `0x0000` only [M, `measure.py`]; §2.31.e measured the one-time pots in planes 5–7 only).
+
+**The weapon carry-over rule for S0-16/S0-19 [V]:** selection and the six counts are **hero-global**; no level load, `Exit`, death, rebuild, the continue screen or the `Finish` writes them. They are reset together **only** by a new game / game over (`0x40EDC0`). A weapon picked up in 0.2 therefore persists across a death in 0.2; one picked up in 0.1 would be in hand in 0.2 (section 0 has no weapon pot before 0.2, §3.1 of the milestone). Pickup details are §2.44's.
+
+**Engine mapping (S0-02) [H as a mapping, V as a rule].** `GameState` fields that cross an `Exit`: `lives`, `coins`, `freed_lemmings`, `bonus_flag`, `helmet`, `helmet_flying` (→ `helmet` if none worn), `spare_helmet`, `weapon_select`, `weapon_counts`, the pending 100-coin life (not modelled today, §2.31.f), the credits (not modelled). Fields that are rebuilt: everything else, including `touched_revive`/`touched_revives` (none carries), the respawn point (= the new `Start`'s), `death_timer`, `hurt_timer`, `tick_count` (§2.31.c: the 16-tick rules restart), the entry state (the walk-in, §2.38.c).
+
+#### §2.38.g Music at the transitions of section 0 [V unless marked]
+
+Cues from §2.34.c: 0.0 → `p1` 1 (disc track 2, `MEDI1`, `Music` flags `0x4001` = fade-on-exit), 0.1 → `p1` 3 (track 4, `MEDI3`, flags `0x4000`), 0.2 → `p1` 3 (track 4, flags `0x4000`) [M, `measure.py`].
+
+| Transition | Fade flag `0x59E75C` | Jingle | CD command at the rebuild | Volume |
+|---|---|---|---|---|
+| **0.0 → 0.1** (`Exit`) | **1**: the `Exit` copied `0x59F170` (set by 0.0's `Music`, `0x423A76`–`0x423A86`) | none | `0x40E0B0(3)`: not the playing cue (1) → **`play cdaudio from 4 to 5 notify`**, supersedes the old track at once, no stop | fade during the 64-tick transition (below); the new `play` re-asserts **`CD-Volume`·255/100 immediately** (`0x40E06B`–`0x40E08B`), and again at fade-in counter 60 |
+| **0.1 → 0.2** (`Exit`) | 0: 0.1's `Music` flags `0x4000`, so `0x59F170` = 0 | none | `0x40E0B0(3)`: **equals the playing cue → returns at `0x40E018`–`0x40E021`: no command, no restart, no volume write** | unchanged (full) the whole time; counter 60 re-asserts it |
+| **0.2 `Finish`** | the banner sets `0x59E75C` := 1 but the jingle ran, so the exit fade is **not** used (`0x40F60F`–`0x40F611`: only when `0x52C594` = 0) | **`LEVELEND`** at the banner (`0x427B68`); `0x52C594` := 32 | **none**: the selector (`0x417CFD`) **stops** the CD (`stop cdaudio`, `0x52C518` := −1) when it runs, 184 ticks after the banner; then `MAP`'s cue (18) | duck over 32 ticks from the banner tick (below), then 0 until the stop |
+| a death in any of them | untouched (set only when the last life goes) | none | the repeated request is a no-op (§2.34.e) | unchanged |
+
+- **The `Exit` fade [V + arithmetic].** `0x40F530` evaluates `CD-Volume · counter · 4 / (−100)` (integer) for counter −64 … −1 and passes it to `0x438460`, whose argument is **a byte** (`mov al, [esp+0x10]`, `0x438470`). At `CD-Volume` 100 the first evaluation (counter −64, in the tick the `Exit`'s update sets it) is **256 → byte 0 → volume 0 for one tick** (a 16-bit wrap that also corrects §2.34.f's "252/255 at the first tick": 252 is the *second* evaluation); then 252, 248, … 128 at −32, … 4 at −1. For `CD-Volume` ≤ 99 no value exceeds 255: at 75 → 192, 189, 186 …; 50 → 128, 126, …; 25 → 64, 63, …. The control value is `trunc(65535·log2(1 + v/255))` (§2.34.a).
+- **The `LEVELEND` duck [V].** The counter 32 runs down by 1 per tick: the volume bytes at `CD-Volume` 100 are 248, 240, … 8, 0 (`V·n·8/100`, n = 31 … 0; 32 evaluations), after which the counter is −1 and nothing changes the volume (the CD keeps "playing" at volume 0, looping on `MM_MCINOTIFY`, until the selector's stop). The `LEVELEND` WAV itself plays on the effects channel (§2.34.f).
+- **When the next cue starts.** At the rebuild of the new sub-level — inside `0x40F670`'s spawn pass, in tick `F + 93` — and the new track is audible from that tick; the fade-in dissolve of the picture starts one tick later. The cue **always** starts at the full `CD-Volume`: a † cue's fade does not carry over, because the `play` writes the volume (the same-cue path does not; §2.34.b measured that no † sub-level is followed by the same cue, so the stale fade volume cannot occur).
+- **Ambience.** The `MEDIEV` ambient loops (§2.34.h) are started only by the selector (`0x417DD4`) and start-up; the sub-level advance does not call `0x40DE90` and does not stop them [V by call sites] — they run across 0.0 → 0.1 → 0.2 unchanged. (The two stopped handles of `0x40F670` are the hero's looped effects, not ambience, §2.38.b.)
+
+#### §2.38.h Builder list (S0-02 for the `Exit` path and carry-over; S0-10 for the `Finish` lift, per roadmap 53 §9)
+
+The task of this card asked for one list "for S0-02"; the chain table of roadmap 53 gives the `Finish` lift to S0-10 (with `Water` and the section end), so items 10–14 are S0-10's and are written here so no number is invented later. Sizes are [H]: items 1–9 S, items 10–14 S–M.
+
+1. **Level sequence.** A `play` session holds `(section, sublevel)`; `Exit` on sub-level `n` of section 0 advances to `n + 1` through `cdinfo`'s plane table (0.0 = plane 0, 0.1 = plane 1, 0.2 = plane 2, §2.34.c, §2.38.c). No bound check on the sub-level count (`0x40F718`); a plane without `Exit` ends on a `Finish`.
+2. **Exit run.** After the `Exit` fires at tick `F`: set `exit_reached`, lock the keys, ignore hurts (`0x412E4C`), force the Right branch of the horizontal update (vx += 0.125, clamp at the row's right maximum), skip the ground probe and the left clamp, `+0x84` = 30 → start the −64 transition at `F + 30`, rebuild at the end of tick `F + 93`. The hero is not drawn differently. (`GameState.complete` stays the engine's flag for "level over".)
+3. **Transition.** One counter with the §2.20.d dissolve (uniform brightness is the existing [H] choice): −64 … −1 out, +64 … 1 in; the pause key is ignored while it is non-zero; input stays locked.
+4. **Rebuild.** `GameState` for the next plane through the existing `rebuild_level()` path **plus** the reset of §2.38.f's "rebuilt" rows; carry the "carries" rows; zero the `Revive`/node bits; stop the looped effects (`LOOP_HELMET`, the glide loop); `tick_count` restarts; grant a pending 100-coin life ([H] model: the engine adds the life at the 100th coin today, `_add_coins`, so nothing is pending and nothing is lost).
+5. **Walk-in.** Hero at x = −100, y = the floor probe under the `Start` (row count 100), state 0, not frozen, keys locked, hurts ignored, `Start`'s trapdoor hidden, respawn point := (`Start` x, floor), camera left/top = respawn x − 160 / floor − 160; per tick the horizontal update takes the forced Right branch until the hero's integer x ≥ `Start` x, then the lock and the flag clear **in the next tick's entity phase** and the hero skids (no key). Banner kind 1 and sound `0x1A` at walk-in tick 10; banner not drawn while the lock is set. The trapdoor drop **is not run**.
+6. **Respawn inside 0.1/0.2** uses the existing respawn (§2.20.e) with the trapdoor hidden (node bit 0): hero standing at (`Start` x, floor) with 60 locked ticks, banner at the end of the lock.
+7. **Music.** At the rebuild call `request(cue of the new plane)`; the fade-on-exit flag from the `Music` placement's bit 0; the exit fade of §2.38.g from the tick the −64 starts; **no jingle at an `Exit`** (remove the `_collect_and_exit` request of `SND_JINGLE_LEVELEND`, which `docs/music.md` and §2.21's table described as correct); same-cue no-op; new cue at full volume.
+8. **HUD and counters.** The HUD reads the carried counters; the mod-100 store-back of the lemming counter is a no-op below 100 and is not modelled.
+9. **CLI/stand-in.** After 0.2's `Finish` banner (S0-10): the engine's end-of-section stand-in replaces `0x404AD6`; 0.0 and 0.1 never reach it.
+10. **Finish lift (S0-10).** Object from the `Finish` placement (flag bit `0x4000` clear): lift state, the sparkle column (cosmetic), the launch rule (§2.38.e 3), the rise (4), the banner rule (5), banner kind 4 (anchor (view_w / 2, 120) — **use `state.view_w`, never a literal 320** —, 120 ticks, `LEVELEND` jingle, no `0x59F174` skip in its draw), the story-section increment as a counter in the session state.
+11. **After the banner.** Banner end → −64 transition → stand-in; music: duck 32 ticks at the banner, stop at the stand-in.
+12. **The bonus look** of the lift (2) and the `BONUS` branch: not built; the stand-in notes "bonus flag set" in its log line only.
+13. **Tests (synthetic, no game data).** The known answers of §2.38.i.
+14. **Not touched:** the default and `--authentic` look of 0.0 at 320 (the walk-in and the transition are new behaviour; nothing in 0.0's own first entry changes).
+
+#### §2.38.i Known answers a synthetic test can pin [derived from the cited instructions]
+
+1. **Exit run.** Flat floor, hero at rest in the zone, `F` = 0: vx after tick `k` = min(0.125·k, 3.0); x gained in ticks 0 … 29 = 55.5, in ticks 0 … 93 = **247.5**; the −64 is set in tick 30; the rebuild runs at the end of tick 93; the first tick of the new level is 94; a hurt in ticks 0 … 93 has no effect.
+2. **Walk-in.** The table of §2.38.c: `Start` x 98 → reach in tick 78 (x = 99.5), flags clear in tick 79, live input from tick 80, hero rests at x = 146.0 after 32 skid ticks; 53 → 63 / 54.5 / 64 / 65 / 101.0; 100 → 79 / 102.5 / 80 / 81 / 149.0. Hero x at tick 1 is −99.875 (integer −100), y = the floor, state 0.
+3. **Walk-in banner.** Sound `0x1A` and banner kind 1 in walk-in tick 10; the banner has 120 ticks to live and is hidden while the lock is set: for `Start` x 98 it is drawn from tick 79 to about tick 130.
+4. **Transition.** Counter evaluations out: −64 … −1 = 64 ticks; in: 64 … 1; the `0x59F1DC` := 1 on the 5th evaluation; the picture's kept share −c/64 out.
+5. **Carry (synthetic state).** Before an `Exit`: lives 2, coins 37, freed 12, bonus flag 0, helmet worn, spare 1, `weapon_select` 1, `weapon_counts` (0, 3, 0, 0, 0, 0), a touched `Revive` → after the rebuild: the same values, **no** touched `Revive`, the respawn point = the new `Start`'s; with 99 coins collected before an `Exit` and the 100th just picked up (pending), after the rebuild lives + 1 and coins 0.
+6. **Weapons.** After a death, after an `Exit`, after a continue: `weapon_select` and `weapon_counts` unchanged; after a new game: 1 and (0, 0, 0, 0, 0, 0).
+7. **Exit fade.** `CD-Volume` 100: bytes 0, 252, 248 … 128 at counter −32 … 4 at −1 (64 evaluations); `CD-Volume` 50: 128, 126 … 2.
+8. **Music requests.** 0.0 → 0.1: one `play from 4 to 5 notify` at the rebuild and no stop; 0.1 → 0.2: no command; no `LEVELEND` at either `Exit`.
+9. **Finish.** Zone: |hero x − 5077| < 32 (the lift x of a synthetic lift), lift y < hero y < lift y + 120, Up held, not airborne, keys unlocked → launch: vy = −4.0, state `0x43`, lock; the rise per tick vy −= 0.4375 then +0.375; vx = Δx/32; **banner kind 4 when hero y < lift y − 50: 33–35 ticks after the launch for a hero 102 px below a lift at 458** [derived]; banner anchor y = view height / 2; story section 0 → 1; map flag 1; level-ended flag 1; jingle `LEVELEND`; banner lifetime 120 then −64; selector 184 ticks after the banner (± 2); music duck bytes 248 … 0 over 32 ticks at `CD-Volume` 100.
+
+#### §2.38.j What stays open
+
+Q91: (a) the camera during the exit run and the walk-in (left of the plane, right of its end); (b) the hero clip during the forced run; (c) the colour of the `0x405990` fill and which dissolve-mask value is the key (shared with §2.20.d); (d) the original's ceiling collision above the `Finish`; (e) the bonus look and `BONUS`'s own flow (not built); (f) whether the banner's first own update runs in its creation tick; (g) the exact tick of the hero's vertical integration relative to the entity phase (`0x40EF1F` vs `0x410BED`), which moves the rise by about ±2 ticks; (h) a recording of one `Exit` (L1 is the only level that can be played today; 0.1 once S0-02 lands) would confirm the 94-tick run, the dissolve and the skid. See [`research/05-open-questions.md`](research/05-open-questions.md) Q91.
