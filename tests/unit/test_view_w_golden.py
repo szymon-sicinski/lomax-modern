@@ -3,7 +3,7 @@
 ``GameState.view_w`` is plumbed through the camera, ``render_tiles``, level entry and
 ``run_slice``.  At 320 nothing may change, so this module digests 300 rendered frames
 plus the end state of a *synthetic* level (our own fixture, no game data) for the
-default look (``--textbox readable``) and for ``--authentic`` (``original``), and the
+``--textbox readable`` (requested explicitly; no longer the default, FL86) and for ``--authentic`` (``original``), and the
 digests were computed on ``main`` before the change.
 """
 

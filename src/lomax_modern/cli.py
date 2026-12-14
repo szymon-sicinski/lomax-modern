@@ -1926,7 +1926,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="start at the first controlled tick instead of running the level entry "
         "(trapdoor hold + drop, ~260 ticks, file-formats §2.20); a witness replays unchanged",
     )
-    _add_textbox_arg(p_slice, "readable")
+    _add_textbox_arg(p_slice, "shadow")
     p_slice.set_defaults(func=_cmd_slice)
 
     p_solve = sub.add_parser(
@@ -2165,7 +2165,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="directory for the --frames sequence (frame_0000.png ...; "
         "created if absent, refused inside the game folder)",
     )
-    _add_textbox_arg(p_pres, "readable; original when authentic")
+    _add_textbox_arg(p_pres, "shadow; original when authentic")
     p_pres.set_defaults(func=_cmd_present)
 
     p_win = sub.add_parser(
@@ -2209,7 +2209,7 @@ def build_parser() -> argparse.ArgumentParser:
         const=False,
         help="authentic profile: native 320x240 at 1x",
     )
-    _add_textbox_arg(p_win, "readable; original when authentic")
+    _add_textbox_arg(p_win, "shadow; original when authentic")
     p_win.set_defaults(func=_cmd_window)
 
     p_play = sub.add_parser(
@@ -2405,7 +2405,7 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="0..128",
         help="music volume (default: 128)",
     )
-    _add_textbox_arg(p_play, "readable; original when authentic")
+    _add_textbox_arg(p_play, "shadow; original when authentic")
     p_play.set_defaults(func=_cmd_play)
 
     p_cd = sub.add_parser(

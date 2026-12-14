@@ -78,7 +78,7 @@ DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
 DEMO_WORLD_FILE = "MEDIEVAL.WLD"
 
 KEY_LAYOUTS = ("default", "original")
-TEXTBOX_STYLES = ("original", "readable")
+TEXTBOX_STYLES = ("shadow", "original", "readable", "spaced", "plain", "large")
 WIDESCREEN_MODES = ("off", "16:9", "16:10")
 FILTERS = ("nearest", "sharp")
 #: Window source width per widescreen mode (height is always 240).
@@ -125,7 +125,7 @@ class LauncherSettings:
     music_volume: int = 128
     cd_image: str | None = None
     level: tuple[int, int] = (0, 0)
-    textbox: str = "original"
+    textbox: str = "shadow"
     widescreen: str = "off"
     fullscreen: bool = False
     filter: str = "nearest"
@@ -176,9 +176,9 @@ class LauncherSettings:
     def to_mapping(self) -> dict[str, Any]:
         data = asdict(self)
         data["level"] = list(self.level)
-        # The display keys are written only when set, so default settings
-        # serialise exactly as before they existed.
-        for name in ("widescreen", "fullscreen", "filter"):
+        # The textbox and display keys are written only when changed from their
+        # default, so default settings carry none of them.
+        for name in ("textbox", "widescreen", "fullscreen", "filter"):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
         return data

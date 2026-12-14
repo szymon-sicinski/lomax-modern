@@ -104,6 +104,9 @@ With the original look (authentic) selected, only Fullscreen is passed on.
 the retail layout: arrows to move, climb and duck, `W` to jump, and the same
 keys for the rest.
 
+Message boxes use the `shadow` look by default (the original look with
+`--authentic`); `--textbox readable|spaced|plain|large|original` picks another.
+
 ## Settings
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,

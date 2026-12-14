@@ -511,10 +511,41 @@ _OLD_DEFAULT_MAPPING = {
 }
 
 
-def test_default_mapping_is_the_old_one() -> None:
-    assert core.LauncherSettings().to_mapping() == _OLD_DEFAULT_MAPPING
+def test_default_mapping_is_the_old_one_minus_textbox() -> None:
+    assert core.LauncherSettings().textbox == "shadow"
+    new = {k: v for k, v in _OLD_DEFAULT_MAPPING.items() if k != "textbox"}
+    assert core.LauncherSettings().to_mapping() == new
+    assert "textbox" not in core.LauncherSettings().to_mapping()
+
+
+def test_old_default_mapping_keeps_its_textbox() -> None:
     loaded = core.LauncherSettings.from_mapping(_OLD_DEFAULT_MAPPING)
-    assert loaded == core.LauncherSettings()
+    assert loaded == core.LauncherSettings(textbox="original")
+    assert loaded.to_mapping()["textbox"] == "original"
+    no_key = {k: v for k, v in _OLD_DEFAULT_MAPPING.items() if k != "textbox"}
+    assert core.LauncherSettings.from_mapping(no_key).textbox == "shadow"
+
+
+@pytest.mark.parametrize("style", ["original", "readable"])
+def test_textbox_is_written_when_changed_and_round_trips(
+    style: str, tmp_path: Path
+) -> None:
+    settings = core.LauncherSettings(textbox=style)
+    mapping = settings.to_mapping()
+    assert mapping["textbox"] == style
+    assert core.LauncherSettings.from_mapping(mapping) == settings
+    legacy = {**_OLD_DEFAULT_MAPPING, "textbox": style}
+    assert core.LauncherSettings.from_mapping(legacy) == settings
+    path = tmp_path / "config.json"
+    core.save_launcher(path, settings)
+    assert core.load_launcher(path) == settings
+
+
+def test_textbox_styles_match_the_engine_looks() -> None:
+    from lomax_modern.engine.lorock import TEXT_BOX_STYLES
+
+    assert set(core.TEXTBOX_STYLES) == set(TEXT_BOX_STYLES)
+    assert core.TEXTBOX_STYLES[0] == "shadow"
 
 
 @pytest.mark.parametrize("key", list(_DISPLAY))
@@ -546,7 +577,7 @@ def test_legacy_scanlines_key_is_accepted_and_ignored(tmp_path: Path) -> None:
     for value in (True, False):
         mapping = {**_OLD_DEFAULT_MAPPING, "widescreen": "16:9", "scanlines": value}
         loaded = core.LauncherSettings.from_mapping(mapping)
-        assert loaded == core.LauncherSettings(widescreen="16:9")
+        assert loaded == core.LauncherSettings(widescreen="16:9", textbox="original")
         path = tmp_path / f"config-{value}.json"
         path.write_text(json.dumps({"launcher": mapping}), encoding="utf-8")
         assert core.load_launcher(path) == loaded

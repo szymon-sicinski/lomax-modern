@@ -294,10 +294,10 @@ def box_layout(n: int) -> tuple[tuple[int, int], tuple[int, ...]]:
 
 
 def resolve_text_box_style(modern: bool | None, explicit: str | None) -> str:
-    """``--textbox`` wins; else ``original`` for ``--authentic``, ``readable`` otherwise."""
+    """``--textbox`` wins; else ``original`` for ``--authentic``, ``shadow`` otherwise."""
     if explicit is not None:
         return explicit
-    return "original" if modern is False else "readable"
+    return "original" if modern is False else "shadow"
 
 
 def readable_layout(n: int) -> tuple[tuple[int, int, int, int], tuple[int, ...]]:
