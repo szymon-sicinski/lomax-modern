@@ -8,6 +8,14 @@
 > instruction carries it, **[M]** measured by a command (names and integers
 > only), **[derived]** arithmetic, **[H]** a judgement. Card counts and window
 > counts are **[H]** built on [M] inputs.
+>
+> **Revision 1 (card t_51d86ca2, 2026-12-14, maintainer's answer to Q3):** "we
+> need to fully recreate weapons used in those sections with select screen".
+> The weapon **select screen** (the wheel), the **weapons section 0 uses**,
+> their **pickups** and the HUD count are now **in** the milestone; the
+> earlier deferral and the "the pot gives nothing" stand-in are withdrawn.
+> Measured facts: section 0 has exactly **one** weapon-bearing pot and uses
+> exactly **one** weapon (§3.1). Six cards (S0-15 … S0-20) are added (§9).
 
 ## Contents
 
@@ -36,8 +44,10 @@ ends it (a `Finish` lift), followed by the stand-in chosen in
 [§12](#12-maintainer-decisions-and-their-defaults) (default: the existing end
 dialog). It is roadmap 50's option **D**, priced there at 36–58 cards for the
 whole cut; this plan is the part of that ledger that is *new engine work*:
-**14 chain cards**, plus the fix cards the maintainer's playtests will create
-(they are not pre-created, §9).
+**20 chain cards** (14 object/transition cards plus 6 weapon cards added by
+revision 1), plus the fix cards the maintainer's playtests will create
+(they are not pre-created, §9). The weapon select screen and the weapon that
+section 0 uses are part of "every object behaving as in the original".
 
 The maintainer's rule applies to every card: **minimalise guessing** — read
 the original, mark what is unread `[H]`, keep the engine as close to the
@@ -83,6 +93,41 @@ writes it.
 | Ballon | 1 | 0.1 | `0x429720` (880) | none | S0-12 → §2.42 |
 | Foreground | 2 | 0.1, 0.2 | none: unknown-name fallback `0x434060` | none (§2.8: fallback) | S0-12 → §2.42 |
 
+### 3.1 Weapon rows (revision 1)
+
+Measured with the repo's own loader on the maintainer's install **[M]**
+(`Pots` `p1` per placement, integers only; census cross-check: the `Pots`
+counts 3 / 8 / 14 of the census rows and the `MEDIEVAL` per-plane list of
+§2.25 agree):
+
+| `Pots` content (`p1`) | 0.0 | 0.1 | 0.2 |
+|---|---:|---:|---:|
+| 0 (helmet) | 2 | 3 | 2 |
+| 1 (`UP`) | 0 | 0 | 5 |
+| −n (n coins) | 1 | 5 | 6 |
+| **3 (weapon icon for selection 1)** | **0** | **0** | **1** |
+| 2, 4–7 (other weapon icons) | 0 | 0 | 0 |
+
+So section 0 contains **one** weapon pickup, in **0.2**, and the only weapon it
+can ever hold is **selection 1 — the held glide / high jump** (§2.14.f; its
+count word `0x59F1E0`). The earlier text of this plan said "`p1` = 3 and 5";
+`p1` = 5 (weapon 3) occurs only in planes 3–9 of `MEDIEVAL` (§2.25), **not in
+section 0**. 0.0 (shipped in 0.5.0) has no weapon pot, so its pots stay as
+documented. No other placement name in the three levels carries a weapon
+meaning [M, name list]. That an enemy of 0.1/0.2 drops no weapon rests only on
+§2.14.f's reading that `Pots` content 2–7 is *the* weapon pickup **[H]**;
+S0-16 states it.
+
+| Item | In the engine today | Doc (existing → new) | Written by |
+|---|---|---|---|
+| Weapon **select screen** (the wheel, `0x430BA0`/`0x430C90`; input `0x0100`, Select = Space; sound `0x41`) | none (selection and counts exist; no input binding, no wheel) | §2.14.f (creation, stepping) → §2.43 (look, close, pause, sounds) | S0-15 spec → S0-18 build |
+| Weapon **icon pickup** (`0x42C4FF`, update `0x42CB60`/`0x42CB20`, ammo table `0x466848`, cap 99) and the HUD count | ignored (`pot_items` has `HELM` and `UP`); HUD draws icon and count | §2.14.f, §2.25, §2.37 → §2.44 | S0-16 spec → S0-19 build |
+| **Weapon 1: glide / high jump** (`0x41052A`, `0x410633`, `0x410B60`; `HELI` row) | none | §2.14.f, §2.17.b → §2.45 | S0-17 spec → S0-20 build |
+
+Not modelled and **not needed by section 0**: weapons 0 (helicopter), 2
+(bomb), 3, 4 and 5 (`DREI` throw) — no placement in section 0 can grant them.
+The select screen still shows all six entries as the original does.
+
 Partly modelled and in scope: `Music` (cue read and played per level;
 transitions unexercised) — S0-01/S0-02; `Parallax` (backdrop sky drawn,
 playfield `Parallax` not drawn **[H]**, placements: 0.0 ×1, 0.1 ×3) — S0-12/S0-13.
@@ -117,7 +162,9 @@ Modelled and tested **on L1 only**: `Beestjes`, `Ufos`, `Generator`,
 |---|---|---|
 | Music cue per level | read and played for 0.0 | each level plays its own cue; same-cue no-op (0.1 → 0.2); stop/fade rules at `Exit` and `Finish` as §2.34 (S0-01 pins, S0-02 builds) |
 | Sound effects of new objects | none | every new family plays the sounds §2.39–§2.42 name; a sound with no [V] source is left silent and recorded as a question |
-| HUD | L1's HUD (§2.12.d/f) | unchanged; counters carry across sub-levels per §2.38 |
+| HUD | L1's HUD (§2.12.d/f) | as today, plus the weapon icon/count as the pickup changes them (§2.44); counters and weapon counts carry across sub-levels per §2.38/§2.44 |
+| Weapon select screen | none | opened, stepped, closed and drawn as §2.43 says, with the original's sounds (S0-15 → S0-18) |
+| Weapon sounds | none | the select step sound (`0x41`), the pickup sound and the glide/high-jump sound as §2.43–§2.45 name; one with no [V] source is left silent and recorded as a question |
 | Entry sequence | trapdoor entry on 0.0 | 0.0 as today; 0.1/0.2 as §2.38 says (walk-in at x = −100 after an `Exit`; whether the trapdoor sequence runs again is a **question for S0-01**, not a guess) |
 | Lorock text | L1 | the placed `Lorock`s of 0.1 (×1) and 0.2 (×2) use the same box; no new text work |
 
@@ -138,11 +185,16 @@ test where it is cheap and says "not proven" for the rest).
 - **A10\*** Every new object family draws all layers of every pose through its own chunk's palette slot (asymmetric synthetic tests).
 - **A11\*** Default and `--authentic` output of 0.0 at 320 is byte-identical to 0.5.0, except where §2.42 shows the original differs (called out in that PR).
 - **A12\*** Each level runs 900 ticks headless, exit clean, frame time reported per level (`scripts/bench_play.py`).
+- **A13\*** The weapon **select screen** opens on the original's input, steps through the six selections with the original's sound, closes, and is drawn as §2.43 says at 320 and at the widescreen width; with it closed the output is unchanged.
+- **A14\*** The 0.2 pot with `p1` = 3 releases the weapon icon; touching it adds the §2.44 ammo, plays the pickup sound and shows the count in the HUD; the other pots are unchanged.
+- **A15\*** Weapon 1 (glide / high jump) behaves as §2.45 with the weapon and is unchanged without it.
+- **A16** Weapon counts and selection persist over death, `Exit` and game over as §2.44 says.
+- **A17\*** Every weapon clip (wheel, icon, glide poses) draws all layers of every pose through its own chunk's palette slot (asymmetric synthetic tests).
 
 ## 7. How the maintainer verifies
 
 - **Hand-play, one report per merged slice** (decision Q6). Per level he walks
-  Start → end and ticks the lines of A1–A9 that the slice touched; a
+  Start → end and ticks the lines of A1–A17 that the slice touched; a
   checklist (`docs/section-0-playtest.md`, one line per item, no game text)
   lands with S0-14.
 - **Solver / witness only where cheap**: the scripted-hero smoke runs of S0-14.
@@ -155,17 +207,21 @@ test where it is cheap and says "not proven" for the rest).
 
 ## 8. Not in the milestone
 
-The level-selection screen (`MAP`) and any section 1+; weapon pickups of
-`p1` = 3 / 5 and the weapon wheel (decision Q3: deferred, pots give nothing in
-those cases and the S0-14 report states how many such pots section 0 has); the bonus
-section; save/continue and password; tall-level camera work (C4, sections 3–5);
+The level-selection screen (`MAP`) and any section 1+; **weapons that no
+section 0 placement can grant** — helicopter (selection 0), bomb (2), 3, 4 and
+5 (`DREI` throw) and their ammo/behaviour (`p1` = 5 first occurs in planes
+3–9); how the select screen treats entries the player cannot own is §2.43's
+(Q96), not a guess here; the
+bonus section; save/continue and password; tall-level camera work (C4, sections 3–5);
 `ForceScrolling`; other worlds; new art, upscaling (roadmap 52), filters;
 a release, tag or version bump (the maintainer decides); any change to the
 default look that is not "the original differs".
 
 ## 9. The chain
 
-Strictly serial (every card has the previous one as its parent). Docs cards
+Strictly serial (every card has the previous one as its parent), **except
+that revision 1 adds a docs lane that runs beside the last builder card** (see
+the end of this section). Docs cards
 reserve their section and Q numbers, so no two docs cards touch the same
 numbers; builder cards share the hotspot files (`engine/state.py`, `render.py`,
 `cli.py`, `launcher/core.py`) and are therefore serial. Each builder card has a
@@ -187,7 +243,35 @@ Claude (no fallback; at a plan limit the card parks).
 | S0-11 | t_daacefdf | builder | Vissekop | — | 0.2's last enemy |
 | S0-12 | t_134fc782 | specialist, docs | Ballon, Foreground fallback, playfield Parallax | §2.42, Q95 | — |
 | S0-13 | t_14f750cd | builder | those three | — | **0.1/0.2 have nothing missing** |
+| S0-15 | t_c0e8804f | specialist, docs | weapon select screen (wheel) and its input | §2.43, Q96 | — |
+| S0-16 | t_6df7e029 | specialist, docs | weapon icon pickup, ammo, persistence, weapon HUD | §2.44, Q97 | — |
+| S0-17 | t_68de6fb6 | specialist, docs | weapon 1: held glide / high jump | §2.45, Q98 | — |
+| S0-18 | t_75f262c1 | builder | the select screen | — | **the wheel opens in any level** |
+| S0-19 | t_70618460 | builder | pot weapon reward, pickup, count, persistence | — | **0.2's weapon pot gives its icon; HUD count** |
+| S0-20 | t_331ca65e | builder | weapon 1 glide / high jump | — | **the weapon works** |
 | S0-14 | t_06c2d03e | builder | per-level smoke, witness where cheap, census, checklist, README | — | the milestone |
+
+**Revision 1 order (weapons).** S0-14 is still the last card; its parents are
+now S0-13 *and* S0-20. The new cards were numbered S0-15…S0-20 in creation
+order, they run in this order:
+
+`… S0-12 → S0-13` (builder, unchanged) **in parallel with** `S0-12 → S0-15 → S0-16 → S0-17` (three docs-only specs, serial, no code), then `S0-13 + S0-17 → S0-18 → S0-19 → S0-20 → S0-14`.
+
+Why: (1) the existing chain's links cannot be changed, so the weapon builders
+cannot be spliced into the middle; they follow S0-13 and so never run beside
+another builder card, which keeps the shared hotspot files (`state.py`,
+`render.py`, `input.py`, `hud.py`, the hero tick) strictly serial. (2) The
+three specs touch only `docs/` and the end of `file-formats.md` /
+`05-open-questions.md` with **reserved** numbers (§2.43–§2.45, Q96–Q98),
+so they cannot collide with S0-13's code and are started at S0-12 so the
+builders do not wait for them (the cost is three more specialist disassembly cards competing with S0-13
+for the same Claude subscription window **[H]**). (3) Playability: nothing weapon-related can be
+played earlier than S0-18 anyway (no weapon builder can precede S0-13, see
+(1)), and the maintainer plays each merge; the order selects what is
+playable earliest: the select screen (works in L1 too), then the pot's icon,
+then the weapon itself. (4) Weapon 1 changes the hero's jump, so it is last
+among the builders, directly before the verification card S0-14, which then
+verifies A13–A17 with the rest.
 
 Order rationale: safest first (S0-01/S0-02 need no new reading beyond the
 documented `Exit`); the shared foundation (hero-on-object, S0-05) is first among
@@ -207,18 +291,22 @@ The weekly window, not the card count, is the bottleneck (roadmap 50 §7.3;
 5–13 windows for the whole first world; the 2.5-day-per-window figure is
 the planning one). A builder or specialist card in this project merged in
 roughly 0.2–0.4 of a working day **[H]**. For the chain plus fix rounds
-(about 15 % of PRs had one, roadmap 50 §7.1) expect **~14 chain cards + 4–8
-fix cards** [H]:
+(about 15 % of PRs had one, roadmap 50 §7.1) expect **~20 chain cards + 5–10
+fix cards** [H] (revision 1 added 6 chain cards and 1–2 fix cards: the select
+screen and weapon 1 are new hero input and hero physics):
 
 | Window | Cards | What lands (playable) |
 |---|---|---|
 | 1 | S0-01 … S0-05 (5) | after S0-02: walk from L1 into 0.1 and 0.2; after S0-05: ride the first platform |
 | 2 | S0-06 … S0-10 (5) | trees; **0.2 finishable, section ends** (S0-10) |
-| 3 | S0-11 … S0-14 (4) + first fix cards | 0.1/0.2 complete; verification and checklist |
-| 4 (only if a limit or a fix round stalls) | fix cards | maintainer-reported defects |
+| 3 | S0-11 … S0-13 (3), S0-15 … S0-17 (3 specs, beside S0-13) | 0.1/0.2 complete; the three weapon specs |
+| 4 | S0-18 … S0-20 (3), S0-14 (1) + first fix cards | select screen, weapon pot, weapon 1; verification and checklist |
+| 5 (only if a limit or a fix round stalls) | fix cards | maintainer-reported defects |
 
-So **3 windows if the git-observed pace holds, up to 5 at the token-audit
-pace [H]**; the 36–58-card figure of roadmap 50 also covers the notes and
+So **4 windows if the git-observed pace holds (revision 1 adds about one
+window: 6 cards at 0.2–0.4 of a day, ≈ 1.2–2.4 working days, against the
+2.5-day planning window, plus the three specialist disassembly cards which are
+the likelier cost), up to 6 at the token-audit pace [H]**; the 36–58-card figure of roadmap 50 also covers the notes and
 fix rounds that this plan counts as separate (it was an estimate before the
 chain was cut to the real object list). A card that parks at a plan limit
 waits for the window; nothing is reassigned.
@@ -233,6 +321,9 @@ waits for the window; nothing is reassigned.
 | Foreground / playfield Parallax change the look of 0.0 | `[H]` today | S0-12 states it; A11 allows a golden change only with the original as justification |
 | Plan limit stalls the chain | one shared Claude subscription | cards park, never reassign; pacing §10 |
 | Hand-play finds many defects | roadmap 50: 15 % rework | fix cards, debug-first, one per report; the chain does not wait for them |
+| The select screen is larger than a card (look, pause rule, input swallowing, widescreen anchor) | its behaviour is documented only in part (§2.14.f); the screen is the game's own art and the engine has no pause or modal-screen layer yet | S0-15 pins it from the instructions first; S0-18 ships the open/step/close slice and hands back `needs_input` for the rest; Q96 holds what stays unread |
+| Weapon 1 changes the hero jump, so a mistake breaks every jump | `0xA800` vs `0x9800` launch counter, the `SPIN` exclusion and the `HELI` row are read, the glide is not fully pinned | S0-20 is last before verification; synthetic tests prove the hero is unchanged without the weapon; L1 goldens byte-identical |
+| Persistence (death, `Exit`, game over) of counts is guessed | §2.14.f lists the reset writers, not the per-level rebuild | S0-16 states it from the writers; S0-19 uses S0-02's carry-over code |
 | The `End of demo` stand-in is the wrong choice | the original goes to `MAP` | Q1/Q2 in §12; the stand-in is one function and cheap to swap |
 
 ## 12. Maintainer decisions and their defaults
@@ -243,7 +334,7 @@ Asked once, on card t_6160fe88; work proceeds on the defaults below.
 |---|---|---|
 | Q1 | The *End of demo* dialog at the end of section 0: keep, or replace? | Keep unchanged, shown only after 0.2's `Finish` lift |
 | Q2 | Map / level-selection screen | Out of scope; `Finish` goes straight to the dialog |
-| Q3 | Weapon pickups (`p1` = 3, 5) and the weapon wheel | Deferred; S0-14 reports how many such pots section 0 has |
+| Q3 | Weapon pickups and the weapon wheel | **Answered by the maintainer (2026-12-14): in the milestone** — "fully recreate weapons used in those sections with select screen". Section 0 has one weapon pot (0.2, `p1` = 3) and uses one weapon (§3.1); cards S0-15 … S0-20 |
 | Q4 | Bonus section | Out |
 | Q5 | Save / continue / password | Out |
 | Q6 | Playtest cadence | One hand-play report per merged slice that the table in §9 marks playable |
