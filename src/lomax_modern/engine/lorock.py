@@ -30,7 +30,7 @@ from .entities import (
     HENCH_SPAWN_PHASE_TICK,
     PROBE_ROWS,
     VIEW_H,
-    VIEW_W,
+    VIEW_W as DESIGN_W,
 )
 from .entry import clip_palette
 from .sound import SND_LOROKZIP, SND_TDOREXPL
@@ -320,7 +320,7 @@ def _clamp_shift(lo: int, hi: int, size: int) -> int:
 def readable_frame_rect(n: int, width: int, height: int) -> tuple[int, int, int, int]:
     """The outer rect (panel + dark frame) on a ``width`` x ``height`` framebuffer."""
     (x0, y0, x1, y1), _rows = readable_layout(n)
-    shift = (width - VIEW_W) // 2
+    shift = (width - DESIGN_W) // 2
     x0, x1 = x0 + shift - FRAME_PX, x1 + shift + FRAME_PX
     y0, y1 = y0 - FRAME_PX, y1 + FRAME_PX
     dx, dy = _clamp_shift(x0, x1, width), _clamp_shift(y0, y1, height)
@@ -418,12 +418,12 @@ def _init_hat(lor: Lorock) -> None:
 def _in_window(state: GameState, x: int, y: int, margin: tuple[int, int]) -> bool:
     cx, cy = state.camera.cam_x, state.camera.cam_y
     mx, my = margin
-    return cx - mx <= x <= cx + VIEW_W + mx and cy - my <= y <= cy + VIEW_H + my
+    return cx - mx <= x <= cx + state.view_w + mx and cy - my <= y <= cy + VIEW_H + my
 
 
 def _inner_box(state: GameState, x: int, y: int) -> bool:
     cx, cy = state.camera.cam_x, state.camera.cam_y
-    return cx - 40 <= x <= cx + 360 and cy - 30 <= y <= cy + 270
+    return cx - 40 <= x <= cx + state.view_w + 40 and cy - 30 <= y <= cy + 270
 
 
 def _window(state: GameState, lor: Lorock) -> None:
@@ -899,7 +899,7 @@ def draw_text_boxes(
     if font is None:
         return
     palette = clip_palette(palette, font)
-    shift = (fb.width - VIEW_W) // 2
+    shift = (fb.width - DESIGN_W) // 2
     for lor in state.entities.lorocks:
         if not (lor.spawned and lor.box_alive and lor.box_visible and lor.lines):
             continue

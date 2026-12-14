@@ -81,7 +81,7 @@ the 320 wake windows ("naive") and once with them widened ("windows"). Level 1 i
 | End dialog | `end_dialog.py:189-204` `layout_panel(view_w)`, `scale = max(1, view_w // 320)` | centred in the frame at any width; scale stays 1 below 640 | none | [V], not rendered |
 | Fade / transitions | `entry.py:35` uniform 64-tick fade; `render.py:1019` `apply_fade` | full-frame, width-independent (the original's dissolve tiles are not drawn, [H] already) | none | [V] |
 | Sound pan / falloff | `sound.py:150` `SCREEN_CX = 160` (§2.21.c) | **on-screen sounds go silent on the right 12 %** (§2.5) | `SCREEN_CX = view_w // 2` | [M] |
-| Ambient bands | `critters.py:82,93,117` (birds enter at `plane.x + 320 + 20…51`, bug band −10…330) | birds enter **inside** a 427 view; no bugs spawn in the right 97 px. Already marked "[H] widescreen windows kept at 320" | rebase on the view width | [V] |
+| Ambient bands | `critters.py:82,93,117` (birds enter at `plane.x + 320 + 20…51`, bug band −10…330) | birds enter **inside** a 427 view; no bugs spawn in the right 97 px. Was marked "[H] widescreen windows kept at 320" | rebased on the view width in B4 (FL75): entry `view_w + 20…51`, limit `view_w + 100`, bug band `−10…view_w + 10`; 320 reproduces the original | [V] |
 | Hero look bias | `state.py` `CameraRig` docstring: Page Up/Down bias is not implemented | nothing to widen | none | [V] |
 | Music | CD audio, no x | unaffected | none | [V] |
 | Window / layout | `cli.py:1021,1329` source size; `sdl_window.py` `plan_layout` | the window is created for 320×240 sources; a 427 frame fails `_frame_bytes` (wrong length is an error by design) | pass the viewport through | [V] |
@@ -351,7 +351,7 @@ matters: B1 is the golden-test card and everything else leans on it.
 | B2 | **Rebase wake windows** on `state.view_w` (`enemies`, `thief`, `lemming`, `lorock._in_window`, `pot_hop`, `confetti`, `critters`, `moneybag`); split `DESIGN_W` (layout) from the window width | The §2.3 test: a placement 410 px right of the camera **spawns at 427 and not at 320**; boundary exactly `cam + view_w + 80` spawns, `+ 81` does not; at `view_w = 320` every existing test unchanged. |
 | B3 | **HUD anchors** (left / centre `+ (W−320)//2` / right `+ (W−320)`), the readable text box and the end dialog, `SCREEN_CX = view_w // 2` | HUD part origins at 320 equal today's constants; at 426 the lives origin is 285 + 106; `sound_volume_pan` offsets of §2.5 at 213 give the right-hand column of that table. |
 | B4 | **Narrow levels and ambient bands**: `view_w = min(requested, plane width)`, critter entry / bug bands on the view width, a test that every table row loads at 426 | 2 of 47 sub-levels are capped (§2.4); the capped frame has no overhang column; the bird enters outside `[0, view_w)`. |
-| B5 | **`play --widescreen`**, window source size from the viewport, relayout when the size changes, `--authentic` conflict | `plan_layout((426, 240), (2560, 1440))` = 6×, 2556×1440; `(427, 240)` = 5× (pins the choice of 426). |
+| B5 | **`play --widescreen`**, window source size from the viewport, relayout when the size changes, `--authentic` conflict | `plan_layout((426, 240), (2560, 1440))` = 6×, 2556×1440; `(427, 240)` = 5× (pins the choice of 426). **Done in FL76:** `parse_widescreen`, `Window.set_source_size`, `slice`/`window`/`present` keep no flag (pinned at 320). |
 | B6 | **Launcher + config keys** (§5), `play_argv` | An old-format file loads; default `to_mapping()` unchanged; the new key round-trips; an unknown key still refuses. |
 
 ### 7.2 Window / fullscreen fit (3 cards)

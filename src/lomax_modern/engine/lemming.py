@@ -316,9 +316,9 @@ def _step_lemming(state: GameState, lem: FreedLemming) -> None:
         lem.mirrored = True
 
 
-def _outside_release(x: int, y: int, cam_x: int, cam_y: int) -> bool:
+def _outside_release(x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> bool:
     return not (
-        cam_x + RELEASE_X[0] <= x <= cam_x + RELEASE_X[1]
+        cam_x + RELEASE_X[0] <= x <= cam_x + RELEASE_X[1] + (view_w - VIEW_W)
         and cam_y + RELEASE_Y[0] <= y <= cam_y + RELEASE_Y[1]
     )
 
@@ -348,7 +348,7 @@ def _step_sparkles(state: GameState) -> None:
                 if (
                     cam.cam_x - SPARKLE_MARGIN
                     <= px
-                    <= cam.cam_x + VIEW_W + SPARKLE_MARGIN
+                    <= cam.cam_x + state.view_w + SPARKLE_MARGIN
                     and cam.cam_y - SPARKLE_MARGIN
                     <= py
                     <= cam.cam_y + VIEW_H + SPARKLE_MARGIN
@@ -367,7 +367,7 @@ def step_freed(state: GameState) -> None:
     cam = state.camera
     if cam is not None:
         for lem in state.freed:
-            if _outside_release(lem.x, lem.y, cam.cam_x, cam.cam_y):
+            if _outside_release(lem.x, lem.y, cam.cam_x, cam.cam_y, state.view_w):
                 lem.alive = False
                 state.hit_log.append(f"lemming: left at tick {state.tick_count}")
     if any(not lem.alive for lem in state.freed):

@@ -17,7 +17,6 @@ from lomax_modern.input import (
     SDLK_SPACE,
     Keymap,
     SDLK_s,
-    scancode_key,
 )
 from tests.fixtures.synth import (
     build_container,
@@ -79,11 +78,11 @@ def _run(level, player: Player, inputs) -> list[tuple[str, int]]:
 # Keymap -------------------------------------------------------------------
 
 
-def test_default_keymap_binds_down_arrow_and_s() -> None:
+def test_default_keymap_binds_the_down_arrow_only_and_s_is_the_spare_key() -> None:
     keymap = Keymap.default()
     assert keymap.update({SDLK_DOWN}, ()) == Input(down=True)
-    assert keymap.update({SDLK_s}, ()) == Input(down=True)
-    assert DEFAULT_KEYMAP.down == frozenset({SDLK_DOWN, SDLK_s, scancode_key(22)})
+    assert keymap.update({SDLK_s}, ()) == Input(spare=True)  # FL79: S left duck for the spare
+    assert DEFAULT_KEYMAP.down == frozenset({SDLK_DOWN})
 
 
 def test_down_is_level_triggered() -> None:

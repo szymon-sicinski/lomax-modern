@@ -73,13 +73,32 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Spin attack | Space again while in the air |
 | Throw helmet | `E` (you need a helmet; the first level has one in a pot) |
 | Run | Right Ctrl |
-| Duck | Down arrow, or `S` |
+| Duck | Down arrow |
+| Drop the spare helmet | `S` (you need a spare: pick up a second helmet while wearing one; walk into the helmet that falls to wear it, or keep it as the spare) |
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |
 | Fullscreen | `F11` (or `play --fullscreen`) |
 | Quit | Esc |
 
-`play --filter sharp` smooths non-integer window fits (sharp-bilinear); not with `--authentic`.
+### Window and picture
+
+The game window can be resized by dragging its edge. By default the picture is
+scaled to the largest whole-number size that fits and centred, with bars around
+it. `F11` switches fullscreen on and off.
+
+| Option | What it does |
+|---|---|
+| `--scale auto\|N\|fit` | `auto` (default) re-fits the picture when you resize. `N` opens the window at N times the native resolution (and caps the size when you resize). `fit` opens at the whole-number fit with no bars. |
+| `--fullscreen` | Start in fullscreen. |
+| `--filter sharp` | Smooths the picture when the window is not a whole-number multiple of the native resolution. The default is `nearest`. |
+| `--scanlines` | Darkens one output row per source row. Drawn only when the window is 3x the native resolution or larger; otherwise it prints one note and leaves the picture alone. |
+| `--widescreen [16:9\|16:10\|N]` | Makes the view 426 pixels (16:9), 384 pixels (16:10) or N pixels wide (320 to 512, a multiple of 16). A wider window gets bars at the sides; it does not show more of the level. |
+
+`--filter sharp`, `--scanlines` and `--widescreen` are off by default and are
+refused with `--authentic`. The launcher has the same choices for the first
+three: **Widescreen** (off, 16:9 or 16:10), **Fullscreen** and **Filter**
+(nearest or sharp). Scanlines are a command-line option only (`play --scanlines`).
+With the original look (authentic) selected, only Fullscreen is passed on.
 
 `--keys original` (or the "original" key layout in the launcher) switches to
 the retail layout: arrows to move, climb and duck, `W` to jump, and the same
@@ -88,7 +107,8 @@ keys for the rest.
 ## Settings
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,
-music and its volume, picture profile) in a small JSON file and remembers them
+music and its volume, picture profile, widescreen, fullscreen and filter)
+in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
 `launcher.log` sits next to it. Deleting the file resets everything. Command-line

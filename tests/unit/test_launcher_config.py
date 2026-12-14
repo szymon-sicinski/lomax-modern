@@ -63,8 +63,8 @@ def test_present_save_keeps_the_launcher_block(tmp_path: Path) -> None:
 
 
 def test_unknown_keys_are_rejected(tmp_path: Path) -> None:
-    path = _write(tmp_path / "c.json", {"launcher": {"fullscreen": True}})
-    with pytest.raises(ConfigError, match="unknown launcher key.*fullscreen"):
+    path = _write(tmp_path / "c.json", {"launcher": {"borderless": True}})
+    with pytest.raises(ConfigError, match="unknown launcher key.*borderless"):
         load_config(path)
     path = _write(tmp_path / "c.json", {"launchr": {}})
     with pytest.raises(ConfigError, match="unknown config key.*launchr.*launcher"):

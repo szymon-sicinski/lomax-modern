@@ -186,7 +186,8 @@ The default mapping (arrow keys and WASD; `play` prints it at start):
 | Spin | jump again in the air |
 | Throw helmet | `E` |
 | Run | Right Ctrl |
-| Duck (crouch) | ↓ or `S` |
+| Duck (crouch) | ↓ |
+| Drop the spare helmet | `S` |
 | Climb rope | ↑ or `W` |
 
 The throw needs a worn helmet (in L1 from a `Pots` pot). `--keys original`

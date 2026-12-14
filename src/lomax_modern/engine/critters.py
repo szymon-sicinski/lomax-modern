@@ -73,13 +73,13 @@ UFO_DEFAULT_CLIPS = (
 
 # --- birds (§2.19.b) ---------------------------------------------------------------------------
 BIRD_START_X = -1000  # [V] 0x43111D
-BIRD_RIGHT_LIMIT = 420  # [V] x - plane.x > 420 re-seeds (0x431168)
+BIRD_RIGHT_LIMIT = 420  # [V] x - plane.x > 420 re-seeds (0x431168); = view_w + 100
 BIRD_LEFT_LIMIT = -100  # [V] x - plane.x < -100 re-seeds (0x43116F)
 BIRD_TOP_LIMIT = -20  # [V] y - plane.y < -20 re-seeds (0x431180)
 BIRD_VX_BASE16 = 0xA000  # [V] 0.625
 BIRD_VX_STEP16 = 0x800  # [V] 0.03125 * (r & 15)
 BIRD_ENTRY_MIN = 20  # [V] d = 20 + (r & 31)
-BIRD_RIGHT_ENTRY = 320  # [V] right side x = plane.x + 320 + d
+BIRD_RIGHT_ENTRY = 320  # [V] right side x = plane.x + 320 + d; = view_w
 BIRD_Y_BASE = 70  # [V] y = plane.y + 70 + (r & 63)
 BIRD_VY_STEP16 = 256  # [V] vy = -(r & 31) * 256 / 65536
 
@@ -91,7 +91,10 @@ UFO_VY_BIAS16 = 0x5000
 UFO_BELOW_X_SCALE = (4, 3)  # [V] x = plane.x + (r & 255) * 4 / 3 - 10
 UFO_BELOW_X_OFFSET = -10
 UFO_BELOW_Y = 240 + 10  # [V] plane.y + 240 + 10
-UFO_SIDE_RIGHT_X = 330  # [V] from the right: plane.x + 330; from the left plane.x - 10
+UFO_SIDE_RIGHT_X = 330  # [V] from the right: plane.x + 330 (= view_w + 10); left plane.x - 10
+DESIGN_VIEW_W = 320  # the width the [V] constants above were measured at
+BIRD_RIGHT_LIMIT_MARGIN = BIRD_RIGHT_LIMIT - DESIGN_VIEW_W  # 100
+UFO_SIDE_RIGHT_MARGIN = UFO_SIDE_RIGHT_X - DESIGN_VIEW_W  # 10
 UFO_BUG_CAP = 61  # [H fallback] 61 dynamic slots, shared in the original; all ours here
 
 # --- beestjes (§2.19.c) ------------------------------------------------------------------------
@@ -114,7 +117,8 @@ RULES_LINE = (
     "one child per p0 ticks (first after p0), child vy = vy0 + (r&63)/32 - 0.3125, released "
     "outside cam x -80..+400, y -80..+320; Beestjes life 240..660, take-off vy -1.0..-0.758 "
     "on life end, ledge or hero touch; "
-    "[H]: widescreen windows kept at 320 px (bird 420/-100, entry 20-51, bug band -10..330), "
+    "[H]: widescreen bands follow view_w (bird entry view_w+20-51, limit view_w+100, bug band "
+    "-10..view_w+10; 320 reproduces the original 420/-100, 20-51, -10..330), "
     "depth-bucket order = creation order, Ufos clip list in file order EINS,ZWEI,DREI, "
     "CRITTER_SEED (the original's seed not read), 61-bug cap here instead of 61 shared slots, "
     "class-0 phases (spawn tick%4==0, release tick%3==0), opening exclusion box not modelled, "
@@ -287,14 +291,16 @@ def new_critters(level: Level) -> Critters:
 # --- birds ---------------------------------------------------------------------------------------
 
 
-def reseed_bird(bird: Bird, rng, plane_x: int, plane_y: int) -> None:
+def reseed_bird(
+    bird: Bird, rng, plane_x: int, plane_y: int, view_w: int = DESIGN_VIEW_W
+) -> None:
     """The six ``0x43AAD0`` calls of ``0x431189``-``0x43126B``, in order (§2.19.b)."""
     bird.clip = "EINS" if rng.next() & 4 else "ZWEI"
     bird.mirrored = False
     bird.vx16 = BIRD_VX_BASE16 + (rng.next() & 15) * BIRD_VX_STEP16
     d = BIRD_ENTRY_MIN + (rng.next() & 31)
     if rng.next() & 4:
-        x = plane_x + BIRD_RIGHT_ENTRY + d
+        x = plane_x + view_w + d
         bird.mirrored = True
         bird.vx16 = -bird.vx16
     else:
@@ -305,15 +311,19 @@ def reseed_bird(bird: Bird, rng, plane_x: int, plane_y: int) -> None:
     bird.y16 = _set_int_word(bird.y16, y)
 
 
-def bird_needs_reseed(bird: Bird, plane_x: int, plane_y: int) -> bool:
+def bird_needs_reseed(
+    bird: Bird, plane_x: int, plane_y: int, view_w: int = DESIGN_VIEW_W
+) -> bool:
     dx, dy = bird.x - plane_x, bird.y - plane_y
-    return dx > BIRD_RIGHT_LIMIT or dx < BIRD_LEFT_LIMIT or dy < BIRD_TOP_LIMIT
+    return dx > view_w + BIRD_RIGHT_LIMIT_MARGIN or dx < BIRD_LEFT_LIMIT or dy < BIRD_TOP_LIMIT
 
 
-def step_bird(bird: Bird, rng, plane_x: int, plane_y: int) -> None:
+def step_bird(
+    bird: Bird, rng, plane_x: int, plane_y: int, view_w: int = DESIGN_VIEW_W
+) -> None:
     """Test, re-seed, animate, move (§2.19.b)."""
-    if bird_needs_reseed(bird, plane_x, plane_y):
-        reseed_bird(bird, rng, plane_x, plane_y)
+    if bird_needs_reseed(bird, plane_x, plane_y, view_w):
+        reseed_bird(bird, rng, plane_x, plane_y, view_w)
     _animate(bird, "Birds")
     bird.x16 += bird.vx16
     bird.y16 += bird.vy16
@@ -326,7 +336,9 @@ def _bird_plane_origin(level: Level, bird: Bird, cam_x: int, cam_y: int, ticks: 
 # --- ufos ----------------------------------------------------------------------------------------
 
 
-def make_ufo_bug(sp: UfoSpawner, rng, plane_x: int, plane_y: int, seq: int) -> UfoBug:
+def make_ufo_bug(
+    sp: UfoSpawner, rng, plane_x: int, plane_y: int, seq: int, view_w: int = DESIGN_VIEW_W
+) -> UfoBug:
     """The child of ``0x4275F0``'s init (§2.19.d): five (from a side: six) rand calls."""
     clip = sp.clips[(rng.next() & 255) % len(sp.clips)]
     depth = UFO_DEPTHS[rng.next() & 3]
@@ -336,7 +348,7 @@ def make_ufo_bug(sp: UfoSpawner, rng, plane_x: int, plane_y: int, seq: int) -> U
     mirrored = False
     if abs(sp.vy0) > abs(sp.vx0):  # from below (L1)
         num, den = UFO_BELOW_X_SCALE
-        x = plane_x + (rng.next() & 255) * num // den + UFO_BELOW_X_OFFSET
+        x = plane_x + (rng.next() & 255) * num * view_w // (den * DESIGN_VIEW_W) + UFO_BELOW_X_OFFSET
         y = plane_y + UFO_BELOW_Y
         ax = (rng.next() & 31) * 32 - 512
         mirrored = ax < 0
@@ -346,7 +358,7 @@ def make_ufo_bug(sp: UfoSpawner, rng, plane_x: int, plane_y: int, seq: int) -> U
             x = plane_x - 10
         else:
             vx = -vx
-            x = plane_x + UFO_SIDE_RIGHT_X
+            x = plane_x + view_w + UFO_SIDE_RIGHT_MARGIN
         y = plane_y + (rng.next() & 255)
         ay = (rng.next() & 31) * 64 + 256
     return UfoBug(x << 16, y << 16, vx, vy, ax, ay, clip, depth, mirrored, seq)
@@ -436,11 +448,11 @@ def step_beestje(level, be: Beestje, player, rng) -> None:
 # --- the per-tick step ---------------------------------------------------------------------------
 
 
-def in_class0_window(x: int, y: int, cam_x: int, cam_y: int) -> bool:
+def in_class0_window(x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> bool:
     """§2.13.f class 0: [cam - 80, cam + 320 + 80] x [cam - 80, cam + 240 + 80]."""
     mx, my = HENCH_SPAWN_MARGIN
     return (
-        cam_x - mx <= x <= cam_x + VIEW_W + mx
+        cam_x - mx <= x <= cam_x + view_w + mx
         and cam_y - my <= y <= cam_y + VIEW_H + my
     )
 
@@ -455,7 +467,7 @@ def step_critters(state: GameState) -> None:
     rng = c.rng
     for bird in c.birds:
         px, py = _bird_plane_origin(level, bird, cam_x, cam_y, tick)
-        step_bird(bird, rng, px, py)
+        step_bird(bird, rng, px, py, state.view_w)
     for sp in c.spawners:
         if not sp.alive:
             continue
@@ -464,7 +476,7 @@ def step_critters(state: GameState) -> None:
         if sp.countdown == 0:
             sp.countdown = sp.interval
             if len(c.bugs) < UFO_BUG_CAP:  # a full pool skips the spawn silently
-                c.bugs.append(make_ufo_bug(sp, rng, cam_x, cam_y, c.next_seq()))
+                c.bugs.append(make_ufo_bug(sp, rng, cam_x, cam_y, c.next_seq(), state.view_w))
     for bug in c.bugs:
         step_ufo_bug(bug)
     for be in c.beestjes:
@@ -472,20 +484,20 @@ def step_critters(state: GameState) -> None:
             step_beestje(level, be, player, rng)
     if tick % RELEASE_PERIOD == RELEASE_PHASE:
         for sp in c.spawners:
-            if sp.alive and not in_class0_window(sp.px, sp.py, cam_x, cam_y):
+            if sp.alive and not in_class0_window(sp.px, sp.py, cam_x, cam_y, state.view_w):
                 sp.alive = False
         for be in c.beestjes:
-            if be.alive and not in_class0_window(be.x, be.y, cam_x, cam_y):
+            if be.alive and not in_class0_window(be.x, be.y, cam_x, cam_y, state.view_w):
                 be.alive = False
-        c.bugs = [b for b in c.bugs if in_class0_window(b.x, b.y, cam_x, cam_y)]
+        c.bugs = [b for b in c.bugs if in_class0_window(b.x, b.y, cam_x, cam_y, state.view_w)]
     if tick % HENCH_SPAWN_PERIOD == HENCH_SPAWN_PHASE_TICK:
         for sp in c.spawners:
-            if not sp.alive and in_class0_window(sp.px, sp.py, cam_x, cam_y):
+            if not sp.alive and in_class0_window(sp.px, sp.py, cam_x, cam_y, state.view_w):
                 sp.alive = True
                 sp.countdown = sp.interval
                 sp.seq = c.next_seq()
         for be in c.beestjes:
-            if not be.alive and in_class0_window(be.px, be.py, cam_x, cam_y):
+            if not be.alive and in_class0_window(be.px, be.py, cam_x, cam_y, state.view_w):
                 init_beestje(be, rng, c.next_seq())
 
 
@@ -599,13 +611,15 @@ def beestje_draw_sprites(sprites, state: GameState):
 # --- report --------------------------------------------------------------------------------------
 
 
-def _rect_overlaps_view(level: Level, record: str, obj, x: int, y: int) -> bool:
+def _rect_overlaps_view(
+    level: Level, record: str, obj, x: int, y: int, view_w: int = VIEW_W
+) -> bool:
     clip = level.critter_clips.get(record, {}).get(obj.clip)
     if clip is None:
-        return 0 <= x < VIEW_W and 0 <= y < VIEW_H
+        return 0 <= x < view_w and 0 <= y < VIEW_H
     pixels, left, top = _pose_rect(clip, obj.phase, obj.mirrored, x, y)
     return (
-        left < VIEW_W
+        left < view_w
         and top < VIEW_H
         and left + pixels.width > 0
         and top + pixels.height > 0
@@ -618,16 +632,17 @@ def on_screen(state: GameState) -> int:
     cam = state.camera
     if cam is None:
         return 0
+    view_w = getattr(state, "view_w", VIEW_W)
     n = 0
     for bird in c.birds:
         px, py = _bird_plane_origin(level, bird, cam.cam_x, cam.cam_y, state.tick_count)
-        n += _rect_overlaps_view(level, "Birds", bird, bird.x - px, bird.y - py)
+        n += _rect_overlaps_view(level, "Birds", bird, bird.x - px, bird.y - py, view_w)
     n += sum(
-        _rect_overlaps_view(level, "Ufos", b, b.x - cam.cam_x, b.y - cam.cam_y)
+        _rect_overlaps_view(level, "Ufos", b, b.x - cam.cam_x, b.y - cam.cam_y, view_w)
         for b in c.bugs
     )
     n += sum(
-        _rect_overlaps_view(level, "Beestjes", b, b.x - cam.cam_x, b.y - cam.cam_y)
+        _rect_overlaps_view(level, "Beestjes", b, b.x - cam.cam_x, b.y - cam.cam_y, view_w)
         for b in c.beestjes
         if b.alive
     )

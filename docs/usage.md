@@ -138,10 +138,17 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Spin | jump again in the air |
 | Throw helmet | `E` — needs a worn helmet (in L1 from a `Pots` pot) |
 | Run | Right Ctrl |
-| Duck | ↓ or `S` |
+| Duck | ↓ |
+| Drop the spare helmet | `S` — needs a spare (a second helmet picked up while one is worn); it falls from the middle of the HUD frame and you take it again by touching it |
 | Climb rope | ↑ or `W` |
 | Fullscreen | `F11` (or start with `play --fullscreen`) |
 | Quit | Esc |
+
+The `play` window is resizable. `--scale auto|N|fit` sets its size: `auto`
+(default) opens at the profile surface and re-fits on resize; `N` opens at N times
+the source size, which then caps the size when you resize; `fit` opens at the
+integer-fit content size with no bars. `F11` or `--fullscreen` uses the desktop
+fullscreen.
 
 `play --filter sharp` smooths non-integer window fits (sharp-bilinear: integer
 prescale, then a linear pass) and keeps the dither; it cannot be combined with
@@ -152,8 +159,12 @@ rows is darkened. It only draws at an integer window scale of 3x or more; at any
 other size (for example `--filter sharp` at 4.5x) it prints one `play:` note on
 stderr and leaves the picture alone. Off by default; not with `--authentic`.
 
+`play --widescreen [16:9|16:10|N]` widens the view to 426, 384 or N pixels (320..512, a
+multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
+with `--authentic`.
+
 `--keys original` switches to the retail layout: arrows only to move, climb and
-duck, `W` to jump, `E` to throw, Right Ctrl to run. It runs until you press Esc or close the window (it stays
+duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);
 `--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
 `window` stay scripted — they run the engine's built-in walk-right input and
@@ -301,10 +312,14 @@ lomax-modern launcher --report   # no window: what was found; exit 1 if the inst
 ```
 
 It finds the game folder (saved value, `$LOMAX_GAME_DIR`, a few usual places),
-checks sound effects, music and SDL2, and starts `play`. `--game-dir`,
+checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
+they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
+and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
-`textbox` (stored, not used yet) under `launcher`, and writes `launcher.log`
+`textbox` (stored, not used yet), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
+and `filter` (`nearest` or `sharp`) under `launcher`; a `scanlines` key in an old
+config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
 
@@ -356,7 +371,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓/S to duck, `E` to throw the helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |

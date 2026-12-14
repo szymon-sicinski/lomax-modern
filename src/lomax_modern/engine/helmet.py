@@ -283,7 +283,9 @@ def helmet_hits(snapshot: Snapshot) -> list[tuple[int, int, int, int]]:
     return [(x + left, y + top, x + right, y + bottom)]
 
 
-def helmet_report(state: GameState, *, start_helmet: bool = False) -> str:
+def helmet_report(
+    state: GameState, *, start_helmet: bool = False, start_spare: bool = False
+) -> str:
     """The ``helmet:`` block of the slice report."""
 
     def describe(helmet: bool, flying: bool) -> str:
@@ -294,13 +296,16 @@ def helmet_report(state: GameState, *, start_helmet: bool = False) -> str:
         head = "helmet: worn at start (--helmet QA hook until FL15d's Pots)"
     else:
         head = "helmet: none at start (L1 holds no HELM; Pots = FL15d)"
+    if start_spare:
+        head += "; spare at start (--spare QA hook)"
     summary = (
         f"{head}; spare {int(state.spare_helmet)}; weapon {state.weapon_select}; "
         f"counts {counts}"
     )
     lines = [summary]
     thrown = any("helmet thrown" in a for a in state.attacks)
-    if thrown or state.helmet != start_helmet or state.helmet_flying:
+    changed = state.helmet != start_helmet or state.spare_helmet != start_spare
+    if thrown or changed or state.helmet_flying:
         lines.append(
             f"  final: helmet {describe(state.helmet, state.helmet_flying)}; "
             f"spare {int(state.spare_helmet)}; weapon {state.weapon_select}; counts {counts}"

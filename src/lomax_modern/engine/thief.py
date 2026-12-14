@@ -390,7 +390,7 @@ def step_thieves(state: GameState) -> None:
             if t.spawned or t.static_fallback or t.removed:
                 continue
             if (
-                cx - mx <= t.place_x <= cx + VIEW_W + mx
+                cx - mx <= t.place_x <= cx + state.view_w + mx
                 and cy - my <= t.place_y <= cy + VIEW_H + my
             ):
                 init_thief(t)
@@ -404,7 +404,7 @@ def step_thieves(state: GameState) -> None:
                 t.spawned
                 and not t.clinging
                 and not (
-                    cx - mx <= t.x <= cx + VIEW_W + mx
+                    cx - mx <= t.x <= cx + state.view_w + mx
                     and cy - my <= t.y <= cy + VIEW_H + my
                 )
             ):

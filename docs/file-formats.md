@@ -2874,6 +2874,20 @@ Update `0x42F660` per tick [V]:
   `0x42E8B8`). HUD: the spare is drawn in the box (§2.12.d draw 5) as the
   two-layer `HELM` pose (top flag 0, bottom flag 0x80; run index `(tick >> 2) & 7`
   = original keyframe `* 2`) [V by scan].
+- **FL79 (the drop, implemented).** `Input.spare` (held) is bound to `S` in both key layouts
+  (the default layout's `S` no longer ducks). `pot_items.drop_spare`: needs the spare, no death
+  in progress and a free slot of the shared pool; clears the spare and appends a `HELM` pot item
+  with `star` set at camera + (`view_w // 2`, 40), vx 0, vy +1.0 [V]; it first moves on the next
+  tick. The touch is `pick_up_helmet` (helmet, or the spare again when worn or in flight) [V]. The
+  `STAR` ring is the `Items` `STAR` clip (slot 9, rate 68): 4 poses of 4 layers, the same 28x25
+  quadrant placed by the keyframe dx/dy (`(0,-2)`, `(-27,-2)`, `(-27,-24)`, `(0,-24)`) with the
+  keyframe flags `0x08` = horizontal and `0x10` = vertical mirror [M: measured; the `0x10` meaning is
+  inferred from the geometry]. **[H], not read from `0x42E760`/`0x42E7E0`:** a constant fall of
+  1.0 px/tick (no gravity, no floor or wall contact; a recording of the original shows a near-constant
+  rate, ~70 frames from the HUD frame to the hero), the ring centred 9 px above the item origin
+  (on the helmet sprite), the ring's pose timing (the clip's rate), the 40-tick arming delay and
+  keeping the spare when the pool
+  is full. Not done: the hurt-loses-helmet drop (`0x42E8A6`).
 - **Worn helmet on the hero sprite:** `0x52C570` ≠ 0 clears bit `0x2` of hero
   `+0x70`, else sets it (`0x41050F`–`0x410523`); `+0x70` is a draw-layer
   mask whose meaning is [H] ("helmet layer shown" is the reading).
@@ -6007,6 +6021,13 @@ chunk `0x4B`: keyframe 0 the idle figure, keyframe 1 the **thumbs-up** (raised r
   (advance, release on wrap), flags `&= 0xFFD6FFC7` (no longer harmful, hittable or mirrored),
   clip lines 20000/−20000, class 3, depth index 1; the caller then moves it 10 px up. This is
   the white star burst in the recording.
+  **Mirror flags (FIX-Q) [M]:** the 10 keyframes are 5 poses of 2 layers, both the *same*
+  sprite frame, a left half-star with a flat right edge; the first layer of each pose has
+  flags `0x718` (`0x08` + `0x10`), the second `0x780` (`0x80`). The first is drawn mirrored in
+  place (columns and rows reversed, `dx`/`dy` unchanged): its flat edge then lands in the
+  column next to the other's, a whole star. Ignoring the flags drew two cut half-stars (the
+  maintainer's "boom cut on the right edge"). The same holds for `Hero` `PLOP` (§2.22.c). Other
+  `MAIN` clips with `0x08`/`0x10` keyframes: `Hero` `STA2` and `Items` `STAR` (Q89).
 - **Sparkles**: a child (`0x412800(corpse, 0)`, class 3 and depth 1 copied) with update
   `0x4304D0` and draw `0x430580` takes **2 particle blocks** from the 32-block pool of
   `0x412D10` (a full pool skips a block) with **16 particles** each (`0x4303B1`, `0x4303EA`).

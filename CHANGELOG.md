@@ -9,6 +9,12 @@ Versioning: [Semantic Versioning](https://semver.org/).
 ### Added
 
 - FL82: `docs/file-formats.md` §2.37 — which items carry the coin's `TAIL` sparkle emitter: a pot's `HELM`, `UP` and weapon icon do (same routines, mask 0), the dropped spare helmet does not (a static `STAR` overlay); builder list and known-answer tests for a pot-released helmet; `05-open-questions.md` Q89. Docs only.
+- Spare helmet (`S`): with a spare helmet (a second helmet picked up while one is worn) `S` drops it from the middle of the HUD frame as a falling helmet inside a star ring (camera + (view_w // 2, 40), vy +1.0, one shared-pool slot); touching it gives the helmet, or the spare again if one is worn. New `Input.spare` (held) and `S` binding in both layouts, in the controls line, README and `docs/usage.md`; a test that every `Input` field is reachable from each keymap. **Changed:** in the default layout `S` no longer ducks (Down arrow only), because the original uses `S` for the helmet; `--keys original` keeps its keys and gains `S` `slice --spare` gives the hero a spare for headless runs (§2.14.f, §2.28, FL79).
+- Docs: README and `docs/usage.md` describe the resizable window, `F11` fullscreen, `--scale`, `--filter sharp`, `--scanlines`, `--widescreen` and the matching launcher settings (roadmap 51, F3).
+- Launcher: `widescreen` (off/16:9/16:10), `fullscreen`, `filter` (nearest/sharp) and `scanlines` settings with GUI controls, passed to `play`; stored in the config only when set, and the report gains an `Output:` line. The authentic profile drops widescreen, sharp and scanlines (roadmap 51 §5, B6).
+- `play --widescreen [16:9|16:10|N]`: widens the view to 426 / 384 / N px (320..512, multiple of 16); the window source size follows the view and re-fits when a narrow level caps it. A wider window pillarboxes and never shows more world. Off by default, `--authentic` rejects it, and `slice`/`window`/`present` stay at 320 and refuse the flag (roadmap 51, B5).
+- A level narrower than the requested view gets a view as wide as its plane (`fit_view_w`), and the ambient bird/Ufo bands (entry, re-seed limit, bug band) follow `view_w`; identical at 320, no user-visible option yet (roadmap 51, B4).
+- HUD parts carry a left / centre / right anchor (`+0`, `+(W-320)//2`, `+(W-320)`) and the positional-sound pan centre is `view_w // 2`; both are identical at 320, so nothing changes by default (roadmap 51, B3). The Lorock text box and the end dialog already centre on the view.
 - `play --scanlines`: optional scanline overlay (one darkened row per source row) at integer window scales of 3x or more; off by default, refused with a stderr note at other scales, and `--authentic` rejects it (roadmap 51, S2).
 - `play --filter sharp`: sharp-bilinear window scaling (integer prescale into a render target, then a linear pass) for non-integer fits; `nearest` stays the default and `--authentic` rejects `sharp` (roadmap 51, S1).
 - `play` window is resizable and re-fits the integer scale when resized; `--scale auto|N|fit` (roadmap 51, F1). Default and `--authentic` frames are unchanged.
@@ -18,8 +24,13 @@ Versioning: [Semantic Versioning](https://semver.org/).
 
 - `GameState.view_w` (default 320) is plumbed through the camera, `render_tiles`, level entry and `run_slice`; behaviour at 320 is unchanged and pinned by a synthetic-level golden test (default and `--authentic`). No user-visible option yet (roadmap 51, B1).
 
+### Removed
+
+- Launcher: the Scanlines checkbox and `scanlines` setting are removed (use `play --scanlines`); a `scanlines` key in an existing config is still accepted and ignored (FL80).
+
 ### Fixed
 
+- The `PLOP` star of a defeated enemy (and of the hero's death) is whole: its two layers are one half-star sprite and the first keyframe carries the mirror flags `0x08`/`0x10`, which were ignored, so two identical half-stars ended in a hard vertical edge on their right. The flags are now applied in place (FIX-Q, §2.23.e).
 - HUD spare helmet draws both layers of its `Display.HELM` pose (a run of two keyframes closed by flag 0x80) instead of only the top one.
 - README and `docs/usage.md` `play` examples now pass `--section 0 --sublevel 0`; bare `play` starts VILLAGE, not the demo level.
 - `launcher --report` says `SDL2 bundled` in a frozen build instead of `SDL2 no (bundled)`.

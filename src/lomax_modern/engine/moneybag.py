@@ -309,9 +309,9 @@ def _step_bag(state: GameState, bag: Moneybag) -> None:
             bag.anim = 0
 
 
-def _outside(x: int, y: int, cam_x: int, cam_y: int) -> bool:
+def _outside(x: int, y: int, cam_x: int, cam_y: int, view_w: int = 320) -> bool:
     return not (
-        cam_x + DESPAWN_X[0] <= x <= cam_x + DESPAWN_X[1]
+        cam_x + DESPAWN_X[0] <= x <= cam_x + DESPAWN_X[1] + (view_w - 320)
         and cam_y + DESPAWN_Y[0] <= y <= cam_y + DESPAWN_Y[1]
     )
 
@@ -372,9 +372,9 @@ def step_moneybags(state: GameState) -> None:
     if state.tick_count % 3 == DESPAWN_PHASE and state.camera is not None:
         cam_x, cam_y = state.camera.cam_x, state.camera.cam_y
         for bag in ents.moneybags:
-            if bag.state in (FALL, LAND) and _outside(bag.x, bag.y, cam_x, cam_y):
+            if bag.state in (FALL, LAND) and _outside(bag.x, bag.y, cam_x, cam_y, state.view_w):
                 bag.state = RELEASED
-        ents.coins = [c for c in ents.coins if not _outside(c.x, c.y, cam_x, cam_y)]
+        ents.coins = [c for c in ents.coins if not _outside(c.x, c.y, cam_x, cam_y, state.view_w)]
 
 
 # --- report ------------------------------------------------------------------------------
