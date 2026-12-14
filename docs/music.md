@@ -27,6 +27,9 @@ Differences and gaps:
 - The engine has no transition counter and no banners, so fades start from its
   events. Every level complete requests `LEVELEND`, which ducks the music, so the
   exit fade (implemented and unit-tested) is not reached in `play`.
+  **Not the original** (S0-01, `file-formats.md` §2.38.g): an `Exit` plays no
+  jingle and fades a `†` cue over 64 ticks; only the `Finish` lift's banner plays
+  `LEVELEND`. S0-02 removes the request at the `Exit`.
 - `WORLDEND` is never requested.
 - Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
   credits, the attract demo's cue 21, the continue screen, the bonus-tally pause,

@@ -72,7 +72,7 @@ three sub-levels (`cdinfo`: `MEDIEVAL 0 0`, `0 1`, `0 2`). All three are wider
 than the 426-px widescreen view (roadmap 51), so no level is narrower than the
 view [derived]. Note that 0.1 and 0.2 share **one** cue (track 4): the
 "same cue, do not restart" rule of §2.34 is exercised at the 0.1 → 0.2
-transition **[V on the rule, H that it applies here — card S0-01 pins it]**.
+transition **[V on the rule; S0-01 pinned that it applies here: `file-formats.md` §2.38.g — 0.1 → 0.2 requests the same cue and does nothing]**.
 
 ## 3. Object inventory: what is not modelled yet
 
@@ -144,9 +144,11 @@ Modelled and tested **on L1 only**: `Beestjes`, `Ufos`, `Generator`,
   in the last 50 px of the plane at the Exit's height; 30 ticks later the
   transition; the level rebuild `0x40F670` increments the sub-level (`0x4645BC`),
   and the next entry point places the hero at x = −100 and walks it in. The
-  engine fires the Exit today but prints "next level: none". Card S0-01 reads
-  what is still open (entry sequence on a non-first sub-level, what carries
-  over, the transition screen); S0-02 builds it.
+  engine fires the Exit today but prints "next level: none". Card S0-01 read
+  what was open (`file-formats.md` §2.38): the entry sequence on a non-first
+  sub-level (a walk-in, no trapdoor), what carries over, the transition
+  (30 + 64 ticks out, 64 in, the hero running right meanwhile) and the music;
+  S0-02 builds it.
 - **0.2 → end of the section (`Finish`).** The `Finish` lift: Up held on the
   lift, launch, rise 50 px, banner kind 4, which in the original advances the
   story section and returns to `MAP` (§2.10.b, §2.10.a (5)) **[V]**. We do
@@ -165,7 +167,7 @@ Modelled and tested **on L1 only**: `Beestjes`, `Ufos`, `Generator`,
 | HUD | L1's HUD (§2.12.d/f) | as today, plus the weapon icon/count as the pickup changes them (§2.44); counters and weapon counts carry across sub-levels per §2.38/§2.44 |
 | Weapon select screen | none | opened, stepped, closed and drawn as §2.43 says, with the original's sounds (S0-15 → S0-18) |
 | Weapon sounds | none | the select step sound (`0x41`), the pickup sound and the glide/high-jump sound as §2.43–§2.45 name; one with no [V] source is left silent and recorded as a question |
-| Entry sequence | trapdoor entry on 0.0 | 0.0 as today; 0.1/0.2 as §2.38 says (walk-in at x = −100 after an `Exit`; whether the trapdoor sequence runs again is a **question for S0-01**, not a guess) |
+| Entry sequence | trapdoor entry on 0.0 | 0.0 as today; 0.1/0.2 as §2.38 says (walk-in at x = −100 after an `Exit`; the trapdoor sequence does **not** run again: S0-01 read it, `file-formats.md` §2.38.c; a `LET'S GO!` banner still appears after 10 ticks) |
 | Lorock text | L1 | the placed `Lorock`s of 0.1 (×1) and 0.2 (×2) use the same box; no new text work |
 
 ## 6. Acceptance list
