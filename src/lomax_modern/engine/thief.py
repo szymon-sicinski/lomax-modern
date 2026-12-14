@@ -264,6 +264,7 @@ def _step_air(state: GameState, t: Thief, hero_x: int, hero_y: int) -> None:
         state.emit_sound(SND_THIEF_JUMP, (t.x, t.y))
     if (
         t.lunge
+        and not state.hurt_immune  # 0x59F174 (§2.38.b/c)
         and abs(t.x - hero_x) <= GRAB_DX
         and abs(t.y - hero_y + GRAB_DY_OFFSET) <= GRAB_DY
     ):

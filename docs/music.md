@@ -24,12 +24,12 @@ The rules are `docs/file-formats.md` §2.34; the code is `MusicDirector` in
 
 Differences and gaps:
 
-- The engine has no transition counter and no banners, so fades start from its
-  events. Every level complete requests `LEVELEND`, which ducks the music, so the
-  exit fade (implemented and unit-tested) is not reached in `play`.
-  **Not the original** (S0-01, `file-formats.md` §2.38.g): an `Exit` plays no
-  jingle and fades a `†` cue over 64 ticks; only the `Finish` lift's banner plays
-  `LEVELEND`. S0-02 removes the request at the `Exit`.
+- The engine has no banners, so jingle fades start from its events. The exit fade
+  starts when the original's transition counter becomes -64 (tick `F + 30` of the
+  94-tick exit run, `file-formats.md` §2.38.b/g; first byte 0 at `CD-Volume` 100,
+  then 252, 248 ...). An `Exit` plays no jingle (corrected by S0-02, §2.38); only
+  the `Finish` lift's banner will play `LEVELEND` (S0-10). A level without a next
+  sub-level keeps the old trigger (the level-complete flag).
 - `WORLDEND` is never requested.
 - Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
   credits, the attract demo's cue 21, the continue screen, the bonus-tally pause,

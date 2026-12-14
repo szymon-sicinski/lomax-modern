@@ -48,7 +48,14 @@ from .confetti import draw_burst
 from .contact import hero_blink_hidden
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
 from .entities import Player
-from .entry import _blit_layers, apply_fade, draw_banner, draw_puff, draw_trapdoor
+from .entry import (
+    _blit_layers,
+    apply_exit_fade,
+    apply_fade,
+    draw_banner,
+    draw_puff,
+    draw_trapdoor,
+)
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import CELL_PX, Level
@@ -1037,6 +1044,7 @@ def render_tiles(
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:
         level.hud.draw(fb, state, sprite_palette)
+    apply_exit_fade(fb, state)  # [H] S0-02: the dissolve out of an Exit (§2.38.b)
     apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
 
     frame = Frame(vw, vh)

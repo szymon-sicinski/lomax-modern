@@ -373,7 +373,8 @@ def test_puff_banner_and_font_draw_through_their_slot(tmp_path: Path) -> None:
     pals = _palettes(level)
     plain = head_palette565(_head(level), 0)
     entry = SimpleNamespace(
-        puff_age=0, puff_x=20, puff_y=20, banner_ttl=BANNER_TICKS, box_visible=False
+        puff_age=0, puff_x=20, puff_y=20, banner_ttl=BANNER_TICKS, box_visible=False,
+        walk_in=False,  # S0-02: the banner is skipped while the walk-in lock is set
     )
     box = SimpleNamespace(spawned=True, box_alive=True, box_visible=True, lines=[b"A"])
     state = SimpleNamespace(

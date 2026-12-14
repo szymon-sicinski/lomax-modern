@@ -405,7 +405,8 @@ def _jingles(state) -> list[int]:
     return [e.id for e in state.sounds if e.id >= 0x100]
 
 
-def test_level_complete_requests_levelend_once(tmp_path: Path) -> None:
+def test_level_complete_requests_no_jingle(tmp_path: Path) -> None:
+    # S0-02, §2.38.g / §2.38.h item 7: the Exit plays no jingle (LEVELEND is the Finish lift's).
     state = new_game_state(_level(tmp_path, 1))
     exit_ = state.entities.exits[0]
     state.player.on_ground = True
@@ -413,8 +414,7 @@ def test_level_complete_requests_levelend_once(tmp_path: Path) -> None:
     state.player.y = exit_.y_px - state.player.height
     state._collect_and_exit()
     state._collect_and_exit()
-    assert state.complete and _jingles(state) == [SND_JINGLE_LEVELEND]
-    assert state.sounds[-1].line() == "sound: tick 0 id 0x101 LEVELEND"
+    assert state.complete and _jingles(state) == []
 
 
 def test_game_over_requests_gameover(tmp_path: Path) -> None:
