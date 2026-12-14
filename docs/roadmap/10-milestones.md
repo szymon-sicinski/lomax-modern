@@ -25,6 +25,15 @@ level. Companion documents: [`00-research-plan.md`](00-research-plan.md),
 > renumbered behind it. Milestones that were removed or renumbered are named
 > under [Dependency graph](#dependency-graph).
 
+> **Current milestone (2026-12-14, after 0.5.0).** The M0–M11 spine above is
+> the original plan; the work in flight is **"Section 0 fully finished"**
+> (all three sub-levels of section 0 playable start to finish, every placed
+> object as in the original): see
+> [`53-section-0-milestone.md`](53-section-0-milestone.md) (acceptance list,
+> object inventory, card chain, pacing). The first-level plan is
+> [`47-first-level-plan.md`](47-first-level-plan.md) (done, shipped as 0.5.0);
+> the whole-world estimate is [`50-first-world-estimate.md`](50-first-world-estimate.md).
+
 Confidence legend: **high** (the work is data/prose and the path is known),
 **medium** (real build work with a known fallback), **low** (spike; may be
 abandoned).
