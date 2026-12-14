@@ -195,6 +195,23 @@ def camera(
     return rig.cam_x, rig.cam_y
 
 
+def revive_draw_sprites(level: Level, state, sprites):
+    """``sprites`` with each touched ``Revive``'s EINS layers swapped for its ZWEI layers."""
+    ent = state.entities
+    touched = set(ent.touched_revives)
+    if ent.touched_revive is not None:
+        touched.add(ent.touched_revive)
+    touched = {i for i in touched if level.revive_poses.get(i)}
+    if not touched:
+        return sprites
+    gnmy = [e for e in level.gnmy if placement_role(e.name) == "revive"]
+    hidden = {id(gnmy[i]) for i in touched if i < len(gnmy)}
+    out = [sp for sp in sprites if id(sp.entry) not in hidden]
+    for i in sorted(touched):
+        out.extend(level.revive_poses[i]["ZWEI"])
+    return out
+
+
 def render(
     level: Level,
     state: GameState,
@@ -899,7 +916,11 @@ def render_tiles(
             level,
             beestje_draw_sprites(
                 bag_draw_sprites(
-                    lorock_draw_sprites(level, state, pad_draw_sprites(level, state)),
+                    lorock_draw_sprites(
+                        level,
+                        state,
+                        revive_draw_sprites(level, state, pad_draw_sprites(level, state)),
+                    ),
                     state,
                 ),
                 state,
