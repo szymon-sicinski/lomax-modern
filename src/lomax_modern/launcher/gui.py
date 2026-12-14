@@ -75,7 +75,7 @@ class Launcher:
         self.four_channels = tk.BooleanVar(value=s.four_channels)
         self.music = tk.BooleanVar(value=s.music)
         self.volume = tk.DoubleVar(value=s.music_volume)
-        self.textbox = tk.StringVar(value=s.textbox)
+        self.textbox = tk.StringVar(value=core.TEXTBOX_LABELS[s.textbox])
         self.widescreen = tk.StringVar(value=s.widescreen)
         self.fullscreen = tk.BooleanVar(value=s.fullscreen)
         self.filter = tk.StringVar(value=s.filter)
@@ -161,11 +161,11 @@ class Launcher:
         ttk.Combobox(
             box,
             textvariable=self.textbox,
-            values=list(core.TEXTBOX_STYLES),
-            state="readonly" if core.TEXTBOX_FLAG_AVAILABLE else "disabled",
+            values=[core.TEXTBOX_LABELS[name] for name in core.TEXTBOX_STYLES],
+            state="readonly",
+            width=30,
         ).pack(side="left", padx=4)
-        if not core.TEXTBOX_FLAG_AVAILABLE:
-            ttk.Label(box, text="not available yet").pack(side="left")
+        ttk.Label(box, text="modern profile only").pack(side="left")
 
         _, box = labelled("Widescreen")
         ttk.Combobox(
@@ -235,7 +235,7 @@ class Launcher:
             music=self.music.get(),
             music_volume=round(self.volume.get()),
             level=(section, sublevel),
-            textbox=self.textbox.get(),
+            textbox=_textbox_from_label(self.textbox.get()),
             widescreen=self.widescreen.get(),
             fullscreen=self.fullscreen.get(),
             filter=self.filter.get(),
@@ -413,3 +413,11 @@ def run(
     Launcher(root, config_path, game_dir=game_dir, cd_image=cd_image)
     root.mainloop()
     return 0
+
+
+def _textbox_from_label(label: str) -> str:
+    """The setting name for a combobox label (a label not in the list is kept)."""
+    for name, text in core.TEXTBOX_LABELS.items():
+        if text == label:
+            return name
+    return label

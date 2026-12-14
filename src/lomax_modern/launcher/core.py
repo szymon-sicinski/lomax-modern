@@ -27,7 +27,6 @@ __all__ = [
     "FILTER_FLAG_AVAILABLE",
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
-    "TEXTBOX_FLAG_AVAILABLE",
     "WIDESCREEN_FLAG_AVAILABLE",
     "ConfigError",
     "InstallStatus",
@@ -56,11 +55,9 @@ __all__ = [
 
 EXPECTED_SFX = 67
 
-# TODO(FL58, PR #162): flip to True once `play` has `--textbox original|readable`.
-# While False the setting is stored but not put in argv, and the GUI disables it.
-TEXTBOX_FLAG_AVAILABLE = False
-
 # `play` already has these flags; the launcher puts them in argv when set.
+# (`--textbox` has no switch: it always exists and is always passed in the modern
+# profile, a test compares the launcher's list with `play --help`.)
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
@@ -78,7 +75,18 @@ DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
 DEMO_WORLD_FILE = "MEDIEVAL.WLD"
 
 KEY_LAYOUTS = ("default", "original")
-TEXTBOX_STYLES = ("shadow", "original", "readable", "spaced", "plain", "large")
+#: The looks the modern profile offers. `original` is not one of them: the old
+#: build wrote it for default settings, so a stored value cannot be told from a
+#: choice; the original box is the authentic profile (`play --authentic`).
+TEXTBOX_STYLES = ("shadow", "readable", "spaced", "plain", "large")
+#: Plain words the GUI shows for each look (same keys as ``TEXTBOX_STYLES``).
+TEXTBOX_LABELS = {
+    "shadow": "Shadow (default)",
+    "readable": "Readable",
+    "spaced": "Spaced out",
+    "plain": "Plain font",
+    "large": "Large",
+}
 WIDESCREEN_MODES = ("off", "16:9", "16:10")
 FILTERS = ("nearest", "sharp")
 #: Window source width per widescreen mode (height is always 240).
@@ -189,6 +197,11 @@ class LauncherSettings:
             raise ConfigError(f"launcher must be a JSON object, got {data!r}")
         known = set(cls.__dataclass_fields__)
         data = {k: v for k, v in data.items() if k not in _LEGACY_KEYS}
+        # The FL61/FL77 build wrote `"textbox": "original"` for default settings and
+        # never applied it, and `original` is not a modern-profile look, so a
+        # stored `original` loads as the default look. Other values keep meaning.
+        if data.get("textbox") == "original":
+            del data["textbox"]
         unknown = sorted(set(data) - known)
         if unknown:
             raise ConfigError(
@@ -524,6 +537,7 @@ class Report:
     keys: str
     level: tuple[int, int]
     output: str = ""
+    text_box: str = ""
 
     def format(self) -> str:
         """Names and numbers only: no file contents, no digests."""
@@ -557,6 +571,8 @@ class Report:
         lines.append(f"Keys: {self.keys} ({_KEY_SUMMARY[self.keys]})")
         if self.output:
             lines.append(f"Output: {self.output}")
+        if self.text_box:
+            lines.append(f"Text box: {self.text_box}")
         return "\n".join(lines)
 
 
@@ -610,6 +626,7 @@ def build_report(
         keys=settings.keys,
         level=settings.level,
         output=_output_summary(settings),
+        text_box=settings.textbox if settings.modern else "original (authentic)",
     )
 
 
@@ -678,7 +695,10 @@ def play_argv(
             argv += ["--filter", "sharp"]
     if FULLSCREEN_FLAG_AVAILABLE and settings.fullscreen:
         argv.append("--fullscreen")
-    if TEXTBOX_FLAG_AVAILABLE:
+    # `play --authentic` means the original box; the look is passed only in the
+    # modern profile, and always explicitly so a later default change cannot
+    # silently alter a saved choice.
+    if settings.modern:
         argv += ["--textbox", settings.textbox]
     return argv
 

@@ -317,7 +317,7 @@ they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
 and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
-`textbox` (default `shadow`, written only when changed; stored, not used yet), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
+`textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
 and `filter` (`nearest` or `sharp`) under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
