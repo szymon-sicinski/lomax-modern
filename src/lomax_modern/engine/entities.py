@@ -579,6 +579,8 @@ class Entities:
     revives: list[Revive] = field(default_factory=list)
     #: Index into ``revives`` of the last-touched Revive, or ``None``.
     touched_revive: int | None = None
+    #: Indices into ``revives`` whose node bit is set (§2.10.b); cleared only at level load.
+    touched_revives: set[int] = field(default_factory=set)
     #: One per ``Henc*`` placement, in placement order (§2.13).
     enemies: list[Henchlemming] = field(default_factory=list)
     #: FL15d: pots, generators, and the ``level.gnmy`` indices a Generator has spawned.
