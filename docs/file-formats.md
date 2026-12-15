@@ -5939,16 +5939,22 @@ this card.
    sound `0x20`) and `step_dying` plays it as for a contact death: the burst and the life
    loss at the same tick as an enemy death (50 ticks after the fall), respawn after 214,
    so the black-out follows the burst. The burst point is 140.6 px above the trigger feet
-   (50 moves of −6.0 + 0.125 n; §2.22.d's 140.9 is 49 moves, the engine's recorded ±1 tick),
-   on screen when the camera sits at the bottom of the level. **Still the engine's rule
-   (FL92 pinned the original's, builder card open):** the trigger stays "box bottom reaches
-   the plane bottom"; the original fires when feet − camera top > 300 with vy ≥ 0, which
-   with the camera pinned on its clamp (FL92, §2.10.d, §2.22.b) is **feet > height_px + 60**
-   (61…66 in a normal fall), so the engine fires **61…66 px early** and its burst lies
-   61…66 px too high. The two-readings question (view bottom vs plane bottom) is closed:
-   they are the same line. The camera while the hero is below the view is pinned on the
-   clamp (Q45 residual answered). The engine's burst-tick move (50 moves, 140.625 px,
-   above) is the recorded one-move difference from the original's 49 (140.875 px).
+   (50 moves of −6.0 + 0.125 n; §2.22.d's 140.9 is 49 moves, the engine's recorded ±1 tick).
+   **FIX-T2 (2026-12-15) [V rule, H look]:** the trigger is now the original's: `_check_fail`
+   fires when `floor(feet_y) − camera.cam_y > 300` and `vy ≥ 0`, with the camera the previous
+   tick left (the check runs before `camera.update`), so on a normal fall it is the first tick
+   with feet ≥ `height_px` + 61 (61…66; the camera stays on `height_px − 240` to the respawn,
+   checked on a synthetic level with H = 640 and on level 0.0). Below the plane `_resolve_y`
+   no longer lands the hero on the off-map solid (the probe finds no floor, §2.22.d), so the
+   fall is free. The burst point and the burst's position on screen follow (160…165 px below
+   the view top). **The black-out is the original's too, for a pit death only:** at timer 150
+   (100 ticks after the burst) `transition` := −64, evaluated −64…−1 through the existing
+   `step_exit_run` / `apply_exit_fade` (the Exit's fade; which mask value is black stays [H]),
+   and the respawn is the end of the counter, 163 ticks after the burst (one tick before the
+   engine's 164 for a contact death, which is unchanged and has no dissolve [H]: its frames
+   are pinned). The last life shows the game-over banner and no dissolve. Not verified: no
+   recording of a pit death exists (§2.22.e).
+   The camera while the hero is below the view is pinned on the clamp (Q45 residual answered).
 
 **Known-answer tests (synthetic level, no game bytes).**
 - Contact at engine tick T (no helmet): `hurt_clip == "OHNO"` and the hero drawn on
@@ -7337,7 +7343,7 @@ All worlds, all planes, `GNMY` `Pots` with flag bit 0: **90 of 268** (`BONUS` 18
 - `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none then; since FL50 `rebuild_level()` re-creates `entities.thieves` with the other placement lists).
 - `contact.py:80` lists "enemy reset on respawn" as an `[H]` gap; it is now `[V]` and applies to **all** kinds above.
 - `Entities.revives`/`touched_revive`, coins, lives, freed counter, bonus flag, weapons and helmet already persist ✓.
-- Since FIX-T the engine's pit starts the same death sequence as the contact path (§2.22.b item 7) and respawns at the same modelled T+214 [derived]; before that it respawned immediately. Both go through `respawn()`.
+- Since FIX-T the engine's pit starts the same death sequence as the contact path (§2.22.b item 7); since FIX-T2 it triggers at the original's line and respawns when its 64-tick dissolve ends (T+213 in engine ticks, one before a contact death's T+214) [derived]; before FIX-T it respawned immediately. Both go through `respawn()`.
 
 #### §2.31.g Builder list and known answers [derived]
 

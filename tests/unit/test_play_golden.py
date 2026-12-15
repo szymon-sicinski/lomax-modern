@@ -3,6 +3,8 @@
 Synthetic install, fake window, pacing frozen.  No game bytes are involved.  FIX-T
 re-recorded the digest: the synthetic hero falls into the pit at tick 45, which now plays
 the death sequence (hop, burst, black-out after it) instead of respawning at once.
+FIX-T2 re-recorded it again: the pit now fires 61 px below the plane, so frames 0-44 are
+unchanged and frames 45-119 differ (the fall, the hop, the burst; the dissolve starts later).
 """
 
 from __future__ import annotations
@@ -17,9 +19,9 @@ from tests.unit.test_cli_play import _FakeWindow
 
 #: sha256 over the presented frames of ``play --seconds 2`` (count + bytes).
 GOLDEN_PRESENTS = 120
-GOLDEN_DIGEST = "65d234beebfa652e831078a313a9fdcd7571e847adc4e9a40c92a7743b79415a"
+GOLDEN_DIGEST = "98861977b84991a23b44ab53380249396de0a9c9e3ec45448aa31a430843dcad"
 GOLDEN_DIGEST_AUTHENTIC = (
-    "65d234beebfa652e831078a313a9fdcd7571e847adc4e9a40c92a7743b79415a"
+    "98861977b84991a23b44ab53380249396de0a9c9e3ec45448aa31a430843dcad"
 )
 
 

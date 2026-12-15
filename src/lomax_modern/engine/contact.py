@@ -65,6 +65,8 @@ DEATH_MAX_VY = 6.0
 DEATH_LIFE_LOST_AT = 250  # 50 ticks after the hit
 DEATH_GAME_OVER_AT = 150
 DEATH_RESPAWN_AT = 86  # 214 ticks after the hit
+DEATH_DISSOLVE_AT = 150  # 0x410272: 100 ticks after the burst, the -64 dissolve starts (§2.22.b)
+PIT_BELOW_VIEW = 240 + 60  # 0x4101CD: feet - camera top above this (strict), §2.10.d
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0
 KNOCKBACK_VX = 2.5  # sign by side; persistence while airborne is [H]
@@ -266,8 +268,8 @@ def step_dying(state: GameState) -> None:
         state.game_over = True
         state.events.append(f"game over at tick {state.tick_count}")
         state.emit_sound(SND_JINGLE_GAMEOVER, None)  # §2.34.f, banner kind 2
-    elif state.death_timer == DEATH_RESPAWN_AT and state.lives > 0:
-        state.respawn()
+    elif state.death_timer == DEATH_RESPAWN_AT and state.lives > 0 and state.hurt_by >= 0:
+        state.respawn()  # a pit death (hurt_by -1) respawns when its dissolve ends instead
 
 
 def contact_report(state: GameState) -> str:

@@ -27,6 +27,7 @@ from tests.fixtures.synth import (
     nmy_records_payload,
     ttab_payload,
 )
+from tests.unit.test_pit_death import pit_y
 
 W, H, FLOOR_ROW = 80, 40, 29
 FLOOR = 480
@@ -179,7 +180,7 @@ def test_input_ignored_before_control_and_not_buffered(tmp_path: Path) -> None:
 def test_respawn_standing_without_drop_and_60_locked_ticks(tmp_path: Path) -> None:
     state = _state(tmp_path)
     _run_to_control(state)
-    state.player.y = float(state.level.height_px)  # the pit rule
+    state.player.y = pit_y(state)  # the pit rule
     state.tick(IDLE)
     e = state.entry
     # FIX-T: the fall plays the death first; the black-out (the respawn's fade) comes after it
