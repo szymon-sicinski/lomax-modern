@@ -170,11 +170,19 @@ from .lorock import (
     restore_lorocks,
     step_lorocks,
 )
+from .megaplatform import capture_megas, new_megas, restore_megas
 from .moneybag import (
     capture_moneybags,
     new_moneybags,
     restore_moneybags,
     step_moneybags,
+)
+from .platforms import (
+    ObjectSupport,
+    capture_support,
+    resolve_hero_floor,
+    restore_support,
+    step_object_support,
 )
 from .pot_hop import (  # hotspot: FL38 pots in play
     capture_pot_hops,
@@ -920,6 +928,7 @@ def step_player(
     rope_hop: bool = False,
     pad_surface: int | None = None,
     pad_standing: bool = False,
+    support: ObjectSupport | None = None,
     emit: EmitSound | None = None,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
@@ -941,6 +950,9 @@ def step_player(
     ``pad_surface`` is the Jumppad surface y the hero may stand on this tick (FL18, §2.15.f; the
     pad's update has already run) and ``pad_standing`` says the hero stands on / lands on a pad
     (the jump key does nothing there, §2.15.g).
+
+    ``support`` is the object pass' result (S0-05, :mod:`platforms`): the best platform surface
+    of this tick and the rider; the floor choice of §2.39.e follows the tile code.
 
     ``emit`` receives the hero's sound requests ``(id, lock)`` (§2.21.e: launch ``0x16``,
     touchdown ``0x0C``, duck ``0x09``, teeter ``0x35``/40, tumble ``0x33``/30, SPIN ``0x2B``/30); ``None`` = silent.
@@ -1042,6 +1054,7 @@ def step_player(
         inp.jump and player.on_ground and player.jump_hold < 0 and not pad_standing
     )
     start_bottom = player.y + player.height
+    on_platform_now = False
     # Physics gate (0x410B19, 0x410BED, 0x410D4A): while the original's lockout
     # 0x59E764 != 0 there is no gravity, no vertical integration and no ground
     # probe.  It is set on the launch tick and decremented at the end of that same
@@ -1091,6 +1104,11 @@ def step_player(
             player.y = pad_surface - player.height
             player.vy = 0.0
             player.on_ground = True
+        if support is not None:
+            tile_floor = int(player.y + player.height) if player.on_ground else None
+            on_platform_now = resolve_hero_floor(
+                support, player, tile_floor, start_feet[1]
+            )
         if player.on_ground:
             # [V] no touchdown reset of the counter: the original has none (§2.17.e).
             player.knockback_vx = 0.0
@@ -1114,6 +1132,8 @@ def step_player(
     # The floor latch (0x410C6B-0x410C87): the probe at the new x and the OLD y.
     probe = level.floor_probe(_feet(player)[0], start_feet[1])
     player.floor_kind, player.floor_mirror = (0, False) if probe is None else (probe[1], probe[2])
+    if on_platform_now:
+        player.floor_kind, player.floor_mirror = 0, False  # flat row on a platform (§2.39.e)
     _update_tumb(player, inp)
     if player.tumb_active and not tumb_was_active:
         emit(SND_TUMBLE, LOCK_TUMBLE)  # 0x410782: tumble start
@@ -1121,7 +1141,7 @@ def step_player(
     if player.duck_shown and not duck_was_shown:
         emit(SND_DUCK1, 0)  # 0x410A73: duck start
     teetering = _update_edge(
-        level, player, emit, wall_hit=wall_hit, on_object=pad_standing
+        level, player, emit, wall_hit=wall_hit, on_object=pad_standing or on_platform_now
     )
     _update_dizzy(player, emit)
     _update_idle(
@@ -1306,6 +1326,8 @@ class GameState:
     #: The per-id retrigger lock of ``0x40D570`` (id -> ticks left, absent = 0).  State: it
     #: decides which later requests are emitted, so it is in :class:`Snapshot`.
     sound_locks: dict[int, int] = field(default_factory=dict)
+    #: S0-05: the object pass' globals (§2.39.c); in :class:`Snapshot` as ``support``.
+    support: ObjectSupport = field(default_factory=ObjectSupport)
     #: FL68 (B1): the logic view's width in px.  320 is the original's; a wider value is a
     #: modern, opt-in option (docs/roadmap/51 §2.2, option L: the camera follows the view).
     #: Not in :class:`Snapshot`: it is a session setting, not game state.
@@ -1364,6 +1386,7 @@ class GameState:
                 inp = Input()  # the lock 0x52C52C (§2.38.b)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
+            step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
             was_hurt = self.hurt_timer != 0 and self.death_timer == 0
             if self.entry is not None and self.entry.frozen:
@@ -1388,6 +1411,7 @@ class GameState:
                     rope_hop=rope_hop,
                     pad_surface=pad_surface,
                     pad_standing=pad_surface is not None,
+                    support=self.support,
                     emit=self._hero_sound,
                 )
                 if self.player.spin_started:
@@ -1626,6 +1650,7 @@ class GameState:
             if pot_withheld(self, pot):
                 pot.exists = False
         ents.generated = set()
+        self.support = ObjectSupport()
         ents.coins, ents.lids, ents.pot_items = [], [], []
         ents.fading_trails = []  # not part of the logged "cleared" count
         self.freed = []
@@ -1645,6 +1670,7 @@ class GameState:
                 ents.generators,
                 ents.ropes,
                 ents.jumppads,
+                ents.megas,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -1691,6 +1717,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "generators": new_generators(level),
         "ropes": new_ropes(level),
         "jumppads": new_jumppads(level),
+        "megas": new_megas(level),
         "moneybags": new_moneybags(level),
         "thieves": new_thieves(level),  # FL50
         "lorocks": new_lorocks(level),
@@ -1907,6 +1934,11 @@ class Snapshot:
     on_pad: bool = False
     pad_platform: int = -1
     jumppads: tuple[tuple[int, ...], ...] = ()
+    #: S0-05: per ``Mega`` platform ``(spawned, released, x16, y16, vx16, vy16, phase x, phase y,
+    #: running, wobble counter, ride ticks)`` and the object pass' ``(rider index, previous
+    #: surface, best surface)``.  Defaults let old saves load.
+    megas: tuple[tuple[int, ...], ...] = ()
+    support: tuple[int, ...] = ()
     #: FL19: per bag ``(state, x16, y16, vx16, vy16, angle, velocity, target, anim, bursts,
     #: released, rng, hit tick, landing ticks)``, per live coin ``(x16, y16, vx16, vy16, delay)``
     #: and the coin counter's sources.  Defaults let old saves load.
@@ -2034,6 +2066,8 @@ class Snapshot:
             "on_pad": self.on_pad,
             "pad_platform": self.pad_platform,
             "jumppads": [list(p) for p in self.jumppads],
+            "megas": [list(m) for m in self.megas],
+            "support": list(self.support),
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
             "freed": [list(f) for f in self.freed],
@@ -2151,6 +2185,8 @@ class Snapshot:
             on_pad=data.get("on_pad", False),
             pad_platform=data.get("pad_platform", -1),
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
+            megas=tuple(tuple(m) for m in data.get("megas", ())),
+            support=tuple(data.get("support", ())),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
             freed=tuple(tuple(f) for f in data.get("freed", ())),
@@ -2265,6 +2301,8 @@ def capture(state: GameState) -> Snapshot:
         **capture_hits(state),
         **capture_ropes(state),
         **capture_jumppads(state),
+        **capture_megas(state),
+        **capture_support(state),
         **capture_moneybags(state),
         **capture_critters(state),
         **capture_freed(state),
@@ -2365,6 +2403,8 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_hits(state, snapshot)
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
+    restore_megas(state, snapshot)
+    restore_support(state, snapshot.support)
     restore_moneybags(state, snapshot)
     restore_critters(state, snapshot)
     restore_freed(state, snapshot)

@@ -60,6 +60,7 @@ from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import CELL_PX, Level
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
+from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
@@ -926,7 +927,13 @@ def render_tiles(
                     lorock_draw_sprites(
                         level,
                         state,
-                        revive_draw_sprites(level, state, pad_draw_sprites(level, state)),
+                        revive_draw_sprites(
+                            level,
+                            state,
+                            mega_draw_sprites(
+                                level, state, pad_draw_sprites(level, state), cam_y
+                            ),
+                        ),
                     ),
                     state,
                 ),

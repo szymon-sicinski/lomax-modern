@@ -463,6 +463,7 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Revi": ("EINS",),
     "Loro": ("HAT",),  # the four STAR satellites are not drawn [H]
     "Thie": ("STAY",),
+    "Mega": ("MAIN",),  # S0-05, §2.39.g: the static pose; the live platform replaces it
 }
 
 #: Names not drawn as a sprite at their placement, with the reason (§2.12.b).
@@ -631,7 +632,7 @@ def resolve_placed_sprites(
     for index, entry in enumerate(entries):
         prefix = (entry.name or "")[:4]
         spawned = prefix == "Pots" or (
-            prefix == "Henc" and entry.flags & GENERATOR_SPAWNED_FLAG
+            prefix in ("Henc", "Mega") and entry.flags & GENERATOR_SPAWNED_FLAG
         )
         reason = GENERATOR_SPAWNED_REASON if spawned else PLACEMENT_HIDDEN.get(prefix)
         if reason is not None:
@@ -672,6 +673,85 @@ def resolve_placed_sprites(
         missing=tuple(missing),
     )
     return tuple(placed), report
+
+
+@dataclass(frozen=True)
+class MegaLayer:
+    """One layer of a ``Mega`` pose: top-left offset from the entity origin (0, 0), the
+    pixels (palette indices, 0 transparent) and **its own chunk's** palette slot."""
+
+    dx: int
+    dy: int
+    width: int
+    height: int
+    indices: tuple[int, ...]
+    palette_slot: int
+
+
+@dataclass(frozen=True)
+class MegaArt:
+    """What a ``Mega`` placement draws and claims with (§2.39.g, resolved at load).
+
+    ``box`` is ``MAIN``'s clip box (left, top, right, bottom); ``main`` / ``part`` are all
+    layers of pose 0 of ``MAIN`` / ``PART`` (base layer first); ``part`` is ``()`` when the
+    record has no ``PART`` clip.  ``w_a`` is the record's ``W_A`` word (wobble/flag rules).
+    """
+
+    box: tuple[int, int, int, int]
+    main: tuple[MegaLayer, ...]
+    part: tuple[MegaLayer, ...]
+    w_a: int
+
+
+def _mega_layers(anim, sprites) -> tuple[MegaLayer, ...] | None:
+    """All layers of pose 0 of ``anim``, each with its own slot; ``None`` if one is missing."""
+    if anim is None or not anim.frames:
+        return None
+    kfs = _pose_groups(anim.frames)[0]
+    layers = []
+    for kf in kfs:
+        layer = _keyframe_layer(sprites, kf)
+        if layer is None:
+            return None
+        layers.append((*layer, _keyframe_slot(sprites, kf)))
+    layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+    return tuple(
+        MegaLayer(dx, dy, px.width, px.height, tuple(px.indices), slot)
+        for dx, dy, px, slot in layers
+    )
+
+
+def resolve_mega_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, MegaArt]:
+    """Per ``Mega`` placement index: the :class:`MegaArt` (S0-05).
+
+    A placement whose record, ``MAIN`` clip, ``MAIN`` box or ``MAIN`` pixels do not resolve
+    is left out (the platform is not created, nothing is invented); a missing or unresolved
+    ``PART`` only means no column.
+    """
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, MegaArt] = {}
+    for index, entry in enumerate(entries):
+        if (entry.name or "")[:4] != "Mega":
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+
+        def clip(tag: str, record=record):
+            return next(
+                (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
+            )
+
+        main_anim = clip("MAIN")
+        main = _mega_layers(main_anim, sprites)
+        if main is None or main_anim is None:
+            continue
+        part = _mega_layers(clip("PART"), sprites) or ()
+        out[index] = MegaArt(main_anim.box, main, part, record.flags)  # flags = W_A
+    return out
 
 
 #: ``PAD`` has nine poses (FL18, §2.15.f, [M]).
@@ -1372,6 +1452,11 @@ class Level:
     placement_report: PlacementSpriteReport | None = None
     #: FL18: ``Jumppad`` placement index -> per-pose layers of ``PAD`` (empty when unresolved).
     pad_poses: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = field(default_factory=dict)
+    #: S0-05: ``Mega`` placement index -> :class:`MegaArt` (empty when none resolves).
+    mega_art: dict[int, MegaArt] = field(default_factory=dict)
+    #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
+    #: without a sibling ``LOMAX.EXE``.  Never written or cached.
+    sine_table: tuple[int, ...] | None = None
     #: FL81: per ``Revive`` ordinal (file order), ``{"EINS": layers, "ZWEI": layers}``.
     revive_poses: dict[int, dict[str, tuple[PlacedSprite, ...]]] = field(default_factory=dict)
     #: The HUD sprites decoded from ``MAIN.WLD`` (:mod:`lomax_modern.engine.hud`);
@@ -1730,6 +1815,20 @@ def _resolve_parallax(
     return tuple(out)
 
 
+def _load_sine_table(world_path: Path) -> tuple[int, ...] | None:
+    """The path table from ``<world path>.parent.parent / LOMAX.EXE``, or ``None``."""
+    from ..exe_tables import ExeLayoutError, read_sine_table
+    from ..install import _child
+
+    exe = _child(world_path.parent.parent, "LOMAX.EXE")
+    if exe is None or not exe.is_file():
+        return None
+    try:
+        return read_sine_table(exe)
+    except (ExeLayoutError, OSError):
+        return None
+
+
 def load_level(
     path: str | Path,
     *,
@@ -1787,6 +1886,7 @@ def load_level(
     placed, placement_report = resolve_placed_sprites(world, gnmy)
     pad_poses = resolve_pad_poses(world, gnmy)
     revive_poses = resolve_revive_poses(world, gnmy)
+    mega_art = resolve_mega_art(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
     cset_font, puff_clip = load_text_box_clips(source.parent / "MAIN.WLD")
     stand_poses = clips.get(PLAYER_STAND_ANIM, ())
@@ -1808,6 +1908,8 @@ def load_level(
         placed_sprites=placed,
         placement_report=placement_report,
         pad_poses=pad_poses,
+        mega_art=mega_art,
+        sine_table=_load_sine_table(source) if mega_art else None,
         revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),

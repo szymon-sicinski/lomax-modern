@@ -35,6 +35,8 @@ __all__ = [
     "SECTION_ENTRY_COUNT",
     "SECTION_ENTRY_STRIDE",
     "SECTION_TABLE_VA",
+    "SINE_TABLE_COUNT",
+    "SINE_TABLE_VA",
     "WORLD_NAME_COUNT",
     "WORLD_NAME_TABLE_VA",
     "WORLD_SUFFIX",
@@ -42,7 +44,11 @@ __all__ = [
     "SectionEntry",
     "SectionTable",
     "read_section_table",
+    "read_sine_table",
 ]
+
+SINE_TABLE_VA = 0x4639C0  # the Mega platform's path table (§2.39.h)
+SINE_TABLE_COUNT = 1024  # little-endian s16 entries
 
 SECTION_TABLE_VA = 0x466450  # entry table, 24 entries
 SECTION_ENTRY_STRIDE = 24
@@ -240,3 +246,52 @@ def read_section_table(exe_path: str | os.PathLike[str]) -> SectionTable:
         entries.append(SectionEntry(mask, loader, world_index, tuple(sublevels)))
 
     return SectionTable(tuple(names), tuple(entries))
+
+
+def _section_regions(data: bytes) -> list[_Region]:
+    """The PE section regions (VA, raw size, raw pointer) of ``data``."""
+    if len(data) < 2 or data[0:2] != b"MZ":
+        raise ExeLayoutError("MZ signature: the file does not start with MZ")
+    (e_lfanew,) = _unpack("<I", data, DOS_E_LFANEW, "PE signature", "e_lfanew")
+    if e_lfanew < 0x40 or data[e_lfanew : e_lfanew + 4] != b"PE\0\0":
+        raise ExeLayoutError(f"PE signature: no PE signature at offset {e_lfanew}")
+    pe = e_lfanew
+    (machine,) = _unpack("<H", data, pe + 4, "PE header", "COFF header")
+    (n_sections,) = _unpack("<H", data, pe + 6, "PE header", "COFF header")
+    (opt_size,) = _unpack("<H", data, pe + 20, "PE header", "COFF header")
+    if machine != COFF_MACHINE_I386 or n_sections == 0:
+        raise ExeLayoutError("PE header: not an i386 image with sections")
+    opt = pe + 24
+    if opt_size < 32 or opt + opt_size > len(data):
+        raise ExeLayoutError("PE header: the optional header is cut off or too small")
+    (magic,) = _unpack("<H", data, opt, "PE header", "optional header")
+    if magic != PE32_OPTIONAL_MAGIC:
+        raise ExeLayoutError(f"PE32 optional header: magic {magic:#x}")
+    (image_base,) = _unpack("<I", data, opt + 28, "PE header", "optional header")
+    regions: list[_Region] = []
+    first = opt + opt_size
+    for i in range(n_sections):
+        base = first + i * _SECTION_HEADER_SIZE
+        _vsize, rva, raw_size, raw_ptr = _unpack(
+            "<IIII", data, base + 8, "PE header", f"section header {i}"
+        )
+        regions.append(_Region(image_base + rva, raw_size, raw_ptr))
+    return regions
+
+
+def read_sine_table(exe_path: str | os.PathLike[str]) -> tuple[int, ...]:
+    """The 1024 ``s16`` path table at :data:`SINE_TABLE_VA` (§2.39.h), read at run time.
+
+    Nothing is cached or written; a range outside every section's raw bytes raises
+    :class:`ExeLayoutError`.
+    """
+    with open(os.fspath(exe_path), "rb") as handle:
+        data = handle.read()
+    regions = _section_regions(data)
+    where = _map_range(regions, data, SINE_TABLE_VA, 2 * SINE_TABLE_COUNT)
+    if where is None:
+        raise ExeLayoutError(
+            f"table range: the {SINE_TABLE_COUNT}-entry s16 table at {SINE_TABLE_VA:#010x}"
+            " is outside every section's raw bytes"
+        )
+    return struct.unpack_from(f"<{SINE_TABLE_COUNT}h", data, where[0])
