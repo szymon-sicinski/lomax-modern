@@ -72,7 +72,7 @@ def run(args: argparse.Namespace) -> int:
         from . import core
 
         try:
-            settings = core.startup_settings(
+            settings, via = core.startup_detection(
                 core.load_launcher(config_path),
                 game_dir=args.game_dir,
                 cd_image=args.cd_image,
@@ -80,7 +80,7 @@ def run(args: argparse.Namespace) -> int:
         except ConfigError as exc:
             print(f"launcher: {exc}", file=sys.stderr)
             return 2
-        report = core.build_report(settings, os.environ)
+        report = core.build_report(settings, os.environ, found_via=via)
         print(core.copy_text(report, platform_string=platform.platform()))
         return 0 if report.install.ok else 1
 

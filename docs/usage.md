@@ -325,8 +325,7 @@ lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` 
 lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
 ```
 
-It finds the game folder (saved value, `$LOMAX_GAME_DIR`, a few usual places),
-checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
+It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
 they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
 and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
@@ -337,6 +336,20 @@ and `filter` (`nearest` or `sharp`), plus `debug_lives`, `debug_helmet`, `debug_
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
+
+#### Where it looks for the game folder
+
+It takes the first of these that exists and has `WORLDS/` (and `SFX/` for sound):
+
+1. the folder saved in the config;
+2. `$LOMAX_GAME_DIR`;
+3. `~/Games/`, then your home folder `~/`, each with the names `LOMAX`, `Lomax` and `The Adventures of Lomax`;
+4. on Windows only: the Steam library `C:/Program Files (x86)/Steam/steamapps/common`, `C:/GOG Games` and `C:/Program Files (x86)/GOG Galaxy/Games`, each with those three names.
+
+`--game-dir` overrides all of them. The detection report and the folder line in the
+window say which one matched ("found via ..."); `launcher --report` prints the same on
+its `Install:` line. To change it, choose another folder in the window, or unset or
+clear `LOMAX_GAME_DIR`. The launcher never writes into the game folder.
 
 ### Precedence
 
