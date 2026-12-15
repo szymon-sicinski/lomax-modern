@@ -1116,7 +1116,8 @@ The hero tick function starts at `0x40FB70` [V].
   → `0x52C558` = floor y, `0x52C574` = kind, `0x52C5B0` = mirror, `0x46AB40` =
   material (`0x410C66`–`0x410C8D`). An object platform's top (`0x52C704`,
   `0x4E20` = none, set at `0x40EF16`) replaces the floor when it is higher
-  (`0x410CE8`–`0x410D27`) [V].
+  (`0x410CE8`–`0x410D27`) [V]; the exact four-way rule (also the one-way case where
+  a tile floor above the previous feet loses to the platform's "none") is §2.39.e.
 - **Landing** (airborne bit `0x1` of `0x49C4C4` set, jump gravity-lock `0x59E764`
   = 0, death timer `0x59C708` = 0; `0x410D3D`–`0x410D5F`) [V]:
   1. if `prev_floor` is `0x4E20` it is replaced by the current floor
@@ -1136,9 +1137,10 @@ The hero tick function starts at `0x40FB70` [V].
 - **Staying grounded** (`0x410F09`–`0x410F5E`): with `d = |y − floor|`, the hero
   stays on the ground if `d ≤ 18` when `0x52C704` ≠ 0, or if `d < 3` when it is 0;
   otherwise it becomes airborne (`y += 2`, floor = `0x4E20`). [V] for the
-  comparisons; which branch applies in ordinary play is [H] (`0x52C704` holds
-  `0x4E20` when there is no platform, which is non-zero, so the 18 px tolerance is
-  the likely one).
+  comparisons **and for the branch**: `0x52C704` is reset to `0x4E20` at the start of
+  every tick (`0x40EF16`) and only a platform surface of exactly 0 could make it 0, so the
+  **18 px tolerance is the ordinary one** and the `d < 3` branch does not run in play
+  (S0-04, §2.39.e; it was `[H]`).
 - What the hero does while **standing on a steep (kind 2) slope** (code from
   `0x410F63`, using `prev_kind` and extra probes at `x ± 1`) was **not traced**
   [H]; named in Q43. The horizontal rule on kind 2 is the table row 3/7 (§2.17.d, §2.26.b, FL39); the extra probes of `0x410F63` remain untraced (Q74(b)).
@@ -1984,7 +1986,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 - **Contact tests [V].** `0x414390` — the hero's box overlaps the entity's box
   (same plane, no death in progress). `0x413510` — the entity is a
   **platform**: the hero lands on its top and `0x59C744` := the entity
-  (`0x41368F`). `0x413E40` — the entity is **hit**: true if `+0x58` has
+  (`0x41368F`; the whole claim, the carry and the hero's side are §2.39). `0x413E40` — the entity is **hit**: true if `+0x58` has
   `0x20000` (set by a projectile through `0x414130`, `0x41423F`), or it has
   `0x10000` and the hero's current clip is `SPIN` or `TUMB`
   (`0x413E97`–`0x413EA3`) and the boxes overlap. Plan 47 revision 3 (D7)
@@ -2265,7 +2267,7 @@ python3 -I arith.py                                            # hop arc, cycle 
   probe, the hero globals, and — for `0x4146A0` — other entities whose update
   pointer equals the caller's. No call reaches another enemy's update. The only
   path of a shared utility that depends on other objects is `0x414510`'s
-  entity-wall branch `0x4145D0` (entities with flag `0x800000`), taken only
+  entity-wall branch `0x4145D0` (entities with flag `0x800000`; read in full in §2.39.i), taken only
   while `0x4777D0` ≠ 0; its setters are `0x41F8E0` (`Pile`, 23) and `0x4210D3`
   (`Wall`, 28), cleared at `0x40EED5` and `0x4210F9`, written at `0x40FA73`
   [V]; neither name is placed in L1 (§2.12.b's 15 names) [derived], so in L1
@@ -7122,7 +7124,7 @@ Maintainer playtest 2026-12-08: "The Thief now does not attack me at all." FIX-N
    - **no floor** (`0x4E20`), or
    - the **slope class `0x52C4C8` = 2** (steep, shape 2), or
    - **\|floor − y\| ≥ 0x10 (16)** — compared with the **thief's own y**, not with the previous sample (`0x414573`–`0x414580`: `cmp eax, 0x10; jge`).
-3. After the loop, only if `0x4777D0` ≠ 0 the entity-platform test `0x4145D0` runs (not evaluated here; the engine omits it as for the `Henchlemming`, §2.13.e) **[H]**. Otherwise 0.
+3. After the loop, only if `0x4777D0` ≠ 0 the **entity-wall** test `0x4145D0` runs (S0-04, §2.39.i: it blocks an enemy against `Pile`/`Wall` entities; it is not a platform test, and `Pile`/`Wall` are not placed in 0.0–0.2, so it is dead there) **[V]**; the engine omits it as for the `Henchlemming`, §2.13.e. Otherwise 0.
 
 **Shape 1 (the L1 half-slope, 8 px per 16 px) is not exempt**: it only passes while the floor 48 px ahead stays within 15 px of the thief's y, i.e. a gradient of 0.5 is "a ledge" as soon as 32 px of it lie ahead (32 × 0.5 = 16). The hero is not the comparison: its teeter probe `0x413940` uses a 10 px drop at x ± 7 (§2.33), a different routine. A flat run in front of a half-slope trips the look-ahead as soon as the 48-px window reaches a floor 16 px away from the thief's y (L1: 2048 for the left ramp, 16 px before the ramp's midpoint) [M].
 
@@ -7169,7 +7171,7 @@ The wobble at x ≈ 2090 is the **+x band 2048–2097**: a thief thrown −x lan
 
 - **Answer:** the `Thief` attacks a hero who is close (within about 100 px and roughly level) whether or not he carries coins; **it only takes (flings) coins from a hero who has some**. With 0 coins it still lunges and clings for 30 ticks, flings nothing and lets go. Then it can look passive, because the look-ahead of the original also refuses to walk it down or up a 0.5 half-slope whose second half lies within 48 px (§2.36.c) and the notice radius is 100 px.
 - **No correction of §2.30 is needed.** If the maintainer wants the `Thief` to "attack more" than the original, that is a design change (e.g. a larger notice radius or an exempt look-ahead on shape-1 floors), not a fidelity fix; it must be labelled as a deviation.
-- **Open (Q87):** (a) the recording `thief_no_attack.webm` was not seen by this card; it fits the §2.36.d outcome only by the builder's reading. (b) `0x4777D0` / `0x4145D0` (entity platforms in the look-ahead) not evaluated for L1 **[H]**. (c) The mirror bit during an evade is re-derived from `vx` at the end of each update (`0x414750`), so the facing used by the probe on the next probe tick depends on the exact tick phase of `0x52C564`; the engine uses `state.tick_count` for it and the first-tick alignment of the two counters is **[H]**. A mismatch would shift *when* a band is sampled, not which bands exist.
+- **Open (Q87):** (a) the recording `thief_no_attack.webm` was not seen by this card; it fits the §2.36.d outcome only by the builder's reading. (b) *answered by S0-04 (§2.39.i):* `0x4145D0` is an entity-**wall** test (flag `0x800000`: `Pile`, `Wall`) and `0x4777D0` is set only by those two handlers, so the look-ahead branch is dead in L1 **[V]**. (c) The mirror bit during an evade is re-derived from `vx` at the end of each update (`0x414750`), so the facing used by the probe on the next probe tick depends on the exact tick phase of `0x52C564`; the engine uses `state.tick_count` for it and the first-tick alignment of the two counters is **[H]**. A mismatch would shift *when* a band is sampled, not which bands exist.
 
 #### §2.36.f Builder list [derived]
 
@@ -7956,3 +7958,222 @@ The task of this card asked for one list "for S0-02"; the chain table of roadmap
 #### §2.38.j What stays open
 
 Q91: (a) the camera during the exit run and the walk-in (left of the plane, right of its end); (b) the hero clip during the forced run; (c) the colour of the `0x405990` fill and which dissolve-mask value is the key (shared with §2.20.d); (d) the original's ceiling collision above the `Finish`; (e) the bonus look and `BONUS`'s own flow (not built); (f) whether the banner's first own update runs in its creation tick; (g) the exact tick of the hero's vertical integration relative to the entity phase (`0x40EF1F` vs `0x410BED`), which moves the rise by about ±2 ticks; (h) a recording of one `Exit` (L1 is the only level that can be played today; 0.1 once S0-02 lands) would confirm the 94-tick run, the dissolve and the skid. See [`research/05-open-questions.md`](research/05-open-questions.md) Q91.
+
+
+### 2.39 The `Mega platform` and the hero ⇄ object foundation: standing on, being carried by, walking and jumping off (2026-12-15, S0-04)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md), card S0-04; the C5 foundation of [`roadmap/50`](roadmap/50-first-world-estimate.md) §5.1–5.2) by a read-only `objdump` pass over `LOMAX.EXE` (listing written outside the repository; line reader over `0x429A90`–`0x429F54` (the handler), `0x413430`–`0x413934` (the shared tests), `0x40EE50`–`0x40F03F` (the object pass), `0x410C40`–`0x4111A0` (the hero's floor choice), `0x4145D0`–`0x414699`, `0x4126A0`–`0x4127F4`, `0x412B50`–`0x412C47`, `0x41524C`–`0x4152D6`). Grades as in §2.9.a: **[V]** an instruction carries it, **[M]** measured by running something, **[H]** a guess, **[derived]** arithmetic on graded numbers. **New here: [M] also covers the original instructions *executed by an x86 emulator*** (Unicorn; the EXE mapped from the user's install; the only glue is a synthetic hero, placement and clip box): the handler's init `0x429A90`, update `0x429BB0` and the two shared routines `0x4134D0` / `0x413510` ran as they are. The emulator is not the game: nothing below was observed in a running `LOMAX.EXE` or in `play` (§2.39.k).
+
+**Reproduce** (scratch scripts outside the repository, kept in `artifacts/s0-04/`, not committed; they read the EXE only at run time):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/s004/dis.txt
+python3 -I r.py 429a90 429f54                     # address-range reader over dis.txt (add | grep call for the call list)
+python3 -I callers.py 413510 4136b0 4134d0 4131c0 4145d0   # call sites -> enclosing function (int3-padded starts)
+python3 -I owners.py 429bc8 41e928 …              # owning handler by the table ranges (names 0x464650, handlers 0x4647B8)
+env PYTHONPATH=src python3 meas3.py ; python3 meas5.py ; python3 meas6.py   # NMY records, clip words, placements, sprite sizes
+python3 -I tab.py                                 # the table at 0x4639C0 (file offset 0x623C0): shape, symmetry, deviation
+python3 -I sim.py ; python3 -I sim3.py            # the port of 0x429BB0 and the known answers of §2.39.h
+python3 -I emu_run.py ; python3 -I emu_claim.py   # the real code under Unicorn: 20 scenarios vs the port; 29 claim cases
+```
+
+#### §2.39.a Verdict
+
+1. **The hero stands on an object through one shared routine, `0x413510`, not through the Mega platform.** 14 handlers call it directly and 5 more only through the wrapper `0x4134D0` (§2.39.b). It is a **top-only, one-way surface test**: it never blocks the hero from the side, from below or on the head. The Mega handler's only calls are `0x416140` (set clip), `0x413510`, `0x4134D0` and `0x40C270` (draw) [V by a scan of `0x429A90`–`0x429F54`], so **a Mega platform neither pushes the hero nor bumps his head**: he passes through it from below and from the sides.
+2. **The foundation is separable.** §2.39.b–§2.39.f contain no Mega-specific fact. The Mega platform (§2.39.g–§2.39.h) only supplies an `x`, a `y`, a clip box and a per-tick velocity to it. Later platform families reuse §2.39.b–§2.39.f as they are.
+3. **What the hero inherits is position, not velocity.** While the platform is the hero's *rider platform* (`0x59C744`) the hero's `x` is moved by the platform's own `dx` each tick **before the hero's tick**; his `y` follows through the ordinary ground-follow (snap to the surface within 18 px). There is **no velocity inheritance** on a jump or a walk-off: the only read of an object's velocity in the hero's own tick is the slope term at `0x410CAF` (§2.39.e); `0x4131C0` (not used by the Mega platform) does copy a pushed object's speed into the hero's `vx` (`0x413447`–`0x413470`).
+4. **The `Mega platform`** is one entity type with two movement modes chosen by placement flag `0x4`: a *path* mode (a sine-table offset on `x` and/or `y`; started by the hero's touch, or free-running) and a *sink* mode (moves down at `p3 · 655 / 65536` px per tick while ridden, optionally back up when released). Clip `MAIN` (one pose, static). A second clip `PART` is a column piece drawn below it every `p4` px.
+5. **Corrections** (§2.39.i): `0x4145D0` is an *entity-wall* test of the enemies' look-ahead against `Pile`/`Wall`, not an entity-platform test (§2.36.e / Q87 b); the ground-follow tolerance is **18 px in ordinary play** (§2.9.b had the branch `[H]`); the platform-versus-tile floor choice has an exact rule.
+6. **Builder list** (§2.39.j): one card, S0-05.
+
+#### §2.39.b The shared hero ⇄ object routines [V]
+
+Entity fields used: `+0x3C`/`+0x40` integer x/y, `+0x44`/`+0x48` the 16.16 x/y (fraction low word, integer high word at `+0x46`/`+0x4A`), `+0x4C`/`+0x50` vx/vy (16.16), `+0x5E` plane, `+0x08` the current clip, whose **box** is the four `s16` at clip `+0x10` (left, top, right, bottom, relative to the entity origin; the four on-disk words after the clip's rate word, copied to clip `+0x10`…`+0x16` by `0x41528D`–`0x4152AE`; §2.6.2 / §2.13.e). The spawn pass leaves `+0x44`, `+0x48`, `+0x4C`, `+0x50` = 0 and `+0x46`/`+0x4A` = x/y (`0x41279B`–`0x4127B1`).
+
+| Routine | Role | Callers (handler by the table ranges; four-letter name-table prefix, index) |
+|---|---|---|
+| **`0x413510(entity, cb)`** | **top surface**: the claim of §2.39.d (one-way, carries x) | `Frag` 19, `Supe` 27, `Coff` 33, `Tonn` 50 (2 sites), `Mone` 57, `Viss` 58, `Sees` 60, `Loos` 62, **`Mega` 64**, `Trir` 65, `Jump` 68, `Mast` 71, `Boot` 80, `Kipp` 82 (2 sites) |
+| `0x4134D0(entity, cb, x, y)` | move-to-target wrapper: `vx := (x − entity.x) << 16`, `vy := (y − entity.y) << 16`, then `0x413510` (`0x4134D0`–`0x413504`) | `Rota` 21, `Skyl` 36, `Whal` 43, `Flow` 45, `Swin` 46, **`Mega` 64** |
+| `0x4136B0(entity, cb)` | a second top-surface test with a **box and a side/under branch** (it sets `0x59F1FC`, `0x46AB5C` and hero state `0x200000` at `0x4138E4`–`0x413908`) | `Fall` 61 only (`0x429497`) |
+| `0x4131C0(entity, a1, a2)` | a **solid box**: side block / push (sets `0x59F1FC`, `0x46AB5C`, state `0x200000`) and, with `a2 ≠ 0` and the hero's head inside the box's bottom band, `vy := max(vy, +1.0)` (`0x4132D3`–`0x4132F1`; meaning [H]) | `Spit` 20, `Pile` 23, `Wall` 28, `Tonn` 50, `Fall` 61 (2 sites) |
+
+`0x4136B0` and `0x4131C0` are **not used by the Mega platform** and are recorded here only structurally (their meaning is for the tree card, S0-06, §2.40: `Fall` is the "Falling tree"); `0x413510`'s cb argument is a surface-height callback `cb(entity, hero_x − entity.x)` (the `Jumppad` passes `0x433F20`, §2.15.f; the Mega platform passes 0).
+
+#### §2.39.c The per-tick setup and the order [V]
+
+Per logic tick: spawn `0x412450` → **`0x40EE50`** (setup, then every entity's update in slot order) → the hero `0x40FB70` (§2.13.f "Tick order"). `0x40EE50` (`0x40EED1`–`0x40EF3F`):
+
+| Step | Write | VA |
+|---|---|---|
+| 1 | `0x4777D0 := 0` when `0x52C564 & 0x3F == 0` (every 64th tick; §2.39.i) | `0x40EED1`–`0x40EED5` |
+| 2 | `0x59C750 := 0x52C704` — **last tick's surface** (a word; `0x4E20` if none) | `0x40EEDF`–`0x40EEEB` |
+| 3 | `0x52C6CC := hero y` (`0x59F240`, the integer feet y at the start of the tick) | `0x40EEF2`–`0x40EEF8` |
+| 4 | `0x59E940 := 0x59F1FC; 0x59F1FC := 0` — the pushed-object pointer of last tick is kept, this tick's is cleared (movement row 8 reads `0x59F1FC`, §2.17.d) | `0x40EEFF`–`0x40EF0C` |
+| 5 | `0x52C704 := 0x4E20` — **no surface this tick** | `0x40EF16` |
+| 6 | `0x59C710 :=` high word of (`Y` + `vy`) + slope kind `0x52C574` + 1 — the **predicted feet y** (`Y` = `0x59F248`, `vy` = `0x59F250`) | `0x40EF1F`–`0x40EF3F` |
+| 7 | the entity loop over the three slot banks (masks `0x52C5A0` slots 0–31, `0x59E768` slots 33–, `0x59F1F8` slots 66–): an entity is updated when `+0x58 & 0x4000000`, **or** when the pause flag `0x52C5F8` is 0 **and** hero state `& 0x4000080` is 0 **and** `+0x58 & 0x2` is 0 | `0x40EE6B`–`0x40EE83`, `0x40EF62`–`0x40EF84` |
+
+So (a) every platform moves and claims **before** the hero's tick reads the result; (b) **platforms stand still** while the game is paused or the hero has state `0x80` or `0x4000000` (names [H], Q92 b); (c) among platforms with equal surfaces the **lower slot wins** (the claim needs a strictly smaller surface, §2.39.d step 10). Slot order is the spawn order (first free bit, `0x4126A0`).
+
+**Globals** [V]: `0x52C704` s16 best surface this tick (`0x4E20` none; written only by `0x413510` at `0x413682` and `0x4136B0` at `0x413856`); `0x59C744` pointer — the **rider platform**, the one the hero was standing on (set `0x41368F`, `0x413863`, `0x411055`; cleared `0x410D0E`, level reset `0x40FAA8`); `0x59C750` last tick's surface; `0x52C6CC` hero y at tick start; `0x59C710` predicted feet y (for the rider: forced to the new surface, `0x4135DD`); hero state `0x49C4C4` (`0x1` airborne, `0x200` water, `0x20000` the `HELI` row of §2.17.c); death timer `0x59C708`; jump lockout `0x59E764`; hero plane `0x59F25E`.
+
+#### §2.39.d The claim `0x413510(entity, cb)` step by step [V; M by emulation]
+
+`B` = the entity's current clip box (left, top, right, bottom); `rider` = (`entity == 0x59C744`).
+
+1. `relx := hero_x − entity.x` (word; `0x59F23C − +0x3C`), taken **before** the platform moves (`0x413532`–`0x41353B`).
+2. x: if `+0x4C` ≠ 1: `+0x44 += vx; +0x3C := +0x46` (`0x413540`–`0x41354F`). (`vx = 1` is a frozen-x sentinel; no writer found, [H].)
+3. `prev_top := rider ? 0x59C750 : (y_before_move + B.top)` (`0x41354F`–`0x413566`).
+4. y: `+0x48 += vy (+0x50); +0x40 := +0x4A`; `top := y_new + B.top` (`0x41356A`–`0x413584`).
+5. **Refuse** (return 0) while hero state has `0x20000` (`0x413587`), the death timer `0x59C708` ≠ 0 (`0x413597`), or the hero's plane ≠ the entity's `+0x5E` (`0x4135A4`–`0x4135AE`).
+6. `top += cb(entity, relx)` and, for a non-rider only, `prev_top += cb(…)` (`0x4135B4`–`0x4135CE`).
+7. **Carry.** If `rider`: `0x59C710 := top`, and the hero's x := `entity.x + relx` — the integer `0x59F23C` and the 16.16 high word `0x59F246`; the fraction `0x59F244` is kept (`0x4135D5`–`0x4135EC`). That is "hero x moves by the platform's dx". It happens after the three refusals of step 5 and **before** steps 8–13, so a rider is carried even on a tick whose claim then fails.
+8. **Rising gate.** `v := (hero airborne and lockout 0x59E764 ≠ 0) ? 0 : hero vy` (`0x4135F1`–`0x413609`). Refuse if `min(entity vy, 0) − 1.0 > v` (`0x41360F`–`0x413623`): a hero rising faster than 1 px/tick relative to the platform passes up through it.
+9. **x window.** Refuse unless `entity.x + B.left < hero_x < entity.x + B.right` — both strict; `hero_x` is the feet origin `0x59F23C` (`0x413625`–`0x41364D`). The hero's own width is not used.
+10. **Best surface.** Refuse unless `top < 0x52C704` (`0x41364F`): the lowest `y` wins, a tie goes to the earlier slot.
+11. **One-way.** Refuse if `0x52C6CC > prev_top` (`0x413658`): a hero that started the tick *below* the platform's previous surface cannot be claimed.
+12. **Reached.** Refuse if `0x59C710 < top` (`0x413661`): the predicted feet have not reached the surface (for a rider this holds by step 7).
+13. **Water.** Refuse if hero state `0x200` and `entity vy > 0` (`0x41366A`–`0x413676`).
+14. **Claim.** `0x52C704 := top; 0x59C744 := entity; return 1` (`0x413682`–`0x41368F`).
+
+Nothing else: no horizontal push, no ceiling test, no write to the hero's `y`, `vy` or state.
+
+#### §2.39.e What the hero does with the result [V; derived where marked]
+
+The tile probe has set the tile floor `0x52C558` and slope kind `0x52C574` (§2.9.b). **Floor choice** (`0x410C93`–`0x410D2C`), with `P := 0x52C704` and `rider := 0x59C744`:
+
+1. If `rider ≠ 0`, `P ≥ tile floor` and the tile's slope kind ≠ 0: `prev_y −= max(1, |((rider.vx + hero.vx + rounding) >> 16)|) · kind` (`0x410C97`–`0x410CE4`; a slope term, meaning [H], Q92 d).
+2. **If the tile floor is lower than `P` (greater y): the platform wins** — floor := `P`, slope kind := 0, material := 0 (`0x410CE8`–`0x410CF5`, `0x410D1A`–`0x410D27`). Slope kind 0 selects the flat movement row, and landing spawns no grass/dust (§2.9.a).
+3. Otherwise, if `rider ≠ 0` **and the tile floor is above the hero's previous feet** (`floor < prev_y`: a one-way tile the hero is already below): the platform still "wins" — floor := `P`, which is `0x4E20` (none) when this tick's claim failed (`0x410CF7`–`0x410D0A`, `0x410D1A`).
+4. Otherwise `0x59C744 := 0` and the tile floor stands (`0x410D0E`).
+
+Then the ordinary floor code of §2.9.b with that floor:
+
+- **Landing from above**: the claim needs `y_start ≤ prev_top` and predicted feet ≥ `top` (steps 11–12); the hero tick then lands (`y := floor`, airborne bits cleared, `vy := 0`) by §2.9.b's rules, with `0x59C744` set. Known answers §2.39.f.
+- **Standing / being carried vertically**: grounded, the hero stays on the floor if `|y − floor| ≤ 18` (`0x410F1B`–`0x410F28`) and is snapped `y := floor` (`0x411134`–`0x411139`). **`0x52C704` is `0x4E20` on every tick without a platform and a surface of exactly 0 is the only way it is 0**, so the 18-px branch is the ordinary one and the `< 3` branch of §2.9.b never runs in play [V]. A platform that rises or sinks by ≤ 18 px a tick therefore carries a grounded hero; one that rises faster drops him (airborne, `y += 2`, lockout 0: `0x410F2F`–`0x410F5E`). All Mega steps are ≤ 2 px/tick (§2.39.h) [M].
+- **Walking off** (x leaves the window of step 9, or the platform stops being the best surface): this tick's floor is the tile floor (step 4 above, `0x59C744 := 0`); if it is none or more than 18 px below the feet the hero becomes airborne with `vy` unchanged (0) and falls under gravity; if it is within 18 px he steps down onto it [V code; the behaviour of the ledge teeter on a platform is §2.9.b / §2.33's `0x413941` box rule, ± 8 px].
+- **Jumping off** [claim part M by emulation, the rest derived]: on the jump tick the entity pass runs first, the hero is still grounded (`vy = 0`) and is claimed; the hero tick launches (airborne, `vy := −4.0`, lockout 5 or 10, §2.9) and **`0x59C744` stays set**. During the lockout ticks the hero's y is frozen (§2.9) and the **rider carry of step 7 keeps moving his x by the platform's `dx`**, and the claim still succeeds on a platform that does not rise (the rider's `0x59C710` is forced and `v := 0`; a platform whose surface has moved above his frozen feet fails step 11 and leaves him). On the first entity pass with the lockout at 0 the rider is carried one last time, the claim is refused by the rising gate (`−1.0 > −4.0`), and the hero tick clears `0x59C744` (the tile floor is none or below the feet). **Nothing of the platform's velocity is added to the hero's `vx`/`vy`.** (Measured: rider + lockout + `vy = −4.0` → claimed; non-rider → refused; rider with lockout 0 → refused.)
+- **Head bump**: none from this routine; the hero's ceiling probe `0x413130` reads tile cells only (§2.9.c) [V].
+- **Side push**: none from this routine; the hero's wall probe `0x412F50` reads tile cells only, and `0x59F1FC` (the `PUSH` clip, movement row 8) is written only by `0x4131C0` / `0x4136B0` (§2.39.b), never by `0x413510` [V].
+- **Order against the tile collision** (per tick): entity pass (the platform moves, claim, carry x) → hero tick: input → `vx`, integrate, tile floor probe → floor choice above → landing / staying / snap → wall probe `0x412F50` at the snapped position (`0x411143`–`0x411161`; a hit sets `vx := 0`). So a carry can place the hero against or inside a wall cell; the wall probe then only zeroes `vx` [V order; the consequence is derived, untested].
+
+#### §2.39.f Known answers for the foundation [M by emulation of `0x413510`; values relative to the platform]
+
+Platform at `(x0, y0)`, box `L, T, R`, surface `S = y0 + T`, at rest (`vy = 0`), hero plane = platform plane, no other platform, state 0, death timer 0, `kind = 0`. The hero's integer feet `(hx, hy)` and `vy` are those at the **entity pass** of a tick (so `hy` is the previous tick's end position).
+
+| Case | Claimed |
+|---|---|
+| `hx = x0+L` / `x0+L+1` / `x0+R−1` / `x0+R` | no / **yes** / **yes** / no |
+| standing `hy = S`, `vy = 0` / `hy = S+1` | **yes** / no |
+| falling from `hy = S−8`, `vy = +7.0` (predicted `S`) / `vy = +6.0` (`S−1`) | **yes** / no |
+| `hy = S−1`, `vy` 0 or +0.5 (predicted `S`) / `hy = S−2`, `vy = 0` | **yes** / no |
+| rising at `hy = S`, `vy = −1.0` / `−1.0 − 1/65536` | **yes** / no |
+| rising at `hy = S+1`, `vy = −1.0` (started below the surface) | no |
+| airborne, lockout ≠ 0, `vy = −4.0`, at `hy = S`: non-rider / rider | no (predicted `S−3`) / **yes** |
+| airborne, lockout 0, `vy = −4.0`, at `hy = S`: non-rider / rider | no / no |
+| hero state `0x20000` / death timer 300 / other plane | no / no / no |
+| hero state `0x200`, platform `vy = 0` / platform descending (`vy > 0`, non-rider) | **yes** / no |
+| `0x52C704` already `S−8` / `S` / `S+12` | no / no / **yes** (`0x52C704 := S`) |
+| rider at `hy = S+3` / non-rider at `hy = S+3` | **yes** (predicted forced) / no |
+| a claimed rider, hero x after the tick | `x0_new + relx` (carried by the platform's `dx`) |
+
+(27 emulated cases plus 2 on a moving platform; `emu_claim.py`. The jump/walk-off paragraphs above go beyond what the emulation covers: the hero's own tick was **not** emulated, only `0x413510` and the Mega update with synthetic globals.)
+
+#### §2.39.g The `Mega platform` handler [V; M by emulation]
+
+**Identity.** Name-table index 64 (prefix `Mega`, the data spells it `Mega Platform` in 0.1/0.2 and `Mega platform` elsewhere); handler `0x429A90`, update `0x429BB0` (`+0x18`), optional draw `0x429ED0` (`+0x1C`). Three `NMY` records carry the name in `MEDIEVAL.WLD` [M]: **record 23** `Mega Platform` (`W_A` `0x53`: `K` = 5 placement params, 3 flag bits; clips `MAIN`, `PART`) — the only one placed in section 0 — and records 47 and 48 `Mega platform` (`W_A` `0x55`: 5 params, 5 flag bits; clip `MAIN` only), not placed in 0.0–0.2.
+
+**Params and flags.** Placement params are the `K` words from node `+0x1A` (§2.5): **p0 `+0x1A`, p1 `+0x1C`, p2 `+0x1E`, p3 `+0x20`, p4 `+0x22`** (0-based, as §2.11.c; §2.12.b's prose is 1-based). Flags are node `+0x10`.
+
+| Entity field | Init value | Meaning | VA |
+|---|---|---|---|
+| `+0x08` | clip `MAIN` (`0x416140`, tag `0x4D41494E`) | the box of §2.39.b is `MAIN`'s | `0x429A97`–`0x429AA4` |
+| `+0x80` | 0 | x phase (table index; 1024 per turn) | `0x429AB0` |
+| `+0x84` | p2 (s16) | x phase step per tick | `0x429ABA`–`0x429AC4` |
+| `+0x88` | p0 (s16) | x amplitude (displacement = `trunc(T[phase] · p0 / 32768)`, so ± p0 / 2 with the real table) | `0x429AC4`–`0x429AD2` |
+| `+0x8C` | 0 | y phase | `0x429AC8` |
+| `+0x90` | p3 (s16) | y phase step per tick **and, in sink mode, the sink speed** | `0x429ADB`–`0x429ADF` |
+| `+0x94` | p1 (s16) | y amplitude | `0x429AE8`–`0x429AEC` |
+| `+0x98` / `+0x9C` | entity x / y | the path origin (the placement's x, y) | `0x429AD8`–`0x429AFA` |
+| `+0xA0` | `!(flags & 1)`, then 0 if `flags & 4` | **running** (free-running path) | `0x429B00`–`0x429B33` |
+| `+0xA4` | `flags & 2`, then 0 if running | **once**: stop at the end of a half turn / rise back when released | `0x429B0D`–`0x429B14`, `0x429B3D`–`0x429B47` |
+| `+0xA8` | `flags & 4` | **sink mode** | `0x429B1A`–`0x429B21` |
+| `+0xAC` | p4 (s16) | column spacing (px); `> 0` also installs the draw `0x429ED0` | `0x429B27`–`0x429B2B`, `0x429B98`–`0x429B9C` |
+| `+0xB0` | `1` if the record's `W_A & 0xF ≥ 4` and `flags & 8` | **wobble** (never set in section 0: record 23 has `W_A & 0xF` = 3) | `0x429B51`–`0x429B6D` |
+| `+0xB4` | 0 | wobble counter | `0x429B77` |
+| `+0x58` | `\|= 0x400000` if `W_A & 0xF ≥ 5` and `flags & 0x10` | a renderer flag (read at `0x40634D`); meaning [H], Q92 c; no physics reads it | `0x429B81`–`0x429B91` |
+
+Consequences of the init [V]: flag `0x1` = "wait for the hero"; flag `0x2` is **only effective together with `0x1` or `0x4`** (with neither it is cleared, so a free-running platform never stops); flag `0x4` selects sink mode and overrides `0x1`. `+0x62` (the spawn/despawn field, flags bits 8–9) and the other generic flag bits are untouched by the init (§2.12.a, §2.13.f): the wake window is the generic one, not the handler's. The handler never reads the camera.
+
+**Update `0x429BB0`, sink mode (`+0xA8` ≠ 0)** [V; M]:
+1. `0x413510(self, 0)` — applies **last tick's** `vy` and tests the hero (`0x429BC8`).
+2. If it returned 1 (the hero rides it): `vy := p3 · 655` (`0x429BD4`–`0x429BE9`: `655 = 65536/100` rounded; **px/tick = p3 · 0.0100…**; p3 = 50 → 32,750 / 65,536 = 0.49973 px/tick).
+3. Else if `+0xA4` (flag 2) and `y > origin y`: `vy := −p3 · 655` (rises back, `0x429BF2`–`0x429C20`); else `vy := 0`. (`y` is the integer; the 16.16 fraction keeps what it had, so a platform that sank and rose back rests at the origin integer with a small fraction.)
+   There is **no lower limit**: it sinks for as long as it is ridden.
+
+**Update, path mode (`+0xA8` = 0)** [V; M — 20 emulated scenarios, 0 differences against the port below]:
+1. Phases `ph_x := +0x80 & 0x3FF`, `ph_y := +0x8C & 0x3FF` (written back).
+2. Targets `tx := x0 + trunc(T[ph_x] · p0 / 32768)`, `ty := y0 + trunc(T[ph_y] · p1 / 32768)` — **from the phase before this tick's advance**; the division truncates toward 0 (`cdq; and edx, 0x7FFF; add; sar 15`). `T` is the `s16` table at `0x4639C0` (§2.39.h).
+3. Wobble (only if `+0xB0`): `+0xB4 += 1; ty += |(+0xB4 & 0x1F) − 16| >> 2` — a 0…4 px triangle of period 32 ticks. [V; not in section 0; no known answer from data.]
+4. `e_x := ph_x & 0x1FF`, `e_y := ph_y & 0x1FF`.
+5. If running (`+0xA0`): `+0x80 := ph_x + p2`, `+0x8C := ph_y + p3` (**the advance happens here, after the targets**).
+6. `0x4134D0(self, 0, tx, ty)`: the platform lands exactly on `(tx, ty)` this tick and the hero is tested/carried (§2.39.d).
+7. If it returned 1: `running := 1`; return. (**A touch starts a waiting platform; it also keeps a stopping platform going; the stop logic below never runs while the hero is on it.**)
+8. If not (`+0xA4` and running): the stop logic, x then y, each only if its amplitude ≠ 0, with `s` the step and `c = 8·|s|`. x (`0x429D52`–`0x429DFF`): if `s > 1` and `512 − c < e_x`: `+0x80 += trunc((512 − e_x − c) · s / c)`; **stop** if `e_x > 500` and `(+0x80 & 0x1FF) < 10`. For `s ≤ 0`: if `s < −1` and `e_x < c`: `+0x80 += trunc((e_x − c + 1) · s / c)`; stop if `e_x < 10` and `(+0x80 & 0x1FF) > 500`. **Stop** = `+0x80 := 0`, `running := 0` (`0x429DEB`–`0x429DFF`). y is the same with `+0x8C`, `e_y`, p3, p1 (`0x429DFF`–`0x429EC6`; its stop returns). So a `0x1 | 0x2` platform eases out over the last `8·s` phase units of each **half** turn (512) and parks at phase 0 = its origin; it can only stop after the hero has stepped off.
+
+**Draw `0x429ED0`** (only when p4 > 0) [V]: bottom := the plane's camera top (`plane +0x8`) + `0x464424` (= 240, §2.10) (`0x429ED0`–`0x429F01`); draw the entity once (`0x40C270(self, 1000, 0, 0)`, `MAIN`); set clip `PART`; then, while `y < bottom`: draw, `y += p4` (the first `PART` is drawn at the entity's own `y`; the loop is `do … while`, so one draw per step until `y ≥ bottom`); restore `y` and clip `MAIN`. With p4 ≤ 0 the default draw (`0x40C270`) draws `MAIN` only.
+
+**Art** (record 23, [M] by the repo's readers): `MAIN` — rate 64, 1 keyframe, box **(−32, −48, 30, −7)**, sprite 31 sub-frame 1, 82 × 94 px at offset (−41, −60), palette slot 1. `PART` — 1 keyframe, sprite 31 sub-frame 2, 80 × 65 px at offset (−39, +33), palette slot 1 (its box words are the filler `(−20, −20, 20, 10)`, unused). With the `MAIN` box the **surface is `y − 48`** and the hero's x window is `x − 31 … x + 29`. Records 47 / 48: `MAIN` box (−24, −4, 23, 11) / (−39, −5, 40, 12), sprite 66 at (−24, −9) 52 × 22 / (−39, −11) 84 × 25, slot 6.
+
+#### §2.39.h The four placements of section 0, and the known answers
+
+Placements [M] (`gnmy` of planes 1 and 2; indices in the placement list):
+
+| Level | # | `(x, y)` | flags | p0 … p4 | Reads as |
+|---|---|---|---|---|---|
+| 0.1 | 40 | (2407, 436) | `0x6` | 0, 0, 0, **50**, 64 | sink mode + rise back (`0x4`, `0x2`): **0.49973 px/tick** down while ridden, the same up when released; column every 64 px |
+| 0.1 | 41 | (2624, 435) | `0x3` | 0, **80**, 0, **8**, 64 | wait for the hero + once: **vertical** lift, ± 40 px, 8 phase units/tick (128 ticks/turn), column 64 |
+| 0.1 | 42 | (2877, 459) | `0x3` | **80**, 0, **8**, 0, 64 | the same, **horizontal** (p0, p2) |
+| 0.2 | 89 | (4110, 659) | `0x2205` | 0, 0, 0, **50**, 0 | sink mode, **no rise back** (`0x4` without `0x2`; `0x1` is moot), no column; `0x2000` = spawned only by `Generator` #90 at (4147, 526) (flags `0x8001`, p0 120, `extra` → #89), the 2-bit field is 2 (wake window `(340, 140)`, §2.13.f) |
+
+The three 0.1 platforms have field 0, i.e. the narrowest wake window `(80, 80)` (§2.13.f): **leaving it despawns the platform**, and re-entering re-runs the init (origin, phase 0, waiting). Surfaces at rest: `y − 48` = 388, 387, 411, 611.
+
+**The sine table** [M]: 1024 `s16` at VA `0x4639C0` (file offset `0x623C0`; read at run time from the user's `LOMAX.EXE`, never committed): `T[0] = T[512] = 0`, `T[256] = 16384`, `T[768] = −16384`; increasing on 0…256; `T[i + 512] = −T[i]` for 511 of 512 indices (the exception is `i = 414`); a sine of amplitude 16384 with a **jitter of up to ± 27.7** (max |`T[i] − 16384·sin(2πi/1024)`| = 27.70, largest around `i` ≡ 32 mod 64). So the real displacement is **`trunc(T · amp / 32768)` = at most amp / 2** and the `p1 = 80` platform moves ± 40 px (`T[256] · 80 >> 15` = 40 exactly).
+
+**Known answers** (hero touches at tick 1: the first tick on which `0x4134D0` returns 1; `dx`/`dy` from the origin; "off" = not ridden; all [derived] from the port of §2.39.g, [M] where the real table is named):
+
+*Synthetic table fixture* (for unit tests; exact integers, no game data): `T[i] = 64·i` for 0 ≤ i ≤ 256, `T[i] = 64·(512 − i)` for 256 ≤ i ≤ 512, `T[i + 512] = −T[i]`. With p1 = 80, p3 = 8 (placement 41; placement 42 is the same in x):
+
+| Tick | 1 | 2 | 3 | 4 | 5 | 8 | 16 | 32 | 33 | 34 | 35 | 48 | 60 | 64 | 65 | 66 | 70 | 75 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `dy`, hero on tick 1 only | 0 | 0 | 1 | 2 | 3 | 7 | 17 | 37 | 38 | 40 | 38 | 22 | 7 | 4 | 3 | 3 | 1 | 0 |
+
+The platform **starts moving on the second tick after the first claim** (claim at `c`: `running := 1`; tick `c+1` still targets phase 0; the phase advance runs from `c+1`; first displacement at `c+2`), peaks (+40) at tick 34 (phase 256 after 32 advances), eases out, **`running := 0` and phase 0 at tick 78**, last off-origin tick 72, at the origin from tick 73. With the hero on for ticks 1…300 it never stops: `dy` at 1…5 = 0, 0, 1, 2, 3; 8: 7; 16: 17; 32: 37; 34: **40**; 64: 2; **66: 0**; 96: −37; 98: **−40**; 128: −2; 129: −1; 130: 0; 131: 1; 160: 37; 192: 2; 258: 0 (period 128; extremes ± 40).
+
+*Real table* [M by running the port on the user's install; numbers only]: hero on tick 1 only: `dy` at ticks 1, 2, 3, 4, 5, 8, 16, 32, 33, 34, 35, 48, 60, 64, 65, 66, 70, 75, 76 = **0, 0, 1, 3, 5, 11, 25, 39, 39, 40, 39, 30, 11, 6, 5, 4, 2, 1, 0**; stop at tick 78 (`running := 0`); hero staying on: 3: 1, 4: 3, 5: 5, 8: 11, 16: 25, 32: 39, 34: 40, 64: 3, 66: 0, 96: −39, 98: −40, 128: −3, 129: −2, 130: 0, 131: 1, 160: 39, 192: 3, 258: 0. Placement 42's `dx` is the same series. **Largest per-tick step 2 px** (both axes), so a rider is always within the 18-px ground-follow.
+
+*Sink mode* (placements 40 and 89, p3 = 50; hero on from tick 1; identical for both, synthetic and real, no table involved): `dy` at ticks 1, 2, 3 = 0; 4: 1; 5: 1; 6: 2; 7: 2; 8: 3; 10: 4; 20: 9; 50: 24; 100: 49; 200: 99; 400: 199 (`dy(t) = ⌊32750 · (t − 1) / 65536⌋`). Hero on 1…100 then off: placement 40: 101: 49, 102: 49, 150: 25, **200: 0** (back at the origin at tick 200; rise 0.49973 px/tick, stops when the integer `y` ≤ origin); placement 89: stays at **49**.
+
+*Hero riding the vertical platform* [derived from §2.39.d–e]: while the claim holds every tick the hero's feet y = platform y − 48 (|Δ| ≤ 2 ≤ 18) and his x moves with the platform's `dx` each tick (placement 42: the hero's x changes by `dx(t) − dx(t−1)` plus his own motion).
+
+#### §2.39.i Corrections to earlier sections
+
+1. **§2.36.e (b) and Q87 (b)** called `0x4145D0` an "entity-platform test". It is an **entity-wall test for enemy movement** [V]: it scans the active entities (banks `0x52C5A0`, `0x59E768`) for `+0x58 & 0x800000` on the caller's plane with `|e.y − caller.y − 16| < 40`, then compares the caller's x ± margin with the entity's `+0x94` / `+0x98` (the side by the sign of the caller's `vx`, `0x414635`–`0x41466A`) and returns 1 = blocked. It is reached only from the enemy look-ahead `0x414510` (`0x4145A9`, when `0x4777D0 ≠ 0`) and from `0x42C6A0` (the coin update, §2.32) and `0x42CE30` (by the table ranges inside `Pots`); **§2.13.a already says "entity-wall"**. `0x4777D0` is set only by `Pile` (`0x41F8E0`) and `Wall` (`0x4210D3`; cleared `0x4210F9`), and cleared every 64th tick (`0x40EED5`, §2.39.c). The census places `Pile`/`Wall` only in worlds 6, 9, 11, 15 and 18 (`first-world-census.csv`): **in 0.0–0.2 the branch is dead [V + M]**. The Mega platform has neither the flag `0x800000` nor any link to it.
+2. **§2.9.b "Staying grounded"** said which of the two branches applies in ordinary play was `[H]`: it is the **18-px branch** [V] (§2.39.e), because `0x52C704` is reset to `0x4E20` every tick. The "object platform's top replaces the floor when it is higher" sentence is refined to the four-way rule of §2.39.e.
+3. **§2.12.a "Contact tests"** (`0x413510`): the entity-as-platform test is now §2.39.b–d.
+4. **§2.15.f (`Jumppad`) and the engine's FL18** (`engine/jumppad.py`) implement the same routine for one object. Differences to remove when the foundation is shared (§2.39.j B2): FL18's `[H]` "predicted feet y = `int(box bottom + vy)`" is **`high word(Y + vy) + slope kind + 1`** [V]; its "last tick's surface is the pad's own previous surface" is right for a non-rider (`y_before + box top`) but a rider uses the **global** `0x59C750`; its "riding flag set only when the hero ends the tick grounded on the pad" differs from the original's rider (`0x59C744` is kept through a jump's lockout and is carried even on a tick whose claim fails); its "a hurt or dying hero or one on a rope does not touch a pad" is wider than the original (death timer ≠ 0, state `0x20000`, another plane).
+5. **§2.13.f "Tick order"** is extended by §2.39.c (the object pass' setup and gate).
+
+#### §2.39.j Builder list for S0-05 (one card) [derived]
+
+B0. **Synthetic fixtures only**: no game bytes. The sine table is read from the user's `LOMAX.EXE` at run time (`0x4639C0`, 1024 `s16`, §2.39.h) through `exe_tables`; unit tests use the triangle fixture of §2.39.h.
+B1. **`engine/platforms.py` — the foundation (§2.39.b–e), no Mega fact in it.** A platform record `(x16, y16, vx, vy, box, plane, cb)` and `claim(platform, hero, best, rider)` = §2.39.d steps 1–14; the per-tick setup of §2.39.c steps 2–6 (`prev_surface`, `y_start`, `best := none`, predicted feet); `0x59C744` as the rider; the slot-order loop with the §2.39.c gate (frozen while paused / hero state `0x80` or `0x4000000`; engine names for those states only if they exist, else document the omission). Port `Jumppad` onto it **with its frames and tests unchanged** (the FL18 `[H]` rows of §2.39.i 4 become `[V]`; a differing outcome is a finding, not silently fixed).
+B2. **The hero hook in `step_player`**: the floor choice of §2.39.e (four-way rule, slope kind := 0 and material := 0 on a platform, the one-way case), the 18-px ground-follow (already `GROUND_FOLLOW_TOLERANCE_PX`), the carry of x (integer and 16.16 high word, fraction kept) **before** the hero's input, the rider kept through the jump lockout and released as in §2.39.e, no velocity inheritance, the water refusal, no side push, no head bump.
+B3. **`engine/megaplatform.py`** (name by the repo's convention): `new_mega_platforms(level)` from the placements with role `Mega` (add the role; today the name is `not` modelled, census), init per §2.39.g (all param/flag rules including wobble and the `0x400000` flag as an inert bit), update both modes (§2.39.g), the generic wake window by `node+0x12` (§2.13.f) and the `Generator`-spawned `0x2000` case of 0.2 (§2.12.b), despawn = reset.
+B4. **Draw**: `MAIN` at the entity position, then `PART` at `y`, `y + p4`, … while `y < cam_y + view_h` (`view_h` = the engine's 240; widescreen changes only x, **never a literal 320**); sprite offsets and palette slot from the clip's keyframe as the other placed sprites (§2.12.d, S0-03); the column is drawn behind the hero like the platform itself.
+B5. **Tests (synthetic)**: the known answers of §2.39.f (claim table) and §2.39.h (triangle fixture, sink mode); a snapshot round-trip of the new state; mutation checks: flip the strict x window, drop the one-way test, drop the carry, truncate toward −∞ instead of 0, advance the phase before computing the target, drop the "touch keeps it running" return — each must fail a test. A `realgame` test: placements of 0.1/0.2 decode to §2.39.h's table, the real-table series of §2.39.h reproduce, and `play` frames of 0.0 are unchanged.
+B6. **Not in S0-05**: `0x4136B0` / `0x4131C0` (trees, S0-06), records 47/48 beyond reading their box, the `Pile`/`Wall` wall branch, any change of the default or `--authentic` look at 320.
+
+#### §2.39.k What stays open (Q92)
+
+(a) **Runtime**: nothing here was observed in a running `LOMAX.EXE` or in `play`; [M] is emulation of `0x429A90`/`0x429BB0`/`0x4134D0`/`0x413510` with a synthetic hero. The hero's own tick (floor choice, jump-off, walk-off, the jump-lockout carry) is [V by reading] only. A recording of 0.1's platforms would settle it. (b) The names of hero state `0x80` and `0x4000000` (the object pass' gate) and `0x20000` (named `HELI` in §2.17.c). (c) The effect of entity flag `0x400000` (`0x40634D`; renderer; never set in section 0). (d) The slope term `0x410C97`–`0x410CE4` and the steep-slope branch `0x410F63`… with a platform (Q43 / Q74 b). (e) `0x4136B0` / `0x4131C0` (next card). (f) Which levels place records 47/48 and with which parameters (the census' `Mega platform` rows are probably these, [H]); their `p4` with a clip that has no `PART`. (g) The frozen-x sentinel `+0x4C = 1` (`0x413546`): no writer found. (h) Whether a carry into a wall cell leaves the hero stuck (§2.39.e). (i) The camera-versus-platform wake window when the sinking platform is ridden out of the window (the hero stands on a despawning entity).
