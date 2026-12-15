@@ -233,6 +233,13 @@ class _SDL2:
             return None
         return width, height
 
+    def display_refresh_rate(self) -> int:
+        """Refresh rate of display 0 in Hz, 0 when SDL cannot say."""
+        buf = (ctypes.c_int * 8)()
+        if self._lib.SDL_GetDesktopDisplayMode(0, buf) != 0:
+            return 0
+        return max(0, int(buf[3]))
+
     def set_fullscreen(self, window: int, on: bool) -> None:
         flags = SDL_WINDOW_FULLSCREEN_DESKTOP if on else 0
         self._check("SDL_SetWindowFullscreen", self._lib.SDL_SetWindowFullscreen(window, flags))
@@ -977,6 +984,10 @@ class Window:
     def key_name(self, key_sym: int) -> str:
         """SDL's name for a keysym (``""`` when it has none)."""
         return self._sdl.key_name(key_sym)
+
+    def refresh_rate(self) -> int:
+        """The desktop display's refresh rate in Hz (0 when unknown); for ``--fps auto``."""
+        return self._sdl.display_refresh_rate()
 
     def set_title(self, title: str) -> None:
         self._title = title

@@ -17,7 +17,9 @@ from tests.unit.test_cli_play import _FakeWindow
 #: sha256 over the presented frames of ``play --seconds 2`` (count + bytes).
 GOLDEN_PRESENTS = 120
 GOLDEN_DIGEST = "8d642340b4af77912d715242ad5c580229dff911be33e4e2faccca582097161e"
-GOLDEN_DIGEST_AUTHENTIC = "8d642340b4af77912d715242ad5c580229dff911be33e4e2faccca582097161e"
+GOLDEN_DIGEST_AUTHENTIC = (
+    "8d642340b4af77912d715242ad5c580229dff911be33e4e2faccca582097161e"
+)
 
 
 def play_digest(tmp_path, monkeypatch, extra=()):
