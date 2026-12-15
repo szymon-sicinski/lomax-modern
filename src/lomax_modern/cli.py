@@ -56,7 +56,6 @@ from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
-from .framerate import FRAME_RATE_LOWERED, FPS_CHOICES, FramePacer, frames_per_tick
 from .perf import PerfClock, ProfileCapture
 from .presenter import (
     PresentationError,
@@ -1427,10 +1426,6 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and widescreen is not None:
         print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
         return 2
-    fps_mode = getattr(args, "fps", "60")
-    if args.modern is False and fps_mode != "60":  # hotspot: cli.py
-        print(f"error: --authentic cannot be combined with --fps {fps_mode}", file=sys.stderr)
-        return 2
     qa = _debug_options(args)
     if args.modern is False and qa.any():
         print(
@@ -1523,8 +1518,6 @@ def _cmd_play(args: argparse.Namespace) -> int:
     started: float | None = None
     last_hud: float | None = None
     hud_frames = 0  # frames already counted by the last HUD interval
-    pacer = FramePacer(1)  # re-made once the window can answer --fps auto
-    segment_start = 0.0  # end of the last sleep: a tick's cost is measured from here
     announced: set[str] = set()
     profile = None
     if perf_out is not None:
@@ -1552,14 +1545,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
         return inp
 
     def on_frame(tick_index: int, frame) -> None:
-        nonlocal frame_count, started, last_hud, hud_frames, segment_start
+        nonlocal frame_count, started, last_hud, hud_frames
         if debug is not None:
             debug.after_tick(state_cell[0])
         now = time.monotonic()
         if started is None:
             started = now
-            segment_start = now
-            pacer.start(now)
             last_hud = now
             hud_frames = 1  # the interval starts at this frame
         if perf is not None:
@@ -1619,30 +1610,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 window.set_title(line + title_suffix(qa))
             last_hud = now
             hud_frames = frame_count
-        # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.  At
-        # --fps 120 the same frame is presented twice per tick (FPS-2 will make the
-        # first one an interpolated one); the deadlines come from the tick count, so the
-        # simulation never slows because of an extra present.
-        tick_cost = 0.0
-        for sub in range(1, pacer.n + 1):
-            if sub > 1:
-                window.present(frame)
-                frame_count += 1
-            before_sleep = time.monotonic()
-            tick_cost += before_sleep - segment_start
-            remaining = pacer.deadline(sub) - before_sleep
-            if perf is not None:
-                perf.lap("other")
-            if remaining > 0:
-                time.sleep(remaining)
-            if perf is not None:
-                perf.lap("pace")
-            segment_start = time.monotonic()
+        # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
+        deadline = started + frame_count * _WINDOW_TICK_SECONDS
+        remaining = deadline - time.monotonic()
         if perf is not None:
-            perf.note_presents(pacer.n)
-        if pacer.end_tick(tick_cost, segment_start):
-            print(FRAME_RATE_LOWERED)
+            perf.lap("other")
+        if remaining > 0:
+            time.sleep(remaining)
         if perf is not None:
+            perf.lap("pace")
             perf.end_frame()
             if profile is not None:
                 profile.poll()
@@ -1676,11 +1652,6 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
-    if fps_mode != "60":
-        refresh = window.refresh_rate() if fps_mode == "auto" else 0
-        pacer = FramePacer(2 if fps_mode == "120" else frames_per_tick(refresh))
-        shown = f"{refresh} Hz display" if fps_mode == "auto" else "requested"
-        print(f"play: --fps {fps_mode}: {pacer.n * 60} presents per second ({shown})")
     if perf is not None:
         window.perf = perf
     if getattr(args, "debug_input", False):
@@ -1738,7 +1709,6 @@ def _cmd_play(args: argparse.Namespace) -> int:
         f"play: {frame_count} frames in {elapsed:.2f}s (mean fps {mean_fps:.1f}); "
         f"keyboard input -> source {source_size[0]}x{source_size[1]} -> "
         f"{surface_size[0]}x{surface_size[1]} at {window_layout.scale}x"
-        + (f"; {pacer.n * 60} presents/s" if fps_mode != "60" else "")
     )
     return 0
 
@@ -2479,17 +2449,6 @@ def build_parser() -> argparse.ArgumentParser:
             "widen the view: 16:9 (426 px, default when bare), 16:10 (384) or a width "
             "320..512 in steps of 16. A wider window pillarboxes, it never shows more "
             "world; off by default; not with --authentic"
-        ),
-    )
-    p_play.add_argument(
-        "--fps",
-        choices=FPS_CHOICES,
-        default="60",
-        help=(
-            "presented frames per second: 60 (default), 120 or auto (from the display's "
-            "refresh rate; 120 on a 120 Hz or faster display). The game logic always "
-            "ticks at 60 Hz; not with --authentic. Until the interpolation lands, 120 "
-            "shows each frame twice"
         ),
     )
     p_play.add_argument(
