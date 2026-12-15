@@ -93,11 +93,12 @@ it. `F11` switches fullscreen on and off.
 | `--filter sharp` | Smooths the picture when the window is not a whole-number multiple of the native resolution. The default is `nearest`. |
 | `--scanlines` | Darkens one output row per source row. Drawn only when the window is 3x the native resolution or larger; otherwise it prints one note and leaves the picture alone. |
 | `--widescreen [16:9\|16:10\|N]` | Makes the view 426 pixels (16:9), 384 pixels (16:10) or N pixels wide (320 to 512, a multiple of 16). A wider window gets bars at the sides; it does not show more of the level. |
+| `--fps 60\|120\|auto` | Optional. `120` draws two pictures for every game step, so scrolling and movement look smoother on a display of 120 Hz or more; the game itself does not change and still runs at its original speed. `auto` uses 120 when the display reports 120 Hz or more, otherwise 60. If the PC cannot keep up, `play` drops back to 60 and says so once. The default is `60`. |
 
-`--filter sharp`, `--scanlines` and `--widescreen` are off by default and are
-refused with `--authentic`. The launcher has the same choices for the first
-three: **Widescreen** (off, 16:9 or 16:10), **Fullscreen** and **Filter**
-(nearest or sharp). Scanlines are a command-line option only (`play --scanlines`).
+`--filter sharp`, `--scanlines`, `--widescreen` and `--fps 120` or `auto` are off
+by default and are refused with `--authentic`. The launcher has the same choices
+for all but scanlines: **Widescreen** (off, 16:9 or 16:10), **Fullscreen**,
+**Filter** (nearest or sharp) and **Frame rate** (60, 120 or match the display). Scanlines are a command-line option only (`play --scanlines`).
 With the original look (authentic) selected, only Fullscreen is passed on.
 
 `--keys original` (or the "original" key layout in the launcher) switches to
@@ -110,7 +111,7 @@ Message boxes use the `shadow` look by default (the original look with
 ## Settings
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,
-music and its volume, picture profile, widescreen, fullscreen and filter)
+music and its volume, picture profile, widescreen, fullscreen, filter and frame rate)
 in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
