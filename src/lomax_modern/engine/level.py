@@ -558,6 +558,23 @@ def _pose_groups(frames) -> list[list]:
     return anim_clip.pose_runs(frames)
 
 
+def _records_for(world: wld.World) -> list:
+    """The ``NMY`` record list, in file order (``GnmyEntry.type_index`` indexes it)."""
+    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
+    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    return list(decoded[0]) if decoded else []
+
+
+def _record_of(records: Sequence, entry: GnmyEntry):
+    """The ``NMY`` record a placement points at: ``records[entry.type_index]`` when in
+    range and named like the entry, else the first record of that name, else ``None``.
+    Several records share a name (``Parallax`` x8, ``Ufos`` x2), so the name alone is
+    ambiguous."""
+    if 0 <= entry.type_index < len(records) and records[entry.type_index].name == entry.name:
+        return records[entry.type_index]
+    return next((r for r in records if r.name == entry.name), None)
+
+
 def _placement_layers(entry: GnmyEntry, anim, sprites):
     """The ``(dx, dy, pixels, y_offset, slot)`` layers one placement draws, or ``None``."""
     frames = anim.frames
@@ -580,13 +597,9 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
             tip_slot = _keyframe_slot(sprites, frames[1])
             out.append((*last, ROPE_STEP_PX * (p1 - 1), tip_slot))
         return out
-    if entry.name[:4] in ("Jump", "Revi"):
-        # [M] ``PAD`` steps repeat across poses (19 keyframes, 7 steps): pose 0 is the
-        # first ``0x80`` run (§2.15.f, 9 poses), not "every keyframe of the first step".
-        pose0 = _pose_groups(frames)[0]
-    else:
-        # Pose 0: every keyframe sharing the first keyframe's step.
-        pose0 = [kf for kf in frames if kf[1] == frames[0][1]]
+    # Pose 0 is the first run of keyframes closed by a ``0x80`` flag (``anim_clip.pose_runs``);
+    # step numbers repeat across poses, so "same step as the first keyframe" is not a pose.
+    pose0 = _pose_groups(frames)[0]
     layers = []
     for kf in pose0:
         layer = _keyframe_layer(sprites, kf)
@@ -608,11 +621,7 @@ def resolve_placed_sprites(
     or one whose record, clip or sprite does not resolve, is *missing* (never
     invented).  Sprites come from the world's own ``ANIM`` bank.
     """
-    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
-    decoded = decode_nmy(nmy.payload) if nmy is not None else None
-    records: dict[str, object] = {}
-    for record in decoded[0] if decoded else ():
-        records.setdefault(record.name, record)
+    records = _records_for(world)
     sprites = anim_clip.sprite_map(world)
 
     placed: list[PlacedSprite] = []
@@ -629,7 +638,7 @@ def resolve_placed_sprites(
             hidden.setdefault(entry.name, [0, reason])[0] += 1
             continue
         tags = PLACEMENT_IDLE_CLIPS.get(prefix)
-        record = records.get(entry.name) if tags else None
+        record = _record_of(records, entry) if tags else None
         if record is None:
             missing.append(entry)
             continue
@@ -680,17 +689,13 @@ def resolve_pad_poses(
     :data:`PAD_POSE_COUNT` poses resolve completely; otherwise it is left out and the static
     pose-0 sprite stays (never invented pixels).
     """
-    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
-    decoded = decode_nmy(nmy.payload) if nmy is not None else None
-    records = {}
-    for record in decoded[0] if decoded else ():
-        records.setdefault(record.name, record)
+    records = _records_for(world)
     sprites = anim_clip.sprite_map(world)
     out: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = {}
     for index, entry in enumerate(entries):
         if (entry.name or "")[:4] != "Jump":
             continue
-        record = records.get(entry.name)
+        record = _record_of(records, entry)
         tag = PLACEMENT_IDLE_CLIPS["Jump"][0]
         anim = (
             next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
@@ -736,11 +741,7 @@ def resolve_revive_poses(
     Each layer uses its own keyframe's palette slot.  A placement is included only when
     both clips resolve completely; otherwise the static sprite stays (nothing invented).
     """
-    nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
-    decoded = decode_nmy(nmy.payload) if nmy is not None else None
-    records = {}
-    for record in decoded[0] if decoded else ():
-        records.setdefault(record.name, record)
+    records = _records_for(world)
     sprites = anim_clip.sprite_map(world)
     out: dict[int, dict[str, tuple[PlacedSprite, ...]]] = {}
     ordinal = -1
@@ -748,7 +749,7 @@ def resolve_revive_poses(
         if placement_role(entry.name) != "revive":
             continue
         ordinal += 1
-        record = records.get(entry.name)
+        record = _record_of(records, entry)
         if record is None:
             continue
         clips: dict[str, tuple[PlacedSprite, ...]] = {}
@@ -1754,12 +1755,12 @@ def load_level(
 
     cell_chunk = next((c for c in world.chunks if c.tag == "CELL"), None)
     cells = art.decode_cells(cell_chunk) if cell_chunk is not None else ()
-    palette = art.head_palette(sections[0].head, art.DEFAULT_PALETTE_SLOT)
 
     if not 0 <= playfield < len(sections):
         raise art.ArtError(
             f"playfield plane {playfield} is out of range for {len(sections)} planes"
         )
+    palette = art.head_palette(sections[playfield].head, art.DEFAULT_PALETTE_SLOT)
 
     gnmy_planes = _decode_gnmy_per_plane(world)
     gnmy = gnmy_planes[playfield] if playfield < len(gnmy_planes) else ()

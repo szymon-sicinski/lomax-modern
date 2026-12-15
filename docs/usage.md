@@ -163,6 +163,20 @@ stderr and leaves the picture alone. Off by default; not with `--authentic`.
 multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
 with `--authentic`.
 
+**Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all
+are off by default and none is part of the faithful game: `--debug-lives` (a death still
+plays and respawns but the lives count never drops, so there is no game over),
+`--debug-helmet` (every level start, the first load, each respawn and each sub-level entry, begins with the
+helmet worn), `--debug-spare` (the same with a spare helmet; `S` drops it) and `--debug-weapons`
+(every weapon the engine models is in the inventory, the first one selected; today that is the
+six counts the HUD can show, each set to 99 — the weapons themselves arrive with their own
+cards). A run with any of them says so: the window title ends in `[DEBUG: lives helmet ...]`,
+`play` prints one `debug:` line on stderr, and `slice` prints a `debug:` line in its report.
+They are refused with `--authentic`, and `slice --input` (a witness replay) refuses them. The
+launcher has the same four as checkboxes under **Debug (for testing)** (modern profile only);
+the saved keys `debug_lives`, `debug_helmet`, `debug_spare` and `debug_weapons` are written only
+when on, and `launcher --report` has a `Debug:` line.
+
 `--keys original` switches to the retail layout: arrows only to move, climb and
 duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run. It runs until you press Esc or close the window (it stays
 open after game over or level complete, printing `press Esc to quit`);
@@ -190,7 +204,7 @@ then kept in memory. No WAV is bundled, copied or written anywhere.
   defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
   the level entry, the wizard, checkpoints), with the original's volume, distance
   falloff and pan rules ([`file-formats.md`](file-formats.md) §2.21).
-- **Jingles:** `JINGLES/LEVELEND.WAV` on level complete and `GAMEOVER.WAV` on game
+- **Jingles:** `JINGLES/LEVELEND.WAV` at the `Finish` banner (not yet built; an `Exit` plays no jingle, S0-02 §2.38) and `GAMEOVER.WAV` on game
   over (the Q68 correction, [`file-formats.md`](file-formats.md) §2.34.f). `WORLDEND` is not played:
   the engine has no world-end event.
 - **What does not:** no ambience (music is separate, below). There are no
@@ -311,17 +325,31 @@ lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` 
 lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
 ```
 
-It finds the game folder (saved value, `$LOMAX_GAME_DIR`, a few usual places),
-checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
+It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
 they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
 and filter are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
-and `filter` (`nearest` or `sharp`) under `launcher`; a `scanlines` key in an old
+and `filter` (`nearest` or `sharp`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
+`debug_weapons` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
+
+#### Where it looks for the game folder
+
+It takes the first of these that exists and has `WORLDS/` (and `SFX/` for sound):
+
+1. the folder saved in the config;
+2. `$LOMAX_GAME_DIR`;
+3. `~/Games/`, then your home folder `~/`, each with the names `LOMAX`, `Lomax` and `The Adventures of Lomax`;
+4. on Windows only: the Steam library `C:/Program Files (x86)/Steam/steamapps/common`, `C:/GOG Games` and `C:/Program Files (x86)/GOG Galaxy/Games`, each with those three names.
+
+`--game-dir` overrides all of them. The detection report and the folder line in the
+window say which one matched ("found via ..."); `launcher --report` prints the same on
+its `Install:` line. To change it, choose another folder in the window, or unset or
+clear `LOMAX_GAME_DIR`. The launcher never writes into the game folder.
 
 ### Precedence
 

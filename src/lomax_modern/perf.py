@@ -23,6 +23,8 @@ PRESENT_PHASES = ("convert", "upload", "flip")
 #: Every phase that is part of the frame cost.  ``pace`` (the sleep) is not.
 FRAME_PHASES = ("tick", "draw", *PRESENT_PHASES, "audio", "other")
 PACE = "pace"
+#: Not a time: how many times the frame was presented (absent = once).  ``--fps 120``.
+PRESENTS = "presents"
 
 Phases = Mapping[str, float]  # phase -> seconds, for one frame
 
@@ -52,7 +54,12 @@ def format_line(frames: Sequence[Phases], elapsed: float) -> str:
         return 1000.0 * mean([f.get(name, 0.0) for f in frames])
 
     costs = [1000.0 * frame_cost(f) for f in frames]
-    fps = len(frames) / elapsed if elapsed > 0 else 0.0
+    # FPS-1: ``fps`` counts presents; a frame here is one tick, which may present twice.
+    presents = sum(f.get(PRESENTS, 1) for f in frames)
+    fps = presents / elapsed if elapsed > 0 else 0.0
+    per_tick = (
+        f" frames/tick {presents / len(frames):.1f}" if presents != len(frames) else ""
+    )
     parts = " ".join(f"{name} {ms(name):.2f}" for name in PRESENT_PHASES)
     present = sum(ms(name) for name in PRESENT_PHASES)
     return (
@@ -61,7 +68,7 @@ def format_line(frames: Sequence[Phases], elapsed: float) -> str:
         f"present {present:.2f} ({parts} scale sdl) "
         f"audio {ms('audio'):.2f} other {ms('other'):.2f} "
         f"frame {mean(costs):.2f} pace {ms(PACE):.2f} | "
-        f"p99 {percentile(costs, 99):.2f} max {max(costs, default=0.0):.2f}"
+        f"p99 {percentile(costs, 99):.2f} max {max(costs, default=0.0):.2f}{per_tick}"
     )
 
 
@@ -131,6 +138,10 @@ class PerfClock:
         now = self.clock()
         self._current[phase] = self._current.get(phase, 0.0) + now - self._last
         self._last = now
+
+    def note_presents(self, count: int) -> None:
+        """Book how many presents the current frame (one tick) made."""
+        self._current[PRESENTS] = count
 
     def end_frame(self) -> None:
         frame, self._current = self._current, {}

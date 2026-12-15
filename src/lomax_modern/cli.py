@@ -12,6 +12,8 @@ from typing import Callable
 
 from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png
 from . import art as _art_mod
+from . import scaler as _scaler_mod
+from . import sdl_window as _sdl_window_mod
 from . import wld as _wld_mod
 from ._console import ensure_std_streams
 from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
@@ -35,6 +37,7 @@ from .config import (
 )
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
+from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
@@ -47,11 +50,13 @@ from .engine.run import (
     run_slice,
 )
 from .engine.sections import ResolvedLevel, find_level, resolve_level
+from .engine.sequence import LevelCursor
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
+from .framerate import FRAME_RATE_LOWERED, FPS_CHOICES, FramePacer, frames_per_tick
 from .perf import PerfClock, ProfileCapture
 from .presenter import (
     PresentationError,
@@ -64,10 +69,8 @@ from .probe_anim_nmy import format_report as format_probe_report
 from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
-from . import scaler as _scaler_mod
 from .scaler import Filter
-from .sdl_window import SDL2Error, SDL2MissingError, Window
-from . import sdl_window as _sdl_window_mod
+from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
 from .wld import WLDError, parse_file
 from .wldscan import format_report as format_wld_report
 from .wldscan import scan_file
@@ -382,6 +385,43 @@ def _section_world_path(root: Path, resolved: ResolvedLevel) -> Path:
     return _child(worlds, resolved.world_file) or worlds / resolved.world_file
 
 
+def _play_cursor(
+    manifest, args: argparse.Namespace
+) -> tuple[LevelCursor | None, ResolvedLevel | None]:
+    """S0-02: the sub-level cursor for ``play`` and, with no level arguments, the start level.
+
+    ``--section``/``--world``+``--playfield`` that the exe table resolves give a cursor; any failure
+    gives ``None`` (the old single-level behaviour).  With no selection argument at all the start is
+    section 0 sub-level 0 from the table, ``None`` for the level when the table cannot be read
+    (a synthetic install) so the old ``VILLAGE`` / plane 0 default stays.
+    """
+
+    def world_path(resolved: ResolvedLevel) -> Path:
+        try:
+            return resolve_world(manifest, resolved.world)
+        except LookupError as exc:
+            raise FileNotFoundError(str(exc)) from exc
+
+    by_world = getattr(args, "world_given", False) or getattr(args, "playfield_given", False)
+    try:
+        table = _read_exe_table(manifest.root)
+        if args.section is not None:
+            section, sublevel = args.section, args.sublevel or 0
+        elif by_world:
+            section, sublevel = find_level(table, args.world, args.playfield)
+        else:
+            section, sublevel = 0, 0
+        resolved = resolve_level(table, section, sublevel)
+        start = None
+        if args.section is None and not by_world:
+            if not _planes_present(world_path(resolved), resolved):
+                return None, None
+            start = resolved
+        return LevelCursor(table, section, sublevel, world_path), start
+    except (LookupError, ValueError, OSError):
+        return None, None
+
+
 def _cmd_slice(args: argparse.Namespace) -> int:
     """Run the headless vertical slice of the first world (read-only)."""
     usage = _check_capture_args(args) or _check_selection_args(args)
@@ -410,6 +450,14 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     script_len: int | None = None
     script_mode: str | None = None
     input_file = getattr(args, "input", None)
+    debug = _debug_options(args)
+    if input_file and debug.any():
+        print(
+            f"error: --input replays a witness of the faithful game and cannot be combined "
+            f"with {_debug_flag_names(debug)}",
+            file=sys.stderr,
+        )
+        return 2
     if input_file:
         try:
             text = Path(input_file).read_text(encoding="utf-8")
@@ -480,6 +528,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             script_mode=script_mode,
             max_ticks_from_script=from_script,
             text_box=resolve_text_box_style(None, args.textbox),
+            debug=debug,
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
@@ -823,6 +872,52 @@ def _add_section_args(parser: argparse.ArgumentParser) -> None:
         metavar="M",
         help="sub-level within --section (default: 0)",
     )
+
+
+#: DBG-1: the QA flags, in :class:`DebugOptions` field order.  The launcher's ``play_argv`` names
+#: the same flags (``tests/unit/test_launcher_debug.py`` compares them with ``play --help``).
+DEBUG_FLAGS = ("--debug-lives", "--debug-helmet", "--debug-spare", "--debug-weapons")
+
+
+def _add_debug_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group(
+        "debug (for testing, off by default; never a faithful run)",
+        "QA options for hand-testing.  The window title, a stderr line and the report say so; "
+        "refused with --authentic (and, on slice, with --input).",
+    )
+    group.add_argument(
+        "--debug-lives",
+        action="store_true",
+        help="infinite lives: a death still plays and respawns, the count stays",
+    )
+    group.add_argument(
+        "--debug-helmet",
+        action="store_true",
+        help="start every level load with the helmet worn",
+    )
+    group.add_argument(
+        "--debug-spare",
+        action="store_true",
+        help="start every level load with a spare helmet (the S key drops it)",
+    )
+    group.add_argument(
+        "--debug-weapons",
+        action="store_true",
+        help="start every level load with every weapon the engine models, the first selected",
+    )
+
+
+def _debug_options(args: argparse.Namespace) -> DebugOptions:
+    return DebugOptions(
+        lives=bool(getattr(args, "debug_lives", False)),
+        helmet=bool(getattr(args, "debug_helmet", False)),
+        spare=bool(getattr(args, "debug_spare", False)),
+        weapons=bool(getattr(args, "debug_weapons", False)),
+    )
+
+
+def _debug_flag_names(options: DebugOptions) -> str:
+    return " ".join(f"--debug-{name}" for name in options.names())
 
 
 def _add_textbox_arg(parser: argparse.ArgumentParser, default_help: str) -> None:
@@ -1332,6 +1427,18 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and widescreen is not None:
         print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
         return 2
+    fps_mode = getattr(args, "fps", "60")
+    if args.modern is False and fps_mode != "60":  # hotspot: cli.py
+        print(f"error: --authentic cannot be combined with --fps {fps_mode}", file=sys.stderr)
+        return 2
+    qa = _debug_options(args)
+    if args.modern is False and qa.any():
+        print(
+            f"error: --authentic cannot be combined with {_debug_flag_names(qa)} "
+            "(debug options are never a faithful run)",
+            file=sys.stderr,
+        )
+        return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
@@ -1345,6 +1452,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
         )
         return 2
     print(manifest.format())
+    if qa.any():
+        print(
+            f"debug: {' '.join(qa.names())} (QA options, not a faithful run)",
+            file=sys.stderr,
+            flush=True,
+        )
 
     perf_out = getattr(args, "perf_out", None)
     if perf_out is not None:
@@ -1363,6 +1476,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     playfield = args.playfield
     backdrop: tuple[int, ...] = ()
+    cursor, default_start = _play_cursor(manifest, args)
     if args.section is not None:
         resolved = _resolve_section_arg(manifest.root, args)
         if resolved is None:
@@ -1377,6 +1491,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
         if not _planes_present(world_path, resolved):
             return 2
         print(_section_level_line(resolved))
+    elif default_start is not None:  # S0-02: no level arguments = section 0 sub-level 0
+        playfield = default_start.playfield
+        backdrop = default_start.backdrop
+        world_path = resolve_world(manifest, default_start.world)
+        print(_section_level_line(default_start))
     else:
         try:
             world_path = resolve_world(manifest, args.world)
@@ -1404,6 +1523,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
     started: float | None = None
     last_hud: float | None = None
     hud_frames = 0  # frames already counted by the last HUD interval
+    pacer = FramePacer(1)  # re-made once the window can answer --fps auto
+    segment_start = 0.0  # end of the last sleep: a tick's cost is measured from here
     announced: set[str] = set()
     profile = None
     if perf_out is not None:
@@ -1431,19 +1552,24 @@ def _cmd_play(args: argparse.Namespace) -> int:
         return inp
 
     def on_frame(tick_index: int, frame) -> None:
-        nonlocal frame_count, started, last_hud, hud_frames
+        nonlocal frame_count, started, last_hud, hud_frames, segment_start
         if debug is not None:
             debug.after_tick(state_cell[0])
         now = time.monotonic()
         if started is None:
             started = now
+            segment_start = now
+            pacer.start(now)
             last_hud = now
             hud_frames = 1  # the interval starts at this frame
         if perf is not None:
             perf.lap("other")
         if end_gate is not None and state_cell[0] is not None:
             verdict = end_gate.step(
-                state_cell[0].complete, poll_cell["pressed"], poll_cell["quit"], tick_index
+                state_cell[0].complete and not state_cell[0].has_next,  # S0-02: the last level
+                poll_cell["pressed"],
+                poll_cell["quit"],
+                tick_index,
             )
             if "demo end" not in announced and end_gate.start_tick is not None:
                 announced.add("demo end")
@@ -1465,7 +1591,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if live.game_over and "game over" not in announced:
                 announced.add("game over")
                 print("game over: press Esc to quit")
-            if end_gate is None and live.complete and "level complete" not in announced:
+            if (
+                end_gate is None
+                and live.complete
+                and not live.has_next
+                and "level complete" not in announced
+            ):
                 announced.add("level complete")
                 print("level complete: press Esc to quit")
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
@@ -1485,18 +1616,33 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )
                 print(line)
-                window.set_title(line)
+                window.set_title(line + title_suffix(qa))
             last_hud = now
             hud_frames = frame_count
-        # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
-        deadline = started + frame_count * _WINDOW_TICK_SECONDS
-        remaining = deadline - time.monotonic()
+        # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.  At
+        # --fps 120 the same frame is presented twice per tick (FPS-2 will make the
+        # first one an interpolated one); the deadlines come from the tick count, so the
+        # simulation never slows because of an extra present.
+        tick_cost = 0.0
+        for sub in range(1, pacer.n + 1):
+            if sub > 1:
+                window.present(frame)
+                frame_count += 1
+            before_sleep = time.monotonic()
+            tick_cost += before_sleep - segment_start
+            remaining = pacer.deadline(sub) - before_sleep
+            if perf is not None:
+                perf.lap("other")
+            if remaining > 0:
+                time.sleep(remaining)
+            if perf is not None:
+                perf.lap("pace")
+            segment_start = time.monotonic()
         if perf is not None:
-            perf.lap("other")
-        if remaining > 0:
-            time.sleep(remaining)
+            perf.note_presents(pacer.n)
+        if pacer.end_tick(tick_cost, segment_start):
+            print(FRAME_RATE_LOWERED)
         if perf is not None:
-            perf.lap("pace")
             perf.end_frame()
             if profile is not None:
                 profile.poll()
@@ -1521,6 +1667,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             fullscreen=bool(getattr(args, "fullscreen", False)),
             filter_mode=getattr(args, "filter", None) or "nearest",
             scanlines=bool(getattr(args, "scanlines", False)),
+            **({"title": DEFAULT_TITLE + title_suffix(qa)} if qa.any() else {}),
         )
     except SDL2MissingError as exc:
         print(str(exc))
@@ -1529,6 +1676,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
+    if fps_mode != "60":
+        refresh = window.refresh_rate() if fps_mode == "auto" else 0
+        pacer = FramePacer(2 if fps_mode == "120" else frames_per_tick(refresh))
+        shown = f"{refresh} Hz display" if fps_mode == "auto" else "requested"
+        print(f"play: --fps {fps_mode}: {pacer.n * 60} presents per second ({shown})")
     if perf is not None:
         window.perf = perf
     if getattr(args, "debug_input", False):
@@ -1556,6 +1708,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             warm_up=True,
             text_box=resolve_text_box_style(args.modern, args.textbox),
             view_w=view_w,
+            debug=qa,
+            cursor=cursor,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -1584,6 +1738,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         f"play: {frame_count} frames in {elapsed:.2f}s (mean fps {mean_fps:.1f}); "
         f"keyboard input -> source {source_size[0]}x{source_size[1]} -> "
         f"{surface_size[0]}x{surface_size[1]} at {window_layout.scale}x"
+        + (f"; {pacer.n * 60} presents/s" if fps_mode != "60" else "")
     )
     return 0
 
@@ -1932,6 +2087,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="give the hero a spare helmet at the start (QA hook for the `spare` key, FL79)",
     )
+    _add_debug_args(p_slice)
     p_slice.add_argument(
         "--skip-entry",
         action="store_true",
@@ -2326,6 +2482,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_play.add_argument(
+        "--fps",
+        choices=FPS_CHOICES,
+        default="60",
+        help=(
+            "presented frames per second: 60 (default), 120 or auto (from the display's "
+            "refresh rate; 120 on a 120 Hz or faster display). The game logic always "
+            "ticks at 60 Hz; not with --authentic. Until the interpolation lands, 120 "
+            "shows each frame twice"
+        ),
+    )
+    p_play.add_argument(
         "--keys",
         choices=("default", "original"),
         default="default",
@@ -2424,6 +2591,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="music volume (default: 128)",
     )
     _add_textbox_arg(p_play, "shadow; original when authentic")
+    _add_debug_args(p_play)
     p_play.set_defaults(func=_cmd_play)
 
     p_cd = sub.add_parser(

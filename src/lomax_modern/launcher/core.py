@@ -8,7 +8,6 @@ Nothing here imports :mod:`tkinter`.
 from __future__ import annotations
 
 import ctypes.util
-import itertools
 import os
 import sys
 from collections.abc import Callable, Mapping, Sequence
@@ -22,11 +21,18 @@ from ..config import ConfigError, load_launcher
 from ..install import _child, check_install, is_inside_tree
 
 __all__ = [
+    "DEBUG_OPTIONS",
     "DEMO_LEVELS",
     "EXPECTED_SFX",
     "FILTER_FLAG_AVAILABLE",
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
+    "VIA_CHOSEN",
+    "VIA_ENV",
+    "VIA_FLAG",
+    "VIA_NONE",
+    "VIA_PLACE",
+    "VIA_SAVED",
     "WIDESCREEN_FLAG_AVAILABLE",
     "ConfigError",
     "InstallStatus",
@@ -39,6 +45,8 @@ __all__ = [
     "build_report",
     "candidate_dirs",
     "copy_text",
+    "describe_via",
+    "detect_game_dir",
     "exit_summary",
     "install_hint",
     "load_launcher",
@@ -49,6 +57,7 @@ __all__ = [
     "save_launcher",
     "sdl_libraries",
     "sfx_report",
+    "startup_detection",
     "startup_settings",
     "validate_install",
 ]
@@ -61,6 +70,21 @@ EXPECTED_SFX = 67
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
+
+# DBG-1: `play`'s QA options.  Off by default, written to the config only when on, never passed
+# in the authentic profile.  Every flag exists in `play`, so all four are on.
+DEBUG_LIVES_FLAG_AVAILABLE = True
+DEBUG_HELMET_FLAG_AVAILABLE = True
+DEBUG_SPARE_FLAG_AVAILABLE = True
+DEBUG_WEAPONS_FLAG_AVAILABLE = True
+
+#: ``(setting, plain label the GUI shows, play flag)`` in the order of ``play --help``.
+DEBUG_OPTIONS: tuple[tuple[str, str, str], ...] = (
+    ("debug_lives", "Infinite lives", "--debug-lives"),
+    ("debug_helmet", "Start with helmet", "--debug-helmet"),
+    ("debug_spare", "Start with a spare helmet", "--debug-spare"),
+    ("debug_weapons", "All weapons", "--debug-weapons"),
+)
 
 # Keys an earlier build wrote under `launcher` and the launcher no longer has.
 # `scanlines` was removed in FL80 (scanlines are `play --scanlines` only): an old
@@ -137,6 +161,10 @@ class LauncherSettings:
     widescreen: str = "off"
     fullscreen: bool = False
     filter: str = "nearest"
+    debug_lives: bool = False
+    debug_helmet: bool = False
+    debug_spare: bool = False
+    debug_weapons: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -151,6 +179,7 @@ class LauncherSettings:
             "four_channels",
             "music",
             "fullscreen",
+            *(key for key, _label, _flag in DEBUG_OPTIONS),
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -186,7 +215,13 @@ class LauncherSettings:
         data["level"] = list(self.level)
         # The textbox and display keys are written only when changed from their
         # default, so default settings carry none of them.
-        for name in ("textbox", "widescreen", "fullscreen", "filter"):
+        for name in (
+            "textbox",
+            "widescreen",
+            "fullscreen",
+            "filter",
+            *(key for key, _label, _flag in DEBUG_OPTIONS),
+        ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
         return data
@@ -305,6 +340,60 @@ def candidate_dirs(
     return tuple(found)
 
 
+VIA_SAVED = "saved"
+VIA_ENV = "env"
+VIA_PLACE = "place"
+VIA_NONE = "none"
+VIA_FLAG = "flag"
+VIA_CHOSEN = "chosen"
+
+_VIA_TEXT = {
+    VIA_SAVED: "found via the saved setting",
+    VIA_ENV: f"found via ${GAME_DIR_ENV}",
+    VIA_PLACE: "found in one of the usual places",
+    VIA_FLAG: "set with --game-dir",
+    VIA_CHOSEN: "chosen in this window",
+    VIA_NONE: (
+        f"no usable folder in the saved setting, ${GAME_DIR_ENV} or the usual places"
+    ),
+}
+
+
+def describe_via(via: str) -> str:
+    """Plain words for how the game folder was found; ``""`` for no suffix."""
+    return _VIA_TEXT.get(via, "")
+
+
+def detect_game_dir(
+    saved: str | None,
+    env: Mapping[str, str],
+    home: str | Path,
+    platform: str,
+    validator: Callable[[Path], InstallStatus] = validate_install,
+    exists: Callable[[Path], bool] = Path.is_dir,
+) -> tuple[Path | None, str]:
+    """The first candidate that validates and which rule found it.
+
+    Order: saved, ``$LOMAX_GAME_DIR``, fixed places.  ``via`` is one of the ``VIA_*``
+    constants (``saved``, ``env``, ``place``, ``none``).
+    """
+    tagged: list[tuple[Path, str]] = []
+    if saved:
+        tagged.append((Path(saved), VIA_SAVED))
+    candidates = candidate_dirs(env, home, platform)
+    for index, candidate in enumerate(candidates):
+        is_env = index == 0 and bool(env.get(GAME_DIR_ENV))
+        tagged.append((candidate, VIA_ENV if is_env else VIA_PLACE))
+    for candidate, via in tagged:
+        try:
+            candidate = candidate.expanduser()
+            if exists(candidate) and validator(candidate).ok:
+                return candidate, via
+        except (OSError, RuntimeError):
+            continue
+    return None, VIA_NONE
+
+
 def autodetect_game_dir(
     saved: str | None,
     env: Mapping[str, str],
@@ -314,15 +403,42 @@ def autodetect_game_dir(
     exists: Callable[[Path], bool] = Path.is_dir,
 ) -> Path | None:
     """The first candidate that validates: saved, environment, fixed places."""
-    first = (Path(saved),) if saved else ()
-    for candidate in itertools.chain(first, candidate_dirs(env, home, platform)):
-        try:
-            candidate = candidate.expanduser()
-            if exists(candidate) and validator(candidate).ok:
-                return candidate
-        except (OSError, RuntimeError):
-            continue
-    return None
+    return detect_game_dir(saved, env, home, platform, validator, exists)[0]
+
+
+def startup_detection(
+    settings: LauncherSettings,
+    *,
+    game_dir: str | None = None,
+    cd_image: str | None = None,
+    env: Mapping[str, str] | None = None,
+    home: str | Path | None = None,
+    platform: str | None = None,
+) -> tuple[LauncherSettings, str]:
+    """Apply the command-line flags; without ``game_dir``, autodetect one.
+
+    Returns the settings and how the folder was found (``flag`` for ``--game-dir``).
+    When nothing validates, the saved (else environment) folder is kept so the report
+    can say what is wrong with it.
+    """
+    env = os.environ if env is None else env
+    via = VIA_FLAG
+    if not game_dir:
+        found, via = detect_game_dir(
+            settings.game_dir,
+            env,
+            Path.home() if home is None else home,
+            sys.platform if platform is None else platform,
+        )
+        game_dir = str(found) if found else settings.game_dir or env.get(GAME_DIR_ENV)
+    return (
+        replace(
+            settings,
+            game_dir=game_dir or None,
+            cd_image=cd_image or settings.cd_image,
+        ),
+        via,
+    )
 
 
 def startup_settings(
@@ -334,25 +450,15 @@ def startup_settings(
     home: str | Path | None = None,
     platform: str | None = None,
 ) -> LauncherSettings:
-    """Apply the command-line flags; without ``game_dir``, autodetect one.
-
-    When nothing validates, the saved (else environment) folder is kept so the report
-    can say what is wrong with it.
-    """
-    env = os.environ if env is None else env
-    if not game_dir:
-        found = autodetect_game_dir(
-            settings.game_dir,
-            env,
-            Path.home() if home is None else home,
-            sys.platform if platform is None else platform,
-        )
-        game_dir = str(found) if found else settings.game_dir or env.get(GAME_DIR_ENV)
-    return replace(
+    """:func:`startup_detection` without the ``via``."""
+    return startup_detection(
         settings,
-        game_dir=game_dir or None,
-        cd_image=cd_image or settings.cd_image,
-    )
+        game_dir=game_dir,
+        cd_image=cd_image,
+        env=env,
+        home=home,
+        platform=platform,
+    )[0]
 
 
 # -- libraries ---------------------------------------------------------------
@@ -538,12 +644,16 @@ class Report:
     level: tuple[int, int]
     output: str = ""
     text_box: str = ""
+    debug: str = "none"
+    found_via: str = ""
 
     def format(self) -> str:
         """Names and numbers only: no file contents, no digests."""
         install = self.install.summary()
         if self.install.root is not None:
             install += f" [{self.install.root}]"
+        if describe_via(self.found_via):
+            install += f" ({describe_via(self.found_via)})"
         bundled = self.hint == "bundled"  # frozen build: SDL2 ships inside it
         mixer = "yes" if self.libraries.mixer_found else f"no ({self.hint})"
         sdl = "yes" if self.libraries.sdl2_found else f"no ({self.hint})"
@@ -573,6 +683,7 @@ class Report:
             lines.append(f"Output: {self.output}")
         if self.text_box:
             lines.append(f"Text box: {self.text_box}")
+        lines.append(f"Debug: {self.debug}")
         return "\n".join(lines)
 
 
@@ -589,6 +700,23 @@ def _output_summary(settings: LauncherSettings) -> str:
     return ", ".join(parts)
 
 
+def _active_debug(settings: LauncherSettings) -> tuple[str, ...]:
+    return tuple(
+        flag.removeprefix("--debug-")
+        for key, _label, flag in DEBUG_OPTIONS
+        if getattr(settings, key)
+    )
+
+
+def _debug_summary(settings: LauncherSettings) -> str:
+    active = " ".join(_active_debug(settings))
+    if not active:
+        return "none"
+    if not settings.modern:
+        return f"none (the authentic profile ignores: {active})"
+    return active
+
+
 def build_report(
     settings: LauncherSettings,
     env: Mapping[str, str],
@@ -598,6 +726,7 @@ def build_report(
     os_release_text: str | None = None,
     finder: Callable[[str], str | None] = ctypes.util.find_library,
     level_track: LevelTrack = default_level_track,
+    found_via: str = "",
 ) -> Report:
     platform = sys.platform if platform is None else platform
     frozen = getattr(sys, "frozen", False) if frozen is None else frozen
@@ -627,6 +756,8 @@ def build_report(
         level=settings.level,
         output=_output_summary(settings),
         text_box=settings.textbox if settings.modern else "original (authentic)",
+        debug=_debug_summary(settings),
+        found_via=found_via,
     )
 
 
@@ -700,6 +831,20 @@ def play_argv(
     # silently alter a saved choice.
     if settings.modern:
         argv += ["--textbox", settings.textbox]
+    # DBG-1: QA options; `play --authentic` refuses them, so the authentic profile drops all four.
+    if settings.modern:
+        for (key, _label, flag), available in zip(
+            DEBUG_OPTIONS,
+            (
+                DEBUG_LIVES_FLAG_AVAILABLE,
+                DEBUG_HELMET_FLAG_AVAILABLE,
+                DEBUG_SPARE_FLAG_AVAILABLE,
+                DEBUG_WEAPONS_FLAG_AVAILABLE,
+            ),
+            strict=True,
+        ):
+            if available and getattr(settings, key):
+                argv.append(flag)
     return argv
 
 
