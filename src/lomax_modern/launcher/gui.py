@@ -46,9 +46,10 @@ class Launcher:
             settings = core.load_launcher(config_path)
         except core.ConfigError as exc:
             settings, load_error = core.LauncherSettings(), str(exc)
-        self.settings = core.startup_settings(
+        self.settings, self._startup_via = core.startup_detection(
             settings, game_dir=game_dir, cd_image=cd_image
         )
+        self._startup_path = self.settings.game_dir
         self._build()
         self.refresh()
         if load_error:
@@ -277,10 +278,19 @@ class Launcher:
 
     def refresh(self) -> None:
         self.settings = self.read_widgets()
-        self.report = core.build_report(self.settings, os.environ)
+        if self.settings.game_dir == self._startup_path:
+            via = self._startup_via
+        elif not self.settings.game_dir and self._startup_via == core.VIA_NONE:
+            via = core.VIA_NONE
+        else:
+            via = core.VIA_CHOSEN
+        self.report = core.build_report(self.settings, os.environ, found_via=via)
         status = self.report.install
+        text = status.summary()
+        if core.describe_via(via):
+            text += f" — {core.describe_via(via)}"
         self.folder_status.configure(
-            text=status.summary(), foreground="green" if status.ok else "red"
+            text=text, foreground="green" if status.ok else "red"
         )
         self.detection.configure(state="normal")
         self.detection.delete("1.0", "end")

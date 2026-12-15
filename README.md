@@ -117,6 +117,13 @@ it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
 `launcher.log` sits next to it. Deleting the file resets everything. Command-line
 options and the full list of settings are in [docs/usage.md](docs/usage.md).
 
+To find the game folder it looks at its saved setting, then the `LOMAX_GAME_DIR`
+variable, then `~/Games` and your home folder under `LOMAX`, `Lomax` and
+`The Adventures of Lomax`, and on Windows the Steam and GOG library folders. The
+report says which one matched. To change it, clear the variable or choose another
+folder; the launcher never writes into the game folder. Deleting the config file
+does not stop `LOMAX_GAME_DIR` from being found.
+
 ## Troubleshooting
 
 | Problem | What to try |
