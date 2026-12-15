@@ -13,7 +13,7 @@ import pytest
 
 from lomax_modern.engine import Input, load_level, new_game_state, run_slice
 from lomax_modern.engine.render import render_tiles
-from lomax_modern.engine.state import GameState, capture, restore
+from lomax_modern.engine.state import CameraRig, GameState, capture, restore
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -54,6 +54,7 @@ def _teleport(state: GameState) -> None:
     assert floor is not None
     state.player.x = 1900 - 6
     state.player.y = floor[0] - 14
+    state.camera = CameraRig.snap(state.level, state.player, state.view_w)  # FIX-T2: pit rule reads it
     state.coins = 25
 
 

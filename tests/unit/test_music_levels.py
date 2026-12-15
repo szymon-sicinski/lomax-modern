@@ -34,6 +34,7 @@ from tests.unit.test_audio import FakeBackend, _write_wav
 from tests.unit.test_cli_play import _FakeWindow
 from tests.unit.test_cli_section import NAMES, _rows
 from tests.unit.test_input_scancode import _fake_window
+from tests.unit.test_pit_death import pit_y
 
 SECTOR = 2352
 RECORDS = (("Start", 0, ()), ("Music", 0x10, ()), ("Exit", 0, ()))
@@ -420,7 +421,7 @@ def test_level_complete_requests_no_jingle(tmp_path: Path) -> None:
 def test_game_over_requests_gameover(tmp_path: Path) -> None:
     state = new_game_state(_level(tmp_path, 1))
     state.lives = 1
-    state.player.y = state.level.height_px
+    state.player.y = pit_y(state)
     state._check_fail()
     for _ in range(320):  # FIX-T: the death plays first; the game over comes at timer 150
         state.tick(Input())

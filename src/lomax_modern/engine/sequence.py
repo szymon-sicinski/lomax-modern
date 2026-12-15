@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..exe_tables import SectionTable
+from .contact import DEATH_DISSOLVE_AT
 from .entities import Player, approach, select_move_row
 from .entry import (
     FADE_TICKS,
@@ -113,7 +114,10 @@ def step_exit_run(state: GameState) -> None:
     is incremented, and the swap is due when it reaches 0 (tick ``F + 93``)."""
     state.fade_eval = 0
     run = state.exit_run
-    if run is None or state.advance_due:
+    if run is None:
+        _step_pit_dissolve(state)
+        return
+    if state.advance_due:
         return
     if run.ticks == EXIT_RUN_LOCK_TICKS and state.transition == 0:
         state.transition = -TRANSITION_TICKS
@@ -123,6 +127,24 @@ def step_exit_run(state: GameState) -> None:
         if state.transition == 0:
             state.advance_due = True
     run.ticks += 1
+
+
+def _step_pit_dissolve(state: GameState) -> None:
+    """FIX-T2 (§2.22.b): a pit death's black-out, the same counter and fade as the Exit's.
+
+    ``0x52C5F4`` := -64 at timer 150 (100 ticks after the burst, unless it is not 0 or the last
+    life ends in the game-over banner), evaluated -64 ... -1 (the first on that tick), and the
+    rebuild is due when it reaches 0 (``0x40F646``, 163 ticks after the burst).  Contact deaths
+    keep the engine's earlier respawn (``DEATH_RESPAWN_AT``) and no dissolve [H].
+    """
+    start = state.death_timer == DEATH_DISSOLVE_AT and state.hurt_by < 0 and state.lives > 0
+    if start and state.transition == 0:
+        state.transition = -TRANSITION_TICKS
+    if state.transition < 0 and state.hurt_by < 0 and state.death_timer > 0:
+        state.fade_eval = state.transition
+        state.transition += 1
+        if state.transition == 0:
+            state.respawn()
 
 
 # --- the next sub-level ---------------------------------------------------------------------

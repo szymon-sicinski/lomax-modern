@@ -12,6 +12,7 @@ import pytest
 
 from lomax_modern.engine import load_level, new_game_state, render_tiles
 from lomax_modern.engine.run import run_slice
+from tests.unit.test_pit_death import pit_y
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -62,7 +63,7 @@ def test_touching_it_changes_the_drawn_frame_and_keeps_it_after_a_death(level) -
     _view(state)
     after = _revive_pixels(render_tiles(level, state), level, state)
     assert before != after
-    state.player.y = float(level.height_px)
+    state.player.y = pit_y(state)
     state._check_fail()
     _view(state)
     assert _revive_pixels(render_tiles(level, state), level, state) == after
