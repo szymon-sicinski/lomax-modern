@@ -102,10 +102,12 @@ def test_leaving_through_the_bottom_takes_a_life_and_respawns_at_start(
     level, _ = _level(tmp_path, PIT)
     state = new_game_state(level)
     _run_until(state, lambda: state.lives < 3)
+    assert state.player.hidden and not state.rebuilds  # FIX-T: the life goes with the burst
+    _run_until(state, lambda: state.rebuilds)  # ... the respawn follows 164 ticks later
     assert state.lives == 2 and not state.game_over
-    assert state.events == [
-        f"life lost at tick {state.tick_count - 1}: lives 3 -> 2, respawn (64, 20)"
-    ]
+    assert len(state.events) == 1
+    assert state.events[0].endswith(": lives 3 -> 2, respawn (64, 20)")
+    assert state.events[0].startswith("life lost at tick ")
     assert _feet(state) == (64.0, 20.0)
     assert (state.player.vx, state.player.vy) == (0.0, 0.0)
     assert state.player.jump_straight is True  # Start respawn
@@ -115,7 +117,7 @@ def test_respawn_goes_to_the_touched_revive(tmp_path: Path) -> None:
     level, _ = _level(tmp_path, PIT + [_entry(REVIVE, 64, 50)])
     assert level.revives == ((64, 50),)
     state = new_game_state(level)
-    _run_until(state, lambda: state.lives < 3)
+    _run_until(state, lambda: state.lives < 3 and state.rebuilds)
     assert state.entities.touched_revive == 0
     assert state.events[0].endswith("lives 3 -> 2, respawn (64, 50)")
     assert _feet(state) == (64.0, 50.0)
@@ -261,7 +263,8 @@ def test_old_snapshot_dicts_still_load() -> None:
 
 def test_run_slice_reports_lives_and_game_over(tmp_path: Path) -> None:
     _, path = _level(tmp_path, PIT)
-    report, _frame = run_slice(tmp_path, world_path=path, max_ticks=500)
+    # FIX-T: each of the three pit deaths plays out (~214 ticks)
+    report, _frame = run_slice(tmp_path, world_path=path, max_ticks=1500)
     text = report.format()
     assert report.game_over and report.lives == 0
     assert len(report.events) == 4  # three losses and the game over

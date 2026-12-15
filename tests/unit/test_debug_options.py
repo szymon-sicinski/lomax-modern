@@ -26,6 +26,7 @@ from lomax_modern.engine.hud import WEAPON_CLIPS
 from lomax_modern.engine.sequence import LevelCursor, build_next_state
 from lomax_modern.engine.state import GameState, capture, restore
 from tests.unit.test_contact import FLOOR_Y, _enemy, _park, _state, _tick_n
+from tests.unit.test_pit_death import finish_death
 from tests.unit.test_sequence import _old_state, _table, _world
 
 
@@ -90,6 +91,7 @@ def test_debug_lives_covers_the_pit_death(tmp_path: Path) -> None:
     state.lives = 1
     state.player.y = float(state.level.height_px)
     state._check_fail()
+    finish_death(state)  # FIX-T: the pit starts the death sequence; play it to the respawn
     assert state.lives == 1 and not state.game_over
     assert len(state.rebuilds) == 1
 
@@ -115,6 +117,7 @@ def test_helmet_and_spare_are_back_after_a_death_rebuild(
         state.debug = debug
         state.player.y = float(state.level.height_px)
         state._check_fail()
+        finish_death(state)
     assert state.helmet and state.spare_helmet
     assert state.lives == 2  # the other options are untouched
 

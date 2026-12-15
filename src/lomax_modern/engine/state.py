@@ -28,7 +28,17 @@ from .confetti import (  # hotspot: FL35 death burst
     restore_burst,
     step_burst,
 )
-from .contact import end_hurt_tick, step_contact, step_dying, step_hurt, touch_down_hurt
+from .contact import (
+    DEATH_HURT_TIMER,
+    DEATH_TIMER,
+    HURT_CLIP_DEATH,
+    PIT_VY,
+    end_hurt_tick,
+    step_contact,
+    step_dying,
+    step_hurt,
+    touch_down_hurt,
+)
 from .critters import (
     Critters,
     capture_critters,
@@ -212,7 +222,6 @@ from .sound import (
     SND_FALL1,
     SND_HELMSPN2,
     SND_HUP,
-    SND_JINGLE_GAMEOVER,
     SND_OHNO,
     SND_OK,
     SND_SPIN02,
@@ -1711,20 +1720,21 @@ class GameState:
             or self.player.y + self.player.height < self.level.height_px
         ):
             return
+        # FIX-T: the pit starts the same death sequence as a contact death (§2.22.b/d:
+        # timer 300, vy -6.0, no knockback, sound 0x20 at 0x410238); ``step_dying`` plays the
+        # hop, the burst and the life loss, then ``respawn``.  The fall's trigger point stays
+        # the engine's [H] plane-bottom rule (the original's is 60 px below the view bottom).
         self.emit_sound(SND_OHNO, 0)  # pit death, 0x410238
-        player = self._take_life()
-        if self.lives <= 0:
-            self.game_over = True
-            self.events.append(f"game over at tick {self.tick_count}")
-            self.emit_sound(SND_JINGLE_GAMEOVER, None)  # §2.34.f, banner kind 2
-        else:
-            self.player = player
-            if self.entry is not None:
-                respawn_standing(self, player)
-            self.hurt_timer = self.blink_frames = 0  # the hero build, §2.31.b
-            self.hurt_by = -1
-            self.rebuild_level()
-            self.camera = CameraRig.snap(self.level, player, self.view_w)
+        player = self.player
+        player.cancel_spin()
+        player.cancel_throw()
+        self.death_timer = DEATH_TIMER
+        self.hurt_timer = DEATH_HURT_TIMER
+        self.hurt_by = -1  # not a Henchlemming: the life-lost event carries no contact note
+        player.vy = PIT_VY
+        player.on_ground = False
+        player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
+        player.knockback_vx = 0.0
 
 
 def _placement_entities(level: Level) -> dict[str, list]:

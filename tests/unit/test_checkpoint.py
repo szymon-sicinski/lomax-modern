@@ -26,6 +26,7 @@ from tests.fixtures.synth import (
     nmy_payload,
     ttab_payload,
 )
+from tests.unit.test_pit_death import finish_death
 
 NAMES = ("Start", "Revive")
 START, REVIVE = 0, 1
@@ -131,6 +132,7 @@ def test_no_touch_while_a_death_is_in_progress(tmp_path: Path) -> None:
 def _pit_death(state) -> None:
     state.player.y = float(state.level.height_px)
     state._check_fail()
+    finish_death(state)  # FIX-T: the pit starts the death sequence; play it to the respawn
 
 
 def test_node_bit_survives_the_rebuild_and_respawn_is_at_the_point(tmp_path: Path) -> None:

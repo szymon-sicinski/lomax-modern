@@ -1553,7 +1553,55 @@ handler 42 → `0x424500`.
   section (world index 5) the same fall instead ends the level and returns to
   `MAP` (`0x4101D3`–`0x41020A`) [V]. **So the original has a pit and no solid
   floor under the plane** — the engine's solid bottom border (plan 47 G7) is
-  not the original's [derived]. Where the camera may scroll to is Q45 (FL3).
+  not the original's [derived].
+  **Exact trigger and what it reads (FL92, 2026-12-15) [V].** `0x410103`–`0x4101C0`:
+  `d = [0x59F240] − [plane + 0x8]` (both **integers**: `0x59F240` is the high word of
+  the 16.16 y, stored at `0x410C0A`–`0x410C11`, i.e. floor(y); the plane is the hero's,
+  `[0x498F1C]`; `+0x8` is the camera top the camera code writes, §2.11.f) and fires
+  when `d > [0x464424] + 0x3C` (`0x4101B6`–`0x4101C0`, `jle` skips: strictly greater)
+  **and** `[0x59F250]` (vy, 16.16) ≥ 0 (`0x4101C6`–`0x4101CD`, `jl` skips). `0x464424` =
+  240 and `0x464420` = 160 are initialised data and **nothing in the program stores to
+  them** (no store to either address in a full disassembly) [V by scan]: the 60 is a
+  literal (`0x3C`), the view height a constant. The test reads **no** other variable:
+  not the level, not the hurt timer `0x59E938`, not the death timer `0x59C708`, not the
+  helmet, not what the hero stands on — it is reached on every hero tick unless the
+  water branch (state `0x200`, `0x41011A`) is taken instead. Standing on an object
+  (§2.39) is not read either: the object has to stop the fall (vy ≥ 0 fails once it is
+  carried, the carrier's effect on vy is §2.39's) before the line is reached; nothing
+  in this test holds the hero up. The terrain probe `0x413B90` (the plane's tile rows,
+  for the path with `[plane+0x48]` = 0 and world kind ≠ 6, `0x413BB3`–`0x413BCA`; the other
+  path `0x413D19` was not read [H]) returns the "no floor" value 20000 (`0x4E20`) for
+  any row at or beyond the plane's height in px and for y < 16 (`0x413BD4`–`0x413BDE`,
+  `0x413C3A`–`0x413C5C`) [V]. So below the plane the terrain gives no floor: no clamp, no
+  stop. **Between ticks:** the check runs
+  once per tick, **before** the hero's gravity and move (`0x410B27`–`0x410BCF`, `0x410C11`),
+  on the y and the camera the **previous** tick left; the fall speed is capped at 6.0
+  px/tick (`0x410BB3`–`0x410BCF`; 1.0 in the helmet float, `0x410B95`–`0x410BB1`), so the
+  first tick that sees `d > 300` sees it by **0 to 5 px** over the line when the fall is at
+  the cap (d ∈ 301…306) and by exactly 1 when it is slower [derived]. No
+  position is clamped or reset when it fires. **Camera at that moment [derived from the
+  rule of §2.11.f, V].** The camera's vertical clamp is plane `+0x32` = height_px − 240
+  (`0x4122A3`–`0x4122B7`, §2.11.f) = **C**; its view bottom (cam + 240) therefore never
+  passes the plane's bottom edge, and the view's vertical speed settles at
+  1/16 of the error per tick, so in a steady 6 px/tick fall the camera lags the feet by
+  96 px beyond the 160 px anchor (d ≈ 256) — **short of 300**. The trigger can therefore
+  only be reached with the camera **pinned at C** (target camera top feet − 160 ≥ C once
+  the feet are below C + 160 = height_px − 80; the camera then stays on C because its
+  target keeps pointing down). A scratch model of the rule (hero falling from rest, gravity
+  0.375/tick to 6.0, `0x410BB3`–`0x410BCF`) fired with the camera on C in every start
+  tried (feet 8, 40, 100, 200, 400 px above the plane bottom; the model is not in
+  the repo) [derived]. With the camera on C the trigger is
+  **feet y > height_px + 60**, i.e. `y − height_px ∈ 61…66` in a normal fall — "60 px
+  below the **plane** bottom" and "60 px below the **view** bottom" are the same line in
+  the original (view bottom = plane bottom while pinned). **What the engine's rule
+  (`_check_fail`: box bottom ≥ height_px) gets wrong is therefore the 61–66 px, not the
+  reference (view vs plane)** [derived]. The pad's look-down/up bias (§2.11.f, Page
+  Up/Down) shifts the camera's *target*, never the clamp, so it cannot move the line.
+  Not read: the shake `0x59E93C` adds an offset to the camera top for one tick
+  (`0x412252`–`0x412269`); no source in L1 [H]. Grades in short: addresses,
+  strict `>`, the vy test, 240/60/160 constants **[V]**; "camera pinned at C when it
+  fires" and the 61–66 px range **[derived]**; the scratch model **[derived, not reproduced
+  against a recording]** (the capture has no pit, §2.22.e).
 - **Water [V].** With state `0x200` (set at `0x431C89`, inside the code of the `Water` handler, name index 81, `0x4317F0` [V by address range])
   the threshold is 30 px below the view (`0x41011A`–`0x410126`) and the life
   is taken at once, without the death timer (`0x410160`–`0x410166`), then the
@@ -5693,8 +5741,39 @@ the entity updates `0x40EE50`, which the frame loop calls before the hero update
   `0x80`, `0x20` and `0x40` only — nothing about death. It follows the hero's point as on
   any tick: up and down with the hop, then still from T+49 because the hidden body is
   frozen. The burst therefore plays in a still view.
-- **The fade [V counter, H look].** The only darkening is the 64-tick transition from
-  T+149 (the same counter as §2.20.d's fade-in, run negative). On the last life
+  **Pit death, camera (FL92) [V rule, derived effect].** The camera code sits in the **same
+  function** as the pit test (the hero update `0x40FB70`, whose only `ret` is `0x41239A`;
+  no other prologue between `0x40FB70` and `0x4122B7`), after the move, so each tick runs
+  pit test → gravity + move → camera. While the hero is below the view the camera
+  neither follows nor stops: its target (feet − 160 + bias) points below the clamp
+  C = plane `+0x32` = height_px − 240, the clamp wins every tick (`0x4122A3`–`0x4122B7`)
+  and the camera top stays **exactly on C** through the fall, the hop and the frozen
+  phase to T+212. Arithmetic: the trigger needs feet − C > 300 (§2.10.d); the body then
+  rises 140.875 px (49 moves) and is frozen at feet − C = 160.1…165.1, which is still
+  ≥ 160, so the target (C − bias − feet + 160 ≤ 0 for bias ≥ 0) never points up; only
+  Page Up (bias −40) can lift the camera, by easing toward target +35…+40 px
+  (≤ 2.5 px/tick speed, 0.25 px/tick² from rest, 0.75 on reversing) [derived]. The
+  clamp rewrites only the camera top (`0x412281`–`0x4122B7`); the speed `0x59E78C`
+  keeps its stored, negative value (its target at the trigger is ≈ −8.75 px/tick, the
+  speed itself lags it) and the 16.16 accumulator is re-seeded from the clamped integer
+  at the next tick (`0x4121D7`–`0x4121EA`), so only a Page Up reversal would start from
+  that stored speed [V code, effect H].
+- **The fade [V counter, V arithmetic, H look] (FL92: read in full).** The only darkening
+  is the 64-tick transition from T+149 (the same counter as §2.20.d's fade-in, run
+  negative), `0x52C5F4` := −64 at T+149 only if it is 0 (`0x410272`–`0x4102A0`, after the
+  burst at T+49: **100 ticks** later), then evaluated −64 … −1 in `0x40F530`, the first on
+  tick T+149 itself, so the rebuild is on **T+212** (`0x40F646`–`0x40F65D`), **163 ticks
+  after the burst** [V]. The picture is the dissolve `0x4055C0` (§2.38.b: `esi` = −counter,
+  a mask pixel is drawn when `rand & 63 < esi`, `0x4055E7`–`0x4055FF`, `0x405657`–`0x405666`;
+  the same routine as the fade-in, `esi` = 64 − counter there): the share kept falls from
+  64/64 to 1/64 over the 64 ticks, then `0x405990` fills (black [H], §2.38.b) on the
+  rebuild tick [V arithmetic, H look]. The last life holds the game-over banner instead of
+  the transition when both `0x59F160` and the lives are 0 (`0x410279`–`0x410295`). So the
+  burst plays **100 ticks in a clear view** and its confetti is dissolved with the scene
+  from T+149 (the particles' median return to the spawn height is 104 ticks, above). **The
+  original's T+149 dissolve is not in the engine** (confirmed: `fade_eval`/`transition`
+  are driven only by `step_exit_run`, the `Exit` run; a death respawns with no
+  dissolve-out and then fades in, `entry.fade`). On the last life
   (`0x59E75C` set) `0x40F613`–`0x40F63D` also scales a volume by the counter, a music fade
   [H: the conditions in `ecx`/`edx`/`esi` were not traced].
 - **What clears the hidden flag [V] (FL48).** The rebuild `0x40F670`'s hero build stores `0x59F258` := 0
@@ -5776,7 +5855,7 @@ the transition starts 100 ticks later.
 | Kind | Entry | `OHNO` + hop | Burst (`PLOP`, confetti, `0x43`) | Life taken | Where the burst is |
 |---|---|---|---|---|---|
 | Enemy contact without the helmet (`Henchlemming`; `Flue` 16, `Slim` 22, `Boul` 59 via `0x412E30`) | timer 300, vy −4.0, knockback ±2.5 | yes | yes, T+49 | T+49 | the hop's point: **42.9 px above** the contact y [derived: Σ(−4 + 0.125 n), n = 1…49 — 49 moves, T … T+48; at T+49 vy is zeroed before the move] and up to 122.5 px sideways (49 ticks × 2.5) [derived; walls stop x via the normal collision, H] |
-| Pit: feet > view top + 240 + 60, vy ≥ 0, not water, not `BONUS` | timer 300, vy −6.0, no knockback | yes | yes, T+49 | T+49 | **140.9 px above** the pit trigger point [derived: Σ(−6 + 0.125 n), n = 1…49], i.e. at least ≈ 159 px below the view top — on screen when the camera is held at the level's bottom [derived; camera clamp H] |
+| Pit: feet − camera top > 240 + 60 (strict), vy ≥ 0, not water, not `BONUS` | timer 300, vy −6.0, no knockback | yes | yes, T+49 | T+49 | **140.875 px above** the pit trigger point [derived: Σ(−6 + 0.125 n), n = 1…49 = −140.875 exactly]. The camera is pinned on its bottom clamp C = height_px − 240 for the whole fall and hop (§2.22.b, FL92), so the trigger is feet = height_px + 61…66 and the burst point is **160.1…165.1 px below the view top, 74.9…79.9 px above the view bottom: on screen, not clamped to the edge** [derived from V code; no recording of a pit death exists] |
 | `Airs` (7) / `Forc` (8): direct timer 300 (`0x41BE99`, `0x41C0F2`, `0x41C3E3`) | timer 300; their vy not read [H] | yes | yes, T+49 | T+49 | the hero's point at T+49 |
 | Water (state `0x200`, the `Water` handler) | none: when the feet are 30 px below the view (`0x41011A`–`0x410126`) the life is taken at once (`0x410160`–`0x410166`) and the transition starts (`0x4101A5`) | no (clip `DROW`, row 6) | **no** | at once | — |
 | A pit in a `BONUS` world | the level ends and returns to `MAP` (`0x4101D3`–`0x41020A`) | no | no | no | — |
@@ -5852,10 +5931,24 @@ this card.
 6. **End.** Drop the particle set when no particle is inside the view (the H reading of
    §2.22.c item 8) or at the respawn, whichever is first; `respawn()` clears
    `player.hidden` and `death_burst`.
-7. **Not in this card [derived].** The engine's pit is still the plane-bottom instant life
-   loss (`_check_fail`, [H]); the original's pit is a timed death with vy −6.0 that gets the
-   same `OHNO`, burst and hiding (§2.10.d, §2.22.d). A follow-up card should route the
-   pit through `step_dying` with `DEATH_VY_PIT = −6.0` and no knockback.
+7. **The pit (FIX-T, 2026-12-15) [V rule, H trigger].** The engine's pit used to be an
+   instant life loss plus respawn at the plane bottom (`_check_fail`), so a fall showed no
+   `OHNO` hop and no burst and the respawn's black-out began at once (reproduced on level
+   0.0: hero falls out of the view, next tick the screen is black). `_check_fail` now only
+   *starts* the death of §2.22.d (timer 300, `hurt_timer` 1000, `PIT_VY` −6.0, no knockback,
+   sound `0x20`) and `step_dying` plays it as for a contact death: the burst and the life
+   loss at the same tick as an enemy death (50 ticks after the fall), respawn after 214,
+   so the black-out follows the burst. The burst point is 140.6 px above the trigger feet
+   (50 moves of −6.0 + 0.125 n; §2.22.d's 140.9 is 49 moves, the engine's recorded ±1 tick),
+   on screen when the camera sits at the bottom of the level. **Still the engine's rule
+   (FL92 pinned the original's, builder card open):** the trigger stays "box bottom reaches
+   the plane bottom"; the original fires when feet − camera top > 300 with vy ≥ 0, which
+   with the camera pinned on its clamp (FL92, §2.10.d, §2.22.b) is **feet > height_px + 60**
+   (61…66 in a normal fall), so the engine fires **61…66 px early** and its burst lies
+   61…66 px too high. The two-readings question (view bottom vs plane bottom) is closed:
+   they are the same line. The camera while the hero is below the view is pinned on the
+   clamp (Q45 residual answered). The engine's burst-tick move (50 moves, 140.625 px,
+   above) is the recorded one-move difference from the original's 49 (140.875 px).
 
 **Known-answer tests (synthetic level, no game bytes).**
 - Contact at engine tick T (no helmet): `hurt_clip == "OHNO"` and the hero drawn on
@@ -7244,7 +7337,7 @@ All worlds, all planes, `GNMY` `Pots` with flag bit 0: **90 of 268** (`BONUS` 18
 - `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none then; since FL50 `rebuild_level()` re-creates `entities.thieves` with the other placement lists).
 - `contact.py:80` lists "enemy reset on respawn" as an `[H]` gap; it is now `[V]` and applies to **all** kinds above.
 - `Entities.revives`/`touched_revive`, coins, lives, freed counter, bonus flag, weapons and helmet already persist ✓.
-- The engine's pit path respawns **immediately** (no 212-tick delay); the contact path respawns at its modelled T+214 [derived]. Both go through `respawn()`.
+- Since FIX-T the engine's pit starts the same death sequence as the contact path (§2.22.b item 7) and respawns at the same modelled T+214 [derived]; before that it respawned immediately. Both go through `respawn()`.
 
 #### §2.31.g Builder list and known answers [derived]
 
