@@ -83,7 +83,7 @@ writes it.
 
 | Name | Placements | Level | Handler (span ≤ bytes) | Existing doc | Written by |
 |---|---:|---|---|---|---|
-| Mega platform (`Mega Platform` in the data) | 4 | 0.1 ×3, 0.2 ×1 | `0x429A90` (1,232) | none (hero hook: §2.9.b/c, §2.36 open `0x4145D0`) | S0-04 → §2.39 |
+| Mega platform (`Mega Platform` in the data) | 4 | 0.1 ×3, 0.2 ×1 | `0x429A90` (1,232) | §2.39 (hero hook `0x413510`, the handler, known answers; `0x4145D0` is an enemy-wall test, not a hero hook) | S0-04 → §2.39 |
 | Loose tree | 13 | 0.1 ×7, 0.2 ×6 | `0x429520` (512) | none | S0-06 → §2.40 |
 | Falling tree | 4 | 0.2 | `0x4292A0` (640) | none | S0-06 → §2.40 |
 | Seesaw tree | 6 | 0.2 | `0x4290D0` (464) | none | S0-06 → §2.40 |
