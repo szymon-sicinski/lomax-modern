@@ -32,6 +32,7 @@ from .contact import (
     DEATH_HURT_TIMER,
     DEATH_TIMER,
     HURT_CLIP_DEATH,
+    PIT_BELOW_VIEW,
     PIT_VY,
     end_hurt_tick,
     step_contact,
@@ -557,6 +558,8 @@ def _resolve_y(level: Level, player: Player) -> None:
     """
     if player.vy > 0:
         cell_y = int((player.y + player.height) // CELL_PX)
+        if cell_y >= level.plane.height_cells:
+            return  # FIX-T2 (§2.22.d): below the plane the probe finds no floor; the fall is free
         cx0 = int(player.x // CELL_PX)
         cx1 = int((player.x + player.width - 1) // CELL_PX)
         for cell_x in range(cx0, cx1 + 1):
@@ -1694,18 +1697,25 @@ class GameState:
         apply_debug_start(self)
 
     def _check_fail(self) -> None:
-        """Fail rule [H]: the box bottom reaches the plane's bottom edge."""
+        """The pit (FIX-T2, §2.10.d, ``0x410103``-``0x4101CD`` [V]).
+
+        Fires when ``floor(feet_y) - camera top > 240 + 60`` and ``vy >= 0``.  This runs before
+        ``camera.update`` in the tick, so the camera is the one the previous tick left, as in
+        the original.  The clamp pins the camera on ``height_px - 240`` in a fall, so this is
+        "feet 61 px or more below the plane's bottom" [derived, no recording of a pit].
+        """
         if (
             self.complete
             or self.hurt_immune
             or self.death_timer > 0
-            or self.player.y + self.player.height < self.level.height_px
+            or self.player.vy < 0
+            or _feet(self.player)[1] - self.camera.cam_y <= PIT_BELOW_VIEW
         ):
             return
         # FIX-T: the pit starts the same death sequence as a contact death (§2.22.b/d:
         # timer 300, vy -6.0, no knockback, sound 0x20 at 0x410238); ``step_dying`` plays the
-        # hop, the burst and the life loss, then ``respawn``.  The fall's trigger point stays
-        # the engine's [H] plane-bottom rule (the original's is 60 px below the view bottom).
+        # hop, the burst and the life loss; ``step_exit_run`` then dissolves the view and
+        # calls ``respawn`` (FIX-T2: a pit death only; ``hurt_by`` -1 marks it).
         self.emit_sound(SND_OHNO, 0)  # pit death, 0x410238
         player = self.player
         player.cancel_spin()
@@ -2118,7 +2128,7 @@ class Snapshot:
         }
 
     @classmethod
-    def from_dict(cls, data: dict) -> "Snapshot":
+    def from_dict(cls, data: dict) -> Snapshot:
         return cls(
             world=data["world"],
             playfield=data["playfield"],

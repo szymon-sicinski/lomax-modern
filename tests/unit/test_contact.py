@@ -381,7 +381,7 @@ def test_no_contact_after_game_over_or_complete(tmp_path: Path, flag) -> None:
 
 def test_pit_rule_is_suppressed_while_dying(tmp_path: Path) -> None:
     state = _state(tmp_path)
-    state.player.y = float(H * 16)  # below the plane
+    state.player.y = float(state.camera.cam_y + 330 - state.player.height)  # past the line
     state.death_timer = 120
     state._check_fail()
     assert state.lives == 3 and state.events == []

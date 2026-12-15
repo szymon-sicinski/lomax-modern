@@ -191,18 +191,17 @@ def test_jump_sets_upward_velocity(tmp_path) -> None:
     assert not player.on_ground
 
 
-def test_out_of_bounds_floor_holds_player(tmp_path) -> None:
-    # An all-passable level: the solid *boundary* is what holds the player, so
-    # it can never fall out of the world or walk off an edge.
+def test_out_of_bounds_sides_hold_player_but_the_bottom_is_open(tmp_path) -> None:
+    # An all-passable level: the solid boundary holds the player at the left/right edge and
+    # the top, but below the plane there is no floor (FIX-T2, §2.22.d: the probe finds none), so
+    # the hero falls through and the pit rule (``GameState._check_fail``) ends it.
     level = _load(tmp_path, 3, 3, _grid(3, 3))
     player = Player(x=0.0, y=0.0)
     for _ in range(200):
         step_player(level, player, Input(right=True))
-    assert player.on_ground
+    assert not player.on_ground
     assert 0 <= player.x < level.width_px
-    assert 0 <= player.y < level.height_px
-    # Resting on the bottom boundary: bottom edge = 48 = 3*16.
-    assert player.y == pytest.approx(48.0 - player.height)
+    assert player.y > level.height_px  # fell out of the bottom
 
 
 def test_physics_constants_match_measured_original_rates() -> None:
