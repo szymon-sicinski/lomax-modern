@@ -1875,8 +1875,9 @@ different type.)
      ((rand & 15) + 15) · counter / 64 (negated, and the counter decremented,
      on frames where frame-counter bit 1 is set; `0x4121EC`–`0x412237`) is
      added to cam.y after saving cam.y to `0x52C588` (`0x412252`–`0x412269`);
-     at 0 the sentinel is restored (`0x412246`). Who sets `0x59E93C` was not
-     traced.
+     at 0 the sentinel is restored (`0x412246`). Who sets `0x59E93C`: the
+     **`Falling tree`** sets it to 10 at its first landing (`0x429475`, §2.40.e) and the
+     `Ballon`'s bomb to 6 (`0x4298C0`); no writer in 0.0.
   8. **Clamp y**: < 16 → 16 (`0x41226B`–`0x41227B`; 32 when zoomed,
      `0x412281`–`0x412298`), > plane `+0x32` → plane `+0x32`
      (`0x41229E`–`0x4122B7`).
@@ -7239,7 +7240,7 @@ Maintainer playtest 2026-12-07: "after dying we should reset pots, Moneybags and
 
 #### §2.31.d What the placements' low state byte keeps [V; scope M]
 
-`[node+0x14] & 0xFF` survives a death and is zeroed only by the full rescan `0x40EC40(0)` (new level load, `Exit`, lives = 0 continue; `0x40ED8B`). Writers of that low byte found in the handlers: the **`Revive`** (bit 0, touched), the **`Start`** (bit 0, set on the after-`Exit` walk-in `0x42AA81`, tested on a respawn `0x42AB57`: a `Start` whose bit is set stays hidden on the respawn branch, §2.12.b), the **`Pots`** one-time bit (`0x42BFB8`), and three writers at `0x42125F`–`0x4212A1` and `0x429485` (not placed in L1; roles [H]). Nothing else stores a persistent bit per placement [V by scan of `0x420000`–`0x437000` for `+0x14`/`+0x15` stores].
+`[node+0x14] & 0xFF` survives a death and is zeroed only by the full rescan `0x40EC40(0)` (new level load, `Exit`, lives = 0 continue; `0x40ED8B`). Writers of that low byte found in the handlers: the **`Revive`** (bit 0, touched), the **`Start`** (bit 0, set on the after-`Exit` walk-in `0x42AA81`, tested on a respawn `0x42AB57`: a `Start` whose bit is set stays hidden on the respawn branch, §2.12.b), the **`Pots`** one-time bit (`0x42BFB8`), and three writers at `0x42125F`–`0x4212A1` and `0x429485` (not placed in L1; roles [H] — **`0x429485` is the `Falling tree`'s "fallen" bit**, bit 8 of the node word `+0x14` (byte `+0x15` bit 0), §2.40.e; it too survives a death and is zeroed by the level-load rescan `0x40ED8B`). Nothing else stores a persistent bit per placement [V by scan of `0x420000`–`0x437000` for `+0x14`/`+0x15` stores].
 
 #### §2.31.e Measurement behind the one-time pots [M]
 
@@ -8008,7 +8009,7 @@ Entity fields used: `+0x3C`/`+0x40` integer x/y, `+0x44`/`+0x48` the 16.16 x/y (
 | `0x4136B0(entity, cb)` | a second top-surface test with a **box and a side/under branch** (it sets `0x59F1FC`, `0x46AB5C` and hero state `0x200000` at `0x4138E4`–`0x413908`) | `Fall` 61 only (`0x429497`) |
 | `0x4131C0(entity, a1, a2)` | a **solid box**: side block / push (sets `0x59F1FC`, `0x46AB5C`, state `0x200000`) and, with `a2 ≠ 0` and the hero's head inside the box's bottom band, `vy := max(vy, +1.0)` (`0x4132D3`–`0x4132F1`; meaning [H]) | `Spit` 20, `Pile` 23, `Wall` 28, `Tonn` 50, `Fall` 61 (2 sites) |
 
-`0x4136B0` and `0x4131C0` are **not used by the Mega platform** and are recorded here only structurally (their meaning is for the tree card, S0-06, §2.40: `Fall` is the "Falling tree"); `0x413510`'s cb argument is a surface-height callback `cb(entity, hero_x − entity.x)` (the `Jumppad` passes `0x433F20`, §2.15.f; the Mega platform passes 0).
+`0x4136B0` and `0x4131C0` are **not used by the Mega platform** and are recorded here only structurally (read in full by S0-06, §2.40.c: `Fall` is the "Falling tree"); `0x413510`'s cb argument is a surface-height callback `cb(entity, hero_x − entity.x)` (the `Jumppad` passes `0x433F20`, §2.15.f; the Mega platform passes 0).
 
 #### §2.39.c The per-tick setup and the order [V]
 
@@ -8033,7 +8034,7 @@ So (a) every platform moves and claims **before** the hero's tick reads the resu
 `B` = the entity's current clip box (left, top, right, bottom); `rider` = (`entity == 0x59C744`).
 
 1. `relx := hero_x − entity.x` (word; `0x59F23C − +0x3C`), taken **before** the platform moves (`0x413532`–`0x41353B`).
-2. x: if `+0x4C` ≠ 1: `+0x44 += vx; +0x3C := +0x46` (`0x413540`–`0x41354F`). (`vx = 1` is a frozen-x sentinel; no writer found, [H].)
+2. x: if `+0x4C` ≠ 1: `+0x44 += vx; +0x3C := +0x46` (`0x413540`–`0x41354F`). (`vx = 1` is a frozen-x sentinel; its writer is the `Falling tree`'s init, `0x429323`, §2.40.e; `0x4131C0` and the hero's resolution `0x411306` read it as "does not move".)
 3. `prev_top := rider ? 0x59C750 : (y_before_move + B.top)` (`0x41354F`–`0x413566`).
 4. y: `+0x48 += vy (+0x50); +0x40 := +0x4A`; `top := y_new + B.top` (`0x41356A`–`0x413584`).
 5. **Refuse** (return 0) while hero state has `0x20000` (`0x413587`), the death timer `0x59C708` ≠ 0 (`0x413597`), or the hero's plane ≠ the entity's `+0x5E` (`0x4135A4`–`0x4135AE`).
@@ -8187,7 +8188,7 @@ B6. **Not in S0-05**: `0x4136B0` / `0x4131C0` (trees, S0-06), records 47/48 beyo
 
 #### §2.39.k What stays open (Q92)
 
-(a) **Runtime**: nothing here was observed in a running `LOMAX.EXE` or in `play`; [M] is emulation of `0x429A90`/`0x429BB0`/`0x4134D0`/`0x413510` with a synthetic hero. The hero's own tick (floor choice, jump-off, walk-off, the jump-lockout carry) is [V by reading] only. A recording of 0.1's platforms would settle it. (b) The names of hero state `0x80` and `0x4000000` (the object pass' gate) and `0x20000` (named `HELI` in §2.17.c). (c) The effect of entity flag `0x400000` (`0x40634D`; renderer; never set in section 0). (d) The slope term `0x410C97`–`0x410CE4` and the steep-slope branch `0x410F63`… with a platform (Q43 / Q74 b). (e) `0x4136B0` / `0x4131C0` (next card). (f) Which levels place records 47/48 and with which parameters (the census' `Mega platform` rows are probably these, [H]); their `p4` with a clip that has no `PART`. (g) The frozen-x sentinel `+0x4C = 1` (`0x413546`): no writer found. (h) Whether a carry into a wall cell leaves the hero stuck (§2.39.e). (i) The camera-versus-platform wake window when the sinking platform is ridden out of the window (the hero stands on a despawning entity).
+(a) **Runtime**: nothing here was observed in a running `LOMAX.EXE` or in `play`; [M] is emulation of `0x429A90`/`0x429BB0`/`0x4134D0`/`0x413510` with a synthetic hero. The hero's own tick (floor choice, jump-off, walk-off, the jump-lockout carry) is [V by reading] only. A recording of 0.1's platforms would settle it. (b) The names of hero state `0x80` and `0x4000000` (the object pass' gate) and `0x20000` (named `HELI` in §2.17.c). (c) The effect of entity flag `0x400000` (`0x40634D`; renderer; never set in section 0). (d) The slope term `0x410C97`–`0x410CE4` and the steep-slope branch `0x410F63`… with a platform (Q43 / Q74 b). (e) ~~`0x4136B0` / `0x4131C0` (next card)~~ read by S0-06, §2.40.c. (f) Which levels place records 47/48 and with which parameters (the census' `Mega platform` rows are probably these, [H]); their `p4` with a clip that has no `PART`. (g) ~~The frozen-x sentinel `+0x4C = 1` (`0x413546`): no writer found~~ its writer is the `Falling tree`'s init (§2.40.e). (h) Whether a carry into a wall cell leaves the hero stuck (§2.39.e). (i) The camera-versus-platform wake window when the sinking platform is ridden out of the window (the hero stands on a despawning entity).
 
 #### §2.39.l Engine status (S0-05)
 
@@ -8198,3 +8199,212 @@ B6. **Not in S0-05**: `0x4136B0` / `0x4131C0` (trees, S0-06), records 47/48 beyo
 **[H] in the engine** (all named in the `megas:` report line): (1) the wake phase: spawn when `tick % 4 == field`, despawn when `tick % 3 == field` (field 3 never), margins `(80,80) (160,110) (340,140) (340,140)`; (2) the object pass has **no pause / hero-state gate** (the engine has no such states; only `game_over` skips it); (3) the **slope term** of §2.39.e rule 1 is not implemented and the predicted feet use slope kind 0; (4) the ledge teeter is suppressed on a platform (§2.33.c probe not wired) while the jump key still works; (5) a rider is cleared on a rope, in a forced run and in the entry freeze, and when the ridden platform despawns (Q92 i); (6) the water refusal (step 13) and the hero-state-`0x20000` refusal are not modelled (no engine state), one hero plane; (7) "lockout `0x59E764` != 0 at claim time" is the engine's `jump_lockout > 1` while airborne; (8) the stop test of the ease-out sits inside its branch (a step of -1..1 never stops; no such placement exists); (9) without a sibling `LOMAX.EXE` (`Level.sine_table` is `None`) a path platform stays at its origin and stays claimable; (10) the wobble and flag `0x400000` are implemented but inert in section 0.
 
 **Not done**: the `Jumppad` was **not** ported onto the foundation (`jumppad.py` is unchanged; its FL18 `[H]` rows of §2.39.i 4 stand until a later card); `0x4136B0` / `0x4131C0` (trees, S0-06); records 47 / 48 beyond reading their box; nothing was observed in a running `LOMAX.EXE` (§2.39.k a).
+
+### 2.40 The three trees — `Loose tree`, `Falling tree`, `Seesaw tree` — and the solid box they share with the hero (2026-12-15, S0-06)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md), card S0-06; family C5 of [`roadmap/50`](roadmap/50-first-world-estimate.md) §5.1) by the same read-only pass as §2.39: an `objdump` listing of `LOMAX.EXE` (written outside the repository) read over `0x4290D0`–`0x429A90` (the three handlers, their init, update, draw and surface callback), `0x4131C0`–`0x413510` and `0x4136B0`–`0x413934` (the two shared contact routines §2.39.b left open), `0x411160`–`0x411394` (the hero's resolution of a pushed object), `0x40EC40`–`0x40EDB0` (the placement rescan). Grades as in §2.39: **[V]** an instruction carries it, **[M]** the original instructions *executed by an x86 emulator* (Unicorn; the EXE mapped from the user's install at run time; the only glue is a synthetic hero, placement and clip box; the sound, set-clip and draw calls are stubs that log their arguments), **[H]** a guess, **[derived]** arithmetic on graded numbers. The emulator is not the game: **nothing below was observed in a running `LOMAX.EXE` or in `play`**, and the hero's own tick was not emulated (§2.40.k).
+
+**Reproduce** (scratch scripts outside the repository in `artifacts/s0-06/trees/`, not committed; they read the EXE only at run time and write none of its bytes):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/s006/dis.txt
+python3 -I r.py 4290d0 429520        # address-range reader over dis.txt (seesaw, falling tree)
+python3 -I r.py 429520 429720        # loose tree;   4131c0 413510 / 4136b0 413934: the two contact routines
+python3 m1.py                        # NMY records 25..28 (clips, boxes, art) and the placements of 0.1 / 0.2 (PYTHONPATH=src)
+python3 emu_trees.py                 # the real handlers under Unicorn -> known_answers.txt (56 scenarios, ~9,500 lines)
+python3 compare.py                   # an independent pure-Python port against the emulator: DIFFS: 0
+python3 extra.py                     # fixed-hero series (E1..E10) used by §2.40.h
+```
+
+#### §2.40.a Verdict
+
+1. **The three are three different mechanisms, not one family**, but they share the §2.39 hook and one more routine pair. All three **set the clip `TREE`** (`0x54524545`) at init, install an update (`+0x18`) and a **rotated** draw (`+0x1C`), keep **no velocity** (`+0x4C`/`+0x50` stay 0 except the Falling tree's frozen-x sentinel) and move only by **rotating** (the clip box never moves; a state word is turned into a surface slope by a callback `cb(entity, hero_x − entity.x)`, §2.39.b).
+2. **`Loose tree`** (`0x429520`) is a **hinged bough that sags under the hero**: its far end sinks at a rate proportional to how far from the hinge he stands, down to a limit `p0 · 1000` (units of 1/1000 of a 1/1024 turn), slides him outward while it sags, and springs back at 1 unit/tick when he leaves. "Loose" is the data's name; nothing detaches.
+3. **`Falling tree`** (`0x4292A0`) is an **upright, immovable trunk** (a solid box, the hero is stopped 16 px short of its sides) that **topples after the hero has pushed it 50 ticks**, falls to the end angle `p0 · 100` (so `p0` = the tilt it comes to rest at: 0 = flat, a bridge), shakes the camera and plays an explosion sound when it lands, remembers that it fell, and from the first toppling tick is a **walkable ramp** (box `RECH` to the right, `LINK` to the left, `flags & 1`). It is the first writer of the camera shake counter `0x59E93C` and of the `+0x4C = 1` frozen-x sentinel of §2.39.d (both were "no writer found").
+4. **`Seesaw tree`** (`0x4290D0`) is a **log on a pivot**: the hero's side goes down at a speed set only by **how far from the pivot** he stands (no weight), beyond ± 81 units of 1/100 it supports him only 1 tick in 10 (in practice it throws him off), it slides him down the slope while he is on it, and **rocks by itself** (± 2300) when nobody is on it, creaking once per swing.
+5. **The hero hook is §2.39 plus `0x4131C0` / `0x4136B0` and the hero's pushed-object resolution `0x411174`** (§2.40.c). The "standing on" part is `0x413510` (Loose, Seesaw) and `0x4136B0` (Falling, after it starts to fall) — the same one-way claim, with an **inclusive** x window in `0x4136B0` (§2.40.c); the "stopped by it" part is `0x4131C0` (Falling, upright). Two previous readings change (§2.40.i).
+6. **Builder list** (§2.40.j): two cards, S0-07 (Loose + Falling) and S0-08 (Seesaw).
+
+#### §2.40.b Identity, records, parameters, boxes and art [V; M for the records]
+
+Name-table indices (§2.39.b callers): `Sees` 60, `Fall` 61, `Loos` 62. Records in `MEDIEVAL.WLD`'s `NMY` (`W_A` flags word, `K = (W_A >> 4) & 0xF` placement parameters, §2.5; boxes are the four `s16` after the clip's rate word, §2.39.b):
+
+| NMY record | Name | `W_A` | `K` | Clips: box (L, T, R, B) · sprite, offset, size, slot | Handler: init / update / draw / callback |
+|---|---|---|---|---|---|
+| 25 | `Falling tree` | `0x11` | 1 (p0) | `TREE` (−7, −120, 3, −1) · sprite 1, (−18, −137), 42 × 169, slot 1 — `LINK` (−118, −5, 13, 11) · (−137, −21), 170 × 41 — `RECH` (−14, −6, 123, 36) · (−30, −18), 170 × 41 | `0x4292A0` / `0x429370` / `0x4294B0` / `0x429330` |
+| 26 | `Loose tree`, bough to the **left** (placements with flag bit 0 **clear**) | `0x111` | 1 (p0) | `TREE` (−127, −1, 0, 7) · sprite 1, (−134, −15), 144 × 41, slot 1 | `0x429520` / `0x4295D0` / `0x4296F0` / `0x429590` |
+| 27 | `Loose tree`, bough to the **right** (flag bit 0 **set**) | `0x111` | 1 (p0) | `TREE` (0, −1, 127, 7) · sprite 1, (−9, −15), 144 × 41, slot 1 | same |
+| 28 | `Seesaw tree` | `0x100` | 0 | `TREE` (−89, −1, 84, 16) · sprite 1, (−106, −29), 210 × 76, slot 1 | `0x4290D0` / `0x429150` / `0x429270` / `0x429120` |
+
+(All clip rates are 64; the `LINK`/`RECH` sprites exist in the data but the Falling tree's draw never uses them, §2.40.e. The last four words of each clip, (−20, −20, 20, 10), are filler.) The Loose tree's two records are chosen by the **placement's record index** (data), the **handler's own `dir`** by the flag bit (`+0x88 := (flags & 1) == 0`); the 13 placements of section 0 all agree (flag clear ⇒ record 26, set ⇒ 27).
+
+Entity fields (`+0x80` onward are the handlers'; offsets as §2.39.b):
+
+| Tree | `+0x80` | `+0x84` | `+0x88` | `+0x8C` | `+0x90` | `+0x94` |
+|---|---|---|---|---|---|---|
+| Seesaw | `s` angle (×100 of 1/1024 turn) | `vel` | `tgt` target velocity | `t8c` no-support timer | `t90` creak debounce | — |
+| Loose | `s` swing (×1000) | `limit` = `p0 · 1000` | `dir` | `t8c` creak lock (−1 = armed) | — | — |
+| Falling | `angle` (×100) | `vel` | end angle `p0 · 100` | `flag` = `flags & 1` (0 = falls to the right, 1 = left) | `done` | `t94` creak debounce |
+
+The spawn pass leaves `+0x62` as the placement's 2-bit field and the handlers of the Loose and Seesaw tree **do not touch it** [V: no store in `0x4290D0`–`0x429117`, `0x429520`–`0x429581`]; the Falling tree's init writes `+0x62 := 2` and `+0x4C := 1` (`0x4292D0`, `0x429323`).
+
+#### §2.40.c The contact routines `0x4131C0`, `0x4136B0` and the hero's resolution `0x411174` [V; M for the routines]
+
+These close the two rows of §2.39.b left for this card. Entity `E`, box `(L, T, R, B)` of its **current clip**, `relx := hero_x − E.x` (hero feet x `0x59F23C`, hero feet y `0x59F240` = `hy`), `o := 0x46AB5C`. Common refusals (as §2.39.d step 5): hero state `0x20000`, death timer `0x59C708 ≠ 0`, hero plane ≠ `E.+0x5E`.
+
+**`0x4136B0(E, cb)` — a top surface with a side branch** (`0x4136B0`–`0x413934`):
+
+1. The top part is **`0x413510` (§2.39.d)** with two differences: **the x window is inclusive**, `E.x + L ≤ hero_x ≤ E.x + R` (the final claim needs `L < relx < R`, strict, as `0x413510`); and the surface is `E.y_before + T + cb(E, relx)` (`y_before` = before this tick's `vy`, 0 for the trees, so the same).
+2. **If it is not claimed**, the side branch runs when the predicted feet are not above the surface (`0x59C710 ≥ top`) and the hero's head is above the box's bottom (`top + (B − T) > 0x59C710 − 32`): the **side zone** is `L ≤ relx ≤ R` (inclusive), split at the origin: **left half** `L ≤ relx ≤ −1`, **right half** `0 ≤ relx ≤ R`. An **airborne** hero is armed in both halves whatever way he faces; a **grounded** hero only **toward the box** — in the left half when he faces right (bit `0x08` of `0x59F258` **clear**), in the right half when he faces left (bit **set**) [V; M: the hero's `vx` is irrelevant, even 0]. When armed: `0x59F1FC := E`, `o := −L` (left half) or `−R` (right half), hero state `|= 0x200000`; on the **first** tick of contact (`0x59E940 ≠ E`) and grounded the hero's `vx` is divided by 16 (`(vx + (vx<0 ? 15 : 0)) >> 4`; 65536 → 4096), later ticks do not divide again. Returns 0.
+3. Returns 1 only for a top claim.
+
+**`0x4131C0(E, a1, a2)` — a solid box** (the Falling tree calls it with `a1 = a2 = 0`), [V, M]:
+
+1. `E.+0x4C` with |value| = 1 counts as 0 (the sentinel), then: hero's **16-px reach**: left of the origin (`hero_x < E.x`) `x' := hero_x + 16`, `o := 16 − L`; otherwise `x' := hero_x − 16`, `o := −(R + 16)`. Refuse unless `E.x + L ≤ x' ≤ E.x + R` (inclusive) and `E.y + T < hy` and `E.y + B > hy − 32` (the hero's 32 px span overlaps the box).
+2. **Airborne** hero (state bit 0): the hit counts if `vx ≥ 0` (left side) / `vx ≤ 0` (right side) — toward the box; with `a2 ≠ 0` and the head within 8 px of the box bottom `vy := max(vy, +1.0)` and return 0 (not used by the trees).
+3. **Grounded** hero (`a1 = 0`): the side is chosen by comparing `E.x` with `x'` (the *adjusted* x), not with `hero_x`; **`vx` must point into the box** (`vx > 0` for a left-classified hero, `vx < 0` for a right-classified one; `vx = 0` never counts) and on a hit bit `0x08` of `0x59F258` is **written** to match the push direction (`vx > 0` clears it, `vx < 0` sets it; a miss leaves it) — the routine does not read the facing bit [M]. So `vx > 0` fires for `relx ∈ [−23, −17]` (`o = 23`) and, by the quirk of comparing the adjusted x, also for `relx ∈ [9, 15]` (`o = −19`); `vx < 0` for `relx ∈ [−16, −13]` and `[16, 19]` — for the Falling tree's TREE box (−7, 3) with the vertical range `E.y − 119 ≤ hy ≤ E.y + 30` [M].
+4. On a hit: hero state `0x200000` **cleared** (`a1 = 0`), `0x59F1FC := E`, `0x46AB5C := o`; first contact and grounded ⇒ `vx /= 16` as above; `|vx| > 1.0` ⇒ `0x200000` set again. **Returns 1 iff the hero is grounded** (`not state & 1`), 0 otherwise — but an airborne hit still writes `0x59F1FC`, `o` [M].
+
+**The hero's resolution (`0x411174`–`0x411394`, in the hero tick, only if `0x59F1FC ≠ 0`)** [V reading; not emulated]:
+
+- **Row selection** (`0x40FC2D`): `0x59F1FC ≠ 0` selects movement row 8 = the `PUSH` clip (§2.6.2, §2.17.d) and its sound (id `0x25`, §2.21) — the hero shows the pushing pose whenever the pass above armed the contact.
+- **Airborne, rising** (`vy < 0`): if `E.y + clip.B < hy − 30` (the head is below the box) the hero is **knocked down**: `vy := +2.0`, `y += 4`. Otherwise (and when falling) he is **pushed out sideways**: `hero_x := E.x − o` if already within 2 px, else `hero_x ∓= 2` per tick toward it; `vx` toward the box := 0.
+- **Grounded**: if `E.vx = 0` the object is **pushed by the hero** (`E.x := hero_x + o`, `+0x46` synced; the pushed-object pointer is cleared once both speeds are 0 — `Pile`, §2.39.b). If `E.vx ≠ 0` — the **sentinel** `1` of the Falling tree — the object does not move: `hero_x := E.x − o` (so the hero stands **23 px left of / 19 px right of the origin** for the TREE box), and if state `0x200000` is set and `|E.vx| = 1`: `vx := 0` and the x fraction := `0x8000`.
+
+#### §2.40.d The `Loose tree` (`0x429520`) [V; M]
+
+**Init** (`0x429520`–`0x429581`): clip `TREE`; `s := 0`; `limit := p0 · 1000` (`p0` = `+0x1A`, `s16`); `dir := (flags & 1) == 0` (1 = the bough is to the left, decreasing `s`); `t8c := −1`. Update `+0x18 = 0x4295D0`, draw `+0x1C = 0x4296F0`.
+
+**Surface callback `0x429590(E, relx)`** = `trunc( (trunc(s / 1000) − k) · relx / 124 )`, `k = +3` if `dir = 0`, **−3** if `dir = 1`: a rest tilt of about 3 units at the far end (−3 px at `relx = ∓127`), growing with `s`. The surface is `E.y + T + cb`, `T = −1`.
+
+**Update `0x4295D0`** (every tick; `claimed := 0x413510(E, cb)` — §2.39.d — **before** `s` changes, so tick `t` uses `s` of tick `t−1`):
+
+1. If `t8c > 0`: `t8c −= 1` (`0x4295D6`–`0x4295E1`).
+2. **Claimed** (the hero stands on the bough):
+   - if `t8c < 0`: **sound `0x46`** (`TREECRK1` 200/256, §2.21) and `t8c := 30` (`0x429603`–`0x429619`);
+   - if `limit > |s|`: `d := 10 · |hero_x − E.x|`; `s := s − d` when `dir ≠ 0`, `s + d` when `dir = 0` (`0x429622`–`0x429660`). So the sag speed is **10 units/tick per pixel of distance from the hinge** and it stops growing once `|s| ≥ limit` (it can overshoot by one step; the value kept is the last one);
+   - always: **hero x push** `hero.x16 += 4 · trunc(s / 10)` (a 32-bit add on `0x59F244`; the integer `0x59F23C` := its high word) — **`s/10 · 4 / 65536` px per tick toward the free end** (0.39 px at `s = 64000`) (`0x429666`–`0x429692`). The push uses the **new** `s`. (The Seesaw's push, §2.40.f, uses the **old** `s`.)
+3. **Not claimed**: if `t8c = 0`: `t8c := −1` (re-armed); then `s` returns to 0 by **1000 per tick** and is clamped at 0 (`0x429693`–`0x4296E0`).
+
+So the creak plays when the bough is first loaded after being free for ≥ 30 ticks and never more often than every 30 ticks while the hero stays; the lock counts down whether or not he is on it, and arms only when it reaches 0 with nobody on the bough.
+
+**Draw `0x4296F0`**: `0x40C270(E, 1000, trunc(s / −1000), 0)` — the sprite `TREE` rotated by `−s/1000` (1/1024 turn; unit and pivot [H] as §2.17 / §2.19; Q93 b) — **counter-clockwise on screen for a positive argument**, consistent with the sign of the surface callback in all three handlers [derived]. The hit box is the unrotated box.
+
+**What it does to the hero**: he is held on the sloping surface by the §2.39 ground-follow (18 px; the free end sinks at most 68 px over 64 ticks, ≤ 1.3 px/tick at `relx = 126`, so he is always followed), and is pushed toward the tip by the nudge above; if he leaves the box (`relx` outside (L, R)) he falls and the bough springs back. There is no damage and no horizontal block.
+
+**Wake / despawn**: field = placement flags bits 8–9 = 1 (`0x100`, `0x2100`, `0x101`) ⇒ spawn and despawn window **(160, 110)** (§2.13.f); a despawn re-runs the init (`s := 0`, armed). Placement #99 of 0.2 (flags `0x2100`) has bit `0x2000`: the window never spawns it; **`Generator` #100** (4914, 272) (flags `0x8000`, p0 0, one-shot) spawns it (§2.12.b).
+
+#### §2.40.e The `Falling tree` (`0x4292A0`) [V; M]
+
+**Init** (`0x4292A0`–`0x42932C`): clip `TREE`; `angle := 0x6400` (25600 = 256 · 100: upright; **256 units = a quarter turn**); `vel := 0`; `end := p0 · 100`; `flag := flags & 1`; `done := 0`; `t94 := 0`; **`+0x62 := 2`** (despawn window (340, 140) whatever the placement says); **`+0x4C := 1`** (the frozen-x sentinel); and **if the placement's persistent bit is set** (`byte [node + 0x15] & 1`, i.e. bit 8 of the node word `+0x14`) the tree is born fallen: `vel := 100`, `angle := end`. That bit is set at the landing (below); it survives a **death** (the rescan `0x40EC40` with a non-zero argument does not touch `+0x14`) and is zeroed only by the full rescan at a level load (`0x40ED8B`; §2.31.d: this is the writer `0x429485` listed there as "role [H]").
+
+**Update `0x429370`** (`E.vx = 1`, so `0x4136B0` never moves it; `t94` counts down from 60 and stops at 0):
+
+1. **Stage 1, upright (`vel < 100`)**: `r := 0x4131C0(E, 0, 0)` (§2.40.c; the TREE box is the current clip). If `r ≠ 0` (the hero pushes, **grounded**; an airborne hero never advances it [M]): if `t94 = 0`: **sound `0x47`** (`TREECRK1` 200/180) and `t94 := 60`; then `vel += 2`, `angle −= vel`, clamped at `end`. If the hero stops pushing nothing changes: **`vel` and `angle` are kept** (no recovery), so the lean accumulates over any number of separate pushes; after `n` push ticks `vel = 2n` and `angle = 25600 − n(n + 1)` (50 ticks: 100 and 23050 — the push stage ends).
+2. **Stage 2, falling (`vel ≥ 100`)**, from the **next** tick on, whether or not the hero pushes (`0x42940C`–`0x42949F`): if `done = 0`: clip `LINK` if `flag ≠ 0`, else `RECH` (`0x416110`, which keeps the clip when it is already current); `vel += 3`; `angle −= vel`. When `angle < end`: `angle := end`, `done := 1`; **if the node's persistent bit was clear: camera shake `0x59E93C := 10`**; the bit is set; **sound `0x4B`** (an alias of `EXPLOS2` 255/80) at that tick — also on a re-spawn of an already fallen tree (the shake is not re-armed). Then, **every tick including after it landed**, `0x4136B0(E, cb 0x429330)` with the clip `LINK`/`RECH`.
+3. **Surface callback `0x429330(E, relx)`** = `trunc(± min(trunc(angle / 100), 80) · relx / 150)`, sign **−** when `flag = 0`, **+** when `flag = 1`. The clamp at 80 means the ramp starts at slope 80/150 and flattens only once `angle < 8000`.
+
+**Draw `0x4294B0`**: always the **`TREE`** sprite (it forces the clip, draws, restores): `0x40C270(E, 1000, rot, 0)` with `a := trunc(angle / 100)` and `rot := 0x100 − a` when `flag ≠ 0`, else `a − 0x100` — **0 upright, ∓256 (a quarter turn) when `end = 0`**, i.e. the trunk lies flat; `p0 = 45` gives ∓211, `p0 = 60` ∓196, `p0 = −45` ∓301 (past flat: the tip dips below the base). Unit/pivot [H] (Q93 b); the three sign conventions (callback, rotation, `flag`) agree [derived].
+
+**What it does to the hero**: *upright*: a **solid wall** 11 px wide (TREE box, no top surface): a grounded hero walking into it stops at `E.x − 23` (from the left) or `E.x + 19` (from the right), plays `PUSH`, and with each pushing tick tilts the trunk (stage 1); an airborne hero is pushed out 2 px/tick, and one rising into the box's underside is knocked down (§2.40.c). *Falling / fallen*: the claim is `0x4136B0` with the `RECH` box (−14, −6, 123, 36) to the right or `LINK` (−118, −5, 13, 11) to the left: a **walkable one-way surface** `E.y + T + cb(relx)`, and a side zone that stops a hero who walks into its end at the box edge (`hero_x := E.x + L` or `+ R`; right half only if facing it). The hero is **not hurt** by the falling tree [V: no `0x20` flag set in the init; no call to a hit routine].
+
+**Wake / despawn**: spawn window (160, 110) (placements have field 1), despawn window **(340, 140)** (`+0x62 = 2`); a despawn forgets `vel` and `angle` of a tree that is still standing, a fallen one is re-born fallen (node bit).
+
+#### §2.40.f The `Seesaw tree` (`0x4290D0`) [V; M]
+
+**Init** (`0x4290D0`–`0x429117`): clip `TREE`; `s := 0`, `vel := 50`, `tgt := 50`, `t8c := 0`, `t90 := 0`. No parameters (`K = 0`); only the placement x, y matter (flags `0x100` ⇒ field 1). Update `0x429150`, draw `0x429270`.
+
+**Surface callback `0x429120(E, relx)`** = `trunc( trunc(s / 100) · relx / 150 )` — **positive `s` lowers the right end** (`relx > 0` ⇒ larger y). Surface `E.y + T + cb`, `T = −1`; box (−89, −1, 84, 16).
+
+**Update `0x429150`** (`a := trunc(s / 100)` at the **start** of the tick):
+
+1. If `a = 0` and `t90 = 0`: **sound `0x47`** (`TREECRK1` 200/180), `t90 := 30`. Then `t90` counts down (`> 0 ⇒ −1`).
+2. If `t8c > 0`: `t8c −= 1`. **The claim is attempted only if `t8c = 0`**: `claimed := 0x413510(E, cb)`.
+3. **Claimed**: `tgt := (hero_x − E.x) << 2` (**four times the distance from the pivot, signed: no weight, only position**); **hero x push** `hero.x16 += 4 · s` (`s · 4 / 65536` px per tick **down the slope**: 0.49 px at `s = 8100`); and if `a > 80` or `a < −80` (the tilt is beyond ± 81 units of 1/100): **`t8c := 10`** (`0x429201`–`0x429210`).
+4. **Not claimed** (including the 9 ticks that follow): `tgt := −50` if `a > 16`, `+50` if `a < −16`, otherwise **unchanged**.
+5. `vel += 2` if `tgt > vel`, `−= 2` if `tgt < vel`; `s += vel` (`0x429232`–`0x429261`).
+
+So while ridden the angle accelerates **2 units/tick²** toward a speed of `4 · relx` (the ramp, not the target, sets the speed beyond `|relx| ≈ 47`) and **never restores** (at `relx = 0` it freezes where it is); unridden it **rocks forever** between ±2300 with `vel` bouncing between ±50 (period 234 ticks, a creak every 117 [M]); the initial `vel = 50` makes the first swing go right.
+
+**Beyond ± 80**: `t8c = 10` stops the claim for the next 9 ticks and the claim of the 10th tick sets it again while `|a| > 80` — a hero is **supported 1 tick in 10** (he falls off in practice; what the hero tick does with the gap is [H], Q93 d). The tilt keeps growing (`vel` is no longer pulled to the hero's target) until the unridden rule (±50) turns it round.
+
+**Draw `0x429270`**: `0x40C270(E, 1000, trunc(s / −100), 0)` (unit/pivot [H]). Hit box = the unrotated box. No damage.
+
+**Wake / despawn**: field 1 ⇒ window (160, 110); a despawn re-runs the init (`s := 0`, `vel := 50`).
+
+#### §2.40.g The placements of section 0 [M]
+
+Placement index (`gnmy`), `(x, y)`, flags, `p0`; the Generator-spawned loose tree is the only one with `0x2000`.
+
+| Level | `Loose tree` (13) | `Seesaw tree` (6) | `Falling tree` (4) |
+|---|---|---|---|
+| 0.1 | #52 (5092, 402) `0x100` p0 48 · #53 (5427, 471) `0x100` 64 · #54 (5789, 411) `0x100` 48 · #61 (5144, 411) `0x101` 64 · #62 (5543, 470) `0x101` 64 · #63 (5519, 354) `0x101` 64 · #67 (5771, 291) `0x100` 48 | — | — |
+| 0.2 | #30 (353, 255) `0x100` 64 · #31 (113, 316) `0x101` 64 · #32 (358, 375) `0x100` 64 · #33 (109, 438) `0x101` 64 · #34 (359, 498) `0x100` 64 · **#99 (4706, 296) `0x2100` 64**, spawned by `Generator` #100 (4914, 272) | #39 (802, 456) · #40 (1057, 423) · #41 (1298, 471) · #71 (3795, 472) · #72 (3594, 397) · #93 (4559, 429), all `0x100` | #45 (2243, 624) `0x100` **p0 45** · #47 (2204, 464) `0x101` **60** · #53 (2149, 272) `0x100` **−45** (`65491` as `u16`) · #73 (2995, 352) `0x100` **0** |
+
+Reads as: 0.1's loose trees are boughs of 48 or 64 units reaching 127 px; 0.2's #30–#34 are a **staircase of alternating boughs** (right-facing at x ≈ 110, left-facing at x ≈ 355) climbing the first screen; three falling trees stand in a column at x ≈ 2150–2250 (y 624, 464, 272) — #45 falls to the right and comes to rest 45 units (15.8°) above flat (a ramp of slope 45/150 = 0.3), #47 falls to the left and rests 60 units (21.1°) above flat (slope 0.4), #53 to −45 (past flat: a downhill bridge, 0.3 down toward the tip), #73 falls flat (a level bridge). Seesaw placements have no parameters. Rest surfaces: `y − 1` for the seesaw and falling tree's `y − 6` (RECH) / `y − 5` (LINK) at `relx = 0`.
+
+#### §2.40.h Known answers for synthetic tests [M by emulation; numbers only]
+
+All series: entity at (1000, 300) with the boxes of §2.40.b as the *synthetic* clip boxes; **"fixed hero"** = hero feet x := `1000 + relx` before every tick (integer, fraction 0), feet y := the surface the handler claimed the previous tick (`300 + T + cb(relx)` at tick 1), grounded, state 0, plane 0, death timer 0, `kind` 0, so the claim succeeds every tick it is allowed and the hero's own x nudge is **not** applied (the handler still adds it to the hero's x16 — a unit test reads it from `hero.x16` and discards it). Tick 1 = the first update after init. Sound ids printed in decimal (`0x46` = 70, `0x47` = 71, `0x4B` = 75).
+
+**Loose tree**, record 26 (`dir = 1`, flags `0x100`, `p0 = 64`, `limit = 64000`, box (−127, −1, 0, 7)); `s` at the **end** of tick *t*, surface claimed **in** tick *t*:
+
+| relx | *t* = 1 | 2 | 3 | 4 | 5 | 10 | 20 | 40 | 60 | 100 | first tick `\|s\| ≥ 64000` |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| −126 `s` | −1260 | −2520 | −3780 | −5040 | −6300 | −12600 | −25200 | −50400 | −64260 | −64260 | **51** |
+| −126 surface | 296 | 297 | 298 | 299 | 301 | 307 | 319 | 345 | 360 | 360 | |
+| −60 `s` | −600 | −1200 | −1800 | −2400 | −3000 | −6000 | −12000 | −24000 | −36000 | −60000 | **107** (`s` = −64200) |
+| −60 surface | 298 | 298 | 299 | 299 | 299 | 299 | 302 | 308 | 314 | 326 | (150: `s` −64200, surface 328) |
+| −10 `s` | −100 | −200 | −300 | −400 | −500 | −1000 | −2000 | −4000 | −6000 | −10000 | **640** (150: −15000 → 299; 300: −30000 → 301) |
+
+`s(t) = −10 · |relx| · t` until `|s| ≥ limit`; first reach: relx −126 / −120 / −100 / −60 / −30 / −10 = **51 / 54 / 64 / 107 / 214 / 640**; −3 and −1 do not reach it within 800 ticks (relx = 0 is outside the box: no claim). `p0 = 48` (limit 48000): relx −100 → **48** (`s` −48000, surface 335), relx −60 → **80** (surface 320). Record 27 (`dir = 0`, flags `0x101`, box (0, −1, 127, 7)): the mirror — relx +10 / +30 / +60 / +100 / +120 / +126 → 640 / 214 / 107 / 64 / 54 / 51 with `s` positive and the same surfaces (relx 60: 298, 298, 299, 299, 299, 299, 302, 308, 314, 326, 328).
+**Sound**: id 70 at tick 1 (first load); it is requested again only when the hero loads the bough again with `t8c < 0`: hero on 1…40, away 41…149, back 150 ⇒ ticks **1 and 150**; hero on 1…4, away 5…9, back 10 ⇒ **1 only** (`t8c` still 21); on 1…100, away 101…120, back 121 ⇒ **1 and 121**; away 1…100, then on ⇒ **101** (`t8c`: 101 → 30, 102 → 29, …). `t8c` while standing: 30, 29, …, 0 (tick 31 on) and stays 0; once the hero is off and `t8c = 0`, it becomes −1 the **next** tick. Release: `s` −24630 (on 1…40) → −23630, −22630, … (1000/tick) → 0 after 25 ticks; −2430 at tick 4 then away at 5: −1430, −430, 0 at tick 7.
+**Callback table** (`cb` for `relx`: −127, −100, −60, −1, 0, 1, 60, 127): `dir = 1`, `s = 0`: −3, −2, −1, 0, 0, 0, 1, 3; `s = 1000`: −4, −3, −1, 0, 0, 0, 1, 4; `s = 32000`: −35, −28, −16, 0, 0, 0, 16, 35; `s = 64000`: −68, −54, −32, 0, 0, 0, 32, 68. `dir = 0`: `s = 0`: 3, 2, 1, 0, 0, 0, −1, −3; `s = 1000`: 2, 1, 0, 0, 0, 0, 0, −2; `s = 32000`: −29, −23, −14, 0, 0, 0, 14, 29; `s = 64000`: −62, −49, −29, 0, 0, 0, 29, 62. **Draw argument** `trunc(s / −1000)`: 0 at `s` −600, 24 at −24630, 64 at −64530. **Hero x push**: the x16 change of tick *t* is `4 · trunc(s / 10)` of the **new** `s` (the unit test reads it from `hero.x16`: relx −60, tick 1: `s = −600` ⇒ −240 units of 1/65536).
+
+**Seesaw tree** (box (−89, −1, 84, 16); state `[s, vel, tgt, t8c, t90]`):
+*Unridden* (S1): tick 1 `[50, 50, 50, 0, 29]` + **sound 71**, tick 2 `[100, 50, 50, 0, 28]`, tick 3 `[150, 50, 50, 0, 27]`, tick 34 `[1700, 50, 50, 0, 0]`, tick 35 `[1748, 48, −50, 0, 0]`, tick 36 `[1794, 46, −50, 0, 0]`, tick 37 `[1838, 44, −50, 0, 0]`; maxima `(58, 2300)`, `(292, 2300)`, `(526, 2300)`…, minima `(175, −2300)`, `(409, −2300)`…; **sound 71 at ticks 1, 117, 234, 351, 468, …** (period 117); the draw argument is 0, −1, −1, −2, −2 … −23 at the peak.
+*Ridden, fixed hero* (the series is identical for every `relx ≤ −47` up to tick 118, because `vel` is limited by the ramp, not by `tgt`; likewise for every `relx ≥ 47` up to tick 69): relx −60 (`tgt = −240`): tick 1 `s 48, vel 48`; 2: 94/46; 3: 138/44; 4: 180/42; 5: 220/40; 6: 258/38; 8: 328/34; 10: 390/30; 15: 510/20; 20: 580/10; 30: 570/−10; 40: 360/−30; 60: −660/−70; 80: −2480/−110; 100: −5100/−150; **first lockout (`t8c := 10`) at tick 119** (relx −80, −60), 120 (−40), 155 (−20), 253 (−10), none in 300 ticks for −5, −1, 0, +1, +5; +10 → 203; +20 → 105; +40 → 71; +60, +80 → **70**; after it `t8c` runs 9, 8, …, 1 with `claimed = 0`, and at the next tick `claimed = 1`, `t8c := 10` again (period 10). relx +40 (`tgt = 160`): 1: 52/52; 2: 106/54; 3: 162/56; 4: 220/58; 5: 280/60; 6: 342/62; 8: 472/66; 10: 610/70; 15: 990/80; 20: 1420/90; 30: 2430/110; 40: 3640/130; 60: 6630/160 (the speed reaches the target 160 at tick 55). relx 0 (`tgt = 0`): `s` 48, 94, 138, 180, 220, 258, 328 (8), 390 (10), 510 (15), 580 (20), **600 from tick 30 on**, vel 0 (no restoring). relx +10 (`tgt = 40`): `s` 420 at 10, 820 at 20, 4020 at 100, 8020 at 200 (lockout at 203). relx −10 (`tgt = −40`): 390 at 10, 580 at 20, 570 at 30, 360 at 40, −420 at 60, −2020 at 100, −6020 at 200, lockout at 253.
+*Left the seesaw*: on 1…30 at relx +40, away: tick 30 `[2430, 110, 164]`, 40 `[3420, 90, −50]`, 100 `[5160, −30, −50]`; sound 71 at ticks **205** and **322** (and 1).
+**Callback table** (`cb` for `relx` −89, −40, −1, 0, 1, 40, 84): `s = 0` and `100`: all 0; `s = 1600`: −9, −4, 0, 0, 0, 4, 8; `s = 8000`: −47, −21, 0, 0, 0, 21, 44; `s = 8100` / `8200`: −48, −21, 0, 0, 0, 21, 45.
+
+**Falling tree** (box `TREE` while upright; `end = p0 · 100`):
+*Init* (`flags 0x100`, p0 45): `[angle, vel, end, flag, done, t94] = [25600, 0, 4500, 0, 0, 0]`, `+0x62 = 2`, `+0x4C = 1`, clip `TREE`; `flags 0x101` has flag 1; p0 60 / −45 / 0 ⇒ end 6000 / −4500 / 0. Persistent bit set ⇒ `[end, 100, end, flag, 0, 0]`.
+*Push stage* (hero at `relx −18`, grounded, `vx = +1.0`, every tick; relx −23…−17 all behave the same): tick 1 `[25598, 2, 0, 0, 0, 60]` + **sound 71**; 20: `[25180, 40]`; 40: `[23960, 80]`; **50: `[23050, 100]`** (stage 1 ends); 51: `[22947, 103]` (stage 2: clip `RECH` — `LINK` for flag 1 — and `0x4136B0`, callback `−53` at relx 100); 60: 21885/130; 80: 18655/190; 100: 14225/250; 120: 8595/310; 140: 1765/370; **145: `[0, 385, 0, 0, 1]` — done, sound 75 and `0x59E93C := 10`** (p0 = 0). Totals with the push-then-walk-away hero: p0 45 → **133** ticks, 60 → **129**, −45 → **156**, 0 → **145** (50 push + 83/79/106/95 fall). `t94`: 60 at tick 1, 41 at 20, 21 at 40, 10 at 51, 1 at 60, 0 from 61: it counts down whether or not the hero pushes, and **the sound repeats at the first pushing tick with `t94 = 0`** (pushing 1…20, idle 21…50, pushing from 51: sounds at ticks **1 and 61**, `[vel 62, angle 24608]` at tick 61; vel 100 / angle 23050 at tick 80, fall done at tick **175**, sounds 71, 71, 75).
+*No progress*: hero on the right at `relx +8` with `vx = −1.0`; airborne hero pushing; `vx = 0`; **pushing 25 or 49 ticks then stopping**: `vel` 50 / 98 and `angle` 24950 / 23150 are **kept** (no fall in 400 ticks); pushing in blocks of 10 ticks with 5 idle between: `vel` 20, 40, 60, …, `angle` 25490, 25180, 24670 after 10, 20, 30 ticks of push.
+*Callback* (`end = 4500`, flag 0, RECH, after landing): `cb(relx)` for relx −110, −60, −20, 0, 20, 60, 100, 120: 33, 18, 6, 0, −6, −18, −30, −36 (the box is (−14, 123): claims only for relx −13 … 122; surface 294, 288, 276, 264, 258 at relx 0, 20, 60, 100, 120); flag 1 (LINK box (−118, 13)): −33, −18, −6, 0, 6, 18, 30, 36 (surface 262, 277, 289, 295 at relx −110, −60, −20, 0). `end = 6000`, flag 0: `cb` 44, 24, 8, 0, −8, −24, −40, −48 (surface 294, 286, 270, 254, 246 at relx 0, 20, 60, 100, 120); flag 1: −44, −24, −8, 0, 8, 24, 40, 48 (surface 251, 271, 287, 295 at relx −110, −60, −20, 0). `end = −4500`, flag 0: surface 300, 312, 324, 330 at relx 20, 60, 100, 120. `end = 0`: surface 294 (flag 0, RECH, T −6) / 295 (flag 1, LINK, T −5) everywhere inside the box. During the fall `cb(100) = −53` while `angle ≥ 8000` (up to tick ~125), −32 at tick 131 (4987), −8 at 141 (1392), 0 at 145.
+*Claim edges* (RECH after landing, standing hero): claimed for relx −13 … 122; at relx −14 (box left) **not claimed but the side zone fires** (`0x59F1FC ≠ 0`, `o = 14`, state `0x200000`); relx 123, 124 neither. LINK: claimed −117 … 12; −118 side zone (`o = 118`); 13, 14 nothing.
+*Re-born fallen* (node bit set): tick 1 `[end, 103, end, flag, 1, 0]` — done at tick 1, **sound 75 at tick 1, `0x59E93C` stays 0**; draw argument −256 / +256 (p0 0), −211 / +211 (p0 45).
+*Draw argument* at angle 25600 / 23050 / `end` (flag 0): 0 / −26 / `end`-dependent (−256 for 0, −211 for 4500, −196 for 6000, −301 for −4500); flag 1 the negatives.
+*Side branch of `0x4136B0`* (hero at feet y = 300, i.e. below the top, grounded; the facing bit is `0x08`; `vx` any of +1.0, −1.0, 0): **RECH** (box −14 … 123): facing right (bit clear) ⇒ armed for relx −14 … −1 with `o = +14`, facing left (bit set) ⇒ armed for relx 0 … 123 with `o = −123`; relx −15 and 124 never. **LINK** (box −118 … 13): facing right ⇒ relx −118 … −1, `o = +118`; facing left ⇒ relx 0 … 13, `o = −13`. Armed ⇒ `0x59F1FC ≠ 0`, state `0x200000` set, first tick `vx` 65536 → 4096 and the second tick keeps it (no second division); return value 0, never claimed. **Airborne** (`vy` ±1.0): armed in both halves with the same `o`, `vx` not divided.
+*Side branch of `0x4131C0`* (the upright TREE box (−7, 3), grounded, vertical range `E.y − 119 ≤ hy ≤ E.y + 30`): `vx = +1.0` ⇒ relx −23 … −17 (`o = 23`) and 9 … 15 (`o = −19`); `vx = −1.0` ⇒ relx −16 … −13 (`o = 23`) and 16 … 19 (`o = −19`); `vx = 0` never; the return value is 1 (grounded) and a hit writes bit `0x08` as §2.40.c.
+
+#### §2.40.i Corrections to earlier sections
+
+1. **§2.39.b (rows `0x4136B0` / `0x4131C0`), §2.39.k (e)**: the two routines are now read in full (§2.40.c); the `a2 ≠ 0` head-band branch of `0x4131C0` is unused by the trees (still [H]).
+2. **§2.39.d step 2 and §2.39.k (g)** ("`vx = 1` is a frozen-x sentinel; no writer found"): **the Falling tree's init writes it** (`0x429323`), and `0x4131C0` treats |`vx`| = 1 as 0, `0x411306` treats it as "the object does not move, the hero is moved instead" (§2.40.c).
+3. **§2.31.d** ("three writers at `0x42125F`–`0x4212A1` and `0x429485`, roles [H]"): `0x429485` is the **Falling tree's persistent "fallen" bit** (bit 8 of the node word `+0x14`, byte `+0x15` bit 0), set at the landing and tested at init (§2.40.e); it survives a death and is cleared by the level-load rescan. The other two writers stay open.
+4. **§2.11.f step 7** ("who sets the camera shake `0x59E93C` was not traced"): **the Falling tree sets it to 10 at its landing** (`0x429475`, the first landing of that placement); a second writer, `0x4298C0`, sets it to 6 (the `Ballon`'s bomb, `0x429840`; not this card). `engine/state.py` documents "no source in L1": there is none in 0.0, one in 0.2.
+5. **§2.39.i 4 / FL18**: the `Jumppad`'s `0x433F20` callback is the same kind of callback as the trees' (`cb(E, relx)`, §2.39.b) — nothing to change.
+6. **`docs/research/data/first-world-census.csv`** lists the three names as "unmapped": still true until S0-07 / S0-08 (a census-regression card would flip them to modelled).
+
+#### §2.40.j Builder list
+
+**S0-07 — `Loose tree` + `Falling tree`** (one card; needs the S0-05 foundation `engine/platforms.py`, PR #207: merge it first):
+
+B0. **Synthetic fixtures only**: the numbers of §2.40.h with the boxes of §2.40.b as test constants; no game bytes; the real `NMY` boxes come from the user's install at run time (`anim_nmy`), as for the `Mega platform`.
+B1. **The foundation additions** (`engine/platforms.py`): (a) the surface callback `cb(E, relx)` argument of the claim (the `Jumppad`'s is the same); (b) **`claim_box()` = `0x4136B0`**: the claim with the inclusive window and the side branch of §2.40.c (arming `pushed` and `push_offset`, `|0x200000|`, the first-contact `vx /= 16`); (c) **`solid_box()` = `0x4131C0(E, 0, 0)`** (the 16-px reach, the vx-direction rule, the quirk windows, the return value); (d) the **hero's resolution** of a pushed object in `step_player` (§2.40.c: `PUSH` row, rising knock-down, airborne slide 2 px/tick, grounded stop with the sentinel, the pushed-object kind `E.vx = 0` is left to `Pile`/`Wall`, out of scope) — **before** touching `step_player`, check which of these the `Jumppad` port already has.
+B2. **`engine/trees.py` — Loose tree** (§2.40.d): `new_loose_trees(level)` from placements with role `Loose tree` (add the role; records 26/27 by the placement's record), init, update (order: timer, claim, **sound at `t8c < 0`**, sag, x push, release), callback, the rotated draw (`−s/1000`, reuse the Moneybag's rotated blit, `engine/moneybag.py`; sign/pivot [H], Q93 b), wake window by `node+0x12` (field 1 ⇒ (160, 110)), `Generator`-spawn of #99 (§2.12.b, as the Mega platform), despawn = re-init.
+B3. **`engine/trees.py` — Falling tree** (§2.40.e): init (incl. `+0x62 := 2`, the sentinel, the persistent node bit; add a per-placement `fallen` bit that **survives death and despawn** and is cleared at level load — as the pots' `persist_bit`), stage 1 (push), stage 2, the callback, clip switch (`RECH`/`LINK` boxes), the draw (TREE rotated by `0x100 − a` / `a − 0x100`), the two sounds (ids 71 and 75 → the engine's sound ids for `0x47`, `0x4B`; `engine/sound.py`), **the camera shake** (`state.shake := 10` at the first landing; `docs`: the shake effect itself is §2.11.f step 7, which `engine/state.py` does not implement yet: implement it only if the card owner agrees, else store the counter and mark [H] in the PR).
+B4. **Tests (synthetic)**: the tables of §2.40.h (Loose: `s(t)`, surfaces, first-reach ticks, sound ticks, release, callback table; Falling: init, push stage with `n(n + 1)`, 133/129/156/145 total ticks, kept lean, no progress cases, callbacks, claim edges, re-born fallen, side branch); mutation checks, each must fail a test: drop the 30-tick lock, swap `dir`, use `limit ≥` for `>`, apply the push before the claim, drop the kept lean, make the inclusive window strict, drop the persistent bit, clamp at 80 → 100. A `realgame` test: the 13 + 4 placements decode to §2.40.g's table, and a frame of 0.2 at the first screen shows the staircase of boughs.
+B5. **Not in S0-07**: the Seesaw (S0-08); the pushed-object kind (`E.vx = 0`, `Pile`); `a2 ≠ 0` of `0x4131C0`; any change of the default or `--authentic` look at 320; widescreen: every window is relative to `state.view_w`, never a literal 320.
+
+**S0-08 — `Seesaw tree`** (one card, small):
+
+C0. Fixtures only (§2.40.h); the `engine/platforms.py` claim with the callback; **no new contact routine** (the claim is `0x413510`).
+C1. **`engine/seesaw.py`**: init, the tick of §2.40.f in its exact order (sound/`t90`, `t8c`, claim only if `t8c = 0`, `tgt`, hero x push `4 · s`, lockout `|a| > 80`, unridden `±50` rule with the dead band, ramp ±2, `s += vel`), callback, rotated draw (`−s/100`), `new_seesaws(level)` for the six placements (no parameters), wake window (160, 110) by the node field, despawn = re-init (`vel` := 50).
+C2. **Tests**: S1/S2/S3/S5 of §2.40.h; mutation checks: swap the `tgt` sign, `>` for `≥` in the lockout, advance `s` before the claim, drop the dead band, `t90` 30 → 0. A `realgame` test: the six placements; a frame with the rocking seesaw.
+C3. **Not in S0-08**: the hero's behaviour when the seesaw drops him (the §2.39 hook decides; document in the PR what `play` shows and compare with Q93 d).
+
+#### §2.40.k What stays open (Q93)
+
+(a) **Runtime**: nothing here was observed in a running `LOMAX.EXE` or in `play`; [M] is emulation of the three handlers and of `0x413510` / `0x4131C0` / `0x4136B0` with a synthetic hero (fixed x, feet y following the claim). The hero's own tick (the resolution `0x411174`, the claim's rider bookkeeping after an unclaimed tick, the sliding while `x16` is nudged) is [V by reading] only; a recording of 0.2's first screen (the boughs) and of the falling trees would settle it. (b) The **rotation** argument of `0x40C270`: unit 1/1024 of a turn is [V] (`and ax, 0x3FF`, §2.18 / §2.19), pivot = the placement point and the sign (positive = counter-clockwise on screen) are [H], derived from the agreement of the three callbacks; the blit `0x40CD39`–`0x40CE52` is not read. (c) The **quirk windows** of `0x4131C0` (a hero at `relx` 9…15 moving right is "pushing" the upright trunk with `o = −19`): whether play can reach them. (d) **The seesaw tipped beyond ± 81**: the 1-in-10 support leaves the hero's reaction to the hero tick — what he does (fall? slide?) is [H]. (e) The **`PUSH` pose and sound** while pushing the falling tree: that row 8 is chosen is [V], that the animation looks like a push is not seen. (f) The **box asymmetry** of `LINK` (−118, −5, 13, 11, 16 px thick) against `RECH` (−14, −6, 123, 36, 42 px) — read as data; whether the left ramp is really that thin. (g) What the `Generator`'s `p0 = 0` of #100 means for the loose tree #99's spawn (the generic one-shot rule is §2.12.b). (h) Whether a **respawn after death** inside the despawn window re-runs the init of the trees that stayed alive (they do not: only released entities re-run it) — the fallen bit is the only persistence [V]. (i) The `Ballon` (`0x429720`, 0.1) sits between the Loose tree and the Mega platform in the executable and is **not** one of the three; its bomb (`0x429840`) writes the shake counter too. (j) A claim on a Falling tree that is still upright is impossible [V: `0x4131C0` has no top]; what a hero landing on its top does (falls past it) is [H].
