@@ -180,11 +180,14 @@ def test_respawn_standing_without_drop_and_60_locked_ticks(tmp_path: Path) -> No
     state = _state(tmp_path)
     _run_to_control(state)
     state.player.y = float(state.level.height_px)  # the pit rule
-    start = state.tick_count
     state.tick(IDLE)
     e = state.entry
+    # FIX-T: the fall plays the death first; the black-out (the respawn's fade) comes after it
+    assert state.death_timer == 300 and e.fade != 64 and not state.rebuilds
+    while state.death_timer:
+        state.tick(IDLE)
     assert any(
-        ev.startswith(f"life lost at tick {start}") and "respawn (89, 480)" in ev
+        ev.startswith("life lost at tick ") and "respawn (89, 480)" in ev
         for ev in state.events
     )
     assert _feet(state) == (89.0, 480.0) and state.player.on_ground

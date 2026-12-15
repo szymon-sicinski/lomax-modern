@@ -59,6 +59,7 @@ STOMP_JUMP_LOCKOUT = 0  # 0x59E764 := 0
 DEATH_TIMER = 300
 DEATH_HURT_TIMER = 1000
 DEATH_VY = -4.0
+PIT_VY = -6.0  # [V] §2.22.d: the pit hop, 0x410216-0x410238 (no knockback)
 DEATH_GRAVITY = 0.125  # 0x410B27-0x410B50
 DEATH_MAX_VY = 6.0
 DEATH_LIFE_LOST_AT = 250  # 50 ticks after the hit
@@ -255,7 +256,8 @@ def step_dying(state: GameState) -> None:
         # contact, so this lands on T+50 against the original's T+49 (recorded, not changed).
         state.emit_sound(SND_DIEXPLOS, 0)  # the death burst, 0x43001B (§2.22)
         player.vx = player.vy = player.knockback_vx = 0.0  # the body freezes
-        state._take_life(f" (henchlemming {state.hurt_by} contact)")
+        # a pit death (FIX-T) has hurt_by -1: the event carries no contact note
+        state._take_life(f" (henchlemming {state.hurt_by} contact)" if state.hurt_by >= 0 else "")
         player.hidden = True  # entity flag 0x4: no hero sprite until the respawn
         player.hurt_clip, player.hurt_phase = "", 0  # no OHNO pose after the burst
         state.hidden_tick = state.tick_count

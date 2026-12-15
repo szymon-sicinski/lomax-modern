@@ -1,7 +1,8 @@
 """Golden for ``play``'s default output (FPS-1): the presented frames must not change.
 
-Synthetic install, fake window, pacing frozen.  The digest was recorded BEFORE the
-``--fps`` change; it must stay the same afterwards.  No game bytes are involved.
+Synthetic install, fake window, pacing frozen.  No game bytes are involved.  FIX-T
+re-recorded the digest: the synthetic hero falls into the pit at tick 45, which now plays
+the death sequence (hop, burst, black-out after it) instead of respawning at once.
 """
 
 from __future__ import annotations
@@ -16,9 +17,9 @@ from tests.unit.test_cli_play import _FakeWindow
 
 #: sha256 over the presented frames of ``play --seconds 2`` (count + bytes).
 GOLDEN_PRESENTS = 120
-GOLDEN_DIGEST = "8d642340b4af77912d715242ad5c580229dff911be33e4e2faccca582097161e"
+GOLDEN_DIGEST = "65d234beebfa652e831078a313a9fdcd7571e847adc4e9a40c92a7743b79415a"
 GOLDEN_DIGEST_AUTHENTIC = (
-    "8d642340b4af77912d715242ad5c580229dff911be33e4e2faccca582097161e"
+    "65d234beebfa652e831078a313a9fdcd7571e847adc4e9a40c92a7743b79415a"
 )
 
 

@@ -387,7 +387,7 @@ def test_pit_rule_is_suppressed_while_dying(tmp_path: Path) -> None:
     assert state.lives == 3 and state.events == []
     state.death_timer = 0
     state._check_fail()
-    assert state.lives == 2 and len(state.events) == 1
+    assert state.death_timer == 300 and state.lives == 3  # FIX-T: the death sequence starts
 
 
 # --- helmet --------------------------------------------------------------------
