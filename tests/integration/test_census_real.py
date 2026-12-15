@@ -44,7 +44,6 @@ S0_MISSING = {
     "0.2": {
         "Finish",
         "Foreground",
-        "Seesaw tree",
         "Vissekop",
         "Water",
     },

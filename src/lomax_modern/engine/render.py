@@ -66,6 +66,7 @@ from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .rotate import blit_rotated
+from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
@@ -943,11 +944,19 @@ def render_tiles(
                         revive_draw_sprites(
                             level,
                             state,
-                            tree_draw_sprites(
+                            seesaw_draw_sprites(
                                 level,
                                 state,
-                                mega_draw_sprites(
-                                    level, state, pad_draw_sprites(level, state), cam_y
+                                tree_draw_sprites(
+                                    level,
+                                    state,
+                                    mega_draw_sprites(
+                                        level,
+                                        state,
+                                        pad_draw_sprites(level, state),
+                                        cam_y,
+                                    ),
+                                    cam_y,
                                 ),
                                 cam_y,
                             ),
