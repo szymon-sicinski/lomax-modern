@@ -325,17 +325,30 @@ lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` 
 lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
 ```
 
-It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
-they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
-and filter are not passed with the authentic profile. `--game-dir`,
+It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen, Filter and Frame rate controls;
+they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--fps`. Widescreen,
+filter and frame rate are not passed with the authentic profile. `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
-and `filter` (`nearest` or `sharp`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
+`filter` (`nearest` or `sharp`) and `fps` (`60`, `120` or `auto`; default `60`, written only when changed, so an unchanged file stays readable by an older build, which refuses a file that has it and names the key), plus `debug_lives`, `debug_helmet`, `debug_spare` and
 `debug_weapons` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
+
+#### Frame rate
+
+The **Frame rate** control is optional and needs a display of 120 Hz or more to be worth
+changing. **60 (original)** is the default. **120 (smooth motion)** presents two pictures
+per game step (`play --fps 120`): scrolling and movement look smoother, the game itself does
+not change and still ticks at 60 steps a second. Pots, lids, critters and particles still move
+in 60 Hz steps. **Match the display** (`play --fps auto`) picks 120 when the display reports
+120 Hz or more (144, 165 and 240 Hz screens get 120) and 60 otherwise. On a slow PC, 120 and
+`auto` fall back to 60 if `play` finds that it cannot keep up (frame cost above 90 % of the
+step for one second) and print `play: frame rate lowered to 60 (this machine cannot keep up)`
+once; the game speed never changes. The control applies to the modern profile only;
+`launcher --report` prints a `Frame rate:` line with the effective choice.
 
 #### Where it looks for the game folder
 
