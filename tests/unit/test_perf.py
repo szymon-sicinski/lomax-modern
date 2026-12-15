@@ -329,3 +329,14 @@ def test_bench_without_a_game_folder_exits_2_with_one_line(monkeypatch, capsys) 
     monkeypatch.delenv("LOMAX_GAME_DIR", raising=False)
     assert _bench().main(["--ticks", "1"]) == 2
     assert len(capsys.readouterr().err.splitlines()) == 1
+
+
+def test_perf_line_counts_presents_and_reports_frames_per_tick() -> None:
+    from lomax_modern.perf import PRESENTS, format_line
+
+    ticks = [{"tick": 0.001, "draw": 0.003, PRESENTS: 2} for _ in range(60)]
+    line = format_line(ticks, 1.0)
+    assert "fps 120.0 frames 60" in line
+    assert line.endswith("frames/tick 2.0")
+    plain = format_line([{"tick": 0.001} for _ in range(60)], 1.0)
+    assert "fps 60.0" in plain and "frames/tick" not in plain
