@@ -25,9 +25,6 @@ __all__ = [
     "DEMO_LEVELS",
     "EXPECTED_SFX",
     "FILTER_FLAG_AVAILABLE",
-    "FPS_FLAG_AVAILABLE",
-    "FPS_LABELS",
-    "FPS_MODES",
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
     "VIA_CHOSEN",
@@ -51,7 +48,6 @@ __all__ = [
     "describe_via",
     "detect_game_dir",
     "exit_summary",
-    "fps_from_label",
     "install_hint",
     "load_launcher",
     "log_path",
@@ -74,8 +70,6 @@ EXPECTED_SFX = 67
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
-# FPS-3: `play --fps` exists since FPS-1.
-FPS_FLAG_AVAILABLE = True
 
 # DBG-1: `play`'s QA options.  Off by default, written to the config only when on, never passed
 # in the authentic profile.  Every flag exists in `play`, so all four are on.
@@ -95,8 +89,9 @@ DEBUG_OPTIONS: tuple[tuple[str, str, str], ...] = (
 # Keys an earlier build wrote under `launcher` and the launcher no longer has.
 # `scanlines` was removed in FL80 (scanlines are `play --scanlines` only): an old
 # config that still has it is accepted and the value ignored. It is never mapped
-# to a flag and never written back.
-_LEGACY_KEYS = frozenset({"scanlines"})
+# to a flag and never written back. The same holds for `fps` (the 60/120/auto
+# Frame rate control of the removed, never-released 120 fps feature, REVERT-FPS).
+_LEGACY_KEYS = frozenset({"scanlines", "fps"})
 
 #: ``(label, section, sub-level)`` rows offered by the level picker.
 DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
@@ -119,14 +114,6 @@ TEXTBOX_LABELS = {
 }
 WIDESCREEN_MODES = ("off", "16:9", "16:10")
 FILTERS = ("nearest", "sharp")
-#: `play --fps` choices (a test compares them with the real parser).
-FPS_MODES = ("60", "120", "auto")
-#: Plain words the GUI shows for each frame rate (same keys as ``FPS_MODES``).
-FPS_LABELS = {
-    "60": "60 (original)",
-    "120": "120 (smooth motion)",
-    "auto": "Match the display",
-}
 #: Window source width per widescreen mode (height is always 240).
 _SOURCE_WIDTH = {"off": 320, "16:9": 426, "16:10": 384}
 
@@ -175,7 +162,6 @@ class LauncherSettings:
     widescreen: str = "off"
     fullscreen: bool = False
     filter: str = "nearest"
-    fps: str = "60"
     debug_lives: bool = False
     debug_helmet: bool = False
     debug_spare: bool = False
@@ -204,7 +190,6 @@ class LauncherSettings:
             ("textbox", TEXTBOX_STYLES),
             ("widescreen", WIDESCREEN_MODES),
             ("filter", FILTERS),
-            ("fps", FPS_MODES),
         ):
             value = getattr(self, name)
             if value not in choices:
@@ -236,7 +221,6 @@ class LauncherSettings:
             "widescreen",
             "fullscreen",
             "filter",
-            "fps",
             *(key for key, _label, _flag in DEBUG_OPTIONS),
         ):
             if data[name] == self.__dataclass_fields__[name].default:
@@ -660,7 +644,6 @@ class Report:
     keys: str
     level: tuple[int, int]
     output: str = ""
-    frame_rate: str = ""
     text_box: str = ""
     debug: str = "none"
     found_via: str = ""
@@ -701,8 +684,6 @@ class Report:
             lines.append(f"Output: {self.output}")
         if self.text_box:
             lines.append(f"Text box: {self.text_box}")
-        if self.frame_rate:
-            lines.append(f"Frame rate: {self.frame_rate}")
         lines.append(f"Debug: {self.debug}")
         return "\n".join(lines)
 
@@ -718,20 +699,6 @@ def _output_summary(settings: LauncherSettings) -> str:
     if settings.fullscreen:
         parts.append("fullscreen")
     return ", ".join(parts)
-
-
-def fps_from_label(label: str) -> str:
-    """The stored value for a combobox label (a label not in the list is kept)."""
-    for name, text in FPS_LABELS.items():
-        if text == label:
-            return name
-    return label
-
-
-def _frame_rate_summary(settings: LauncherSettings) -> str:
-    if not settings.modern:
-        return "60 (authentic profile)"
-    return {"60": "60", "120": "120", "auto": "match the display"}[settings.fps]
 
 
 def _active_debug(settings: LauncherSettings) -> tuple[str, ...]:
@@ -789,7 +756,6 @@ def build_report(
         keys=settings.keys,
         level=settings.level,
         output=_output_summary(settings),
-        frame_rate=_frame_rate_summary(settings),
         text_box=settings.textbox if settings.modern else "original (authentic)",
         debug=_debug_summary(settings),
         found_via=found_via,
@@ -851,7 +817,7 @@ def play_argv(
         if settings.cd_image:
             argv += ["--cd-image", _path_arg(settings.cd_image)]
         argv += ["--music-volume", str(settings.music_volume)]
-    # `play --authentic` refuses --widescreen, --filter sharp and --fps 120/auto, so only
+    # `play --authentic` refuses --widescreen and --filter sharp, so only
     # --fullscreen is emitted in authentic mode. The launcher never passes
     # --scanlines (it is a `play` command-line option only).
     if settings.modern:
@@ -859,8 +825,6 @@ def play_argv(
             argv += ["--widescreen", settings.widescreen]
         if FILTER_FLAG_AVAILABLE and settings.filter == "sharp":
             argv += ["--filter", "sharp"]
-        if FPS_FLAG_AVAILABLE and settings.fps != "60":
-            argv += ["--fps", settings.fps]
     if FULLSCREEN_FLAG_AVAILABLE and settings.fullscreen:
         argv.append("--fullscreen")
     # `play --authentic` means the original box; the look is passed only in the

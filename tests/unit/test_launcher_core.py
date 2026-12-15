@@ -627,7 +627,24 @@ def test_legacy_scanlines_key_never_reaches_argv(tmp_path: Path) -> None:
     assert "--scanlines" not in argv
 
 
-@pytest.mark.parametrize("data", [{"bogus": 1}, {"scanlines": True, "bogus": 1}])
+@pytest.mark.parametrize("value", ["120", "auto", "60", 120, "junk", None])
+def test_legacy_fps_key_is_accepted_ignored_and_never_written_back(
+    tmp_path: Path, value: object
+) -> None:
+    path = tmp_path / "config.json"
+    mapping = {**_OLD_DEFAULT_MAPPING, "widescreen": "16:9", "game_dir": "/g", "fps": value}
+    path.write_text(json.dumps({"launcher": mapping}), encoding="utf-8")
+    loaded = core.load_launcher(path)
+    assert loaded == core.LauncherSettings(widescreen="16:9", game_dir="/g")
+    assert "fps" not in loaded.to_mapping()
+    out = tmp_path / "resaved.json"
+    core.save_launcher(out, loaded)
+    assert "fps" not in out.read_text(encoding="utf-8")
+    argv = core.play_argv(loaded, frozen=False, executable="PY")
+    assert "--fps" not in argv
+
+
+@pytest.mark.parametrize("data", [{"bogus": 1}, {"scanlines": True, "bogus": 1}, {"fps": "120", "bogus": 1}])
 def test_other_unknown_keys_still_raise(data: dict) -> None:
     with pytest.raises(core.ConfigError, match="bogus") as info:
         core.LauncherSettings.from_mapping(data)

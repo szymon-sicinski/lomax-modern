@@ -1,5 +1,7 @@
 # 54. 120 fps and high-refresh displays for `play` — feasibility study
 
+> **Status: implemented in 0.5.x development, then REMOVED at the maintainer's request (the feature did not launch at 120 on his machine and caused issues); not shipped; the study is kept for reference.** The body below is the historical record and still describes the removed `--fps` option, the launcher control and `engine/interp.py` as planned or built; none of them exist (card REVERT-FPS). Released 0.5.0 never had them.
+
 > **Status: proposed — a study, not a plan of record.** Docs only: no engine code, no
 > flag, no dependency, no version bump. Written against `main` = `2a76da8` (2026-12-14),
 > card FL91, answering the maintainer's request *"investigate the possibility to add 120
