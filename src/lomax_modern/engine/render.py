@@ -65,8 +65,10 @@ from .moneybag import HANG, bag_draw_sprites
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
+from .rotate import blit_rotated
 from .state import CameraRig, GameState, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
+from .trees import tree_draw_sprites
 
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
 VIEWPORT_WIDTH = 320
@@ -397,6 +399,17 @@ def draw_placed_sprites(
     for sp in sprites:
         sx = sp.x - cam_x
         sy = sp.y - cam_y
+        if getattr(sp, "rot", 0):  # S0-07: only the trees' layers are turned
+            slot = sp.palette_slot if palettes is not None else None
+            words = by_slot.get(slot)
+            if words is None:
+                pal = palette if slot is None else palettes(slot)
+                words = by_slot[slot] = [pal.word(i) for i in range(256)]
+            blit_rotated(
+                pix, vw, vh, words, sp.indices, sp.width, sp.height, sx, sy, sp.rot,
+                (sp.pivot[0] - cam_x, sp.pivot[1] - cam_y),
+            )
+            continue
         if sx >= vw or sy >= vh or sx + sp.width <= 0 or sy + sp.height <= 0:
             continue
         slot = sp.palette_slot if palettes is not None else None
@@ -930,8 +943,13 @@ def render_tiles(
                         revive_draw_sprites(
                             level,
                             state,
-                            mega_draw_sprites(
-                                level, state, pad_draw_sprites(level, state), cam_y
+                            tree_draw_sprites(
+                                level,
+                                state,
+                                mega_draw_sprites(
+                                    level, state, pad_draw_sprites(level, state), cam_y
+                                ),
+                                cam_y,
                             ),
                         ),
                     ),

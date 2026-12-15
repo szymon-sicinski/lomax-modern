@@ -181,6 +181,7 @@ from .platforms import (
     ObjectSupport,
     capture_support,
     resolve_hero_floor,
+    resolve_pushed,
     restore_support,
     step_object_support,
 )
@@ -226,6 +227,12 @@ from .thief import (
     new_thieves,
     restore_thieves,
     step_thieves,
+)
+from .trees import (
+    capture_trees,
+    new_falling_trees,
+    new_loose_trees,
+    restore_trees,
 )
 
 #: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
@@ -1087,6 +1094,8 @@ def step_player(
     _resolve_x(level, player)
     # [H] the engine's stand-in for the wall probe 0x59E950: this tick's move was blocked.
     wall_hit = moving and player.vx == 0.0
+    if support is not None and support.pushed is not None:
+        resolve_pushed(support, player)  # S0-07: a solid box / side zone armed it (§2.40.c)
     if frozen:
         player.on_ground = False
     else:
@@ -1328,6 +1337,10 @@ class GameState:
     sound_locks: dict[int, int] = field(default_factory=dict)
     #: S0-05: the object pass' globals (§2.39.c); in :class:`Snapshot` as ``support``.
     support: ObjectSupport = field(default_factory=ObjectSupport)
+    #: S0-07: the camera shake counter ``0x59E93C`` (§2.40.e): the Falling tree sets it to 10 at
+    #: its first landing.  Stored and snapshotted only; the shake effect (§2.11.f step 7) is
+    #: not implemented [H].
+    shake: int = 0
     #: FL68 (B1): the logic view's width in px.  320 is the original's; a wider value is a
     #: modern, opt-in option (docs/roadmap/51 §2.2, option L: the camera follows the view).
     #: Not in :class:`Snapshot`: it is a session setting, not game state.
@@ -1643,8 +1656,11 @@ class GameState:
         self._return_helmet()  # 0x40F741: before the spawn pass, the pots read the helmet
         self.projectile = None
         created = {p.gnmy_index for p in ents.pots if p.persist_bit or p.exists}
+        fallen = {t.gnmy_index for t in ents.falling_trees if t.fallen}  # §2.40.e: survives
         for name, objects in _placement_entities(self.level).items():
             setattr(ents, name, objects)
+        for tree in ents.falling_trees:
+            tree.fallen = tree.gnmy_index in fallen
         for pot in ents.pots:
             pot.persist_bit = pot.gnmy_index in created
             if pot_withheld(self, pot):
@@ -1671,6 +1687,8 @@ class GameState:
                 ents.ropes,
                 ents.jumppads,
                 ents.megas,
+                ents.loose_trees,
+                ents.falling_trees,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -1718,6 +1736,8 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "ropes": new_ropes(level),
         "jumppads": new_jumppads(level),
         "megas": new_megas(level),
+        "loose_trees": new_loose_trees(level),
+        "falling_trees": new_falling_trees(level),
         "moneybags": new_moneybags(level),
         "thieves": new_thieves(level),  # FL50
         "lorocks": new_lorocks(level),
@@ -1939,6 +1959,12 @@ class Snapshot:
     #: surface, best surface)``.  Defaults let old saves load.
     megas: tuple[tuple[int, ...], ...] = ()
     support: tuple[int, ...] = ()
+    #: S0-07: per ``Loose tree`` ``(spawned, s, t8c, ride ticks)``, per ``Falling tree``
+    #: ``(spawned, angle, vel, done, t94, fallen, clip, ride ticks)`` and the shake counter.
+    #: Defaults let old saves load.
+    loose_trees: tuple[tuple[int, ...], ...] = ()
+    falling_trees: tuple[tuple[int, ...], ...] = ()
+    shake: int = 0
     #: FL19: per bag ``(state, x16, y16, vx16, vy16, angle, velocity, target, anim, bursts,
     #: released, rng, hit tick, landing ticks)``, per live coin ``(x16, y16, vx16, vy16, delay)``
     #: and the coin counter's sources.  Defaults let old saves load.
@@ -2068,6 +2094,9 @@ class Snapshot:
             "jumppads": [list(p) for p in self.jumppads],
             "megas": [list(m) for m in self.megas],
             "support": list(self.support),
+            "loose_trees": [list(t) for t in self.loose_trees],
+            "falling_trees": [list(t) for t in self.falling_trees],
+            "shake": self.shake,
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
             "freed": [list(f) for f in self.freed],
@@ -2187,6 +2216,9 @@ class Snapshot:
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
             megas=tuple(tuple(m) for m in data.get("megas", ())),
             support=tuple(data.get("support", ())),
+            loose_trees=tuple(tuple(t) for t in data.get("loose_trees", ())),
+            falling_trees=tuple(tuple(t) for t in data.get("falling_trees", ())),
+            shake=data.get("shake", 0),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
             freed=tuple(tuple(f) for f in data.get("freed", ())),
@@ -2303,6 +2335,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_jumppads(state),
         **capture_megas(state),
         **capture_support(state),
+        **capture_trees(state),
         **capture_moneybags(state),
         **capture_critters(state),
         **capture_freed(state),
@@ -2404,6 +2437,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
     restore_megas(state, snapshot)
+    restore_trees(state, snapshot)
     restore_support(state, snapshot.support)
     restore_moneybags(state, snapshot)
     restore_critters(state, snapshot)

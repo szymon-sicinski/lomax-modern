@@ -464,6 +464,8 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Loro": ("HAT",),  # the four STAR satellites are not drawn [H]
     "Thie": ("STAY",),
     "Mega": ("MAIN",),  # S0-05, §2.39.g: the static pose; the live platform replaces it
+    "Loos": ("TREE",),  # S0-07, §2.40.d: the static pose; the live tree replaces it
+    "Fall": ("TREE",),  # S0-07, §2.40.e: always TREE; the live tree replaces it
 }
 
 #: Names not drawn as a sprite at their placement, with the reason (§2.12.b).
@@ -505,6 +507,10 @@ class PlacedSprite:
     height: int
     indices: tuple[int, ...]
     palette_slot: int | None = None
+    #: S0-07: the layer is turned by ``rot`` (1/1024 turn, positive = counter-clockwise on
+    #: screen [H]) about ``pivot`` (level pixels); 0 = the plain blit.
+    rot: int = 0
+    pivot: tuple[int, int] = (0, 0)
 
 
 @dataclass(frozen=True)
@@ -632,7 +638,7 @@ def resolve_placed_sprites(
     for index, entry in enumerate(entries):
         prefix = (entry.name or "")[:4]
         spawned = prefix == "Pots" or (
-            prefix in ("Henc", "Mega") and entry.flags & GENERATOR_SPAWNED_FLAG
+            prefix in ("Henc", "Mega", "Loos") and entry.flags & GENERATOR_SPAWNED_FLAG
         )
         reason = GENERATOR_SPAWNED_REASON if spawned else PLACEMENT_HIDDEN.get(prefix)
         if reason is not None:
@@ -703,6 +709,19 @@ class MegaArt:
     w_a: int
 
 
+@dataclass(frozen=True)
+class TreeArt:
+    """What a ``Loose`` / ``Falling`` tree placement claims and draws with (§2.40.b).
+
+    ``boxes`` maps a clip tag (``TREE``; also ``LINK`` / ``RECH`` for the Falling tree) to its
+    clip box (left, top, right, bottom); ``layers`` is every layer of pose 0 of ``TREE``
+    (base layer first).  Resolved at load by the real-data resolver (S0-07 Part B).
+    """
+
+    boxes: dict[str, tuple[int, int, int, int]]
+    layers: tuple[MegaLayer, ...]
+
+
 def _mega_layers(anim, sprites) -> tuple[MegaLayer, ...] | None:
     """All layers of pose 0 of ``anim``, each with its own slot; ``None`` if one is missing."""
     if anim is None or not anim.frames:
@@ -751,6 +770,45 @@ def resolve_mega_art(
             continue
         part = _mega_layers(clip("PART"), sprites) or ()
         out[index] = MegaArt(main_anim.box, main, part, record.flags)  # flags = W_A
+    return out
+
+
+#: Clip tags a tree placement claims with (§2.40.b); the Loose tree has only ``TREE``.
+TREE_CLIPS = {"loose_tree": ("TREE",), "falling_tree": ("TREE", "LINK", "RECH")}
+
+
+def resolve_tree_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, TreeArt]:
+    """Per ``Loose tree`` / ``Falling tree`` placement index: the :class:`TreeArt` (S0-07).
+
+    The boxes of the record's clips (``TREE``; the Falling tree also ``LINK`` and ``RECH``)
+    and every layer of pose 0 of ``TREE``, each through its own palette slot.  A placement
+    whose record, a needed clip, or the ``TREE`` pixels do not resolve is left out (nothing
+    is invented; its static sprite stays and the family does not create it).
+    """
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, TreeArt] = {}
+    for index, entry in enumerate(entries):
+        tags = TREE_CLIPS.get(placement_role(entry.name))
+        if tags is None:
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+        anims = {
+            tag: next(
+                (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
+            )
+            for tag in tags
+        }
+        if any(a is None for a in anims.values()):
+            continue
+        layers = _mega_layers(anims["TREE"], sprites)
+        if not layers:
+            continue
+        out[index] = TreeArt({tag: a.box for tag, a in anims.items()}, layers)
     return out
 
 
@@ -1454,6 +1512,9 @@ class Level:
     pad_poses: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = field(default_factory=dict)
     #: S0-05: ``Mega`` placement index -> :class:`MegaArt` (empty when none resolves).
     mega_art: dict[int, MegaArt] = field(default_factory=dict)
+    #: S0-07: ``Loose tree`` / ``Falling tree`` placement index -> :class:`TreeArt` (empty when
+    #: none resolves).
+    tree_art: dict[int, TreeArt] = field(default_factory=dict)
     #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
     #: without a sibling ``LOMAX.EXE``.  Never written or cached.
     sine_table: tuple[int, ...] | None = None
@@ -1887,6 +1948,7 @@ def load_level(
     pad_poses = resolve_pad_poses(world, gnmy)
     revive_poses = resolve_revive_poses(world, gnmy)
     mega_art = resolve_mega_art(world, gnmy)
+    tree_art = resolve_tree_art(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
     cset_font, puff_clip = load_text_box_clips(source.parent / "MAIN.WLD")
     stand_poses = clips.get(PLAYER_STAND_ANIM, ())
@@ -1909,6 +1971,7 @@ def load_level(
         placement_report=placement_report,
         pad_poses=pad_poses,
         mega_art=mega_art,
+        tree_art=tree_art,
         sine_table=_load_sine_table(source) if mega_art else None,
         revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
