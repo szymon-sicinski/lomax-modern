@@ -209,6 +209,7 @@ from .rope import (
     step_hero_on_rope,
     step_ropes,
 )
+from .seesaw import capture_seesaws, new_seesaws, restore_seesaws
 from .sequence import ExitRun, forced_run_step, start_exit_run, step_exit_run
 from .sound import (
     LOCK_DIZZY,
@@ -1698,6 +1699,7 @@ class GameState:
                 ents.megas,
                 ents.loose_trees,
                 ents.falling_trees,
+                ents.seesaws,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -1748,6 +1750,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "megas": new_megas(level),
         "loose_trees": new_loose_trees(level),
         "falling_trees": new_falling_trees(level),
+        "seesaws": new_seesaws(level),
         "moneybags": new_moneybags(level),
         "thieves": new_thieves(level),  # FL50
         "lorocks": new_lorocks(level),
@@ -1975,6 +1978,9 @@ class Snapshot:
     loose_trees: tuple[tuple[int, ...], ...] = ()
     falling_trees: tuple[tuple[int, ...], ...] = ()
     shake: int = 0
+    #: S0-08: per ``Seesaw tree`` ``(spawned, s, vel, tgt, t8c, t90, ride ticks)``.  Default lets
+    #: old saves load.
+    seesaws: tuple[tuple[int, ...], ...] = ()
     #: FL19: per bag ``(state, x16, y16, vx16, vy16, angle, velocity, target, anim, bursts,
     #: released, rng, hit tick, landing ticks)``, per live coin ``(x16, y16, vx16, vy16, delay)``
     #: and the coin counter's sources.  Defaults let old saves load.
@@ -2107,6 +2113,7 @@ class Snapshot:
             "loose_trees": [list(t) for t in self.loose_trees],
             "falling_trees": [list(t) for t in self.falling_trees],
             "shake": self.shake,
+            "seesaws": [list(t) for t in self.seesaws],
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
             "freed": [list(f) for f in self.freed],
@@ -2229,6 +2236,7 @@ class Snapshot:
             loose_trees=tuple(tuple(t) for t in data.get("loose_trees", ())),
             falling_trees=tuple(tuple(t) for t in data.get("falling_trees", ())),
             shake=data.get("shake", 0),
+            seesaws=tuple(tuple(t) for t in data.get("seesaws", ())),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
             freed=tuple(tuple(f) for f in data.get("freed", ())),
@@ -2346,6 +2354,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_megas(state),
         **capture_support(state),
         **capture_trees(state),
+        **capture_seesaws(state),
         **capture_moneybags(state),
         **capture_critters(state),
         **capture_freed(state),
@@ -2448,6 +2457,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_jumppads(state, snapshot)
     restore_megas(state, snapshot)
     restore_trees(state, snapshot)
+    restore_seesaws(state, snapshot)
     restore_support(state, snapshot.support)
     restore_moneybags(state, snapshot)
     restore_critters(state, snapshot)

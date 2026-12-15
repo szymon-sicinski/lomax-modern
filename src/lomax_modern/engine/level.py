@@ -466,6 +466,7 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Mega": ("MAIN",),  # S0-05, §2.39.g: the static pose; the live platform replaces it
     "Loos": ("TREE",),  # S0-07, §2.40.d: the static pose; the live tree replaces it
     "Fall": ("TREE",),  # S0-07, §2.40.e: always TREE; the live tree replaces it
+    "Sees": ("TREE",),  # S0-08, §2.40.f: the static pose; the live seesaw replaces it
 }
 
 #: Names not drawn as a sprite at their placement, with the reason (§2.12.b).
@@ -774,7 +775,11 @@ def resolve_mega_art(
 
 
 #: Clip tags a tree placement claims with (§2.40.b); the Loose tree has only ``TREE``.
-TREE_CLIPS = {"loose_tree": ("TREE",), "falling_tree": ("TREE", "LINK", "RECH")}
+TREE_CLIPS = {
+    "loose_tree": ("TREE",),
+    "falling_tree": ("TREE", "LINK", "RECH"),
+    "seesaw_tree": ("TREE",),  # S0-08, §2.40.b
+}
 
 
 def resolve_tree_art(

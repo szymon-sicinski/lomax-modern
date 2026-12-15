@@ -48,6 +48,7 @@ from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
+from .seesaw import seesaw_report
 from .sequence import EXIT_RUN_TICKS, LevelCursor, build_next_state
 from .state import (
     POSE_PHASE,
@@ -251,6 +252,8 @@ class SliceReport:
     megas: str = ""
     #: The ``trees:`` block (:func:`lomax_modern.engine.trees.trees_report`, S0-07).
     trees: str = ""
+    #: The ``seesaws:`` block (:func:`lomax_modern.engine.seesaw.seesaw_report`, S0-08).
+    seesaws: str = ""
     #: FL29: the ``critters:`` line and its rules line (:mod:`lomax_modern.engine.critters`).
     critters: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
@@ -413,6 +416,8 @@ class SliceReport:
             lines.append(self.megas)
         if self.trees:
             lines.append(self.trees)
+        if self.seesaws:
+            lines.append(self.seesaws)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
         if self.thief:
@@ -796,6 +801,7 @@ def run_slice(
         jumppads=jumppads_report(state),
         megas=megas_report(state),
         trees=trees_report(state),
+        seesaws=seesaw_report(state),
         critters=critters_report(state),
         lorock=lorocks_report(state, text_box),
         entry=entry_report(state),
