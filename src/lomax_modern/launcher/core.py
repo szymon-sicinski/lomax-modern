@@ -89,8 +89,9 @@ DEBUG_OPTIONS: tuple[tuple[str, str, str], ...] = (
 # Keys an earlier build wrote under `launcher` and the launcher no longer has.
 # `scanlines` was removed in FL80 (scanlines are `play --scanlines` only): an old
 # config that still has it is accepted and the value ignored. It is never mapped
-# to a flag and never written back.
-_LEGACY_KEYS = frozenset({"scanlines"})
+# to a flag and never written back. The same holds for `fps` (the 60/120/auto
+# Frame rate control of the removed, never-released 120 fps feature, REVERT-FPS).
+_LEGACY_KEYS = frozenset({"scanlines", "fps"})
 
 #: ``(label, section, sub-level)`` rows offered by the level picker.
 DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
