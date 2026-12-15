@@ -40,12 +40,10 @@ CENSUS = Path(__file__).resolve().parents[2] / "docs" / "research" / "data" / "f
 #: The names section 0 still lacks a handler for (roadmap 53 §3): the S0 object list.
 S0_MISSING = {
     "0.0": set(),
-    "0.1": {"Ballon", "Foreground", "Loose tree"},
+    "0.1": {"Ballon", "Foreground"},
     "0.2": {
-        "Falling tree",
         "Finish",
         "Foreground",
-        "Loose tree",
         "Seesaw tree",
         "Vissekop",
         "Water",
@@ -72,7 +70,7 @@ def _load(level_id: str):
 def _is_hidden(entry) -> bool:
     prefix = (entry.name or "")[:4]
     spawned = prefix == "Pots" or (
-        prefix in ("Henc", "Mega") and entry.flags & GENERATOR_SPAWNED_FLAG
+        prefix in ("Henc", "Mega", "Loos") and entry.flags & GENERATOR_SPAWNED_FLAG
     )
     return spawned or prefix in PLACEMENT_HIDDEN
 

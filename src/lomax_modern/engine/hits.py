@@ -43,6 +43,7 @@ from .sound import (
     SND_POTBREAK,
 )
 from .thief import generate_thief
+from .trees import spawn_by_generator as spawn_trees_by_generator
 
 if TYPE_CHECKING:
     from .level import Level
@@ -156,6 +157,7 @@ def _spawn_placement(state: GameState, index: int) -> None:
             init_enemy(e)
     generate_thief(state, index)  # FL50
     spawn_mega_by_generator(state, index)  # S0-05: a 0x2000 Mega platform (§2.39.h)
+    spawn_trees_by_generator(state, index)  # S0-07: a 0x2000 Loose tree (§2.40.d)
 
 
 def step_generators(state: GameState) -> None:

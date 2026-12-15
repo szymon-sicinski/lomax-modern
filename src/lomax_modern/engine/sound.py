@@ -131,6 +131,9 @@ SND_POTBNCE1 = 0x3F
 SND_DIEXPLOS = 0x43
 SND_TDOROPEN = 0x45
 SND_BAGLAND = 0x4A  # alias of POTBNCE2 at rate 300
+SND_TREECRK1 = 0x46  # the Loose tree's creak (§2.40.d)
+SND_TREECRK2 = 0x47  # alias of TREECRK1 at rate 180: the Falling tree's creak (§2.40.e)
+SND_TREEFALL = 0x4B  # alias of EXPLOS2 255/80: the Falling tree's landing (§2.40.e)
 
 #: Retrigger locks (``0x40D570``) of the modelled emit sites, in ticks (§2.21.e).
 LOCK_SPIN = 30
