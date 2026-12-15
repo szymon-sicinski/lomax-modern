@@ -80,7 +80,6 @@ class Launcher:
         self.widescreen = tk.StringVar(value=s.widescreen)
         self.fullscreen = tk.BooleanVar(value=s.fullscreen)
         self.filter = tk.StringVar(value=s.filter)
-        self.fps = tk.StringVar(value=core.FPS_LABELS[s.fps])
         self.debug_vars = {
             key: tk.BooleanVar(value=getattr(s, key))
             for key, _label, _flag in core.DEBUG_OPTIONS
@@ -193,18 +192,6 @@ class Launcher:
         ).pack(side="left", padx=4)
         ttk.Label(box, text="Modern profile only").pack(side="left")
 
-        _, box = labelled("Frame rate")
-        ttk.Combobox(
-            box,
-            textvariable=self.fps,
-            values=[core.FPS_LABELS[name] for name in core.FPS_MODES],
-            state="readonly",
-            width=22,
-        ).pack(side="left", padx=4)
-        ttk.Label(
-            box, text="modern profile only; the game logic always runs at 60"
-        ).pack(side="left")
-
         # DBG-1: developer options, set apart in their own frame; off by default.
         debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
         full(debug_frame)
@@ -248,7 +235,6 @@ class Launcher:
             self.widescreen,
             self.fullscreen,
             self.filter,
-            self.fps,
             *self.debug_vars.values(),
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
@@ -274,7 +260,6 @@ class Launcher:
             widescreen=self.widescreen.get(),
             fullscreen=self.fullscreen.get(),
             filter=self.filter.get(),
-            fps=core.fps_from_label(self.fps.get()),
             **{key: var.get() for key, var in self.debug_vars.items()},
         )
 
