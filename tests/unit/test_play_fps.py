@@ -1,7 +1,7 @@
 """``play --fps {60,120,auto}`` (FPS-1): plumbing, sub-frame loop, guard.
 
-Synthetic install, fake window, fake clock.  The last sub-frame of a tick is the real
-frame; the first is the interpolated one (FPS-2, ``tests/unit/test_interp.py``).
+Synthetic install, fake window, fake clock.  Until FPS-2 every sub-frame is the same
+real frame, so nothing visible changes at 120.
 """
 
 from __future__ import annotations
@@ -167,10 +167,8 @@ def test_120_presents_twice_per_tick_half_a_tick_apart(
     assert win.poll_count == 180  # input is still polled once per tick
     gaps = [b - a for a, b in zip(win.times, win.times[1:])]
     assert all(g == pytest.approx(TICK / 2, abs=1e-6) for g in gaps[:200])
-    # FPS-2: the first sub-frame is its own render, the second the real frame; a hero
-    # standing still (no input) makes both pictures identical
-    assert win.presented[0] is not win.presented[1]
-    assert win.presented[0].to_bytes() == win.presented[1].to_bytes()
+    # every sub-frame is the same real frame until FPS-2
+    assert win.presented[0] is win.presented[1]
     assert FRAME_RATE_LOWERED not in out
 
 

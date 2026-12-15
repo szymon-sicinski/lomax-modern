@@ -38,11 +38,10 @@ from .config import (
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
 from .engine.debug import DebugOptions, title_suffix
-from .engine import interp as _interp
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
-from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera, render_tiles
+from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     default_script,
     parse_input_script,
@@ -1525,8 +1524,6 @@ def _cmd_play(args: argparse.Namespace) -> int:
     last_hud: float | None = None
     hud_frames = 0  # frames already counted by the last HUD interval
     pacer = FramePacer(1)  # re-made once the window can answer --fps auto
-    text_box_style = resolve_text_box_style(args.modern, args.textbox)
-    prev_snap: list = [None]  # FPS-2: the previous tick's draw positions (engine/interp.py)
     segment_start = 0.0  # end of the last sleep: a tick's cost is measured from here
     announced: set[str] = set()
     profile = None
@@ -1585,21 +1582,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 frame = end_cell[0]
         if frame.width != window.source_size[0]:
             window.set_source_size((frame.width, frame.height))
-        shown = frame
-        live_state = state_cell[0]
-        if pacer.n > 1 and live_state is not None and frame is not end_cell[0]:
-            # hotspot: cli.py -- FPS-2: the first sub-frame is the half-way picture.
-            cur_snap = _interp.snapshot(live_state)
-            with _interp.at_alpha(live_state, prev_snap[0], cur_snap, 0.5):
-                shown = render_tiles(
-                    live_state.level, live_state, text_box=text_box_style
-                )
-            prev_snap[0] = cur_snap
-            if perf is not None:
-                perf.lap("draw")
-        else:
-            prev_snap[0] = None
-        window.present(shown)
+        window.present(frame)
         if poll_cell["quit"]:
             raise _WindowQuit()
         frame_count += 1
@@ -1637,8 +1620,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             last_hud = now
             hud_frames = frame_count
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.  At
-        # --fps 120 two frames are presented per tick: the interpolated one, then the
-        # real one (FPS-2); the deadlines come from the tick count, so the
+        # --fps 120 the same frame is presented twice per tick (FPS-2 will make the
+        # first one an interpolated one); the deadlines come from the tick count, so the
         # simulation never slows because of an extra present.
         tick_cost = 0.0
         for sub in range(1, pacer.n + 1):
@@ -1723,7 +1706,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             music=director,
             perf=perf,
             warm_up=True,
-            text_box=text_box_style,
+            text_box=resolve_text_box_style(args.modern, args.textbox),
             view_w=view_w,
             debug=qa,
             cursor=cursor,
