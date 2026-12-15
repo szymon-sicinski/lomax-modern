@@ -218,6 +218,9 @@ class NmyAnim:
     #: The clip's rate: the first of the nine ``u16`` words after the frame
     #: count (``clip+0x0C``, ``docs/file-formats.md`` §2.6.2 [M]).
     rate: int = 0
+    #: The four ``s16`` words after the rate word: left, top, right, bottom of the clip box
+    #: relative to the entity origin (§2.39.b).
+    box: tuple[int, int, int, int] = (0, 0, 0, 0)
 
 
 def anim_tag_name(tag: int) -> str:
@@ -307,6 +310,7 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
             count2 = struct.unpack_from("<H", payload, pos)[0]
             pos += 2
             rate = struct.unpack_from("<H", payload, pos)[0]  # first of 9 x u16 fields
+            box = struct.unpack_from("<4h", payload, pos + 2)  # words 1..4 (§2.39.b)
             pos += 18  # 9 x u16 fields
             if pos + 8 * count2 > len(payload):
                 return None
@@ -315,7 +319,7 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
                 for i in range(count2)
             )
             pos += 8 * count2
-            anims.append(NmyAnim(tag, size_field, count2, frames, rate))
+            anims.append(NmyAnim(tag, size_field, count2, frames, rate, box))
         records.append(NmyRecord(name, w_a, w_b, tuple(anims)))
         if pos + 2 > len(payload):
             return None
@@ -333,6 +337,7 @@ PLACEMENT_ROLES: dict[str, str] = {
     "Henc": "enemy",
     "Rope": "rope",
     "Gene": "generator",
+    "Mega": "mega",
     "Jump": "jumppad",
     "Pots": "pots",
     "Mone": "moneybag",
@@ -354,6 +359,7 @@ ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Henc": ("— behaviour: AC16–AC18", "[V]"),
     "Rope": ("climbable rope", "[V]"),
     "Gene": ("invisible spawn trigger", "[V]"),
+    "Mega": ("hero-carrying platform", "[V]; wake phase, no pause gate [H] (§2.39.l)"),
     "Jump": ("springboard platform", "[V]"),
     "Pots": ("breakable container", "[V]"),
     "Mone": ("hanging coin bag", "[V]; burst count [H]"),

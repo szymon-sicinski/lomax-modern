@@ -42,6 +42,7 @@ from .level import (
     load_level,
 )
 from .lorock import lorocks_report
+from .megaplatform import megas_report
 from .moneybag import coin_trail_report, coins_line, moneybags_report
 from .pot_hop import pots_report
 from .render import Frame, backdrop_report, render_tiles
@@ -245,6 +246,8 @@ class SliceReport:
     ropes: str = ""
     #: The ``jumppads:`` block (:func:`lomax_modern.engine.jumppad.jumppads_report`, FL18).
     jumppads: str = ""
+    #: The ``megas:`` block (:func:`lomax_modern.engine.megaplatform.megas_report`, S0-05).
+    megas: str = ""
     #: FL29: the ``critters:`` line and its rules line (:mod:`lomax_modern.engine.critters`).
     critters: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
@@ -403,6 +406,8 @@ class SliceReport:
             lines.append(self.ropes)
         if self.jumppads:
             lines.append(self.jumppads)
+        if self.megas:
+            lines.append(self.megas)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
         if self.thief:
@@ -784,6 +789,7 @@ def run_slice(
         pots=pots_report(state),
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
+        megas=megas_report(state),
         critters=critters_report(state),
         lorock=lorocks_report(state, text_box),
         entry=entry_report(state),

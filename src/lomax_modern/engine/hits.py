@@ -26,6 +26,7 @@ from .entities import (
 )
 from .lemming import COIN_VY16, spawn_corpse, spawn_freed
 from .level import GENERATOR_SPAWNED_FLAG
+from .megaplatform import spawn_by_generator as spawn_mega_by_generator
 from .moneybag import (
     COIN_DELAY_TICKS,
     COIN_POOL,
@@ -154,6 +155,7 @@ def _spawn_placement(state: GameState, index: int) -> None:
             e.static_fallback = False
             init_enemy(e)
     generate_thief(state, index)  # FL50
+    spawn_mega_by_generator(state, index)  # S0-05: a 0x2000 Mega platform (§2.39.h)
 
 
 def step_generators(state: GameState) -> None:

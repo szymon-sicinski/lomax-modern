@@ -591,6 +591,8 @@ class Entities:
     ropes: list[Rope] = field(default_factory=list)
     #: FL18: one per ``Jumppad`` placement, in placement order (§2.15.f/g).
     jumppads: list[Jumppad] = field(default_factory=list)
+    #: S0-05: one per ``Mega`` placement with resolved art (:mod:`megaplatform`).
+    megas: list = field(default_factory=list)
     #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
     moneybags: list = field(default_factory=list)
     #: FL50: one per ``Thief`` placement (§2.30); typed in thief.py.

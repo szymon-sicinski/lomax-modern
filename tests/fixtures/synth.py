@@ -379,11 +379,14 @@ def nmy_records_payload(
         name_size = len(raw) + (-len(raw) % 4)
         nmy += struct.pack("<H", name_size) + raw + b"\x00" * (name_size - len(raw))
         nmy += struct.pack("<HH", w_a, len(clips)) + b"\x00" * 2
-        for tag, keyframes in clips:
+        for clip in clips:
+            tag, keyframes = clip[0], clip[1]
+            box = clip[2] if len(clip) > 2 else (0, 0, 0, 0)  # optional clip box (§2.39.b)
             tag_bytes = tag.encode("ascii").ljust(4, b" ")
             nmy += struct.pack("<I", struct.unpack("<I", tag_bytes[::-1])[0])
             nmy += struct.pack("<I", 20 + 8 * len(keyframes))
-            nmy += struct.pack("<H", len(keyframes)) + b"\x00" * 18
+            nmy += struct.pack("<H", len(keyframes)) + b"\x00" * 2  # count, rate
+            nmy += struct.pack("<4h", *box) + b"\x00" * 8
             for sprite, step, dx, dy, flags in keyframes:
                 nmy += struct.pack("<BBHHH", sprite, step, dx & 0xFFFF, dy & 0xFFFF, flags)
     nmy += b"\x00" * 4  # u16 terminator + pad
