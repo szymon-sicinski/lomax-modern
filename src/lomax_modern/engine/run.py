@@ -60,6 +60,7 @@ from .state import (
     select_clip,
 )
 from .thief import thief_report
+from .trees import trees_report
 
 #: A script turns the current tick and state into one tick of input.
 InputScript = Callable[[int, GameState], Input]
@@ -248,6 +249,8 @@ class SliceReport:
     jumppads: str = ""
     #: The ``megas:`` block (:func:`lomax_modern.engine.megaplatform.megas_report`, S0-05).
     megas: str = ""
+    #: The ``trees:`` block (:func:`lomax_modern.engine.trees.trees_report`, S0-07).
+    trees: str = ""
     #: FL29: the ``critters:`` line and its rules line (:mod:`lomax_modern.engine.critters`).
     critters: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
@@ -408,6 +411,8 @@ class SliceReport:
             lines.append(self.jumppads)
         if self.megas:
             lines.append(self.megas)
+        if self.trees:
+            lines.append(self.trees)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
         if self.thief:
@@ -790,6 +795,7 @@ def run_slice(
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
         megas=megas_report(state),
+        trees=trees_report(state),
         critters=critters_report(state),
         lorock=lorocks_report(state, text_box),
         entry=entry_report(state),
