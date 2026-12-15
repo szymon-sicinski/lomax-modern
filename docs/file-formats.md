@@ -5852,10 +5852,19 @@ this card.
 6. **End.** Drop the particle set when no particle is inside the view (the H reading of
    §2.22.c item 8) or at the respawn, whichever is first; `respawn()` clears
    `player.hidden` and `death_burst`.
-7. **Not in this card [derived].** The engine's pit is still the plane-bottom instant life
-   loss (`_check_fail`, [H]); the original's pit is a timed death with vy −6.0 that gets the
-   same `OHNO`, burst and hiding (§2.10.d, §2.22.d). A follow-up card should route the
-   pit through `step_dying` with `DEATH_VY_PIT = −6.0` and no knockback.
+7. **The pit (FIX-T, 2026-12-15) [V rule, H trigger].** The engine's pit used to be an
+   instant life loss plus respawn at the plane bottom (`_check_fail`), so a fall showed no
+   `OHNO` hop and no burst and the respawn's black-out began at once (reproduced on level
+   0.0: hero falls out of the view, next tick the screen is black). `_check_fail` now only
+   *starts* the death of §2.22.d (timer 300, `hurt_timer` 1000, `PIT_VY` −6.0, no knockback,
+   sound `0x20`) and `step_dying` plays it as for a contact death: the burst and the life
+   loss at the same tick as an enemy death (50 ticks after the fall), respawn after 214,
+   so the black-out follows the burst. The burst point is 140.6 px above the trigger feet
+   (50 moves of −6.0 + 0.125 n; §2.22.d's 140.9 is 49 moves, the engine's recorded ±1 tick),
+   on screen when the camera sits at the bottom of the level. **Still [H]:** the trigger
+   itself stays the engine's "box bottom reaches the plane bottom" rule, not the original's
+   "feet more than 60 px below the view bottom" (§2.10.d), which would put the burst ≈ 60 px
+   lower; the camera's behaviour while the hero is below the view (Q45) is unread.
 
 **Known-answer tests (synthetic level, no game bytes).**
 - Contact at engine tick T (no helmet): `hurt_clip == "OHNO"` and the hero drawn on
@@ -7244,7 +7253,7 @@ All worlds, all planes, `GNMY` `Pots` with flag bit 0: **90 of 268** (`BONUS` 18
 - `GameState.respawn()` (`state.py` `1350`) and the pit branch of `_check_fail` (`1363`) create a new `Player`, call `respawn_standing` (entry lock 60, `ZWEI`), `_return_helmet` (matches `0x40F741`), `CameraRig.snap`, zero the hurt/death timers, un-hide the hero and drop the death burst. **No other list is touched**: `entities.enemies` (`killed`, `spawned`, `hops`: "not reset on respawn", `entities.py:519`, §2.14's `[H]` note), `pots` (`state`, `exists`), `generated`, `moneybags`, `coins`, `lids`, `pot_items`, `freed`, `lemming_fx`, `critters`, `ropes`, `jumppads`, `lorocks`, the `Thief` (none then; since FL50 `rebuild_level()` re-creates `entities.thieves` with the other placement lists).
 - `contact.py:80` lists "enemy reset on respawn" as an `[H]` gap; it is now `[V]` and applies to **all** kinds above.
 - `Entities.revives`/`touched_revive`, coins, lives, freed counter, bonus flag, weapons and helmet already persist ✓.
-- The engine's pit path respawns **immediately** (no 212-tick delay); the contact path respawns at its modelled T+214 [derived]. Both go through `respawn()`.
+- Since FIX-T the engine's pit starts the same death sequence as the contact path (§2.22.b item 7) and respawns at the same modelled T+214 [derived]; before that it respawned immediately. Both go through `respawn()`.
 
 #### §2.31.g Builder list and known answers [derived]
 

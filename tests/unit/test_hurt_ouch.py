@@ -189,6 +189,9 @@ def test_pit_stays_lethal_in_the_window(tmp_path: Path) -> None:
     assert state.hurt_timer < 0 and state.lives == 3
     state.player.y = float(state.level.height_px + 200)
     state.tick(Input())
+    assert state.death_timer == 300  # FIX-T: the fall starts the death sequence
+    while state.death_timer:
+        state.tick(Input())
     assert state.lives == 2
 
 

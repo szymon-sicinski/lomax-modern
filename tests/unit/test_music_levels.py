@@ -422,6 +422,8 @@ def test_game_over_requests_gameover(tmp_path: Path) -> None:
     state.lives = 1
     state.player.y = state.level.height_px
     state._check_fail()
+    for _ in range(320):  # FIX-T: the death plays first; the game over comes at timer 150
+        state.tick(Input())
     assert state.game_over and _jingles(state) == [SND_JINGLE_GAMEOVER]
 
 

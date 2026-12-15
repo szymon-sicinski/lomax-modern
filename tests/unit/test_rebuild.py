@@ -30,6 +30,7 @@ from tests.fixtures.synth import (
     ttab_payload,
 )
 from tests.unit.test_contact import FLOOR_ROW, FLOOR_Y, START_FEET_Y, H, W, _hero
+from tests.unit.test_pit_death import finish_death
 
 IDLE = Input()
 NAMES = (
@@ -108,6 +109,7 @@ def _fire_generator(state: GameState) -> None:
 def _pit_death(state: GameState) -> None:
     state.player.y = float(state.level.height_px)
     state._check_fail()
+    finish_death(state)  # FIX-T: the pit starts the death sequence; play it to the respawn
 
 
 def test_pot_is_closed_again_with_its_content(tmp_path: Path) -> None:
@@ -236,6 +238,9 @@ def test_pit_death_during_a_knockback_ends_the_hurt_window(tmp_path: Path) -> No
     state.hurt_timer = 100
     state.player.y = float(state.level.height_px)
     state.tick(IDLE)
+    assert state.death_timer == 300 and state.lives == 3  # FIX-T: the death plays first
+    while state.death_timer:
+        state.tick(IDLE)
     assert state.lives == 2 and state.hurt_timer == 0
 
 
