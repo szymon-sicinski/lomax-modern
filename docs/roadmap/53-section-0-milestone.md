@@ -242,7 +242,7 @@ Claude (no fallback; at a plan limit the card parks).
 | S0-08 | t_f80db59f | builder | Seesaw tree | — | seesaws in 0.2 |
 | S0-09 | t_997e4793 | specialist, docs | Water, Vissekop | §2.41, Q94 | — |
 | S0-10 | t_3d3005de | builder | Water + `Finish` lift + section end | — | **0.2 can be finished; the section ends** |
-| S0-11 | t_daacefdf | builder | Vissekop | — | 0.2's last enemy |
+| S0-11 | t_daacefdf | builder | Vissekop | — | 0.2's last new object — a swimming platform, **not an enemy** (§2.41.a 3) |
 | S0-12 | t_134fc782 | specialist, docs | Ballon, Foreground fallback, playfield Parallax | §2.42, Q95 | — |
 | S0-13 | t_14f750cd | builder | those three | — | **0.1/0.2 have nothing missing** |
 | S0-15 | t_c0e8804f | specialist, docs | weapon select screen (wheel) and its input | §2.43, Q96 | — |
