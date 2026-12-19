@@ -56,6 +56,7 @@ from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
+from .pacing import FramePacer
 from .perf import PerfClock, ProfileCapture
 from .presenter import (
     PresentationError,
@@ -1172,6 +1173,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
     state_cell: list = [None]
     frame_count = 0
     started: float | None = None
+    pacer = FramePacer()
     last_hud: float | None = None
 
     def recording_script(tick: int, state) -> object:
@@ -1216,10 +1218,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
                 window.set_title(line)
             last_hud = now
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
-        deadline = started + frame_count * _WINDOW_TICK_SECONDS
-        remaining = deadline - time.monotonic()
-        if remaining > 0:
-            time.sleep(remaining)
+        pacer.wait()
 
     try:
         window = Window(source_size, surface_size)
@@ -1516,6 +1515,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     end_cell: list = [None]  # the cached dialog frame (frozen backdrop)
     frame_count = 0
     started: float | None = None
+    pacer = FramePacer()
     last_hud: float | None = None
     hud_frames = 0  # frames already counted by the last HUD interval
     announced: set[str] = set()
@@ -1611,12 +1611,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
             last_hud = now
             hud_frames = frame_count
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
-        deadline = started + frame_count * _WINDOW_TICK_SECONDS
-        remaining = deadline - time.monotonic()
         if perf is not None:
             perf.lap("other")
-        if remaining > 0:
-            time.sleep(remaining)
+        pacer.wait()
         if perf is not None:
             perf.lap("pace")
             perf.end_frame()
