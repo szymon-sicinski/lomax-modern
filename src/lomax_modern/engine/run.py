@@ -63,6 +63,7 @@ from .state import (
 )
 from .thief import thief_report
 from .trees import trees_report
+from .vissekop import vissekop_report
 from .water import water_report
 
 #: A script turns the current tick and state into one tick of input.
@@ -252,6 +253,8 @@ class SliceReport:
     jumppads: str = ""
     #: The ``megas:`` block (:func:`lomax_modern.engine.megaplatform.megas_report`, S0-05).
     megas: str = ""
+    #: The ``vissekop:`` block (:func:`lomax_modern.engine.vissekop.vissekop_report`, S0-11).
+    vissekop: str = ""
     #: The ``trees:`` block (:func:`lomax_modern.engine.trees.trees_report`, S0-07).
     trees: str = ""
     #: The ``seesaws:`` block (:func:`lomax_modern.engine.seesaw.seesaw_report`, S0-08).
@@ -420,6 +423,8 @@ class SliceReport:
             lines.append(self.jumppads)
         if self.megas:
             lines.append(self.megas)
+        if self.vissekop:
+            lines.append(self.vissekop)
         if self.trees:
             lines.append(self.trees)
         if self.seesaws:
@@ -810,6 +815,7 @@ def run_slice(
         ropes=ropes_report(state),
         jumppads=jumppads_report(state),
         megas=megas_report(state),
+        vissekop=vissekop_report(state),
         trees=trees_report(state),
         seesaws=seesaw_report(state),
         finish=finish_report(state),

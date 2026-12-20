@@ -71,6 +71,7 @@ from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
+from .vissekop import draw_vissekops
 from .water import (
     DROW_POSE_TICKS,
     draw_water_back,
@@ -494,8 +495,14 @@ def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: 
     Poses advance at rate 128, mirrored by the projectile's facing; the trail images
     (4/8/12 ticks old) are drawn opaque, the original's fade is not drawn [H].  Nothing
     is drawn when the clip did not resolve [H: projectile not drawn].
+
+    FL95: the clip follows ``projectile.clip`` (``EINS`` / ``ZWEI`` / ``DREI``; one that did not
+    resolve falls back to ``EINS``).  ``palette`` is a palette or a :func:`slot_palettes` map:
+    the body layer is drawn through the clip's own slot and every extra layer of the pose
+    through its own chunk's slot.
     """
-    clip = level.helmet_clip
+    clip = level.helmet_clips.get(projectile.clip) if projectile is not None else None
+    clip = clip or level.helmet_clip
     if projectile is None or clip is None:
         return
     i = (projectile.pose_phase >> 8) % len(clip.poses)
@@ -503,21 +510,28 @@ def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: 
     left = projectile.facing < 0
     pixels = clip.mirrored[i] if left else pose.pixels
     dx = 1 - pixels.width - pose.dx if left else pose.dx
+    layers = [(pixels, dx, pose.dy, palette(clip.palette_slot) if callable(palette) else palette)]
+    for layer in clip.extras[i] if i < len(clip.extras) else ():
+        lpix = anim_clip.mirrored(layer.pixels) if left else layer.pixels
+        ldx = 1 - lpix.width - layer.dx if left else layer.dx
+        pal = palette(layer.palette_slot) if callable(palette) else palette
+        layers.append((lpix, ldx, layer.dy, pal))
     from .helmet import PHASE_CAUGHT, TRAIL_DRAW
+
+    def blit(x: int, y: int) -> None:
+        for pix, ldx, ldy, pal in layers:
+            fb.blit_sprite(
+                pix.indices, pix.width, pix.height, pal,
+                x + ldx - cam_x, y + ldy - cam_y,
+            )
 
     for age in reversed(TRAIL_DRAW):
         if projectile.phase == PHASE_CAUGHT and age <= projectile.caught_ticks:
             continue
         tx, ty = projectile.trail[age]
-        fb.blit_sprite(
-            pixels.indices, pixels.width, pixels.height, palette,
-            int(tx) + dx - cam_x, int(ty) + pose.dy - cam_y,
-        )
+        blit(int(tx), int(ty))
     if projectile.phase != PHASE_CAUGHT:
-        fb.blit_sprite(
-            pixels.indices, pixels.width, pixels.height, palette,
-            int(projectile.x) + dx - cam_x, int(projectile.y) + pose.dy - cam_y,
-        )
+        blit(int(projectile.x), int(projectile.y))
 
 
 def pose_origin(player: Player) -> tuple[int, int]:
@@ -994,7 +1008,8 @@ def render_tiles(
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
-    draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
+    draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
+    draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
 
@@ -1091,6 +1106,7 @@ def render_tiles(
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
+    draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)

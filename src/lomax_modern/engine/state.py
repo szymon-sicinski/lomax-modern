@@ -256,6 +256,7 @@ from .trees import (
     new_loose_trees,
     restore_trees,
 )
+from .vissekop import capture_vissekops, new_vissekops, restore_vissekops
 from .water import capture_water, new_water, restore_water, step_water
 
 #: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
@@ -1291,6 +1292,9 @@ class GameState:
     weapon_select: int = 1
     weapon_counts: list[int] = field(default_factory=lambda: [0] * 6)
     projectile: Projectile | None = None
+    #: FL95: a helmet-source overlap marked a target this tick (``0x414130``'s return, §2.46.b);
+    #: set by the hit passes, consumed and cleared by ``step_projectile`` in the same tick.
+    helmet_marked: bool = False
     hurt_timer: int = 0
     death_timer: int = 0
     hurt_by: int = -1
@@ -1739,6 +1743,7 @@ class GameState:
                 ents.ropes,
                 ents.jumppads,
                 ents.megas,
+                ents.vissekops,
                 ents.loose_trees,
                 ents.falling_trees,
                 ents.seesaws,
@@ -1798,6 +1803,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "ropes": new_ropes(level),
         "jumppads": new_jumppads(level),
         "megas": new_megas(level),
+        "vissekops": new_vissekops(level),
         "loose_trees": new_loose_trees(level),
         "falling_trees": new_falling_trees(level),
         "seesaws": new_seesaws(level),
@@ -2023,6 +2029,8 @@ class Snapshot:
     #: running, wobble counter, ride ticks)`` and the object pass' ``(rider index, previous
     #: surface, best surface)``.  Defaults let old saves load.
     megas: tuple[tuple[int, ...], ...] = ()
+    #: S0-11: per ``Vissekop`` its fields and children (:func:`vissekop.capture_vissekops`).
+    vissekops: tuple[tuple, ...] = ()
     support: tuple[int, ...] = ()
     #: S0-07: per ``Loose tree`` ``(spawned, s, t8c, ride ticks)``, per ``Falling tree``
     #: ``(spawned, angle, vel, done, t94, fallen, clip, ride ticks)`` and the shake counter.
@@ -2168,6 +2176,7 @@ class Snapshot:
             "pad_platform": self.pad_platform,
             "jumppads": [list(p) for p in self.jumppads],
             "megas": [list(m) for m in self.megas],
+            "vissekops": [list(v) for v in self.vissekops],
             "support": list(self.support),
             "loose_trees": [list(t) for t in self.loose_trees],
             "falling_trees": [list(t) for t in self.falling_trees],
@@ -2294,6 +2303,7 @@ class Snapshot:
             pad_platform=data.get("pad_platform", -1),
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
             megas=tuple(tuple(m) for m in data.get("megas", ())),
+            vissekops=tuple(tuple(v) for v in data.get("vissekops", ())),
             support=tuple(data.get("support", ())),
             loose_trees=tuple(tuple(t) for t in data.get("loose_trees", ())),
             falling_trees=tuple(tuple(t) for t in data.get("falling_trees", ())),
@@ -2417,6 +2427,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_ropes(state),
         **capture_jumppads(state),
         **capture_megas(state),
+        **capture_vissekops(state),
         **capture_support(state),
         **capture_trees(state),
         **capture_seesaws(state),
@@ -2523,6 +2534,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
     restore_megas(state, snapshot)
+    restore_vissekops(state, snapshot)
     restore_trees(state, snapshot)
     restore_seesaws(state, snapshot)
     restore_finishes(state, snapshot)

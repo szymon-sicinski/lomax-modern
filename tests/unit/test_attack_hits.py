@@ -421,7 +421,7 @@ def test_old_snapshot_dicts_load_without_the_hit_fields(tmp_path: Path) -> None:
 def test_slice_report_lines(tmp_path: Path) -> None:
     entries = [
         _e(HENC, 100, FLOOR_Y),
-        _e(POTS, 150, FLOOR_Y, p1=-5),
+        _e(POTS, 104, FLOOR_Y, p1=-5),  # overlaps the lemming: both marked on the one hit (FL95)
     ]
     world = _world(tmp_path, entries)
 
