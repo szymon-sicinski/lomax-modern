@@ -42,7 +42,6 @@ S0_MISSING = {
     "0.0": set(),
     "0.1": {"Ballon", "Foreground"},
     "0.2": {
-        "Finish",
         "Foreground",
         "Vissekop",
         "Water",
@@ -160,3 +159,11 @@ def test_modelled_clips_use_one_slot_per_pose(level_id: str) -> None:
                     assert len(slots) <= 1, f"{name} {anim_tag_name(anim.tag)} mixes slots"
                     seen += 1
     assert seen > 0
+
+
+def test_the_finish_rows_are_modelled() -> None:
+    """S0-10: ``Finish`` is the ``finish`` role, tested, in every level that has one."""
+    with CENSUS.open(newline="", encoding="utf-8") as handle:
+        rows = [r for r in csv.DictReader(handle) if r["name"] == "Finish"]
+    assert rows
+    assert {(r["census_role"], r["engine_status"]) for r in rows} == {("finish", "tested")}

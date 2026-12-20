@@ -56,6 +56,7 @@ from .entry import (
     draw_puff,
     draw_trapdoor,
 )
+from .finish import draw_finish_banner, draw_finish_lifts, hero_clip_top
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import CELL_PX, Level
@@ -984,6 +985,7 @@ def render_tiles(
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
+    draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
@@ -996,6 +998,7 @@ def render_tiles(
     pose = level.clip_pose(tag, pose_index)
     # FL30 (§2.20.b): the hero's top clip, a world y line; rows above it are not drawn.
     clip_top = state.entry.hero_clip_top if state.entry is not None else None
+    clip_top = hero_clip_top(state, clip_top)  # S0-10: swallowed by the Finish lift
     clip_line = None if clip_top is None else clip_top - cam_y
 
     def blit_hero(
@@ -1074,6 +1077,7 @@ def render_tiles(
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
     draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)
+    draw_finish_banner(fb, state, palettes)  # S0-10: banner kind 4, drawn while locked
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:

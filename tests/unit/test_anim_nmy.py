@@ -191,14 +191,15 @@ def test_placement_role_maps_the_fifteen_level_one_names() -> None:
         assert placement_role(name) == role
     assert placement_role("Start2") == "start"  # matched on the table prefix
     assert placement_role("Star") == "start"  # the table's own spelling
-    for name in ("Finish", "Spikes", "T0", "", None):
+    assert placement_role("Finish") == "finish"  # S0-10
+    for name in ("Spikes", "T0", "", None):
         assert placement_role(name) == "other"
 
 
 def test_role_prefixes_are_unique_and_described() -> None:
-    assert len(PLACEMENT_ROLES) == 19  # the 15 of level 1 plus Mega (S0-05), Loos and Fall (S0-07), Sees (S0-08)
+    assert len(PLACEMENT_ROLES) == 20  # the 15 of level 1 plus Mega (S0-05), Loos and Fall (S0-07), Sees (S0-08), Fini (S0-10)
     assert len({name[:4] for name in _L1_ROLES}) == 15
-    assert set(PLACEMENT_ROLES) == {name[:4] for name in _L1_ROLES} | {"Mega", "Loos", "Fall", "Sees"}
+    assert set(PLACEMENT_ROLES) == {name[:4] for name in _L1_ROLES} | {"Mega", "Loos", "Fall", "Sees", "Fini"}
     assert placement_role("Mega Platform") == placement_role("Mega platform") == "mega"
     assert set(ROLE_DESCRIPTIONS) == set(PLACEMENT_ROLES)
 

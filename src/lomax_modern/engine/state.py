@@ -125,6 +125,16 @@ from .entry import (
     restore_entry,
     step_entry,
 )
+from .finish import (
+    capture_finishes,
+    finish_dissolving,
+    finish_launched,
+    forced_rise_step,
+    new_finishes,
+    restore_finishes,
+    step_finish,
+    step_finish_end,
+)
 from .helmet import (
     THROW_HOP_VY,
     THROW_POSES,
@@ -1376,6 +1386,9 @@ class GameState:
     fade_eval: int = 0
     #: Set at the end of tick F+93: the caller swaps in the next sub-level's state.
     advance_due: bool = False
+    #: S0-10: the ``Finish`` lift's section end (§2.38.e): ``complete`` with no sub-level swap,
+    #: even when the table has a next sub-level.
+    section_end: bool = False
 
     def __post_init__(self) -> None:
         if self.requested_view_w == 0:
@@ -1408,6 +1421,7 @@ class GameState:
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
             if self.has_next and not self.complete and self._exit_zone_hit():
                 start_exit_run(self)  # S0-02: the Exit's entity update, before the hero's
+            inp = step_finish(self, inp)  # S0-10: the Finish lift's entity update (§2.38.e)
             if self.exit_run is not None:
                 inp = Input()  # the lock 0x52C52C (§2.38.b)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
@@ -1419,6 +1433,8 @@ class GameState:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
             elif self.forced_run:
                 forced_run_step(self.player)  # S0-02: exit run / walk-in, no collision
+            elif finish_launched(self):
+                forced_rise_step(self.player)  # S0-10: the lift's rise, no collision
             elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
@@ -1464,6 +1480,7 @@ class GameState:
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(self.level, self.player, self.view_w)
         step_exit_run(self)
+        step_finish_end(self)  # S0-10: after the Exit's counter; the Finish has its own
         self._tick_sound_locks()
         track_spin_chain(self)
         self.tick_count += 1
@@ -1476,12 +1493,21 @@ class GameState:
     @property
     def hurt_immune(self) -> bool:
         """``0x59F174`` (§2.38.b/c): every hero hurt is ignored during the exit run and walk-in."""
-        return self.forced_run
+        return self.forced_run or finish_launched(self)
+
+    @property
+    def level_over(self) -> bool:
+        """The run is over: the last level's ``Exit``, or a ``Finish`` (S0-10, no sub-level swap)."""
+        return self.complete and (not self.has_next or self.section_end)
 
     @property
     def ending(self) -> bool:
         """The music's fade trigger: the original's -64 start (``F + 30``) with a next sub-level,
         else the level-complete flag (a single-level run)."""
+        # S0-10: the Finish dissolve is not the Exit fade (the jingle ran, §2.38.g); the CD is
+        # stopped by ``section_end`` (music.py), so neither of its triggers applies to it.
+        if finish_dissolving(self) or self.section_end:
+            return False
         return self.fade_eval != 0 or (self.complete and not self.has_next)
 
     def emit_sound(
@@ -1761,6 +1787,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "loose_trees": new_loose_trees(level),
         "falling_trees": new_falling_trees(level),
         "seesaws": new_seesaws(level),
+        "finishes": new_finishes(level),
         "moneybags": new_moneybags(level),
         "thieves": new_thieves(level),  # FL50
         "lorocks": new_lorocks(level),
@@ -1991,6 +2018,10 @@ class Snapshot:
     #: S0-08: per ``Seesaw tree`` ``(spawned, s, vel, tgt, t8c, t90, ride ticks)``.  Default lets
     #: old saves load.
     seesaws: tuple[tuple[int, ...], ...] = ()
+    #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
+    #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
+    finishes: tuple[tuple[int, ...], ...] = ()
+    section_end: bool = False
     #: FL19: per bag ``(state, x16, y16, vx16, vy16, angle, velocity, target, anim, bursts,
     #: released, rng, hit tick, landing ticks)``, per live coin ``(x16, y16, vx16, vy16, delay)``
     #: and the coin counter's sources.  Defaults let old saves load.
@@ -2124,6 +2155,8 @@ class Snapshot:
             "falling_trees": [list(t) for t in self.falling_trees],
             "shake": self.shake,
             "seesaws": [list(t) for t in self.seesaws],
+            "finishes": [list(t) for t in self.finishes],
+            "section_end": self.section_end,
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
             "freed": [list(f) for f in self.freed],
@@ -2247,6 +2280,8 @@ class Snapshot:
             falling_trees=tuple(tuple(t) for t in data.get("falling_trees", ())),
             shake=data.get("shake", 0),
             seesaws=tuple(tuple(t) for t in data.get("seesaws", ())),
+            finishes=tuple(tuple(t) for t in data.get("finishes", ())),
+            section_end=data.get("section_end", False),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
             freed=tuple(tuple(f) for f in data.get("freed", ())),
@@ -2365,6 +2400,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_support(state),
         **capture_trees(state),
         **capture_seesaws(state),
+        **capture_finishes(state),
         **capture_moneybags(state),
         **capture_critters(state),
         **capture_freed(state),
@@ -2468,6 +2504,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_megas(state, snapshot)
     restore_trees(state, snapshot)
     restore_seesaws(state, snapshot)
+    restore_finishes(state, snapshot)
     restore_support(state, snapshot.support)
     restore_moneybags(state, snapshot)
     restore_critters(state, snapshot)
