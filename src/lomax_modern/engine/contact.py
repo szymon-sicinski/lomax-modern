@@ -67,6 +67,7 @@ DEATH_GAME_OVER_AT = 150
 DEATH_RESPAWN_AT = 86  # 214 ticks after the hit
 DEATH_DISSOLVE_AT = 150  # 0x410272: 100 ticks after the burst, the -64 dissolve starts (§2.22.b)
 PIT_BELOW_VIEW = 240 + 60  # 0x4101CD: feet - camera top above this (strict), §2.10.d
+HURT_BY_EXPLOSION = 1 << 16  # S0-13: ``hurt_by`` of a death by the balloon's bomb (never an enemy index)
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0
 KNOCKBACK_VX = 2.5  # sign by side; persistence while airborne is [H]
@@ -133,20 +134,71 @@ def _apply_stomp(player: Player) -> None:
     player.on_ground = False
 
 
-def _knockback(player: Player, feet_x: int, e: Henchlemming) -> float:
-    return -KNOCKBACK_VX if e.x > feet_x else KNOCKBACK_VX
+def _knockback_from(feet_x: int, source_x: int) -> float:
+    return -KNOCKBACK_VX if source_x > feet_x else KNOCKBACK_VX
+
+
+def hurt_hero(
+    state: GameState,
+    feet: tuple[int, int],
+    source_x: int,
+    source_pos: tuple[int, int],
+    hurt_by: int,
+) -> str:
+    """The hurt routine ``0x412E30`` for a hurt that is not a stomp: the helmet is lost (180 ticks
+    of immunity, knockback away from ``source_x``) or, without it, the death sequence; returns
+    the effect label.  ``source_pos`` is where the sound is made, ``hurt_by`` the index kept for
+    the report."""
+    player = state.player
+    if state.helmet or state.helmet_flying:  # 0x52C570 or 0x59E944 [V]
+        if state.helmet_flying:  # 0x42E884-0x42E89A: the helmet's hum stops
+            state.emit_sound(SND_HELMSPN2, 0, key=LOOP_HELMET, action=STOP_LOOP)
+        state.emit_sound(SND_OUCH, 0)  # 0x412EE4
+        player.cancel_spin()
+        player.cancel_throw()
+        state.helmet = False
+        state.helmet_flying = False  # the projectile is released, the helmet is lost
+        state.projectile = None
+        state.hurt_timer = HELMET_HURT_TIMER
+        if not player.in_water:  # 0x412F0F-0x412F23: no -5.0 hop and no knockback in 0x200
+            player.vy = HELMET_VY
+        player.on_ground = False
+        player.jump_straight = True  # [V] 0x412F05: state |= 0x3, touchdown arms LND1 (§2.27)
+        player.hurt_clip, player.hurt_phase = HURT_CLIP_HELMET, 0
+        state.hurt_log.append([state.tick_count, None, None])
+        player.knockback_vx = (
+            0.0 if player.in_water else _knockback_from(feet[0], source_x)
+        )
+        return EFFECT_HELMET
+    state.emit_sound(SND_OHNO, source_pos)  # 0x412ECC, E = the toucher
+    player.cancel_spin()
+    player.cancel_throw()
+    state.death_timer = DEATH_TIMER
+    state.hurt_timer = DEATH_HURT_TIMER
+    state.hurt_by = hurt_by
+    player.vy = DEATH_VY
+    player.on_ground = False
+    player.in_water = False  # 0x412E9F: a hurt without helmet clears state 0x200
+    player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
+    player.knockback_vx = _knockback_from(feet[0], source_x)
+    return EFFECT_DEATH
+
+
+def hero_hurtable(state: GameState) -> bool:
+    """The gates of the contact loop before the SPIN/TUMB exemption (§2.13.g, §2.38.b/c, §2.20.c)."""
+    if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over:
+        return False
+    if state.complete or state.hurt_immune:  # 0x412E4C: a hurt is ignored (§2.38.b/c)
+        return False
+    return not (state.entry is not None and state.entry.holding)  # [V] 0x42B24A-0x42B279
 
 
 def step_contact(state: GameState) -> None:
     """Test the hero against every living enemy; at most one effect per tick."""
     from .state import _feet, select_clip
 
-    if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over:
+    if not hero_hurtable(state):
         return
-    if state.complete or state.hurt_immune:  # 0x412E4C: a hurt is ignored (§2.38.b/c)
-        return
-    if state.entry is not None and state.entry.holding:
-        return  # [V] 0x42B24A-0x42B279: contact timer held at -1 until the landing (§2.20.c)
     if state.spin_seen_by_targets or state.tumb_seen_by_targets:
         return  # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop; TUMB the same (§2.14.g)
     player = state.player
@@ -161,37 +213,8 @@ def step_contact(state: GameState) -> None:
             _apply_stomp(player)
             state.emit_sound(SND_BOUNCE3, 0)  # 0x412E10
             effect = EFFECT_STOMP
-        elif state.helmet or state.helmet_flying:  # 0x52C570 or 0x59E944 [V]
-            if state.helmet_flying:  # 0x42E884-0x42E89A: the helmet's hum stops
-                state.emit_sound(SND_HELMSPN2, 0, key=LOOP_HELMET, action=STOP_LOOP)
-            state.emit_sound(SND_OUCH, 0)  # 0x412EE4
-            player.cancel_spin()
-            player.cancel_throw()
-            state.helmet = False
-            state.helmet_flying = False  # the projectile is released, the helmet is lost
-            state.projectile = None
-            state.hurt_timer = HELMET_HURT_TIMER
-            if not player.in_water:  # 0x412F0F-0x412F23: no -5.0 hop and no knockback in 0x200
-                player.vy = HELMET_VY
-            player.on_ground = False
-            player.jump_straight = True  # [V] 0x412F05: state |= 0x3, touchdown arms LND1 (§2.27)
-            player.hurt_clip, player.hurt_phase = HURT_CLIP_HELMET, 0
-            state.hurt_log.append([state.tick_count, None, None])
-            player.knockback_vx = 0.0 if player.in_water else _knockback(player, feet[0], e)
-            effect = EFFECT_HELMET
         else:
-            state.emit_sound(SND_OHNO, (e.x, e.y))  # 0x412ECC, E = the toucher
-            player.cancel_spin()
-            player.cancel_throw()
-            state.death_timer = DEATH_TIMER
-            state.hurt_timer = DEATH_HURT_TIMER
-            state.hurt_by = e.index
-            player.vy = DEATH_VY
-            player.on_ground = False
-            player.in_water = False  # 0x412E9F: a hurt without helmet clears state 0x200
-            player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
-            player.knockback_vx = _knockback(player, feet[0], e)
-            effect = EFFECT_DEATH
+            effect = hurt_hero(state, feet, e.x, (e.x, e.y), e.index)
         state.contacts.append(
             f"contact at tick {state.tick_count}: henchlemming {e.index}, effect {effect}"
         )
@@ -261,7 +284,12 @@ def step_dying(state: GameState) -> None:
         state.emit_sound(SND_DIEXPLOS, 0)  # the death burst, 0x43001B (§2.22)
         player.vx = player.vy = player.knockback_vx = 0.0  # the body freezes
         # a pit death (FIX-T) has hurt_by -1: the event carries no contact note
-        state._take_life(f" (henchlemming {state.hurt_by} contact)" if state.hurt_by >= 0 else "")
+        if state.hurt_by == HURT_BY_EXPLOSION:  # S0-13: the balloon's bomb
+            state._take_life(" (bomb explosion)")
+        else:
+            state._take_life(
+                f" (henchlemming {state.hurt_by} contact)" if state.hurt_by >= 0 else ""
+            )
         player.hidden = True  # entity flag 0x4: no hero sprite until the respawn
         player.hurt_clip, player.hurt_phase = "", 0  # no OHNO pose after the burst
         state.hidden_tick = state.tick_count

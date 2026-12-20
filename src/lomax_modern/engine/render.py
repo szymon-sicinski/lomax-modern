@@ -63,10 +63,12 @@ from .level import CELL_PX, PLAYER_WATER_ANIM, Level
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
+from .parallax_fg import draw_parallax_layers
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .rotate import blit_rotated
+from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
@@ -894,7 +896,7 @@ def backdrop_report(level: Level) -> str:
         "backdrop: palette set = playfield HEAD (original's mask A not threaded "
         "through; equals it in L1) [H]"
     )
-    lines.append("backdrop: not drawn: playfield Parallax [H]")
+    lines.append("backdrop: playfield Parallax is drawn in front of the hero (S0-13, §2.42.g)")
     return "\n".join(lines)
 
 
@@ -949,6 +951,7 @@ def render_tiles(
         birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
         backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
     draw_water_back(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV1 + BACK, depth 134
+    draw_ballons(fb, state, palettes, cam_x, cam_y, BELOW)  # S0-13: a young balloon, depth 136
     cx0 = max(0, cam_x // CELL_PX)
     cy0 = max(0, cam_y // CELL_PX)
     cx1 = min(plane.width_cells - 1, (cam_x + vw - 1) // CELL_PX)
@@ -1022,6 +1025,7 @@ def render_tiles(
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
+    draw_ballons(fb, state, palettes, cam_x, cam_y, BEHIND)  # S0-13: balloon 146-148, the bomb 148
     draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
@@ -1120,6 +1124,8 @@ def render_tiles(
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
+    draw_ballons(fb, state, palettes, cam_x, cam_y, FRONT)  # S0-13: explosion 152, big balloon 152/154
+    draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)

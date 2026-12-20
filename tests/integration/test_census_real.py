@@ -40,8 +40,8 @@ CENSUS = Path(__file__).resolve().parents[2] / "docs" / "research" / "data" / "f
 #: The names section 0 still lacks a handler for (roadmap 53 §3): the S0 object list.
 S0_MISSING = {
     "0.0": set(),
-    "0.1": {"Ballon", "Foreground"},
-    "0.2": {"Foreground"},  # S0-11 built Vissekop
+    "0.1": set(),  # S0-13 built Foreground, the playfield Parallax and the Ballon
+    "0.2": set(),
 }
 
 
@@ -112,7 +112,10 @@ def test_drawn_layers_are_pose_zero_in_their_own_chunk_slot(level_id: str) -> No
         prefix = entry.name[:4]
         record = records[entry.type_index]  # the record the placement points at
         assert record.name == entry.name
-        tags = PLACEMENT_IDLE_CLIPS[prefix]
+        if prefix == "Fore":  # S0-13, §2.42.f: the record's FIRST clip
+            tags = (anim_tag_name(record.anims[0].tag).strip(),)
+        else:
+            tags = PLACEMENT_IDLE_CLIPS[prefix]
         tag = tags[index % len(tags)]
         anim = next(a for a in record.anims if anim_tag_name(a.tag).strip() == tag)
         if prefix == "Rope":

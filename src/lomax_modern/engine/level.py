@@ -539,8 +539,14 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Fini": "the lift's open trapdoor is drawn by engine.finish (S0-10, §2.38.e) [V]",
     "Wate": "the water layers are drawn by engine.water (S0-10b, §2.41.g) [V]",
     "Viss": "the swimming platform is drawn by engine.vissekop (S0-11, §2.41.i) [V]",
-    "Para": "drawn as a layer, not a sprite; playfield Parallax not drawn yet [H]",
+    "Ball": "the spawner is invisible; its balloon, bomb and explosion are drawn by engine.ballon (S0-13, §2.42) [V]",
+    "Para": "drawn by engine layer (S0-13, §2.42.g)",
 }
+
+#: ``Foreground`` (§2.42.f): name prefix whose record's FIRST clip, pose 0, is drawn at the
+#: placement (depth 147, no behaviour); a record without a clip draws nothing (hidden, flag 0x4).
+FOREGROUND_PREFIX = "Fore"
+FOREGROUND_NO_CLIP_REASON = "its record has no clip: nothing is drawn (§2.42.f) [V]"
 
 #: Placement flag of an object spawned by a ``Generator`` (``Pots``' ``0x2000``
 #: attaches ``ROCK``; the ``Henchlemming`` at (1018, 320) carries it) [M].
@@ -719,7 +725,14 @@ def resolve_placed_sprites(
             hidden.setdefault(entry.name, [0, reason])[0] += 1
             continue
         tags = PLACEMENT_IDLE_CLIPS.get(prefix)
-        record = _record_of(records, entry) if tags else None
+        if prefix == FOREGROUND_PREFIX:
+            record = _record_of(records, entry)
+            if record is not None and not record.anims:
+                hidden.setdefault(entry.name, [0, FOREGROUND_NO_CLIP_REASON])[0] += 1
+                continue
+            tags = (anim_tag_name(record.anims[0].tag).strip(),) if record else None
+        else:
+            record = _record_of(records, entry) if tags else None
         if record is None:
             missing.append(entry)
             continue
@@ -960,6 +973,108 @@ def resolve_vissekop_art(
         clip(record, "BUB")[1],
         clip(water_record, "SPL4")[1] if water_record is not None else None,
     )
+
+
+@dataclass(frozen=True)
+class BallonArt:
+    """What the ``Ballon`` draws (§2.42.b, resolved at load): ``ball`` = clip ``BALL`` (its first
+    pose has three layers, each through its own chunk's slot), ``bomb`` = ``BOMB``, ``zwei`` =
+    ``MAIN`` ``Explosions`` ``ZWEI`` with its box, and the debris clips (``DEB1``/``DEB2``
+    alternating, ``TAI1``/``TAI2`` their trails; one pose per art keyframe).  A clip that does
+    not resolve is ``None`` (nothing is invented)."""
+
+    ball: SpriteClip
+    bomb: SpriteClip
+    zwei: SpriteClip | None = None
+    zwei_box: tuple[int, int, int, int] = (-31, -44, 30, 2)
+    deb: tuple[SpriteClip | None, SpriteClip | None] = (None, None)
+    tai: tuple[SpriteClip | None, SpriteClip | None] = (None, None)
+
+
+def resolve_ballon_art(
+    world: wld.World, entries: Sequence[GnmyEntry], main_world_path: str | Path
+) -> BallonArt | None:
+    """The :class:`BallonArt` of the level (S0-13), or ``None`` without a ``Ballon`` placement
+    or when ``BALL``/``BOMB`` do not resolve.  The ``Explosions`` record is read from the user's
+    ``MAIN.WLD`` at run time."""
+    entry = next((e for e in entries if placement_role(e.name) == "ballon"), None)
+    if entry is None:
+        return None
+    record = _record_of(_records_for(world), entry)
+    if record is None:
+        return None
+
+    def clip(rec, sprites, tag: str, *, per_keyframe: bool = False):
+        anim = _clip_of(rec, tag)
+        if anim is None:
+            return None, None
+        # a step-0 keyframe is an event / attachment point, not a layer (§2.6.2 d)
+        anim = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
+        return anim, _sprite_clip(anim, sprites, per_keyframe=per_keyframe, slot=True)
+
+    sprites = anim_clip.sprite_map(world)
+    _, ball = clip(record, sprites, "BALL")
+    _, bomb = clip(record, sprites, "BOMB")
+    if ball is None or bomb is None:
+        return None
+    zwei = None
+    zwei_box = BallonArt.zwei_box
+    deb: list[SpriteClip | None] = [None, None]
+    tai: list[SpriteClip | None] = [None, None]
+    source = Path(main_world_path)
+    if source.is_file():
+        try:
+            main = wld.parse_file(source)
+        except (OSError, wld.WLDError):
+            main = None
+        explosions = _records_by_name(main).get("Explosions") if main is not None else None
+        if explosions is not None:
+            msprites = anim_clip.sprite_map(main)
+            z_anim, zwei = clip(explosions, msprites, "ZWEI", per_keyframe=True)
+            if z_anim is not None:
+                zwei_box = z_anim.box
+            for i in range(2):
+                deb[i] = clip(explosions, msprites, f"DEB{i + 1}", per_keyframe=True)[1]
+                tai[i] = clip(explosions, msprites, f"TAI{i + 1}", per_keyframe=True)[1]
+    return BallonArt(ball, bomb, zwei, zwei_box, (deb[0], deb[1]), (tai[0], tai[1]))
+
+
+@dataclass(frozen=True)
+class ParallaxLayer:
+    """A playfield-plane ``Parallax`` placement resolved for drawing (S0-13, §2.42.g).
+
+    ``pose`` is the first pose of the record's ``PARA`` clip (every layer, each with its own
+    chunk's palette slot); ``box`` its union ``(left, top, right, bottom)``.
+    """
+
+    entry: GnmyEntry
+    pose: tuple[HudSprite, ...]
+    box: tuple[int, int, int, int]
+
+
+def resolve_parallax_layers(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> tuple[ParallaxLayer, ...]:
+    """The playfield's ``Parallax`` placements, each resolved **by record index**
+    (:func:`_record_of`; the eight ``Parallax`` records share one name).  A placement whose
+    ``PARA`` clip or pixels do not resolve is left out (never invented)."""
+    from .parallax_fg import pose_box
+
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: list[ParallaxLayer] = []
+    for entry in entries:
+        if placement_role(entry.name) != "parallax":
+            continue
+        record = _record_of(records, entry)
+        anim = next(
+            (a for a in record.anims if anim_tag_name(a.tag).strip() == "PARA"), None
+        ) if record else None
+        clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+        if clip is None or not clip.poses or not clip.poses[0]:
+            continue
+        out.append(ParallaxLayer(entry, clip.poses[0], pose_box(clip.poses[0])))
+    return tuple(out)
 
 
 #: ``PAD`` has nine poses (FL18, §2.15.f, [M]).
@@ -1704,6 +1819,10 @@ class Level:
     water_art: dict[str, SpriteClip] = field(default_factory=dict)
     #: S0-11: the ``Vissekop`` clips and box (§2.41.i); ``None`` = no fish.
     vissekop_art: VissekopArt | None = None
+    #: S0-13: the ``Ballon`` clips, the ``Explosions`` art and box (§2.42.b); ``None`` = no balloon.
+    ballon_art: BallonArt | None = None
+    #: S0-13: the playfield's ``Parallax`` placements (§2.42.g), drawn in front of the hero.
+    parallax_layers: tuple[ParallaxLayer, ...] = ()
     #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
     #: without a sibling ``LOMAX.EXE``.  Never written or cached.
     sine_table: tuple[int, ...] | None = None
@@ -2151,6 +2270,8 @@ def load_level(
     tree_art = resolve_tree_art(world, gnmy)
     water_art = resolve_water_art(world, gnmy)
     vissekop_art = resolve_vissekop_art(world, gnmy)
+    ballon_art = resolve_ballon_art(world, gnmy, source.parent / "MAIN.WLD")
+    parallax_layers = resolve_parallax_layers(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
     clips = {
         **clips,
@@ -2186,6 +2307,8 @@ def load_level(
         tree_art=tree_art,
         water_art=water_art,
         vissekop_art=vissekop_art,
+        ballon_art=ballon_art,
+        parallax_layers=parallax_layers,
         sine_table=_load_sine_table(source) if mega_art else None,
         revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
