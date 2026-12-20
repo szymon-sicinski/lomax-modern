@@ -27,6 +27,9 @@ __all__ = [
     "FILTER_FLAG_AVAILABLE",
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
+    "MODELLED_SECTIONS",
+    "START_FLAGS",
+    "START_FLAG_AVAILABLE",
     "VIA_CHOSEN",
     "VIA_ENV",
     "VIA_FLAG",
@@ -41,6 +44,7 @@ __all__ = [
     "MusicReport",
     "Report",
     "SfxReport",
+    "StartLevel",
     "autodetect_game_dir",
     "build_report",
     "candidate_dirs",
@@ -54,9 +58,11 @@ __all__ = [
     "music_report",
     "play_argv",
     "play_blocker",
+    "read_start_levels",
     "save_launcher",
     "sdl_libraries",
     "sfx_report",
+    "start_levels",
     "startup_detection",
     "startup_settings",
     "validate_install",
@@ -70,6 +76,10 @@ EXPECTED_SFX = 67
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
+# FL98: the starting level. `play` has had --section/--sublevel since S0-02; they are passed
+# in both profiles (starting elsewhere is not a modernisation).
+START_FLAG_AVAILABLE = True
+START_FLAGS = ("--section", "--sublevel")
 
 # DBG-1: `play`'s QA options.  Off by default, written to the config only when on, never passed
 # in the authentic profile.  Every flag exists in `play`, so all four are on.
@@ -95,6 +105,11 @@ _LEGACY_KEYS = frozenset({"scanlines", "fps"})
 
 #: ``(label, section, sub-level)`` rows offered by the level picker.
 DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
+
+#: Sections whose levels the engine models (the first world, sections 0-5). The picker lists
+#: the other sections the executable's table has too, marked "not modelled yet": they load,
+#: but placements and rules there are incomplete. Update this when more are modelled.
+MODELLED_SECTIONS = frozenset(range(6))
 
 #: World the demo level needs.
 DEMO_WORLD_FILE = "MEDIEVAL.WLD"
@@ -626,6 +641,50 @@ def music_report(
 # -- report ------------------------------------------------------------------
 
 
+class StartLevel(NamedTuple):
+    """One row of the 'Start at' picker."""
+
+    label: str
+    section: int
+    sublevel: int
+    modelled: bool
+
+
+def start_levels(
+    table: Any, modelled_sections: frozenset[int] = MODELLED_SECTIONS
+) -> tuple[StartLevel, ...]:
+    """Every ``(section, sub-level)`` of the executable's table, in table order."""
+    from ..engine.sections import resolve_level
+
+    rows: list[StartLevel] = []
+    for section, entry in enumerate(table.entries):
+        for sublevel in range(len(entry.sublevels)):
+            world = resolve_level(table, section, sublevel).world
+            modelled = section in modelled_sections
+            label = f"{section}.{sublevel}  {world}"
+            if not modelled:
+                label += " (not modelled yet)"
+            rows.append(StartLevel(label, section, sublevel, modelled))
+    return tuple(rows)
+
+
+def read_start_levels(game_dir: str | None) -> tuple[StartLevel, ...]:
+    """:func:`start_levels` of the install's ``LOMAX.EXE``; the first level alone if unreadable."""
+    fallback = tuple(
+        StartLevel(label, section, sublevel, True)
+        for label, section, sublevel in DEMO_LEVELS
+    )
+    if not game_dir:
+        return fallback
+    try:
+        from .. import cli  # lazy: cli imports this package
+
+        rows = start_levels(cli._read_exe_table(Path(game_dir)))
+    except (OSError, ValueError, IndexError):
+        return fallback
+    return rows or fallback
+
+
 def _level_label(level: tuple[int, int]) -> str:
     for label, section, sublevel in DEMO_LEVELS:
         if (section, sublevel) == level:
@@ -643,6 +702,7 @@ class Report:
     music: MusicReport
     keys: str
     level: tuple[int, int]
+    start: str = ""
     output: str = ""
     text_box: str = ""
     debug: str = "none"
@@ -680,12 +740,22 @@ class Report:
             lines.append(f"  reason: {music.reason}")
         lines.append(f"Display: SDL2 {sdl}")
         lines.append(f"Keys: {self.keys} ({_KEY_SUMMARY[self.keys]})")
+        if self.start:
+            lines.append(f"Start: {self.start}")
         if self.output:
             lines.append(f"Output: {self.output}")
         if self.text_box:
             lines.append(f"Text box: {self.text_box}")
         lines.append(f"Debug: {self.debug}")
         return "\n".join(lines)
+
+
+def _start_summary(level: tuple[int, int]) -> str:
+    text = f"section {level[0]} sub-level {level[1]}"
+    for label, section, sublevel in DEMO_LEVELS:
+        if (section, sublevel) == level:
+            text += f" ({label})"
+    return text
 
 
 def _output_summary(settings: LauncherSettings) -> str:
@@ -755,6 +825,7 @@ def build_report(
         ),
         keys=settings.keys,
         level=settings.level,
+        start=_start_summary(settings.level),
         output=_output_summary(settings),
         text_box=settings.textbox if settings.modern else "original (authentic)",
         debug=_debug_summary(settings),
@@ -804,7 +875,8 @@ def play_argv(
         argv += ["-m", "lomax_modern"]
     section, sublevel = settings.level
     argv += ["play", _path_arg(settings.game_dir)]
-    argv += ["--section", str(section), "--sublevel", str(sublevel)]
+    if START_FLAG_AVAILABLE:
+        argv += [START_FLAGS[0], str(section), START_FLAGS[1], str(sublevel)]
     argv.append("--modern" if settings.modern else "--authentic")
     argv += ["--keys", settings.keys]
     if not settings.sound:

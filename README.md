@@ -110,7 +110,8 @@ Message boxes use the `shadow` look by default (the original look with
 ## Settings
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,
-music and its volume, picture profile, widescreen, fullscreen and filter)
+music and its volume, picture profile, widescreen, fullscreen and filter, and
+the level you start at)
 in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
