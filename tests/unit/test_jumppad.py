@@ -200,6 +200,45 @@ def test_hurt_or_dying_hero_does_not_touch(tmp_path: Path) -> None:
     assert state.entities.jumppads[0].touches == 0
 
 
+def test_invulnerable_hero_after_the_knockback_touches_and_launches(
+    tmp_path: Path,
+) -> None:
+    """FIX-W: hurt_timer < 0 is the blinking phase (input live, §2.27.a); the pad works as usual.
+
+    The pad test (§2.15.f) lists no hurt-timer gate; the refusals are state 0x20000, death,
+    another plane and 0x200 with pad vy > 0.
+    """
+    state = _state(tmp_path)
+    state.hurt_timer = -100
+    _place(state, PAD_X, _surface(0))
+    state.tick(IDLE)
+    pad = state.entities.jumppads[0]
+    assert (
+        pad.touches == 1 and state.player.on_ground and state.player.pad_platform == 0
+    )
+    _run_to_launch(state)
+    p = state.player
+    assert (pad.launches, p.on_pad, p.on_ground) == (1, True, False)
+    assert p.vy < 0
+    assert state.hurt_timer < 0  # still invulnerable: no damage rule changed
+
+
+def test_invulnerable_launch_is_identical_to_a_healthy_hero(tmp_path: Path) -> None:
+    def run(timer: int) -> list[tuple[float, float, int]]:
+        state = _state(tmp_path)
+        state.hurt_timer = timer
+        _place(state, PAD_X, _surface(0))
+        out = []
+        for _ in range(40):
+            state.tick(IDLE)
+            out.append(
+                (state.player.x, state.player.y, state.entities.jumppads[0].pose)
+            )
+        return out
+
+    assert run(-150) == run(0)
+
+
 # --- touch, animation, launch tick (§2.15.g) ------------------------------------------------------
 
 
