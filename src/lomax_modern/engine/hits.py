@@ -342,12 +342,19 @@ def step_attack_hits(state: GameState) -> None:
                 and not e.killed
                 and boxes_overlap(box, (0, 0), enemy_box(e), (e.x, e.y))
             ):
+                state.helmet_marked |= source == "helmet"
                 kill_enemy(state, e, source)
         for pot in ents.pots:
-            if pot.exists and boxes_overlap(box, (0, 0), POT_BOX, (pot.x, pot.y)):
+            if (
+                pot.exists
+                and pot.state != POT_SHATTERED
+                and boxes_overlap(box, (0, 0), POT_BOX, (pot.x, pot.y))
+            ):
+                state.helmet_marked |= source == "helmet"
                 _hit_pot(state, pot, source)
         for bag in ents.moneybags:
             if bag.can_be_hit and boxes_overlap(box, (0, 0), HANG_BOX, (bag.x, bag.y)):
+                state.helmet_marked |= source == "helmet"
                 hit_bag(state, bag, hitter_vx)
 
 
