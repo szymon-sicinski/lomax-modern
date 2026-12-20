@@ -609,6 +609,8 @@ class Entities:
     megas: list = field(default_factory=list)
     #: S0-11: one per ``Vissekop`` placement with resolved art (:mod:`vissekop`).
     vissekops: list = field(default_factory=list)
+    #: S0-13: one spawner per ``Ball`` placement with resolved art (:mod:`ballon`).
+    ballons: list = field(default_factory=list)
     #: S0-07: one per ``Loose tree`` / ``Falling tree`` placement with resolved art
     #: (:mod:`trees`).
     loose_trees: list = field(default_factory=list)

@@ -237,11 +237,14 @@ def _content_text(pot: Pot) -> str:
     return f"+weapon {pot.p1 - 2} [H: ignored]"
 
 
-def _hit_pot(state: GameState, pot: Pot, source: str) -> None:
-    if source == "helmet":  # 0x42C07A-0x42C087: only a hitter that is not the hero
+def _hit_pot(state: GameState, pot: Pot, source: str, hitter_vx16: int = 0) -> None:
+    not_hero = source in ("helmet", "bomb")  # S0-13: the bomb's marker sets +0x54 := its vx
+    if not_hero:  # 0x42C07A-0x42C087: only a hitter that is not the hero
         state.emit_sound(SND_HELMHIT1, (pot.x, pot.y))
     # +0x54 is written by a hero overlap only (0x413F43); C truncation
     hero_vx16 = None if source == "helmet" else int(state.player.vx * 65536)
+    if source == "bomb":
+        hero_vx16 = hitter_vx16
     if pot.state == POT_CLOSED:
         pot.hit_vx = hero_vx16 or 0
         start_hop(pot)  # a pot hit before its first update keeps the init v0 / rise
@@ -332,7 +335,15 @@ def step_attack_hits(state: GameState) -> None:
         return
     from .state import capture
 
-    sources = attack_sources(capture(state))
+    apply_attack_sources(state, attack_sources(capture(state)))
+
+
+def apply_attack_sources(
+    state: GameState, sources: list[tuple[str, tuple[int, int, int, int], float]]
+) -> None:
+    """Hit every living target a ``(source, absolute box, hitter vx)`` overlaps (the body of
+    :func:`step_attack_hits`; S0-13 adds the balloon bomb's marker ``0x414130`` as source
+    ``"bomb"``, §2.42.e)."""
     ents = state.entities
     for source, box, hitter_vx in sources:
         for e in ents.enemies:
@@ -351,7 +362,7 @@ def step_attack_hits(state: GameState) -> None:
                 and boxes_overlap(box, (0, 0), POT_BOX, (pot.x, pot.y))
             ):
                 state.helmet_marked |= source == "helmet"
-                _hit_pot(state, pot, source)
+                _hit_pot(state, pot, source, int(hitter_vx * 65536))
         for bag in ents.moneybags:
             if bag.can_be_hit and boxes_overlap(box, (0, 0), HANG_BOX, (bag.x, bag.y)):
                 state.helmet_marked |= source == "helmet"

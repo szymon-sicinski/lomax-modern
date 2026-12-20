@@ -40,7 +40,7 @@ CENSUS = Path(__file__).resolve().parents[2] / "docs" / "research" / "data" / "f
 #: The names section 0 still lacks a handler for (roadmap 53 §3): the S0 object list.
 S0_MISSING = {
     "0.0": set(),
-    "0.1": {"Ballon"},  # S0-13 built Foreground and the playfield Parallax; Ballon is S0-12b
+    "0.1": set(),  # S0-13 built Foreground, the playfield Parallax and the Ballon
     "0.2": set(),
 }
 

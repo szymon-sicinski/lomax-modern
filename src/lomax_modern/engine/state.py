@@ -13,6 +13,15 @@ from dataclasses import dataclass, field
 from random import Random
 
 from .attack import track_spin_chain
+from .ballon import (
+    BALLON_SEED,
+    DEBRIS_SEED,
+    capture_ballons,
+    new_ballons,
+    restore_ballons,
+    step_ballons,
+    step_explosion_contact,
+)
 from .boom import (
     BOOM_SEED,
     BoomBurst,
@@ -1407,6 +1416,10 @@ class GameState:
     #: shatter (-1 = none) for the slice report.
     boom_bursts: list[BoomBurst] = field(default_factory=list)
     boom_rand: MsvcRand = field(default_factory=lambda: MsvcRand(BOOM_SEED))
+    #: S0-13 (§2.42): the balloon's own stream (the leaving target's ``rand & 63``) and its
+    #: bomb's debris stream; never ``rand``, so a balloon cannot move the hero's idle choices [H].
+    ballon_rand: MsvcRand = field(default_factory=lambda: MsvcRand(BALLON_SEED))
+    ballon_debris_rand: MsvcRand = field(default_factory=lambda: MsvcRand(DEBRIS_SEED))
     boom_tick: int = -1
     boom_coined: bool = False
     burst_tick: int = -1
@@ -1481,6 +1494,7 @@ class GameState:
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_moneybags(self)  # bags and coins update before the hero (FL19)
             step_thieves(self)  # FL50: after the coins; a flung coin moves next tick
+            step_ballons(self)  # S0-13: spawner, balloon, bomb, explosion (§2.42), before the hero
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
             step_lorocks(self)  # so does the wizard's hat (FL28)
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
@@ -1536,6 +1550,7 @@ class GameState:
             if inp.spare and not (self.entry is not None and self.entry.frozen):
                 drop_spare(self)
             step_contact(self)
+            step_explosion_contact(self)  # S0-13: the bomb's explosion hurts even a SPINning hero
             step_generators(self)
             self._collect_and_exit()
             self._touch_revives()
@@ -1851,6 +1866,7 @@ class GameState:
                 ents.jumppads,
                 ents.megas,
                 ents.vissekops,
+                ents.ballons,
                 ents.loose_trees,
                 ents.falling_trees,
                 ents.seesaws,
@@ -1911,6 +1927,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "jumppads": new_jumppads(level),
         "megas": new_megas(level),
         "vissekops": new_vissekops(level),
+        "ballons": new_ballons(level),
         "loose_trees": new_loose_trees(level),
         "falling_trees": new_falling_trees(level),
         "seesaws": new_seesaws(level),
@@ -2023,6 +2040,13 @@ def first_passable_cell(level: Level) -> tuple[int, int]:
             if level.passable(cell_x, cell_y):
                 return cell_x, cell_y
     raise ValueError("level has no passable cell")
+
+
+def _tupled(value):
+    """A JSON list of lists back to the nested tuples a :class:`Snapshot` holds."""
+    if isinstance(value, (list, tuple)):
+        return tuple(_tupled(v) for v in value)
+    return value
 
 
 @dataclass(frozen=True)
@@ -2140,6 +2164,10 @@ class Snapshot:
     megas: tuple[tuple[int, ...], ...] = ()
     #: S0-11: per ``Vissekop`` its fields and children (:func:`vissekop.capture_vissekops`).
     vissekops: tuple[tuple, ...] = ()
+    #: S0-13: per ``Ball`` spawner its fields and entities (:func:`ballon.capture_ballons`) and the
+    #: two random streams; defaults let old saves load.
+    ballons: tuple[tuple, ...] = ()
+    ballon_rngs: tuple[int, ...] = ()
     support: tuple[int, ...] = ()
     #: S0-07: per ``Loose tree`` ``(spawned, s, t8c, ride ticks)``, per ``Falling tree``
     #: ``(spawned, angle, vel, done, t94, fallen, clip, ride ticks)`` and the shake counter.
@@ -2289,6 +2317,8 @@ class Snapshot:
             "jumppads": [list(p) for p in self.jumppads],
             "megas": [list(m) for m in self.megas],
             "vissekops": [list(v) for v in self.vissekops],
+            "ballons": [list(v) for v in self.ballons],
+            "ballon_rngs": list(self.ballon_rngs),
             "support": list(self.support),
             "loose_trees": [list(t) for t in self.loose_trees],
             "falling_trees": [list(t) for t in self.falling_trees],
@@ -2419,6 +2449,8 @@ class Snapshot:
             jumppads=tuple(tuple(p) for p in data.get("jumppads", ())),
             megas=tuple(tuple(m) for m in data.get("megas", ())),
             vissekops=tuple(tuple(v) for v in data.get("vissekops", ())),
+            ballons=_tupled(data.get("ballons", ())),
+            ballon_rngs=tuple(data.get("ballon_rngs", ())),
             support=tuple(data.get("support", ())),
             loose_trees=tuple(tuple(t) for t in data.get("loose_trees", ())),
             falling_trees=tuple(tuple(t) for t in data.get("falling_trees", ())),
@@ -2546,6 +2578,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_jumppads(state),
         **capture_megas(state),
         **capture_vissekops(state),
+        **capture_ballons(state),
         **capture_support(state),
         **capture_trees(state),
         **capture_seesaws(state),
@@ -2655,6 +2688,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_jumppads(state, snapshot)
     restore_megas(state, snapshot)
     restore_vissekops(state, snapshot)
+    restore_ballons(state, snapshot)
     restore_trees(state, snapshot)
     restore_seesaws(state, snapshot)
     restore_finishes(state, snapshot)
