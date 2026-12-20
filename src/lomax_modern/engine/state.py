@@ -613,6 +613,37 @@ def _feet(player: Player) -> tuple[int, int]:
     return int(player.x + player.width / 2), int(player.y + player.height)
 
 
+#: One pixel in the original's 16.16 coordinates.
+_FP_ONE = 0x10000
+
+
+def _refuse_steep_entry(
+    level: Level, player: Player, start_floor: tuple[int, int] | None
+) -> None:
+    """The uphill steep-entry refusal (``0x410F63``-``0x411139``, §2.46.c) [V by reading].
+
+    A grounded hero (not launching, no rider platform) whose step took him from a non-steep
+    cell (``player.floor_kind``, still last tick's latch) onto a steep one whose floor is
+    **higher** than last tick's is put back on the foot side: x is snapped to the nearest 16-px
+    boundary (mirrored cell: the last 1/65536 left of it) and ``vx`` := 0.  No key, speed or run
+    test.  Downhill entry (floor not higher) is free.
+    """
+    if player.floor_kind == TUMB_FLOOR_KIND or start_floor is None:
+        return
+    start_y = int(player.y + player.height)  # the probe's old y: _resolve_y has not run yet
+    feet_x = _feet(player)[0]
+    probe = level.floor_probe(feet_x, start_y)
+    if probe is None or probe[1] != TUMB_FLOOR_KIND or probe[0] >= start_floor[0]:
+        return
+    x16 = round((player.x + player.width / 2) * _FP_ONE)
+    if probe[2]:  # mirrored: the cell rises to the right
+        x16 = (x16 - 0x80000) | 0xFFFFF
+    else:
+        x16 = (x16 + 0x80000) & ~0xFFFFF
+    player.x = x16 / _FP_ONE - player.width / 2
+    player.vx = 0.0
+
+
 def _resolve_floor(
     level: Level,
     player: Player,
@@ -1122,6 +1153,13 @@ def step_player(
     wall_hit = moving and player.vx == 0.0
     if support is not None and support.pushed is not None:
         resolve_pushed(support, player)  # S0-07: a solid box / side zone armed it (§2.40.c)
+    if (
+        was_grounded
+        and not launched
+        and not frozen
+        and (support is None or support.rider is None)
+    ):
+        _refuse_steep_entry(level, player, start_floor)
     if frozen:
         player.on_ground = False
     else:
