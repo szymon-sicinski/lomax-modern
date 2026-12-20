@@ -68,7 +68,7 @@ from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .rotate import blit_rotated
 from .seesaw import seesaw_draw_sprites
-from .state import CameraRig, GameState, select_clip
+from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
 from .vissekop import draw_vissekops
@@ -214,6 +214,19 @@ def camera(
     return rig.cam_x, rig.cam_y
 
 
+def shaken_camera(level: Level, state: GameState, vw: int, vh: int) -> tuple[int, int]:
+    """:func:`camera` with the landing shake's vertical offset (FL97, §2.46.d) added to y.
+
+    Draw-time only: the rig's eased state is untouched.  y is clamped to the same
+    [:data:`CAM_MIN_Y`, plane height - ``vh``] range; x is never shaken.  With
+    ``state.shake_y == 0`` the result is exactly :func:`camera`.
+    """
+    cam_x, cam_y = camera(level, state.player, vw, vh, state.camera)
+    if state.shake_y:
+        cam_y = clamp_cam_y(level, cam_y + state.shake_y, vh)
+    return cam_x, cam_y
+
+
 def revive_draw_sprites(level: Level, state, sprites):
     """``sprites`` with each touched ``Revive``'s EINS layers swapped for its ZWEI layers."""
     ent = state.entities
@@ -239,7 +252,7 @@ def render(
 ) -> Frame:
     """Compose the visible geometric frame: collision grid + entities."""
     vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
-    cam_x, cam_y = camera(level, state.player, vw, vh, state.camera)
+    cam_x, cam_y = shaken_camera(level, state, vw, vh)
     frame = Frame(vw, vh)
 
     cx0 = cam_x // CELL_PX
@@ -917,7 +930,7 @@ def render_tiles(
     (a synthetic world) falls back to the marker.
     """
     vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
-    cam_x, cam_y = camera(level, state.player, vw, vh, state.camera)
+    cam_x, cam_y = shaken_camera(level, state, vw, vh)
     section = level.sections[level.playfield]
     plane = section.plane
     tiles = section.tiles

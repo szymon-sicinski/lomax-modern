@@ -51,8 +51,8 @@ RULES_LINE = (
     "first-contact division is vx / 16 (no integer truncation); hero state 0x200000 lives for "
     "one tick; the resolution (hero_x := E.x - o, airborne 2 px/tick push-out, rising "
     "knock-down) runs right after the horizontal move, the knock-down's order against the "
-    "vertical step is unread; the PUSH row (movement row 8) and its sound 0x25 are not "
-    "modelled; the pushed-object kind (E.vx = 0, Pile) is not modelled"
+    "vertical step is unread; the PUSH pose and sound 0x25 are GameState._step_push (FL97); "
+    "the pushed-object kind (E.vx = 0, Pile) is not modelled"
 )
 
 

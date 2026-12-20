@@ -93,6 +93,8 @@ from .entities import (
     LEDGE_PROBE_DX,
     MAX_FALL,
     MAX_LIVES,
+    PUSH_POSES,
+    PUSH_RATE,
     REVIVE_SLACK_BELOW_PX,
     ROPE_HOP_VY,
     ROPE_RELEASE_VX,
@@ -176,6 +178,7 @@ from .level import (
     PLAYER_JUMP_MOVING_ANIM,
     PLAYER_LAND_ANIM,
     PLAYER_PAD_RISE_ANIM,
+    PLAYER_PUSH_ANIM,
     PLAYER_RUN_ANIM,
     PLAYER_SPIN_ANIM,
     PLAYER_STAND_ANIM,
@@ -237,6 +240,7 @@ from .sound import (
     SND_HUP,
     SND_OHNO,
     SND_OK,
+    SND_PUSH,
     SND_SPIN02,
     SND_TUMBLE,
     SND_WOOAAH,
@@ -251,6 +255,8 @@ from .thief import (
     step_thieves,
 )
 from .trees import (
+    FallingTree,
+    LooseTree,
     capture_trees,
     new_falling_trees,
     new_loose_trees,
@@ -487,6 +493,8 @@ def select_clip(player: Player) -> tuple[str, int]:
       24-26 in the original's priority chain, so a duck outranks ``LND1``;
     * grounded with the landing flag set by :func:`step_player` →
       :data:`PLAYER_LAND_ANIM` (``LND1``), pose 0 (the clip is one pose);
+    * pushing a tree (:attr:`Player.push_shown`, set by :meth:`GameState._step_push`) →
+      :data:`PLAYER_PUSH_ANIM` (``PUSH``) at ``push_phase >> 8`` (FL97);
     * standing with the teeter flag set by :func:`step_player` →
       :data:`PLAYER_EDGE_ANIM` (``EDGE``) at :attr:`Player.edge_frame` (row 27, §2.33);
     * standing (``|vx| == 0``) → :data:`PLAYER_STAND_ANIM` (``STA1``), pose 0, or
@@ -518,6 +526,8 @@ def select_clip(player: Player) -> tuple[str, int]:
         return PLAYER_DUCK_ANIM, player.duck_frame
     if player.lnd1_shown:
         return PLAYER_LAND_ANIM, 0
+    if player.push_shown:  # PUSH (row 25, §2.46.d): looping, 14 poses at 4 ticks each
+        return PLAYER_PUSH_ANIM, (player.push_phase >> 8) % PUSH_POSES
     rule = ground_clip_rule(player.vx)
     if rule is None:
         if player.edge_shown:  # EDGE (row 27, §2.33.b) outranks DIZZ and the idle rows
@@ -1239,8 +1249,10 @@ class CameraRig:
     ``0x4120B2``-``0x4122B7`` [V]): x = feet - vw/2 clamped, no smoothing; y
     eased toward keeping the feet at 2/3 of the view height.  Not implemented:
     the Page Up/Down look bias (pad bits unbound in :class:`Input`; bias is 0)
-    [H], the shake (``0x59E93C``, no source in L1) and ``ForceScrolling`` (L1
-    has none).
+    [H] and ``ForceScrolling`` (L1 has none).  The landing shake (``0x59E93C``, FL97) is
+    **not** in the rig: it is a draw-time offset (:attr:`GameState.shake_y`, applied by
+    :func:`lomax_modern.engine.render.shaken_camera`), so ``cam_y_fp``/``speed_fp`` never
+    contain it — as the original restores the unshaken y at the next pass (§2.46.d).
     """
 
     cam_y_fp: int = 0
@@ -1266,7 +1278,7 @@ class CameraRig:
 
     def _clamp_y(self, level: Level, vh: int) -> None:
         # Step 8: floor 16, then the plane's max; a short level clamps at 0.
-        y = min(max(self.cam_y, CAM_MIN_Y), max(0, level.height_px - vh))
+        y = clamp_cam_y(level, self.cam_y, vh)
         if y != self.cam_y:
             self.cam_y_fp = y << 16
 
@@ -1287,6 +1299,11 @@ class CameraRig:
         self.speed_fp = speed
         self.cam_y_fp -= speed  # step 6
         self._clamp_y(level, vh)
+
+
+def clamp_cam_y(level: Level, y: int, vh: int) -> int:
+    """Step 8 of the camera pass: floor :data:`CAM_MIN_Y`, then the plane's max (0 if short)."""
+    return min(max(y, CAM_MIN_Y), max(0, level.height_px - vh))
 
 
 def _clamp_cam_x(level: Level, feet_x: int, vw: int) -> int:
@@ -1406,9 +1423,12 @@ class GameState:
     #: S0-05: the object pass' globals (§2.39.c); in :class:`Snapshot` as ``support``.
     support: ObjectSupport = field(default_factory=ObjectSupport)
     #: S0-07: the camera shake counter ``0x59E93C`` (§2.40.e): the Falling tree sets it to 10 at
-    #: its first landing.  Stored and snapshotted only; the shake effect (§2.11.f step 7) is
-    #: not implemented [H].
+    #: its first landing; :meth:`_step_shake` (FL97, §2.46.d) counts it down, one step per four
+    #: ticks.
     shake: int = 0
+    #: FL97: the stored vertical shake offset ``0x59E798`` in px, added to the drawn camera y
+    #: only (:func:`lomax_modern.engine.render.shaken_camera`); never part of the easing state.
+    shake_y: int = 0
     #: FL68 (B1): the logic view's width in px.  320 is the original's; a wider value is a
     #: modern, opt-in option (docs/roadmap/51 §2.2, option L: the camera follows the view).
     #: Not in :class:`Snapshot`: it is a session setting, not game state.
@@ -1475,6 +1495,7 @@ class GameState:
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
             was_hurt = self.hurt_timer != 0 and self.death_timer == 0
+            free = False  # set by the branch that runs step_player (not rope/hurt/dying)
             if self.entry is not None and self.entry.frozen:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
             elif self.forced_run:
@@ -1490,6 +1511,7 @@ class GameState:
             elif self.player.on_rope:
                 step_hero_on_rope(self, inp)
             else:
+                free = True
                 step_player(
                     self.level,
                     self.player,
@@ -1504,6 +1526,7 @@ class GameState:
                 )
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
+            self._step_push(free)
             finish_jumppads(self, pad_index, pad_surface)
             step_projectile(self)  # after the hero update; a new helmet first moves next tick
             if self.player.throw_release_now:
@@ -1525,11 +1548,57 @@ class GameState:
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(self.level, self.player, self.view_w)
+                self._step_shake()
         step_exit_run(self)
         step_finish_end(self)  # S0-10: after the Exit's counter; the Finish has its own
         self._tick_sound_locks()
         track_spin_chain(self)
         self.tick_count += 1
+
+    def _step_shake(self) -> None:
+        """FL97 (§2.46.d ``0x4121B1``-``0x41226B``): the landing shake's stored offset.
+
+        While ``shake`` (counter ``c``) is non-zero, a tick with ``tick_count`` even draws
+        ``r = (rand & 15) + 15`` and stores ``off = (r * c) >> 6``, negated and with ``c``
+        decremented when ``tick_count & 2``; an odd tick keeps the stored offset.  Over four
+        ticks: +A, +A, -B, -B.  At ``c == 0`` the offset is 0 and no random number is drawn.
+        The stream is the engine's ``rand``; the original's ``0x43AAD0`` is untraced [H].
+        """
+        if self.shake == 0:
+            self.shake_y = 0
+            return
+        if self.tick_count & 1:
+            return
+        off = (((self.rand() & 15) + 15) * self.shake) >> 6
+        if self.tick_count & 2:
+            off = -off
+            self.shake -= 1
+        self.shake_y = off
+
+    def _step_push(self, free: bool) -> None:
+        """FL97 (§2.46.d, row 25 ``0x411CFD``): the tree-push pose and sound ``0x25``.
+
+        Pushing = the hero free to walk, grounded, ``support.pushed`` a loose/falling tree
+        armed this tick and state ``0x200000`` (``support.push_flag``) clear.  The first
+        armed tick shows pose 0; each later pushing tick advances the clip by its rate 64;
+        sound ``0x25`` on every tick with ``tick_count & 0x1F == 0`` (lock 0).  Anything else
+        resets the clip.
+        """
+        player, support = self.player, self.support
+        pushing = (
+            free
+            and player.on_ground
+            and isinstance(support.pushed, (LooseTree, FallingTree))
+            and not support.push_flag
+        )
+        if not pushing:
+            player.push_shown, player.push_phase = False, 0
+            return
+        if player.push_shown:
+            player.push_phase = (player.push_phase + PUSH_RATE) % (PUSH_POSES << 8)
+        player.push_shown = True
+        if self.tick_count & 0x1F == 0:
+            self.emit_sound(SND_PUSH, 0)
 
     @property
     def forced_run(self) -> bool:
@@ -2033,6 +2102,8 @@ class Snapshot:
     edge_shown: bool = False
     edge_frame: int = 0
     edge_phase: int = 0
+    push_shown: bool = False  # FL97
+    push_phase: int = 0
     dizzy_ticks: int = 0
     dizzy_loops: int = 0
     dizzy_phase: int = 0
@@ -2076,6 +2147,7 @@ class Snapshot:
     loose_trees: tuple[tuple[int, ...], ...] = ()
     falling_trees: tuple[tuple[int, ...], ...] = ()
     shake: int = 0
+    shake_y: int = 0  # FL97: the stored vertical offset 0x59E798 (default: old saves load)
     #: S0-08: per ``Seesaw tree`` ``(spawned, s, vel, tgt, t8c, t90, ride ticks)``.  Default lets
     #: old saves load.
     seesaws: tuple[tuple[int, ...], ...] = ()
@@ -2192,6 +2264,8 @@ class Snapshot:
             "edge_shown": self.edge_shown,
             "edge_frame": self.edge_frame,
             "edge_phase": self.edge_phase,
+            "push_shown": self.push_shown,
+            "push_phase": self.push_phase,
             "dizzy_ticks": self.dizzy_ticks,
             "dizzy_loops": self.dizzy_loops,
             "dizzy_phase": self.dizzy_phase,
@@ -2219,6 +2293,7 @@ class Snapshot:
             "loose_trees": [list(t) for t in self.loose_trees],
             "falling_trees": [list(t) for t in self.falling_trees],
             "shake": self.shake,
+            "shake_y": self.shake_y,
             "seesaws": [list(t) for t in self.seesaws],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
@@ -2319,6 +2394,8 @@ class Snapshot:
             edge_shown=data.get("edge_shown", False),
             edge_frame=data.get("edge_frame", 0),
             edge_phase=data.get("edge_phase", 0),
+            push_shown=data.get("push_shown", False),
+            push_phase=data.get("push_phase", 0),
             dizzy_ticks=data.get("dizzy_ticks", 0),
             dizzy_loops=data.get("dizzy_loops", 0),
             dizzy_phase=data.get("dizzy_phase", 0),
@@ -2346,6 +2423,7 @@ class Snapshot:
             loose_trees=tuple(tuple(t) for t in data.get("loose_trees", ())),
             falling_trees=tuple(tuple(t) for t in data.get("falling_trees", ())),
             shake=data.get("shake", 0),
+            shake_y=data.get("shake_y", 0),
             seesaws=tuple(tuple(t) for t in data.get("seesaws", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
@@ -2457,6 +2535,8 @@ def capture(state: GameState) -> Snapshot:
         edge_shown=state.player.edge_shown,
         edge_frame=state.player.edge_frame,
         edge_phase=state.player.edge_phase,
+        push_shown=state.player.push_shown,
+        push_phase=state.player.push_phase,
         dizzy_ticks=state.player.dizzy_ticks,
         dizzy_loops=state.player.dizzy_loops,
         dizzy_phase=state.player.dizzy_phase,
@@ -2552,6 +2632,8 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.edge_shown = snapshot.edge_shown
     state.player.edge_frame = snapshot.edge_frame
     state.player.edge_phase = snapshot.edge_phase
+    state.player.push_shown = snapshot.push_shown
+    state.player.push_phase = snapshot.push_phase
     state.player.dizzy_ticks = snapshot.dizzy_ticks
     state.player.dizzy_loops = snapshot.dizzy_loops
     state.player.dizzy_phase = snapshot.dizzy_phase

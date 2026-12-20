@@ -120,6 +120,7 @@ SND_ITEMBNCE = 0x1F  # [V] floor bounce of a flying pot item
 SND_OHNO = 0x20
 SND_OK = 0x21
 SND_OUCH = 0x22
+SND_PUSH = 0x25  # [V] §2.46.d: the tree push, every 32nd tick of the clock
 SND_ROPECLIM = 0x27
 SND_SPIN02 = 0x2B
 SND_SPLASH3 = 0x2C  # [V] §2.41.h: the splash, positional
