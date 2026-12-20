@@ -554,6 +554,15 @@ def _keyframe_layer(sprites, kf):
     return _signed16(w2), _signed16(w3), pixels
 
 
+def _flagged_layer(layer, kf):
+    """``layer`` with its pixels mirrored in place by the keyframe's ``0x08``/``0x10`` flags
+    (dx/dy/size unchanged); an unflagged layer is returned as is."""
+    if not kf[4] & 0x18:
+        return layer
+    dx, dy, px = layer
+    return dx, dy, AnimPixels(px.width, px.height, _mirror_in_place(px, kf[4]))
+
+
 def _keyframe_slot(sprites, kf) -> int:
     """The palette slot a keyframe's sprite is drawn through: its ``ANIM`` chunk's
     ``flags & 0x7FFF`` (§2.11.e [V]); out of range or unresolved -> the sprite slot."""
@@ -585,7 +594,8 @@ def _record_of(records: Sequence, entry: GnmyEntry):
 
 
 def _placement_layers(entry: GnmyEntry, anim, sprites):
-    """The ``(dx, dy, pixels, y_offset, slot)`` layers one placement draws, or ``None``."""
+    """The ``(dx, dy, pixels, y_offset, slot)`` layers one placement draws, or ``None``.
+    Non-rope pose-0 layers honour the keyframe mirror flags in place."""
     frames = anim.frames
     if not frames:
         return None
@@ -614,7 +624,7 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
         layer = _keyframe_layer(sprites, kf)
         if layer is None:
             return None
-        layers.append((*layer, 0, _keyframe_slot(sprites, kf)))
+        layers.append((*_flagged_layer(layer, kf), 0, _keyframe_slot(sprites, kf)))
     # Base layer first.
     layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
     return layers
@@ -725,7 +735,8 @@ class TreeArt:
 
 
 def _mega_layers(anim, sprites) -> tuple[MegaLayer, ...] | None:
-    """All layers of pose 0 of ``anim``, each with its own slot; ``None`` if one is missing."""
+    """All layers of pose 0 of ``anim``, each with its own slot; ``None`` if one is missing.
+    Keyframe mirror flags ``0x08``/``0x10`` are honoured in place."""
     if anim is None or not anim.frames:
         return None
     kfs = _pose_groups(anim.frames)[0]
@@ -734,7 +745,7 @@ def _mega_layers(anim, sprites) -> tuple[MegaLayer, ...] | None:
         layer = _keyframe_layer(sprites, kf)
         if layer is None:
             return None
-        layers.append((*layer, _keyframe_slot(sprites, kf)))
+        layers.append((*_flagged_layer(layer, kf), _keyframe_slot(sprites, kf)))
     layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
     return tuple(
         MegaLayer(dx, dy, px.width, px.height, tuple(px.indices), slot)

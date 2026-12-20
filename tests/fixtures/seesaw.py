@@ -72,7 +72,7 @@ W, H, FLOOR_ROW = 80, 30, 25  # 1280 x 480 px: wide enough for two seesaws 700 p
 TILE_FLOOR = FLOOR_ROW * 16 + 16
 
 
-def seesaw_level(tmp_path, placements):
+def seesaw_level(tmp_path, placements, layer_flags=(0, 0, 0)):
     """A synthetic level whose ``Seesaw tree`` record (type 1) resolves through
     ``resolve_tree_art``; ``placements`` are ``(type_index, x, y, flags, params, None)``."""
     from lomax_modern.engine import load_level
@@ -92,7 +92,13 @@ def seesaw_level(tmp_path, placements):
     # pads the parity (its parameters are not read).
     k_start = 1 if len(placements) % 2 == 0 else 2
     keyframes = tuple(
-        (sprite, 1, dx & 0xFFFF, dy & 0xFFFF, END if i == len(POSE_LAYERS) - 1 else 0)
+        (
+            sprite,
+            1,
+            dx & 0xFFFF,
+            dy & 0xFFFF,
+            (END if i == len(POSE_LAYERS) - 1 else 0) | layer_flags[i],
+        )
         for i, (sprite, dx, dy, *_rest) in enumerate(POSE_LAYERS)
     ) + ((4, 1, 0, 0, END),)  # pose 1
     records = [
