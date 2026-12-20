@@ -2127,9 +2127,10 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 - **Freed lemmings** `0x52C5A8` (§2.12.a): + 1 per defeated enemy, 50 → the
   bonus flag and back to 0 [V]; what the flag then does (the `Finish` lift's
   `Bonus` `PART`, section 21): §2.23.f.
-- **Weapon selection** `0x52C58C` cycles 0–5 on the input bits `0x8000`/`0x2000`
-  (`0x430DAF`–`0x430DF9`, in the weapon wheel `0x430BA0`/`0x430C90` opened by
-  the `0x0100` input, §2.14.f); its six counts are the u16 words listed by `0x466830` (all 0 at reset).
+- **Weapon selection** `0x52C58C` cycles 0–5 on the input bits `0x8000` (**Left**,
+  +1) / `0x2000` (**Right**, −1), wrapping (`0x430DAF`–`0x430DF9`, in the weapon wheel
+  `0x430BA0`/`0x430C90` opened and closed by the `0x0100` input; the whole screen
+  — ring, turn, close, freeze, sounds — is §2.43); its six counts are the u16 words listed by `0x466830` (all 0 at reset).
 - **Initial values (new game, reset `0x40EDC0`) [V]:** lives 3 (`0x40EE06`),
   coins 0 (`0x40EE11`), freed lemmings 0 (`0x40EE0C`), weapon selection 1
   (`0x40EDE3`), the six weapon counts 0 (`0x40EDC7`–`0x40EE00`), helmet and
@@ -2199,7 +2200,8 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
      `0x42A660`–`0x42A6F4`; icon = `Icons` clip `0x466818[sel]` (`VIER FUNF
      SECH EINS ZWEI DREI` for 0–5), pose (`+0x80` >> 2) mod its poses, at (27,
      30), drawn with a 4th argument `0xA0` when the count is 0
-     (`0x42A6F7`–`0x42A773`; "greyed" [H])
+     (`0x42A6F7`–`0x42A773`; the 4th argument is the **blend byte**, §2.41.g/§2.42.g:
+     a half-transparent draw, not a grey — corrected by S0-15, §2.43.l)
 - **The four elements of plan 47 §2.2 [V positions; names H]:** element 1
   (top-left) = the weapon icon and its count; element 2 (top-centre) = the
   lemming figure with the freed-lemming count, beside the box that shows the
@@ -2242,8 +2244,8 @@ runtime from `MAIN.WLD` (nothing is stored). A pose is one keyframe (the box
 - **Live:** coins (`GameState.coins`, spinning `VIER` pose (tick >> 2) & 7) and
   lives (`GameState.lives`, face `ZWEI`), and the weapon (FL15e): the `Icons`
   clip is chosen by `weapon_select` (`VIER FUNF SECH EINS ZWEI DREI`, pose
-  `tick >> 2`), the digits are `weapon_counts[weapon_select]`, and the icon is dimmed
-  (meaning [H]) when that count is 0; a helmet throw changes no count, so it changes
+  `tick >> 2`), the digits are `weapon_counts[weapon_select]`, and the icon is blended
+  (the 4th argument `0xA0` = the blend byte, §2.43.l) when that count is 0; a helmet throw changes no count, so it changes
   no HUD pixel of the weapon. The spare helmet (draw 5, `Display.HELM`, (160, 51),
   keyframe `((tick >> 2) & 7) * 2`) is drawn only while `spare_helmet` is set. The
   pose is a run of two layers (top flag 0, bottom flag 0x80); the pose index is the
@@ -2964,8 +2966,10 @@ Update `0x42F660` per tick [V]:
   Selection is made in a **weapon wheel**: the `0x0100` input newly pressed
   on the ground with no `0x000F` bit held (`0x40FC9D`–`0x40FCD6`) creates
   `0x430BA0` (an `Icons` entity, hero state \|= `0x80` → clip `WAHL`, inputs
-  cleared while open, `0x40FCDB`–`0x40FCEC`); left/right step `0x52C58C`
-  through 0–5 with sound `0x41` (`0x430DAF`–`0x430E07`). This replaces
+  cleared while open, `0x40FCDB`–`0x40FCEC`); Left (`0x8000`) / Right (`0x2000`)
+  step `0x52C58C` +1 / −1 through 0–5 with sound `0x41` (`0x430DAF`–`0x430E07`);
+  `Select` again closes it. The ring, the turn, the close, the freeze of the whole
+  game while it is open, the sounds and the state are specified in §2.43 (S0-15). This replaces
   §2.12.c's former "owner not identified".
 - **In L1 [derived]:** all six counts are 0 at reset and L1 has no source of
   them (the three `Pots` hold `HELM`, 5 coins, `HELM`; `Pots` content 2–7 is
@@ -7007,7 +7011,7 @@ Maintainer playtest 2026-12-05: *"After picking up a helmet it does not appear o
 | 4 | `Jump` | 17 | **W** | `0x0040` | `0x416740` | **jump, and SPIN** (below) |
 | 5 | `Shoot` | 18 | **E** | `0x0020` | `0x416756` | **helmet throw** (below) |
 | 6 | `Ability` | 16 | **Q** | `0x0080` | `0x41676C` | weapon key (§2.14, glide with weapon 1) |
-| 7 | `Select` | 57 | **Space** | `0x0100` | `0x416782` | weapon wheel [H] (§2.14.b) |
+| 7 | `Select` | 57 | **Space** | `0x0100` | `0x416782` | **weapon wheel: opens it (new press on the ground) and closes it** [V] (§2.43.b, §2.43.d) |
 | 8 | `Run` | 157 | **Right Ctrl** | `0x0008` | `0x416798` | **run** (below) |
 | 9 | `Helm` | 31 | **S** | `0x0010` | `0x4167AE` | drop the spare helmet (§2.14.f) |
 | 10 | `LookDown` | 209 | Page Down | `0x0001` | `0x4167C4` | camera −40 (§2.11.f) |
@@ -8250,7 +8254,7 @@ Placements [M] (`gnmy` of planes 1 and 2; indices in the placement list):
 
 The three 0.1 platforms have field 0, i.e. the narrowest wake window `(80, 80)` (§2.13.f): **leaving it despawns the platform**, and re-entering re-runs the init (origin, phase 0, waiting). Surfaces at rest: `y − 48` = 388, 387, 411, 611.
 
-**The sine table** [M]: 1024 `s16` at VA `0x4639C0` (file offset `0x623C0`; read at run time from the user's `LOMAX.EXE`, never committed): `T[0] = T[512] = 0`, `T[256] = 16384`, `T[768] = −16384`; increasing on 0…256; `T[i + 512] = −T[i]` for 511 of 512 indices (the exception is `i = 414`); a sine of amplitude 16384 with a **jitter of up to ± 27.7** (max |`T[i] − 16384·sin(2πi/1024)`| = 27.70, largest around `i` ≡ 32 mod 64). So the real displacement is **`trunc(T · amp / 32768)` = at most amp / 2** and the `p1 = 80` platform moves ± 40 px (`T[256] · 80 >> 15` = 40 exactly).
+**The sine table** [M]: 1024 `s16` at VA `0x4639C0` (followed in the file by its first 256 entries again, 1280 in all — the weapon wheel's cosine view `0x463BC0`, §2.43.d) (file offset `0x623C0`; read at run time from the user's `LOMAX.EXE`, never committed): `T[0] = T[512] = 0`, `T[256] = 16384`, `T[768] = −16384`; increasing on 0…256; `T[i + 512] = −T[i]` for 511 of 512 indices (the exception is `i = 414`); a sine of amplitude 16384 with a **jitter of up to ± 27.7** (max |`T[i] − 16384·sin(2πi/1024)`| = 27.70, largest around `i` ≡ 32 mod 64). So the real displacement is **`trunc(T · amp / 32768)` = at most amp / 2** and the `p1 = 80` platform moves ± 40 px (`T[256] · 80 >> 15` = 40 exactly).
 
 **Known answers** (hero touches at tick 1: the first tick on which `0x4134D0` returns 1; `dx`/`dy` from the origin; "off" = not ridden; all [derived] from the port of §2.39.g, [M] where the real table is named):
 
@@ -8616,7 +8620,7 @@ Since the sprites are 68 px wide and the columns 64 px apart, six columns cover 
 
 **Ordering [V rule §2.11.a, derived values]:** the bucket list is walked from depth 0 up (lower = behind): backdrop planes (≤ 64 + …) < **`WAV1` + `BACK` at 134** < the playfield tiles (144) < sprites 147 – 154, the hero 150 (§2.19.h, `0x40F90A`) < **`WAV2` + `WAV3` at 158**. So the crest and body behind the tiles show only through holes and over the sky; the **body in front of everything**, the hero included.
 
-**The blend byte [V code, runtime path H].** Bits 16–23 of the flags select a blended draw in `0x40A7B0`/`0x40AAA0`: when the byte is non-zero and `0x469A00` is **0** (the software path), `0x40A510` builds a **checkerboard copy** of the sprite — every other pixel is replaced by the colour key `0x46A8BC`, the row parity flips each row, so a pixel is kept iff `(x + y)` of the **sprite-local** coordinates is odd (8-bit and 16-bit display modes, `0x40A610`–`0x40A75F`) — and queues that copy; the byte's value is not used. When `0x469A00` ≠ 0 (set only at `0x406E6E` after a device-capability test; "Direct3D" is [H], §2.18) the byte (0x8A = 138 of 255) is the blend factor of a real alpha blend. **Which path the reference machines ran is unobserved** (Q94 a): the engine's 8-bit renderer can do the stipple exactly; a 54 % alpha is the alternative.
+**The blend byte [V code, runtime path H].** Bits 16–23 of the flags select a blended draw in `0x40A7B0`/`0x40AAA0`: when the byte is non-zero and `0x469A00` is **0** (the software path), `0x40A510` builds a **checkerboard copy** of the sprite — every other pixel is replaced by the colour key `0x46A8BC`, the row parity flips each row, so a pixel is kept iff `(x + y)` of the **sprite-local** coordinates is odd (8-bit and 16-bit display modes, `0x40A610`–`0x40A75F`) — and queues that copy; the byte's value is not used. When `0x469A00` ≠ 0 (set only at `0x406E6E` after a device-capability test; "Direct3D" is [H], §2.18) the byte (0x8A = 138 of 255) is the blend factor of a real alpha blend. **Which path the reference machines ran: the alpha path** — corrected by FL99 (§2.47.b, Q94 a/Q102): the retail screenshot fits an alpha body (138/255 over the backdrop: 7.1/255 mean error against 25.0 for the stipple) and the vertex alpha, `SRCALPHA`/`INVSRCALPHA` states are read (`0x404FF0`, `0x4071D7`); the stipple is the no-device fallback. **Order inside a depth bucket is first-queued-in-front**, so `WAV2` is drawn over `WAV3` and `WAV1` over `BACK` (measured, §2.47.b); the table above lists the queue order, not the draw order.
 
 #### §2.41.h The children: splashes and bubbles [V; M by emulation of each update]
 
@@ -8827,6 +8831,201 @@ B9. **Not in S0-13**: `Ballon` in other worlds (4.0 has one; its placement param
 
 (a) **Footage:** no frame of the retail game was compared (the capture's camera position is unknown): that the beanstalk column is visible exactly in the camera ranges of §2.42.g, and that the bomb's explosion hurts as §2.42.e says, are [V code, M emulation], not observed in a running `LOMAX.EXE`. (b) Whether anything searches for the **record or the clip name** `Foreground`/`NONE` at run time (§2.42.f). (c) The **scale pivot** of the balloon (`0x40C270`'s scaled path) and the **rotation unit/pivot** of the `Parallax` sway. (d) The **order inside one depth bucket** (the shafts and the explosion at 152; the `Ufos` children). (e) The **entity order of a balloon created in a tick** (the same tick or the next, depending on the free slot; the table's first tick is the one after the creation) and of the explosion against the hero's tick (the 10-tick count assumes the entity pass first). (f) The runtime path of the **blend** (software stipple or alpha 80/255, as Q94 a). (g) The **debris motion** (`0x42FF10`, `0x42FF80`; the harmless flags are [V]). (h) `Ballon` in **4.0** and the other `Foreground` placements.
 
+### 2.43 The weapon select screen — the wheel: how it opens and closes, the ring, the turn, what it freezes, its sounds (2026-12-20, S0-15)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md), card S0-15; the maintainer's rule: "fully recreate weapons used in those sections **with select screen**") by the same read-only pass as §2.39–§2.42: an `objdump` listing of `LOMAX.EXE` (outside the repository) read over `0x430BA0`–`0x431110` (create `0x430BA0`, update `0x430C90`, draw `0x430FA0`), the hero tick `0x40FB70`–`0x40FD41` (the opening test), its tail `0x411394`–`0x412393` (clip selector, input restore, camera), the entity loop `0x40EE50`–`0x40F03F`, the tick order `0x404C5B`–`0x404C9F`, the input poll `0x416660`–`0x4168DF`, the sound request `0x40D5F0`, and the table data at `0x4639C0`/`0x464400`. The three wheel handlers then ran **unchanged under Unicorn** (`wheel_emu.py`: real create, update, draw, the real clip machinery `0x416140`/`0x4161B0` fed `MAIN.WLD`'s `Icons` records; only the sound request, entity allocation, the actor blit `0x40C270` and the two music calls `0x40E110`/`0x40E150` are stubbed and logged), and a 60-line pure-Python model of them (`wheel_ref.py`) was checked **tick by tick** against that run on seven scripted sessions (40–200 ticks each: idle, Left held, Right held, mixed with a wrap, close from full, close during the opening, close during a turn): **0 mismatching ticks** for the six icon positions, the front flag, the front icon's pose, the sounds, the selection and the release tick; two deliberate mistakes in the model (1° off at one tick; one icon 1 px low) were caught (46 and 60 bad ticks). The opening test of the *hero's* tick (§2.43.b) and the freeze (§2.43.g) are **code reading** — the hero tick was not run. The retail recording `defeat_lemming_original.webm` (frames 17–66, outside Git) shows the ring: it was compared for **geometry** (§2.43.k) and agrees.
+
+**Reproduce** (scratch scripts outside the repository in `artifacts/s0-15/`, not committed; they read the EXE and `MAIN.WLD` only at run time and print integers):
+
+```
+objdump -d -M intel "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/s015/dis.txt     # then read 430ba0-431110, 40fb70-40fd41, 411394-412393, 40ee50-40f03f, 416660-4168df
+python3 -I icons_dump.py Icons ; python3 -I icons_dump.py Hero       # every layer of every pose of the six icon clips and of WAHL: type, step, dx, dy, size, flags, palette slot
+python3 -I scen.py A|B|C|D|E|F|G|H ; python3 -I scen2.py              # the real handlers: open, Left/Right held, close, close mid-open, close mid-turn, wrap, lock, app pause
+python3 -I anim_seq.py                                                  # the front icon's pose per tick for each of the six selections
+python3 -I wheel_ref.py ; python3 -I mut.py                             # the model vs the real handlers: 0 mismatching ticks; the two mutations are caught
+python3 -I demo_sel.py ; python3 -I demo_ctx.py DEMO04N1.DAT           # Select runs in the attract demos
+```
+
+#### §2.43.a Verdict
+
+1. **The wheel is a ring of the six `Icons` clips (`EINS ZWEI DREI VIER FUNF SECH`) around the hero's body, opened and closed by the `Select` key (`0x0100`, Space in the original) and turned by Left/Right.** It is created by the hero's tick when `Select` is **newly pressed on the ground** with none of the held bits `0x000F` (look down, look up, run) and no state `0x81` (not airborne, not already open); it opens over 30 ticks (the ring grows from the hero's centre to a radius of 39 px while it spins 180°), then waits; **Left/Right turn it one entry per 15 ticks** while held; **`Select` pressed again closes it** over 28 ticks (the ring shrinks and spins). **There is no confirm and no cancel**: the selection `0x52C58C` is changed the tick a Left/Right is accepted and stays whatever it is when the ring closes. Nothing else (no weapon key, no Jump) closes or confirms it.
+2. **The game is frozen while it is open — it is not "the level keeps running".** The entity loop `0x40EE50` runs only the entities flagged `0x4000000` (the wheel itself and the HUD) while hero state bit `0x80` is set; the hero's own tick skips everything between the opening test and the clip selector; **the camera does not move**; nothing can hurt, kill, drown or push the hero. Drawing is not gated, so the world stays on screen, still.
+3. **The wheel shows no count and never greys an entry.** It draws six icons only; an entry whose count is 0 is selectable and looks like any other (the HUD's count and its blended icon (§2.12.d) are separate and follow the selection immediately). The front icon (at the top) is opaque and animates; the other five are drawn through the half-transparent blend (4th argument `0xA0`); while the ring is opening or closing all six are blended.
+4. **Section 0 needs the full wheel even though it uses one weapon** (maintainer decision): the six icons, all six selectable, selection persisting, in every level.
+5. **Corrects §2.12.c, §2.14.f and §2.28.a** (§2.43.l): `0x8000` is **Left** and **increments** the selection, `0x2000` is **Right** and **decrements** it (both wrap 0↔5); `Select` is no longer "[H]"; the HUD's `0xA0` is the blend byte, not a "grey".
+
+#### §2.43.b Opening: the hero's test (`0x40FC9D`–`0x40FCD6`) [V by reading]
+
+The hero tick `0x40FB70` returns at once when the application is paused (`0x52C5F8`, `0x40FBB7`) or the hero is in the frozen state `0x10000000` (`0x40FBC4`, derived from state `0x4000000` by `0x40EE92`). It clears this tick's input words (`0x464438`, `0x464434`) before the test when the hero is dying (state `0x10`) or the lock `0x52C52C` is set (`0x40FBE7`–`0x40FBF8`) or the helicopter is out (`0x8000` and `0x10000`, `0x40FC03`–`0x40FC17`). Then, in this order and before any movement:
+
+| Test | Address | Meaning |
+|---|---|---|
+| `0x464439` bit 0 | `0x40FC9D` | `Select` (`0x0100`) **newly pressed** this tick (the poll sets `0x464438` = held & ~previous held) |
+| `0x464434` & `0x000F` = 0 | `0x40FCC4` | none of look-down `0x0001`, (`0x0002`: no keyboard source), look-up `0x0004`, run `0x0008` is held |
+| state `0x49C4C4` & `0x81` = 0 | `0x40FCCD`–`0x40FCD4` | on the ground (bit `0x1` clear), wheel not already open (bit `0x80`) |
+| `call 0x430BA0` | `0x40FCD6` | create the wheel |
+
+Nothing else is tested: **not** speed (the footage shows it opening on a hero who was running), **not** ducking, rolling, hurt, a held weapon, the water capture (`0x201` has bit `0x1`) or a rope (state not read here; [H] which rope/ledge states carry bit `0x1`). The weapon key mask (`0x0080`) is not involved; `Select` is the fixed bit `0x0100` (slot 7 of the key table, §2.28.a). After the call (same tick, `0x40FCDB`–`0x40FCF2`): state bit `0x80` set ⇒ the hero's input words are zeroed and execution jumps to the tail `0x411394`: **no movement, no gravity, no contact test, no timer in that tick**. The tail's clip selector then sets `WAHL` (row 2, `0x4114AE`–`0x4114C4`: `0x52C568` = 0 and state `0x80`; set-if-different, `0x416110`) in the creation tick itself.
+
+#### §2.43.c The wheel entity (`0x430BA0`) [V; M by emulation]
+
+`0x412800(0, "Icons")` (record at `0x4669D0`, the `MAIN` `Icons` record, index 8) allocates the first free slot of the **second entity bank** (slots 33–64, mask `0x59E768`; the first argument 0 tries it first, the first bank only when it is full). Fields:
+
+| Field | Value | Meaning |
+|---|---|---|
+| `+0x3C`/`+0x40` | hero `0x59F23C` / `0x59F240` (integer x, y = the feet), **y − 16 when the hero's plane record `+0x42` = `0x2EE`** (the 75 % zoom plane, §2.11.a: only a zoomed section; section 0 has none, so never in section 0) | the entity's own origin; overwritten every tick by the ring (below) |
+| `+0x60` | −1 | depth index −1 ⇒ depth 249 (`0x416920`, v < 0 → 248 − v): in front of the hero (150) and the foreground `Parallax` (154); against the HUD (also −1) the order inside the bucket is [H] |
+| `+0x80` | 0 | **radius** (0–60) |
+| `+0x84` | (6 − selection) · 60 | **ring angle**, degrees (0–359; kept modulo 360, `0x430E6D`–`0x430E92`) |
+| `+0x88`/`+0x8C` | x / **y − 20** (after the zoom correction) | the **ring centre**: fixed at creation (the hero cannot move while it is open) |
+| `+0x90` | 0 | **turn counter**: 0 = idle, +15 / −15 = a turn in progress (Left / Right), 100 = closing |
+| `+0x94`/`+0x98`/`+0x9C` | 0 | the **front icon's clip state** (position word, `+0x6C`, keyframe word `+0x6E`), saved between the six clip switches of one tick |
+| `+0x58` | `0x4000000` | "runs even while the hero is in the wheel state" (§2.43.g) |
+| `+0x18` / `+0x1C` | `0x430C90` / `0x430FA0` | update / draw |
+| hero state | \|= `0x80` | the wheel is open (set here, `0x430C3E`; **cleared only by the wheel's own release**, `0x430D64`–`0x430D6E`: no other write of bit `0x80` exists [V by scan of every store to `0x49C4C4`]) |
+| sound | `0x40D5F0(0, 0x17)` | `ICONIN` (§2.43.h) |
+| world-kind byte `0x46645A` of the loaded section's entry | = 5 ⇒ `0x40E110` (pause the CD music) | only the table's entry 21 has kind 5; section 0 is kind 0: **no music change** (§2.43.i) |
+
+#### §2.43.d The update, every tick (`0x430C90`) [V; M by emulation]
+
+The entity loop runs it **before** the hero in a tick (`0x404C6F` then `0x404C74`), so the creation tick has no update; the first update is T + 1 (T = the tick the hero created it). With `lock` = `0x52C52C` ≠ 0, `paused` = `0x52C5F8` ≠ 0, `held` = `0x464434`, `new` = `0x464438` (the **raw** words of this tick: §2.43.f), `r` = radius, `a` = angle, `n` = turn counter:
+
+1. **Close request** (`0x430CB4`–`0x430D0D`), only when **not** `lock`: if `new` has `0x0100` and `n ≠ 100`: `n := 100`, `r −= 2`, sound `0x18`. Not gated by `paused` (a press while paused closes the ring as usual) and not by the radius or the turn (a press during the opening or a turn closes at once, aborting the turn; the selection already stepped stays).
+2. **If `paused`: skip 3–5** (the position block 6–7 still runs, no clip advance).
+3. **If `r < 60`** (`0x430D20`–`0x430D93`): if `n ≠ 0` (closing): `r −= 2`, and **if `r ≤ 0`: release the entity, clear state `0x80`, return** (the hero's tick of the same tick runs normally); else `r += 2`; then `a += 6`. **Input is not read while `r < 60`.**
+4. **Else (`r ≥ 60`) and `n = 0`** (`0x430D98`–`0x430E33`): unless `lock`, a held `0x8000` (**Left**) sets `n := 15`, `selection := (selection + 1) mod 6`; otherwise a held `0x2000` (**Right**) sets `n := −15`, `selection := (selection − 1) mod 6` (Left wins); either plays sound `0x41`, and **zeroes the front icon's saved clip state** (`+0x94`/`+0x98`/`+0x9C` := 0, `0x430E0F`–`0x430E2D`). Held keys are read as a level, so holding keeps stepping every 15 ticks.
+5. **Turn** (`0x430E35`–`0x430E6D`, also in the tick the step was accepted; reached only from branch 4 or when `r ≥ 60`): `n > 0` ⇒ `n −= 1`, `a −= 4`; `n < 0` ⇒ `n += 1`, `a += 4`. In a closing ring `r < 60` always, so branch 3 jumps over this block: `n` stays 100 until the release.
+6. `a := a mod 360` (negative + 360).
+7. **The ring** (`0x430E92`–`0x430F89`), for `i` = 0…5 in the order `EINS ZWEI DREI VIER FUNF SECH`: set the clip `i` (`0x416140`: **resets the clip state**), `θ = (a + 60 i) mod 360`, `idx = ⌊28444 · θ / 10000⌋` (a 1024-step circle), then `x = centre x + trunc(S[idx] · r / 24966)` and `y = centre y − trunc(C[idx] · r / 24966)`, where `S` = the `i16` table at `0x4639C0` (1024 entries, amplitude 16384, **followed by its first 256 entries again**) and `C[idx] = S[idx + 256]` (`[0x464400]` = `0x463BC0`). So θ = 0 is the **top** (`y − r·0.656`), θ grows **clockwise**, the radius at `r` = 60 is **39 px** (`16384 · 60 / 24966` = 39.4; the table's rounding gives 33/34 at 60° steps, §2.43.j).
+8. **The front icon** (`0x430F19`–`0x430F77`): when `r = 60` **and** `idx < 10` or `idx > 1010` (θ ∈ {356…359, 0…3}), restore the saved clip state into the entity (`+0x6A`/`+0x6C`/`+0x6E`), **advance the clip one tick unless `paused`** (`0x4161B0`: position `+= rate`, pose = position >> 8, wrapping), and save it back. All other icons keep the freshly reset state = **pose 0**, so only the front icon animates.
+
+Timeline with T = the creation tick (selection s, ring angle at T = (6 − s)·60): radius T+k = 2k for k ≤ 30; angle T+k = (6 − s)·60 + 6k, **= (6 − s)·60 + 180 at T+30**, which puts icon `i` = (s + 3) mod 6 at θ = 0; **the front icon is therefore, per selection 0…5, `VIER FUNF SECH EINS ZWEI DREI`** — exactly the HUD's clip table `0x466818` (§2.12.d); input is read from T+31. Close pressed in tick C (`r` = 60): `r` = 56 at C, then −2 per tick, **released in tick C + 28** (the entity loop, before the hero's tick: the hero acts that tick); angle +6 per tick from C. Close pressed during the opening in tick C: `r` after C = `r(C−1)` − 4, released after `⌈(r−4)/2⌉` more ticks.
+
+#### §2.43.e The draw and the art (`0x430FA0`) [V; M by emulation of the real draw]
+
+The draw **recomputes the ring** (same formulas, no state change except the clip resets) and queues six actor blits `0x40C270(entity, 1000, 0, blend)`: scale 1000 (100 %), rotation 0, **blend = 0 for the front icon** (`r` = 60 and `idx` in the front window) **and `0xA0` for every other icon, and for all six while `r < 60`**. `0xA0` is the same blend byte as the `Water`'s and the `Parallax`'s (§2.41.g, §2.42.g): on the software path a **checkerboard** (a pixel is kept iff the sprite-local x + y is odd), on the hardware path an alpha of 160/255 [blend path H, Q96 c]. The front icon is drawn with the clip state restored from `+0x94…` (its animated pose); the others at pose 0. **The icon at the ring position is drawn at the entity origin + the layer's (dx, dy) = (−8, −8): an 18 × 17 sprite whose top-left is 8 px left of and above the ring point.** The entity has no screen-space flag: it is **world space** (the actor blit subtracts the plane's camera). Depth 249 (§2.43.c).
+
+**The six `Icons` clips** (record 8 of `MAIN.WLD`; clip box (−5, −5, 4, 4); [V by decoding, `icons_dump.py`]). **Every pose is exactly one layer** (every keyframe carries flag `0x80`), all 18 × 17 px, (dx, dy) = (−8, −8), **palette slot 0** (the `ANIM` chunk's slot word `flags & 0x7FFF` is 0 for sprite types 67–72 and 117; `art.head_palette(…, 0)`):
+
+| Clip | Rate | Poses | Ticks per loop `⌈poses·256/rate⌉` | Sprite type, sub-frame (`step`) per pose |
+|---|---|---|---|---|
+| `EINS` | 60 | 10 | 43 | 67: steps 1…10 |
+| `ZWEI` | 34 | 8 | 61 | 68: steps 1…8 |
+| `DREI` | 80 | 8 | 26 | 117: steps 1…8 |
+| `VIER` | 64 | 12 | 48 | 69: steps 1,1,1,1,2,3,4,4,4,4,3,2 |
+| `FUNF` | 68 | 4 | 16 | 70: steps 1…4 |
+| `SECH` | 64 | 19 | 76 | 71: steps 1,1,1,1,1,2,3,…,12 (poses 0–15); 72: step 1 ×3 (poses 16–18) |
+
+**The hero clip while open: `WAHL`** (record `Hero`, 30 poses, 70 keyframes, rate 47 ⇒ 164 ticks per loop, box (−6, −39, 6, −1); selector row 2, §2.6.2 a). **Each pose is a run of layers closed by the `0x80` body layer; all layers use palette slot 0:** body = type 47 (flags `0x80`), the helmet overlay = type 48 (flags `0x01`: hidden when no helmet is worn, §2.28.c), and in poses 9, 10, 11, 14, 15, 16, 17, 20, 21, 22 a third layer = type 49 (flags `0x00`, always drawn). Per pose (steps, offsets, sizes): poses 0–4 and 26–29: body step 3 at (−18, −46) 40×47 + overlay step 3 at (−6, −59) 16×24; poses 5 and 25: step 2: body (−17, −47) 38×48 + overlay (−5, −60) 14×25; poses 6–24: step 1: body (−16, −48) 38×49 + overlay (−5, −61) 14×25; the type-49 layer: step 1 at (−4, −42) 18×24 (poses 9, 11, 14, 17, 20, 22) or step 2 at (−4, −40) 18×23 (poses 10, 15, 16, 21). Paint order = keyframe order within a pose (type 49 first, then overlay, then body, as listed in the clip). **The engine flattens `WAHL` per `step` today (level.py: "stay on the per-step table [H]"); it has 30 poses on 3 body steps + the extra layer, so S0-18 must read it per `0x80`-closed run** (§2.46.e) and draw all layers.
+
+#### §2.43.f The input: what is read, what is swallowed, and why held keys do not re-trigger [V by reading; M for the poll]
+
+- **The wheel reads the raw words** `0x464434` (held) and `0x464438` (new) **in the entity phase, before the hero's tick.**
+- **The hero never sees them while it is open:** the hero's tick zeroes both (`0x40FCE6`/`0x40FCEC`) before the tail, **so every key — Left, Right, Jump, the weapon key, throw, drop-helmet, look keys — is swallowed for the hero** (Jump does not jump, `0x0080` does not use the weapon).
+- **They are restored before the tick ends** (`0x4120B2`–`0x4120CE`: the values the hero's tick saved on entry, `[esp+0x10]`/`[esp+0x12]`, are written back) — so the next tick's poll computes `new = held & ~previous held` from the **true** previous state: **holding `Select` does not re-close the ring** (the demo recordings show the same: Select held 7–13 ticks, then the wheel used, §2.43.j).
+- **Pause** (`P`, `0x0800`) is handled by `0x403F40` from `0x464438` before everything and works while the wheel is open (the wheel keeps its state: §2.43.d 2).
+- **`lock` (`0x52C52C`, set by the Exit run, the lift, …) cancels the wheel's input** (no step, no close) — the open ring just waits; `0x40EE50` recomputes the lock every tick from `0x59F174`.
+
+#### §2.43.g What is frozen and what keeps running while the wheel is open [V by reading; M for the gate]
+
+- **Entity updates.** `0x40EE50` sets its "run the normal entities" flag only when the application is not paused **and** the hero state has neither `0x4000000` nor `0x80` (`0x40EE6F`–`0x40EE7B`); an entity then runs only if its flag `+0x58` has `0x4000000` (`0x40EF70`) — a scan of every store of that flag found exactly two entities: the **HUD** (`0x42A317`, `0x4000040`) and the **wheel** (`0x430C6C`). Everything else stops: enemies, `Water`, platforms, trees, pots, coins, particles, the `Ballon`'s bomb, the `Exit`, every sound lock counter in those handlers. **Draw is not gated**: the frozen world stays on screen. Entity clip animation that lives in a draw handler instead of an update would still run [H, none identified].
+- **The hero's tick**: everything after the opening test is skipped (movement, gravity, ground follow, contact with enemies and items, the `0x59E938` hurt timer, the death timer `0x59C708`, the pit rule, the weapon and throw tests). **The hero's clip still advances** (`0x40FC91`, before the test): `WAHL` plays.
+- **The camera does not move**: the camera section `0x4120E0`–`0x412393` is skipped when state `0x80` is set (`0x4120E5`). The hero's x clamp against the camera edges in the tail `0x411394`–`0x411480` still runs (no effect on a stationary hero).
+- **Death, hurt, drowning, the water capture, a platform carrying the hero: none can happen** — their code is in the skipped part or in frozen entities. Which hero states can *carry into* the opening is §2.43.b (anything on the ground with no `0x000F`: ducking, rolling, mid-walk).
+- **`0x59E788`** (a counter that `0x42FCCE` sets to 8) is decremented before the opening test (`0x40FBCF`–`0x40FBD9`) and so keeps counting; its meaning is [H] (Q96 d).
+- **Runs on:** the HUD (its weapon icon and count follow the selection the tick it changes), the wheel, the hero's clip, the sound system, the pause key, the tick counter `0x52C564`.
+
+#### §2.43.h Sounds [V; the table is §2.21.a]
+
+All three go through `0x40D5F0(0, id)` — entity 0 = the hero, so the plane-depth and distance rules of §2.21.c always pass (the hero is at the screen centre) and the sound is subject only to the global gates (audio on, `UseEffects`, effects volume, the level running, the screen-transition fade).
+
+| Id | Name | When | Address |
+|---|---|---|---|
+| `0x17` | `ICONIN` | the creation tick (hero tick, inside `0x430BA0`) | `0x430C4A` |
+| `0x41` | `ICONSLCT` | the tick a Left/Right is accepted (once per step, with held keys every 15 ticks); also on a wrap | `0x430E07` |
+| `0x18` | `ICONOUT` | the tick the close is accepted (once: a second press while `n = 100` is ignored) | `0x430D05` |
+
+No sound for the release, for a refused step (during the opening, a turn, a lock) or for an empty entry. Not looped, not retrigger-locked (`0x40D5F0`, not `0x40D570`).
+
+#### §2.43.i The wheel's own state: persistence, reset, music [V]
+
+- The selection is the **global `0x52C58C`**, not a wheel field: it survives closing and reopening, a sub-level change and a section end (§2.38.b), and is rewritten only by the wheel (`0x430DC8`, `0x430DD2`, `0x430DF9`), the new-game reset `0x40EDC0` (`:= 1`, `0x40EDE3`; also `0x417A74`, the new-game path) and the attract-demo table (`0x41C9A0`). The wheel's **ring angle is rebuilt from it on every open** (`(6 − s)·60`); nothing else persists.
+- The six counts (`0x466830`, §2.12.c) are **never read** by `0x430BA0`/`0x430C90`/`0x430FA0` [V by reading all three]: an empty weapon can be selected; whether it is usable is the weapon key's test (§2.14.f).
+- **Music:** in a world whose kind byte (`0x46645A`, 24-byte entries from `0x466450`) is 5 (only table entry 21 of the 25 read) the wheel calls `0x40E110` at creation and `0x40E150` at release — the same pair as the application pause (`0x404A2A`/`0x404A8D`: pause/resume the CD track); **section 0 is kind 0: nothing happens to the music**.
+- If the level is torn down while the ring is open (quit, sub-level end — neither can start while it is open) the entity is dropped with the entity table; the hero state is rebuilt at the level build [H, not exercised].
+
+#### §2.43.j Known answers (numbers only; the builder's test constants)
+
+Hero at (1000, 500), selection 1, created in tick T (all values from the **real handlers** under Unicorn, `scen.py`; the model of `wheel_ref.py` reproduces every one). Offsets are (x − hero x, y − hero y) of the entity origin; the sprite's top-left is origin + (−8, −8).
+
+| Case | Result |
+|---|---|
+| Creation tick | radius 0, angle 300, centre (0, −20), entity origin (0, 0); sound `0x17`; state bit `0x80` set; flags `0x4000000`; depth −1; all six icons drawn at (0, −20) with blend `0xA0` |
+| Opening, ticks T+k | radius 2k, angle 300 + 6k mod 360 (T+10: 20, 0°; T+29: 58, 114°; T+30: 60, 120°); no input read, no front icon, all blend `0xA0` |
+| Ring at T+1 | `EINS` (−1, −20), `ZWEI` (0, −21), `DREI` (1, −20), `VIER` (1, −20), `FUNF` (0, −19), `SECH` (−1, −20) |
+| Ring at T+15 (r 30, 30°) | `EINS` (9, −37), `ZWEI` (19, −20), `DREI` (9, −4), `VIER` (−9, −3), `FUNF` (−19, −20), `SECH` (−9, −36) |
+| Ring at T+29 (r 58, 114°) | `EINS` (34, −5), `ZWEI` (4, 17), `DREI` (−30, 2), `VIER` (−34, −35), `FUNF` (−4, −57), `SECH` (30, −42) |
+| **Ring at rest, T+30** (r 60, 120°) | `EINS` (34, −1), `ZWEI` (0, 19), `DREI` (−33, −1), `VIER` (−34, −39), **`FUNF` (0, −59) front, blend 0**, `SECH` (33, −39), the others blend `0xA0` |
+| The six ring points at rest, θ = 0/60/…/300 | (0, −59), (33, −39), (34, −1), (0, 19), (−33, −1), (−34, −39) = centre (0, −20) + (0, −39), (33, −19), (34, 19), (0, 39), (−33, 19), (−34, −19); `idx` = 0, 170, 341, 511, 682, 853 (`S` = 0, 14145, 14217, 114, −14145, −14217; `C` = 16384, 8266, −8142, −16383, −8266, 8142) |
+| Front window | θ ∈ {356, 357, 358, 359, 0, 1, 2, 3} (idx < 10 or > 1010) |
+| Front icon's pose, selection 1 (`FUNF`, rate 68), per tick from T+30 | position 68, 136, 204 (pose 0 ×3: T+30…T+32), 272 … (pose 1 ×4: T+33…T+36), pose 2 ×4 (T+37…T+40), pose 3 ×4, then pose 0 ×3 …; the first pose is one tick short because the first advance is in T+30. Selection 0 `VIER`: 0×3, then 1…11 ×4 each; 2 `SECH`: 0×3, 1…18 ×4; 3 `EINS`: 0×4, 1×4, 2×4, 3×5, 4×4 …; 4 `ZWEI`: 0×7, 1×8, 2×7 …; 5 `DREI`: 0×3 1×3 … (3–4 ticks per pose) — `anim_seq.txt` |
+| **Left held from T+1**, selection 1 | the first step is accepted at **T+31** (not before: the ring is still opening); sound `0x41` at T+31, T+46, T+61, T+76; selection 2, 3, 4, 5; turn counter 14 after the step tick, 0 at T+45; angle 116 (T+31), 112, …, 60 (T+45); the next step at T+46 (angle 56) |
+| After the first Left step (T+31 → T+45) | `SECH` is the front icon at T+45 (θ = 0, pose 0 but its clip position is 132 = **the old `FUNF` icon's saved position 68 + `SECH`'s rate 64**: the saved state is shared, so the new front icon continues the old one's position; the state was zeroed at T+31 and the old `FUNF` advanced once from 0 → 68 in that tick) |
+| **Right** from selection 1 | selection 0, turn −14 after the step tick, angle +4 per tick (124 at T+31); sound `0x41` |
+| Wrap | selection 5 + Left → 0 (front `DREI` at θ=356 in the step tick); selection 0 + Right → 5 |
+| **Close from full** (Select newly pressed in tick C ≥ T+30) | sound `0x18` in C; radius 56 in C (= 60 − 2 − 2), 54 in C+1, … `2` in C+27; **released in C+28** (`r` would be 0); angle +6 per tick from the angle at C; turn counter stays 100; hero state `0x80` cleared in C+28 **before** the hero's tick; a second Select in C+5 is ignored (no second `0x18`, same release tick) |
+| Close during the opening (C = T+10, r 18 before) | sound `0x18` in C; radius 14 in C, 12, …, 2; **released in C+7** |
+| Close during a turn (Left at T+31, Select at T+36) | selection stays 2; turn counter := 100; radius 56 in T+36; released T+64 |
+| Lock `0x52C52C` = 1 during a turn | the turn runs to its end; no new step while locked (steps at T+31, then T+51 after the lock ends at T+50 with Left held); a Select under the lock does nothing |
+| App pause `0x52C5F8` = 1 | radius, angle, turn and the front icon's animation freeze (T+10…T+20: radius stays 18; T+35…T+45: stays 46); resumes the tick after |
+| Demos | the attract demos record `Select` for 7–13 ticks followed by Right/Left presses and a second `Select` ~100 ticks later (`DEMO04N1.DAT`: ticks 677–687 Select, 735/752 Right, 781 Select, 817 weapon key): the open → turn → close → use sequence of this section |
+
+#### §2.43.k Retail footage [M, geometry only]
+
+`defeat_lemming_original.webm` (maintainer's capture, outside Git; ≈ 3.67 px per game px): frames 17–66 show the wheel: frame 17 the hero running (the wheel opened on a **moving** hero), frame 20 the `WAHL` pose with six small framed icons at his centre (translucent), frames 23–38 the ring growing and spinning, frames 48–57 the full ring with the **top icon opaque and five translucent**, frames 60–66 a turn (the top icon translucent again). In frame 51 the six frame centres sit at 39.2 px (top and bottom) and 33–34 px / 19 px (the four others) from the ring centre — **the model's 39 / 33–34 / 19** — and the ring centre is ≈ 18 px above the hero's feet (model 20 − 0.5). The first frame the ring is visible to its first full-radius frame spans ≈ 0.5 s, the model's 30 ticks. The footage's frame rate is variable (≈ 31 fps) so per-tick timing was not measured there; the per-tick values above are the real handlers' [M by emulation].
+
+#### §2.43.l Corrections to earlier sections (this PR)
+
+- **§2.12.c / §2.14.f:** "left/right step `0x52C58C` through 0–5" gave no direction: **`0x8000` (Left, §2.28.a slot 0) increments, `0x2000` (Right, slot 1) decrements; both wrap.** Both sections now point here for the ring, close, freeze and sounds.
+- **§2.28.a table, slot 7:** `Select` — "weapon wheel [H]" is now [V] (§2.43.b); Space.
+- **§2.12.d draw 9 / §2.12.f:** the `0xA0` "greyed" [H] is the **blend byte** (§2.41.g, §2.42.g): a half-transparent draw (software checkerboard, or alpha 160/255), not a colour change; the *wheel* uses the same `0xA0` for every non-front icon regardless of count.
+- **§2.21.e** (the "Weapon wheel open / close / cycle (not modelled)" row) stays valid; the row now has a spec (§2.43.h); S0-18 builds it.
+- **§2.39.h (the sine table)**: `0x4639C0` is 1024 entries **plus its first 256 entries repeated** (1280 `i16`); `0x464400` = `0x463BC0` is the cosine view used here.
+
+#### §2.43.m What the engine has / lacks
+
+| Part | Engine today | S0-15 spec |
+|---|---|---|
+| Selection and counts | `GameState.weapon_select` (default 1), `weapon_counts` (6), carried across sub-levels (`sequence.py`), snapshot/restore | the same global; the wheel steps it (Left +1, Right −1, wrap) |
+| HUD weapon icon + count | `engine/hud.py`: `Icons` clip by `weapon_select`, digits, "dimmed" at count 0 | follows the selection the tick it changes (the HUD runs while open) |
+| `Select` key (`0x0100`) | **none** (`input.py` `Keymap` has no select; Space is bound to *jump* — the original's jump is `W`, Space is its `Select`, §2.28.b) | needs an `Input.select` level + a new-press edge **computed from the true previous state** (§2.43.f) and a **key-binding decision** (§2.43.n 1) |
+| Weapon key (`0x0080`) | none | out of scope here (§2.14.f); swallowed while open |
+| Opening test | none | §2.43.b |
+| The ring entity (radius, angle, turn, close, release) | none | §2.43.c–d |
+| The six icon clips drawn in a ring, front opaque / rest blend | none (`Icons` clips are loaded for the HUD only) | §2.43.e |
+| `WAHL` pose while open | the hero clip `WAHL` exists; flattened **per step** (level.py), not per pose (30 poses, 3-layer poses missing) | per `0x80`-closed run, all layers, palette slot 0 (§2.43.e) |
+| Freeze of entities, hero, camera while open | none | §2.43.g: only the HUD and the wheel update |
+| Sounds `0x17` / `0x41` / `0x18` | in `SOUND_TABLE` (`ICONIN`, `ICONSLCT`, `ICONOUT`); never requested | §2.43.h, through `emit_sound(id, 0, …)` |
+| Blend `0xA0` | the `Water`'s stipple (`engine/water.py`) and the HUD's dimmed icon exist | the same stipple for the five non-front icons; alpha path behind the existing flag (Q94 a) |
+| Camera hold | `CameraRig` follows every tick | not advanced while the wheel is open |
+
+#### §2.43.n Builder list (one card, S0-18)
+
+B0. **Synthetic fixtures only**; the numbers of §2.43.j as test constants; clips, sprites and the sine table from the user's install at run time; **widescreen: `state.view_w`, never a literal 320** — the wheel has **no screen anchor**: it is world-space around the hero (centre = hero x, y − 20), drawn through the camera like any entity, so at 426 it looks and sits exactly as at 320; only its clipping at the view edge differs. `--authentic` and the default are identical (the original has no variant).
+B1. **Input.** Add `Input.select` (level) and the new-press edge `select_new = select & ~prev_select_raw`, where `prev_select_raw` is the **real** previous key state (not the zeroed one the hero sees): keep the raw copy of the tick's inputs and give the hero an empty `Input()` while the wheel is open (§2.43.f). **Decision for the maintainer** (record it in the card): the original's `Select` is Space but the engine's Space is jump; recommended default = keep Space = jump and bind `Select` to **Tab** (and `Q` = the weapon key later), documented in the control list; or move jump to `W` as the original (a larger change). The code must not guess: a `Keymap.select` field with the chosen default.
+B2. **Opening** in `GameState.tick` at the hero's step: `select_new` ∧ grounded (state bit `0x1` clear in the engine's terms: not airborne, not jumping, not in water/rope states the engine maps to `0x1`) ∧ not run held ∧ not look keys held ∧ wheel not open ∧ not locked (exit run, lift, entry freeze, dying/hurt-input-cleared) ∧ not paused ⇒ create the wheel: sound `0x17`, hero → `WAHL`, hero movement skipped from this tick, input cleared for the hero.
+B3. **`engine/wheel.py`** — (the sine table: `exe_tables.read_sine_table` returns 1024 entries; the cosine view is `S[(idx + 256) % 1024]`, identical to the original's 256 repeated entries) a small `Wheel` (radius, angle, turn, saved clip state) with `update(held, new, lock, paused)` and `ring_positions()` exactly as §2.43.d/§2.43.j (integers, C-truncating division, the 1280-entry table, front window idx < 10 or > 1010); a pure function test against the §2.43.j rows. Release in the tick the radius reaches ≤ 0, before the hero's step.
+B4. **Freeze**: while the wheel exists run **only** the HUD and the wheel; skip `step_enemies … step_player`, the contact, the hurt/death timers and the camera; keep the hero's clip advancing (`WAHL`); keep sounds, pause, the tick counter.
+B5. **Draw**: six blits in the order `EINS ZWEI DREI VIER FUNF SECH` at depth 249 (after everything, after the HUD), origin + (−8, −8), front icon opaque and animated (pose = saved position >> 8), the rest and all six while the radius < 60 through the stipple (`0xA0`); the shared saved clip state (the new front icon continues the old one's position, §2.43.j) is reproduced, not "fixed".
+B6. **Selection**: Left → `(s + 1) % 6`, Right → `(s − 1) % 6`, immediately on acceptance; the HUD follows; nothing is confirmed on close; counts are never consulted.
+B7. **Sounds**: `0x17` in the creation tick, `0x41` per accepted step, `0x18` per accepted close; none otherwise. World-kind-5 music pause is out of scope (no kind-5 section in the milestone; note it in the code).
+B8. **Golden images** with the wheel open at T, T+15, T+30, T+31… (numbers of §2.43.j) at 320 and 426 (identical ring offsets); the world frozen under it (a regression test: an enemy's position is unchanged over a 60-tick open/close).
+B9. **Not in S0-18**: the weapon key (`0x0080`) and the six weapons' use (§2.14.f; section 0 needs glide/high jump only, selection 1), the pot's weapon pickup (p1 = 3), world-kind-5 music.
+
+#### §2.43.o What stays open (Q96)
+
+(a) **The hero tick was read, not run**: the opening conditions (§2.43.b), the input restore and the freeze (§2.43.f–g) are code reading; nothing was observed in a running `LOMAX.EXE`. (b) **Which hero states carry bit `0x1`** (rope hang, ledge, the hurt hop, the death hop, jump-pad rise): the opening test is on that bit; for each the answer is whether `Select` opens the wheel there [H] (a death hop opens it only if bit `0x1` is clear). (c) **The blend path** of `0xA0` on the reference machines (stipple or alpha 160/255), as Q94 a. (d) `0x59E788` (§2.43.g) and any `0x59E938`-style timers that run before the opening test. (e) **Draw order inside depth 249** (HUD vs wheel) [H]. (f) The weapon key's use of the selection, the `0x59F1E0` glide count and the pot pickup (§2.14.f, §2.31) are not part of this spec. (g) The footage's per-tick timing (variable frame rate): geometry only (§2.43.k). (h) The level-teardown-while-open case (§2.43.i).
+
 ### 2.46 Four playtest differences: the helmet's bounce, the steep-slope foot, the tree push and its landing shake, the hanging idle (2026-12-20, FL93)
 
 Maintainer playtest 2026-12-19, four behaviours where the engine differs from the original (card FL93; Q101). Evidence: a read-only `objdump -d -M intel` pass over `LOMAX.EXE` (no execution), the engine's own code and data tables, and five recordings kept outside Git (`artifacts/playtest-1219/`). Grades as §2.10: **[V]** read in the executable (VAs given), **[M]** measured (a recording, or the engine run on the user's own files), **[derived]** arithmetic on those, **[H]** hypothesis. Only addresses, names and integers are recorded here; no frame, sprite or hash of game data is in the repository. §2.42–§2.45 and Q95–Q98 are other cards' reservations; this card took the next pair it was given, §2.46 and Q101 (no open pull request used them when this was written).
@@ -8915,7 +9114,7 @@ The same tick then runs the clip advance and **phase 1** (the phase word is re-r
    Both are "the nearest 16-px boundary" (±8 px then align), so after a step of ≤ 5 px per tick the hero lands back on the **foot side** of the cell he tried to enter. Then `0x59F23C` := the new integer x, the floor is probed again at (new x, old y) (`0x4110D9`–`0x4110FB`), kind and mirror re-latched from that probe (`0x411103`–`0x411125`), **`vx` := 0** (`0x41112A`), and y := that floor (`0x411134`).
 4. With a rider platform (`esi` ≠ 0; both the uphill and the downhill entry take this path, `0x410F8C`–`0x410F94`) the hero is not snapped: he is slid along x one pixel at a time (`0x410FAB`–`0x41105B`, toward the left for a mirrored cell, else the right) until the tile floor there is no higher than the platform's surface, then stays on the platform with kind := 0 (`0x41107C`) — the platform case, not emulated here [V reading only; touches §2.39's open item (d)].
 
-There is **no key, speed, run or facing test** in this block, no sound and no animation write. So at the foot of an uphill steep run the original hero stops dead (every tick the step is refused; `vx` = 0 at the end of each tick, then `+0.125` of the key's acceleration, refused again) — "blocked at the bottom of the steep". Walking **down** the steep run, jumping onto it and **standing on it** are unaffected: once he is on a steep cell (previous kind 2) nothing is rejected, and the §2.26 row 3/7 pulls him downhill whichever key is held (so a hero that *lands* on the slope cannot climb either, only slide).
+**FL99 (§2.47.c): this block also runs in the jump lockout** — the first N − 1 of the 5/10 lockout ticks go through the grounded branch `0x410F09` (floor follow within 18 px **and** this refusal), the engine's `frozen` branch does neither, which is how a hero that jumps while moving along a slope starts the air phase inside it. There is **no key, speed, run or facing test** in this block, no sound and no animation write. So at the foot of an uphill steep run the original hero stops dead (every tick the step is refused; `vx` = 0 at the end of each tick, then `+0.125` of the key's acceleration, refused again) — "blocked at the bottom of the steep". Walking **down** the steep run, jumping onto it and **standing on it** are unaffected: once he is on a steep cell (previous kind 2) nothing is rejected, and the §2.26 row 3/7 pulls him downhill whichever key is held (so a hero that *lands* on the slope cannot climb either, only slide).
 
 **SPIN, jump, step-up.** `SPIN` in the air (`0x59F164` ≠ 0, state `0x1`) is on the airborne side of `0x410D3D`: this block is never reached, so a spinning (airborne) hero passes through the steep cells' side as the maintainer saw — the cells are one-way floors (§2.9.d) and only a *landing* on one (gate `vy > −3.25`, `0x410DB4`) counts. The **ground phase of the spin** (15–17 ticks after touchdown, §2.14.c) is grounded and is blocked like walking. A **jump** from the foot is allowed (the launch is not rejected). A hero that **lands** on a steep cell is handled by the airborne branch on the landing tick (`0x410D79`–`0x410E96`, gates §2.9.d) and begins the next tick with previous kind 2 (the landing latches the kind, `0x410C87`), so nothing is refused and he slides (§2.26). The **step-up height** is the 18-px ground-follow of `0x410F1B`; it is not a free "walk up 45° at 4 px/tick" — a 45° cell rises 1 px per px, so a 3-px step lands well inside 18, which is exactly why the explicit refusal exists.
 
@@ -8935,7 +9134,7 @@ There is **no key, speed, run or facing test** in this block, no sound and no an
 
 **The push pose.** Selector row 25 (`0x411CFD`, §2.6.2): grounded, `0x59F1FC` ≠ 0 (set by `0x4131C0`/`0x4136B0` when the hero walks into the trunk's solid box, §2.40.c) and state `0x200000` **clear** → `0x416110(hero, PUSH)` (set if different: **no one-shot flag**, so it loops, and it keeps its own rate) and, **when the global tick counter `0x52C564` & 0x1F = 0, sound `0x25` (`PUSH`, 200/256)** (`0x411D0F`–`0x411D20`) — every 32nd tick of the clock, not a 32-tick timer from the start of the push. State `0x200000` set (the contact with |vx| > 1.0 after the first-contact division, §2.40.c) goes to `0x411D2D` instead: `LND1` while `0x59F1CC` ≠ 0 [V]; that this is the squat the recording shows after the crouch is [H]. Clip data [M, `clips.py`]: `PUSH` 14 poses, rate 64 → **4 ticks a pose, 56 ticks a loop**, box (−20, −21, 20, −1); event keyframes (slot 2 = the footstep callback `+0x24`) at pose 0 (offset (−14, −1)) and pose 7 ((−12, −1)): a step every 28 ticks. All 14 poses are a hero bent low, leaning forward [M, viewing the decoded clip]. The movement row while pushing is row 8 (max ±1.0, §2.26.b).
 
-**What the recordings show** [M]. Original: upright walk in, then **crouched push poses from ≈ 0.50 s to ≈ 0.88 s** (≈ 24 ticks), then the hero stands upright with arms out (`LND1`-like squat [H]) while the trunk keeps tilting, and lands at 3.13 s; **ours**: the hero stands upright in every frame (`STA1`; `select_clip` has no `PUSH` row: `state.py:462`–`521`; `platforms.py:54`, `trees.py:64` say so). **Anomaly kept open (Q101 c):** the rule needs ≥ 50 push ticks (0.83 s at 60 Hz, §2.40.e) but the crouch lasts ≈ 0.4 s; the push-start-to-landing time (0.5 → 3.13 s = 158 ticks) is in the model's range (50 push ticks + the fall: 129–156 for the four placements, §2.40.h), so the push probably continues in the `LND1` branch (state `0x200000` set) after the crouch ends; not proven.
+**What the recordings show** [M]. Original: upright walk in, then **crouched push poses from ≈ 0.50 s to ≈ 0.88 s** (≈ 24 ticks), then the hero stands upright with arms out (`LND1`-like squat [H]) while the trunk keeps tilting, and lands at 3.13 s; **ours**: the hero stands upright in every frame (`STA1`; `select_clip` has no `PUSH` row: `state.py:462`–`521`; `platforms.py:54`, `trees.py:64` say so). **Q101 (c) closed by FL99 (§2.47.d):** the pose is held by the sticky pointer `0x59F1FC`, cleared only when `vx` = 0 and the object's `+0x4C` = 0 (`0x411374`–`0x41138A`), not recomputed per tick as the engine does. *Earlier anomaly text, kept for the record:* the rule needs ≥ 50 push ticks (0.83 s at 60 Hz, §2.40.e) but the crouch lasts ≈ 0.4 s; the push-start-to-landing time (0.5 → 3.13 s = 158 ticks) is in the model's range (50 push ticks + the fall: 129–156 for the four placements, §2.40.h), so the push probably continues in the `LND1` branch (state `0x200000` set) after the crouch ends; not proven.
 
 **The shake counter `0x59E93C`** (read in full, `0x4121B1`–`0x41226B`) [V]:
 
@@ -8987,4 +9186,113 @@ Each card: update `docs/file-formats.md` grades from this section to `[V + M]` o
 
 #### §2.46.h What stays open (Q101)
 
-(a) **No recording of the original shows the helmet bounce, the steep foot or the vine idle**; all three are `[V]` by reading (the bounce and the foot also match the maintainer's report). A short recording of each — a throw into a `Henchlemming`, walking and running into the foot of a 45° ramp, hanging for 10 s — settles them. (b) **The platform branch** of the steep entry (`0x410F9C`–`0x41105B`) is read, not emulated; and the fall-through when `0x52C704` = `0x4E20` (`0x411086`–`0x4110A9`). (c) **The push timing**: ≈ 24 ticks of crouch against ≥ 50 push ticks (§2.46.d). (d) **The random source** of the shake (`0x43AAD0`) was not traced; amplitude statistics are `[derived]` for a uniform `rand & 15`. (e) **`0x59E93C`'s other writers** (the `Boul`-class handler's +2 up to 4, the seven `Live` stores) have unread contexts. (f) The names `Live`/`Boul`/`DREI = fire` are the project's reading of 4-byte tags; the id (selection 5) is `[V]`. (g) Whether the body/arm/blink composition of `CLI3` reproduces the original's drawn pose (offsets (−32…−27, −56) body, (−19…−13, −52) arm, blink (−4 / −9, −39)) is `[M]` data, not compared against a frame.
+(a) **No recording of the original shows the helmet bounce, the steep foot or the vine idle**; all three are `[V]` by reading (the bounce and the foot also match the maintainer's report). A short recording of each — a throw into a `Henchlemming`, walking and running into the foot of a 45° ramp, hanging for 10 s — settles them. (b) **The platform branch** of the steep entry (`0x410F9C`–`0x41105B`) is read, not emulated; and the fall-through when `0x52C704` = `0x4E20` (`0x411086`–`0x4110A9`). (c) **The push timing**: closed by FL99 (§2.47.d, the sticky pointer `0x59F1FC`); the tick-level length is not measured. (d) **The random source** of the shake (`0x43AAD0`) was not traced; amplitude statistics are `[derived]` for a uniform `rand & 15`. (e) **`0x59E93C`'s other writers** (the `Boul`-class handler's +2 up to 4, the seven `Live` stores) have unread contexts. (f) The names `Live`/`Boul`/`DREI = fire` are the project's reading of 4-byte tags; the id (selection 5) is `[V]`. (g) Whether the body/arm/blink composition of `CLI3` reproduces the original's drawn pose (offsets (−32…−27, −56) body, (−19…−13, −52) arm, blink (−4 / −9, −39)) is `[M]` data, not compared against a frame.
+
+### 2.47 Three more playtest differences: the water's blend, the jump that sinks into a slope, the tree-push pose (2026-12-20, FL99)
+
+Maintainer playtest 2026-12-21 (card FL99; Q102): (A) "water has a weird square effect — it should be clear under the top layer", (B) "jumping on the slope can result in falling through textures", (C) "when pushing the log the animation switches to standing for a short time". Evidence: a read-only `objdump -d -M intel` pass over `LOMAX.EXE` (no execution), the engine's own code run on the user's own files and on synthetic grids, and the maintainer's files kept outside Git (`artifacts/playtest-1221/`, `artifacts/playtest-1221/fl99/`). Grades as §2.10: **[V]** read in the executable (VAs given), **[M]** measured (a screenshot, a recording, or the engine run), **[derived]** arithmetic on those, **[H]** hypothesis. Only addresses, names and integers are recorded; no frame, sprite or hash of game data is in the repository. This card took §2.47 and Q102 (free on `origin/main` when written).
+
+**Reproduce** (scratch outside the repository): `objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > lomax.asm`; `r.py 404ff0 405180` (vertex setup), `r.py 4071d7 407300` (render states), `r.py 40a7b0 40a935` (sprite queue), `r.py 407650 407830` (texture-format callback), `r.py 410bc2 410f09` / `r.py 410f09 411140` (hero tick: integration, lockout, landing, grounded branch), `r.py 411174 411398`, `r.py 411cf0 411d30` (push); `fit_alpha.py`, `fit_a2.py`, `fit_order.py`, `fit_overlap.py` (screenshot fits), `fuzz_ramp.py`, `kb.py`, `kc.py` (slope probes on synthetic grids) in `artifacts/playtest-1221/fl99/`.
+
+#### §2.47.a Verdict, and which recording is which
+
+1. **A, the water.** The original draws the 54 % water body with a **real alpha blend** (a textured quad with vertex alpha 138/255 through `SRCALPHA`/`INVSRCALPHA`), not the software stipple; the screenshot of the original fits alpha 138 at 7.1/255 mean error per channel against 25.0 for a stipple and 21.6 for an opaque body [M]. The engine's stipple (S0-10b) is the "square effect". A second defect in the same draw: the engine paints the **body over the crest** (`WAV3` after `WAV2`, `BACK` after `WAV1`); the original draws the crest **over** the body (error 1.3 against 13.1 [M]) — within one depth bucket the first-queued blit is the front one.
+2. **B, the slope.** Not a missing landing rule: the engine's airborne landing test is structurally the original's (§2.47.c) and 11,500 random-input runs on the real 0.1 and 0.2 geometry produced **no crossing from above** [M]. What differs is the **jump lockout**: the original keeps the hero on the floor (and runs the steep-entry refusal) for the first N − 1 ticks of the 5- or 10-tick lockout, the engine **freezes y** while x keeps moving, so a hero that jumps while moving along a slope starts the air phase **up to 15 px inside it** (steep, 3 px/tick); that embedded start is the "in the slope", and a short hop or low apex never gets out: "through" [M, synthetic, deterministic].
+3. **C, the tree push.** The push pose is held by a **sticky pointer** (`0x59F1FC`), cleared only on a tick where the hero's vx is 0 **and** the pushed object's `+0x4C` is 0 (`0x411374`–`0x41138A`); the engine re-arms its contact every tick and so cycles every 10 ticks. Q101 (c) is closed by reading `[V]`, the tick-level equivalence is not emulated `[H]` (§2.47.d).
+
+**Which recording is which** [M; `ffmpeg` frame extraction, `ffprobe` pts, viewing]. Both are 2560×1440 containers of **ours** (no window chrome); real frame rates 28–35 fps.
+
+| File | Length | Shows |
+|---|---|---|
+| `video_982ba88a267f.webm` | 3.7 s, 105 frames | **C, ours**: a hero pushing an upright trunk that then tilts and falls flat to form a bridge (probably 0.2's `Falling tree` [H]; a push scene like `video_8eea…` of §2.46.a); the hero stands in the push |
+| `video_bd1bdecd3974.webm` | 3.8 s, 114 frames | **B, ours**: the hero at the foot of 0.2's long log (right end, beside the orange pad and the upright stump), runs up it with jumps, reaches the arch near the top at ≈ 2.0 s and **drops through the log** (pure fall, plume intact, no enemy touch, no hurt pose), 60+ px below it by 2.3 s and out of the view by 3.0 s |
+| `img_4affef8020ce.png` | 2690×1530 | **A, the original** (`Lomax+` window, game area 2560×1200 = 512×240 at 5×) |
+| `img_c6891cc654cc.png` | 2560×1440 | **A, ours 0.2** (426×240 at 6×) |
+
+There is **no recording of the original for B or C** in this batch (C: `video_e0171f81247f.webm` of 2026-12-19 is the only one, §2.46.d).
+
+#### §2.47.b A — the water's blend [V code; M by fitting the screenshot]
+
+**Where the flag comes from.** `0x469A00` := 1 only at `0x406E6E`, after a texture-format enumeration (`0x407650`, the `EnumTextureFormats` callback: a pixel format with alpha mask `0x8000` and `DDPF_ALPHAPIXELS`, 16-bit) found a format at the chosen device (`0x406E4E`–`0x406E6E`); it is 0 after `0x406BC3` (no 3-D device). With 0 the sprite queue builds the stipple copy `0x40A510` (§2.41.g); with 1 `0x40A7B0` queues a **textured quad** node instead (`+0x44` = 1, the four corners at `+0x2C`…`+0x42`, the blend byte at `+0x46` = `0x8A`, `0x40A8C6`–`0x40A91A`) from the sprite's own surface (`0x408E80`, a `0xCC0020` copy into a texture). The retail screenshot is therefore the hardware path of a machine whose driver reports the format; the stipple path is what a machine without it shows.
+
+**What the quad is drawn with** [V]. `0x404FF0` writes **diffuse = (alpha << 24) | 0xFFFFFF** into all four vertices (`0x405025`–`0x40505F`, alpha = the node's `+0x46`; a sprite without a blend byte carries `0xFF`, `0x40B9AA`, `0x40CD18`, i.e. opaque). The render states of the frame's execute buffer (`0x4071D7`–`0x40724A`), when `0x46AAA8` ≠ 0: `SRCBLEND` (`0x13`) := **5 (`SRCALPHA`)**, `DESTBLEND` (`0x14`) := **6 (`INVSRCALPHA`)**, `ALPHABLENDENABLE` (`0x1B`) := 1 (otherwise `SRCBLEND` := 2 `ONE`, `DESTBLEND` := 1 `ZERO`: the same quads draw opaque), `TEXTUREMAPBLEND` (`0x15`) := 7 (`COPY`) if `0x46AA48` ≠ 0, else 2 (`MODULATE`).
+
+**The per-pixel formula** [V states, M value] for every colour channel `c` (R, G, B), `src` = the texel (the palette entry of the sprite pixel, colour key = not drawn), `dst` = the frame buffer already holding everything drawn before in the bucket walk:
+
+```
+out_c = (src_c * 138 + dst_c * 117) / 255        # 138 = 0x8A (+0xE8), 117 = 255 - 138; integer division by 255 or a >> 8 form: ±1 depending on the driver [H]
+```
+
+**Known answer** [derived, synthetic inputs, 8-bit channels, truncating division]: src (40, 80, 160), dst (200, 100, 20) → **(113, 89, 95)** (`28920/255`, `22740/255`, `24420/255`); src = dst → unchanged; src (255,255,255) over dst (0,0,0) → 138. In a 565 frame buffer the mix is done on the expanded 8-bit channels and repacked (`r >> 3`, `g >> 2`, `b >> 3`): (113, 89, 95) → R 14, G 22, B 11.
+
+**Measured on the screenshot** [M; `fit_alpha.py`, `fit_a2.py`: a 512×240 nearest reduction of the game area, `WAV3` and `BACK` rendered through the engine's own palette lookup, alignment fitted over the 64-px phases of both layers and the y of the body]. Fit of `out = mix(WAV3, BACK)` over 11,040 body pixels: **alpha 138: mean |error| 7.06/255 per channel; best alpha 144 (7.02); alpha 128: 7.63; alpha 255 (opaque): 21.57; BACK only: 28.59; stipple (either parity): 25.0.** The floor of ≈ 7 is the 565 quantisation of both layers plus the crest pixels left in the sampled rows; the minimum is flat around 138–144, so `0x8A` is confirmed within ±8 of 255, not to the unit. The 4-px overhang of each 68-px sprite column (columns 64–67) is colour key in `WAV3` (192/192 pixels, 0 equal to columns 0–3), so **no double blend** strip exists (single-blend error 4.28 = double-blend error 4.28 on the 480 overlap samples).
+
+**The "top layer": draw order** [V queue order; M order]. `0x431D80` queues, in this order: `WAV1`+`WAV2` alternately per column (depth 134 / 158), then the six `WAV3` (158), then the six `BACK` (134) (`0x431E34`–`0x431E8A`, `0x431F84`–`0x431FD8`, `0x432028`–`0x432050`). The queue inserts at the **head** of its depth bucket (`0x40A92D`: `[esi] := [eax]`, `[eax] := esi`). The crest is in front: on the screenshot the `WAV2` crest (pose 7 in the frame, top at S − sy − 5) over the body rows 0–9 fits **opaque, on top, 1.3/255** against 13.1 for "`WAV3` over `WAV2`" and 24.3 for "no crest" (3,085 samples, 12 poses tried [M]). So in one bucket the first-queued blit is drawn last (in front), i.e. `WAV2` over `WAV3`, and — the same rule, [derived] — `WAV1` over `BACK`. The hero (150) and the tiles (144) are behind both depth-158 layers, so the body is blended over the hero and the playfield: "clear under the top layer" is the alpha body with the crest opaque on top of it.
+
+**Display depth.** The formula is applied by the device on the frame buffer's own channels, so a 32-bit desktop (the `Lomax+` window) and the game's 16-bit mode differ only by the final quantisation (565 repack, ≤ 1 level per channel in G, ≤ 3 in R/B). The stipple path exists for 8- and 16-bit display modes only (`0x40A610`–`0x40A75F`, §2.41.g) — it is the fallback, not the reference.
+
+**Reproduce in the engine** (builder card FL100, below): `draw_water_back`: `BACK` first, then `WAV1` over it; `draw_water_front`: `WAV3` first, **blended per pixel against `fb`** with the formula (565 in, 565 out: `mix565` of `water_proto.py` is 12 lines), then `WAV2` over it; no `stipple`, `WAV3_BLEND` default `"alpha"`. Every `WAV3` pixel is non-zero (0 colour-key pixels in the 68×48 body); the sprite's row 48 is transparent.
+
+#### §2.47.c B — the jump that sinks into a slope [V by reading; M on synthetic grids]
+
+**The tick, as read** (`0x410B9F`–`0x4110FB`; the engine's counterpart in brackets). With the airborne bit (`0x49C4C4` & 1) and the lockout `0x59E764` = L:
+
+1. The vertical integration (`0x410BED`) runs **only if L = 0 at that point**; the launch writes L := 5 (moving) or 10 (straight) (`0x4106DE`–`0x41070B`). `x += vx` always (`0x410C24`).
+2. The floor probe `0x413B90(plane, x_new, y, 4)` (`0x410C4E`) runs every tick; `0x52C558` := its floor y, `0x52C574` := its kind.
+3. L is decremented (`0x410D36`) **before** the branch test; `0x410D4A`: **while L ≠ 0 after the decrement the hero goes to the grounded branch `0x410F09`**, not the airborne one. The grounded branch snaps y := floor when |y − floor| ≤ 18 (`0x410F1B`–`0x410F28`, `0x411134`–`0x411139`) **and runs the steep-entry refusal `0x410F63` of §2.46.c** (x snapped to the cell boundary, vx := 0, when the new cell is steep, the previous kind is not and the new floor is higher); beyond 18 px the hero becomes airborne and L := 0 (`0x410F2F`–`0x410F5E`).
+4. So of the N ticks in which y is not integrated (the launch tick and N − 1 more), the first N − 1 are grounded-branch ticks (floor-following and refusing); only the last runs the airborne landing test with no follow.
+
+**The engine** (`state.py` `step_player`, the `frozen` branch, §2.17): `frozen = launched or (not was_grounded and jump_lockout > 1)`; `if frozen: player.on_ground = False` — **no floor snap and no `_refuse_steep_entry`** (that call is gated `was_grounded and not launched and not frozen`), x keeps moving. The comment above it, "no ground probe", is wrong: the probe runs, only the airborne branch is skipped.
+
+**The airborne landing test is the same in both** [V by reading both]: `0x410D79`–`0x410DDC`: kind gate (flat vy > 0; shallow vy > −1.5; steep vy > −3.25), old floor `0x52C558` ≥ the tick's start y, new floor ≤ the probe's y; the probe scans from row (y − 16) >> 4 down 4 rows. `state._resolve_floor` has exactly these three tests. Corollary (and why the engine alone shows no crossing [M]): a hero whose feet are **already below last tick's floor** (old floor < start y) can never land, however slowly he falls — he is inside the one-way floor and falls out of its underside.
+
+**Measured** [M; synthetic grids `fuzz_ramp.py`, `ka.py`, `kb.py`, `kc.py`, scratch patched copy of the engine with the two missing steps; no repository code changed]:
+
+- A hero standing on a 45° steep cell (0xF0, descends right; the log's shape) with vx −3.0 preset, Left + Jump held, feet (300, 524): **merged engine** depth below the surface at ticks 1–6 = **3, 6, 9, 12, 15, 13** px, emerges at tick 15; **with the lockout follow** = 0, 0, 0, 0, **3**, 1, 0, then above. A short hop (jump released at tick ≤ 5) at vx −3: merged **falls through the ramp for every release tick 1–12** (feet y 701 at tick 56–72, depth ≤ 29); with the follow only releases 1–5 still fall (the 3-px airborne-branch tick, [V] the original's too), releases ≥ 6 land (depth ≤ 3). At vx −2 the follow makes **every** release land (depth ≤ 2); the merged engine falls through for releases 1–9.
+- Realistic start (hero on the steep, vx −0.0625, Left + Jump): merged max depth **6** px, patched **1**; vx 0: 1 vs 0. Landing x differs by 7 px (merged 280.9, patched 273.8).
+- A running jump at the foot of the ramp (flat floor, then 45° ramp rising left; jump at the boundary x 415–416, speed ≈ 1.3): merged max depth **10–12** px and lands at feet (350, 574); follow only: 2–3 px (341, 565); **follow + refusal: 1 px, x := 416.0 exactly, vx 0 for the lockout, lands at (378, 602)** — the original does not carry momentum into the slope during the lockout.
+- Random plans on isolated ramps, 3,000 each, "feet more than 3 px below the surface while falling after being inside": steep **64 → 25** events with the follow, shallow **7 → 2**, mixed (0.2's profile) **43 → 17**; no **crossing from above** in any run, nor in 11,500 runs of the full `GameState` on the real 0.1/0.2 slopes [M].
+
+**Which maintainer scene this is** [M]. `video_bd1b…` runs on 0.2's long log: the collision lines drawn by the engine (`overlay.py`) lie on the drawn top along the whole arch (shallow `0xE0`/`0xD0` pairs from cell (140, 19), the flat cells (146–151, 22), the steep run `0xF0` cells (156, 25)–(167, 36), the foot at (168–169, 37) and the flat row 38) [M]; the hero reaches the arch top at ≈ 2.0 s and falls from there. The exact input sequence is not recoverable from the recording (the camera follows the hero, no input overlay); the rows above are what the rules produce, not a replay of the recording [H for the match].
+
+**Rule for the builder** (card FL101, `state.py` `step_player`):
+
+1. In the `frozen` branch, for the launch tick and for every later frozen tick **except the last** (engine `jump_lockout` before the tick > 2; the last frozen tick has value 2): after `_resolve_x`, call `_refuse_steep_entry(level, player, start_floor)` (same conditions: no rider platform, previous kind ≠ 2, new kind 2, new floor higher), **then** the ground follow: `found = level.floor_at(feet_x_new, start_feet_y)`; if `found` and `|start_feet_y − found.floor| ≤ 18`: `player.y = found.floor − player.height`; otherwise the lockout ends (`jump_lockout := 0`, the hero is airborne, y unchanged, `vy` kept).
+2. The last frozen tick: unchanged (no follow, no refusal; the airborne landing test runs with the new probe).
+3. Drop the "no ground probe" comment.
+
+**Known answers** (steep ramp 0xF0, 45°, rising to the **left**, feet (300, 524), `jump_lockout` after the launch tick 5, moving jump): Left + Jump held, vx −3.0 preset → feet y 521, 518, 515, 512 (follow), **512** (tick 5: x −3 more, surface 509, depth 3), then 507, 503, … ; vx 0 → depth 0 at every tick; flat foot with a run into the boundary: x at the end of the launch tick = **416.0**, vx = 0.0, then the lockout ticks keep x 416.0 (only `Left` keeps pressing: each lockout tick refuses again). Existing tests that jump from a slope with momentum change (list them when building); `solve` witnesses that rely on a jump carrying speed into a slope must be re-run (risk: medium — shorter jumps at slope feet, as in the original).
+
+**What stays open:** the original was **not observed** doing this (no recording; the `0x410F09` grounded branch in the lockout is read, not run) — if the original also sinks on short hops at speed (the 3-px tick), the maintainer will still see it; the recording to settle it is below.
+
+#### §2.47.d C — the tree-push pose [V by reading; tick-level behaviour not emulated]
+
+**The pointer.** `0x59F1FC` (the pushed object) is set by the contact routines (`0x413429`, `0x4138EA`, §2.40.c) and read by the hero's tick at **three** places: the movement-row choice (`0x40FC2D`: pointer ≠ 0 → row 8, the push row, §2.26.b), the resolution `0x411174`–`0x411394`, and the pose selector row 25 (`0x411CE8`: pointer ≠ 0 and state `0x200000` clear → `PUSH`). It is **cleared at one place only**, `0x41138A`: at the end of the resolution, **only if** the hero's `vx` (`0x59F24C`) is 0 **and** the object's `+0x4C` is 0 (`0x411374`–`0x41138A`) — otherwise it stays set for the next tick without any re-arming by the object (the contact routine is not needed again). The hero's x is also re-aligned to the object's edge each tick it is set against the object's edge (`0x4111E3`–`0x41125E`, read only).
+
+**Consequences** [derived from the reading]: (1) while the hero is moving into the trunk (`vx` ≠ 0 after the resolution) or the object is moving, the pointer **holds** and the selector keeps `0x416110(PUSH)` (set-if-different: the clip is not restarted, the pose advances at rate 64 = one pose per 4 ticks, 14 poses, 56 ticks a loop); (2) the pose drops to standing/walking only on a tick that ends with `vx` = 0 **and** `+0x4C` = 0 — the first tick the pushed object has stopped *and* the hero is stationary against it; (3) the sound `0x25` is every 32nd global tick (§2.46.d) whatever the pose.
+
+**What the engine does differently** [M, FL97 measured: "about 8 ticks armed, one tick with `0x200000` (`STA1`, vx := 0), one tick unarmed (`WALK`)"]: the contact is **recomputed each tick** from the box overlap (`support.pushed`), and the engine's push model zeroes `vx` on the tick of the first-contact division (§2.40.c); that tick has `vx` = 0 so the *engine* has no sticky pointer to hold the pose through it, and the next tick re-arms only after a walk step. Reading says the original holds the pointer through the `vx` = 0 tick **if the object's `+0x4C` ≠ 0** (a `Loose tree` being pushed moves; a `Falling tree` is a different handler) and clears it otherwise; the ≈ 24-tick crouch of `video_e0171f81247f.webm` (§2.46.d) then ends when the trunk stops moving or the hero's vx reaches 0 with the trunk still: the stand-up and the squat that the recording shows after it are state `0x200000` → `LND1` (§2.46.d [H]).
+
+**Q101 (c) closed as:** the crouch is not "24 ticks of an armed contact" but "a pointer that persists while `vx` ≠ 0 or `+0x4C` ≠ 0"; its length is the time the hero's pushed speed stays non-zero, which §2.40.c's model has as the first-contact ramp (`vx` grows 0.125 a tick to > 1.0). The equality of the two lengths is not measured.
+
+**Rule for the builder** (card FL102, `state.py` `_step_push`): hold a `pushed_object` reference on the player; set it when the box contact arms (as today); **clear it only at the end of the tick when `player.vx == 0.0` and the object's own speed (`+0x4C`, 0 for a standing `Loose tree`) is 0**; show `PUSH` while it is set and state `0x200000` is clear (as today); do not restart the clip while it is set. Known answers: a hero held Right into a standing `Loose tree` from 3 px away: the clip stays `PUSH` with pose = `⌊(ticks since the first armed tick) / 4⌋ mod 14` for as long as `vx` ≠ 0 after each tick's resolution; the tick after the first with `vx` = 0 and a stationary trunk: `STA1`. Risk: low (selector only).
+
+**Unverified:** the value of `+0x4C` for the trees (`0x429520`, `0x4292A0`) was not read in this card; the engine's per-tick `vx` trace for 0.2's trees #45/#53/#73 was not re-run; `video_982ba88a267f.webm` was identified but its pose per frame was **not** compared frame by frame (the maintainer's "switches to standing for a short time" is the engine's 10-tick cycle, FL97).
+
+#### §2.47.e Corrections to earlier sections
+
+1. **§2.41.g / Q94 (a)**: the blend path is no longer unobserved: the retail screenshot is the alpha path (§2.47.b); the draw order inside a depth bucket is first-queued-in-front (`WAV2` over `WAV3`, `WAV1` over `BACK`), not later-in-front.
+2. **§2.46.c** (steep foot): "the platform branch / the refusal only for grounded heroes" — the refusal also runs in the lockout's first N − 1 ticks (§2.47.c).
+3. **§2.46.d / Q101 (c)** and **§2.46.g card 2**: the push pose holds on the sticky pointer (§2.47.d).
+4. **§2.25.f / the pot burst "later = in front [H]"** (`file-formats.md`, rock chunks): the water's `WAV2`/`WAV3` shows the opposite within a bucket; the burst's rule is untested against that and stays `[H]`. Neighbour reported, not fixed.
+5. **The `state.py` comment** "no ground probe" in the lockout (§2.47.c) is wrong.
+
+#### §2.47.f Builder list (three cards, safest first; each ends with its known answers)
+
+1. **FL100 — water: alpha body, crest on top** (`engine/water.py`, `engine/render.py`; `tests/unit/test_water.py`). §2.47.b: remove `stipple`, blend `WAV3` per pixel with the formula; draw `BACK` then `WAV1`, `WAV3` then `WAV2`; known answers: (40, 80, 160) over (200, 100, 20) = (113, 89, 95); `fb` unchanged where `WAV3` has no pixel (row 48); a `WAV2` pixel over a `WAV3` pixel is opaque; 565 repack. Risk: low (a draw function). Falsifier: a second retail screenshot of the water over a bright background.
+2. **FL101 — slope: lockout follow and refusal** (`engine/state.py` `step_player`, `tests/unit/test_slopes.py`). §2.47.c. Known answers there. Risk: medium (changes jump trajectories at slope feet).
+3. **FL102 — push pose: sticky pointer** (`engine/state.py` `_step_push`, `engine/trees.py`; `tests/unit/test_push_pose.py`). §2.47.d. Risk: low; read `+0x4C` of `0x429520`/`0x4292A0` first.
+
+#### §2.47.g What stays open (Q102)
+
+(a) **B was not observed in the original**: record the original (`Lomax+`), standing on the long log of 0.2 (or any 45° run), Left + Jump held (moving jump uphill), and the same from the flat foot at a run, 10 s each. (b) The inputs of `video_bd1b…` are unknown; a recording with the input keys visible would pin the exact case. (c) The alpha 138 vs 144 fit is within noise; a flat-colour water screenshot would give the integer. (d) `0x46AA48` (`TEXTUREMAPBLEND` COPY vs MODULATE) was not traced; with COPY the vertex alpha would not apply and the 54 % would come from the texture alpha — the screenshot says translucent, so the MODULATE path (or texel alpha) is what ran. (e) The object `+0x4C` of the trees (§2.47.d). (f) The pot burst draw order (§2.47.e item 4).

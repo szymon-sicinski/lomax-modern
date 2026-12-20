@@ -1638,6 +1638,10 @@ class GameState:
         # stopped by ``section_end`` (music.py), so neither of its triggers applies to it.
         if finish_dissolving(self) or self.section_end:
             return False
+        if self.exit_run is None and not self.complete:
+            # FIX-X: a pit death's black-out (§2.22.b) reuses the counter, but a lost life neither
+            # stops nor fades the music (§2.34.i, Q79 b: the fade flag is set by the last life only).
+            return False
         return self.fade_eval != 0 or (self.complete and not self.has_next)
 
     def emit_sound(
