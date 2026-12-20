@@ -115,8 +115,8 @@ read the item index `p1 − 2` as the selection and named the held glide /
 high jump (selection 1, count `0x59F1E0`); the pickup writes the counter
 through the table `0x466848`, which is the count list rotated by three, so
 `p1` = 3 grants selection 4 and the glide is granted only by `p1` = 6
-(none in section 0). Which weapon the milestone must make usable (S0-17 /
-S0-20) is therefore a lead/maintainer decision (Q97 a). The earlier text of this plan said "`p1` = 3 and 5";
+(none in section 0). The lead retargeted S0-17 / S0-20 to selection 4 (the weapon the
+pot grants): §2.45, Q98. The earlier text of this plan said "`p1` = 3 and 5";
 `p1` = 5 (weapon 3) occurs only in planes 3–9 of `MEDIEVAL` (§2.25), **not in
 section 0**. 0.0 (shipped in 0.5.0) has no weapon pot, so its pots stay as
 documented. No other placement name in the three levels carries a weapon
@@ -128,7 +128,7 @@ S0-16 states it.
 |---|---|---|---|
 | Weapon **select screen** (the wheel, `0x430BA0`/`0x430C90`; input `0x0100`, Select = Space; sound `0x41`) | none (selection and counts exist; no input binding, no wheel) | §2.14.f (creation, stepping) → §2.43 (look, close, pause, sounds) | S0-15 spec → S0-18 build |
 | Weapon **icon pickup** (`0x42C4FF`, update `0x42CB60`/`0x42CB20`, ammo table `0x466848`, cap 99) and the HUD count | ignored (`pot_items` has `HELM` and `UP`); HUD draws icon and count | §2.14.f, §2.25, §2.37 → §2.44 | S0-16 spec → S0-19 build |
-| **Weapon 1: glide / high jump** (`0x41052A`, `0x410633`, `0x410B60`; `HELI` row) | none | §2.14.f, §2.17.b → §2.45 | S0-17 spec → S0-20 build |
+| **Weapon selection 4 `BUI1`: the bubble platform** (use `0x4108CA`–`0x410951`, spawner `0x428550`, update `0x428640`; retargeted from the glide by the lead, S0-16's finding) | none | §2.14.f, §2.9 → §2.45 | S0-17 spec → S0-20 build |
 
 Not modelled and **not needed by section 0**: weapons 0 (helicopter), 2
 (bomb), 3, 4 and 5 (`DREI` throw) — no placement in section 0 can grant them.
@@ -172,7 +172,7 @@ Modelled and tested **on L1 only**: `Beestjes`, `Ufos`, `Generator`,
 | Sound effects of new objects | none | every new family plays the sounds §2.39–§2.42 name; a sound with no [V] source is left silent and recorded as a question |
 | HUD | L1's HUD (§2.12.d/f) | as today, plus the weapon icon/count as the pickup changes them (§2.44); counters and weapon counts carry across sub-levels per §2.38/§2.44 |
 | Weapon select screen | none | opened, stepped, closed and drawn as §2.43 says, with the original's sounds (S0-15 → S0-18) |
-| Weapon sounds | none | the select step sound (`0x41`), the pickup sound and the glide/high-jump sound as §2.43–§2.45 name; one with no [V] source is left silent and recorded as a question |
+| Weapon sounds | none | the select step sound (`0x41`), the pickup sound, the use sound (`0x31`) and the bubble's pop (`0x36`) as §2.43–§2.45 name; one with no [V] source is left silent and recorded as a question |
 | Entry sequence | trapdoor entry on 0.0 | 0.0 as today; 0.1/0.2 as §2.38 says (walk-in at x = −100 after an `Exit`; the trapdoor sequence does **not** run again: S0-01 read it, `file-formats.md` §2.38.c; a `LET'S GO!` banner still appears after 10 ticks) |
 | Lorock text | L1 | the placed `Lorock`s of 0.1 (×1) and 0.2 (×2) use the same box; no new text work |
 
@@ -195,9 +195,9 @@ test where it is cheap and says "not proven" for the rest).
 - **A12\*** Each level runs 900 ticks headless, exit clean, frame time reported per level (`scripts/bench_play.py`).
 - **A13\*** The weapon **select screen** opens on the original's input, steps through the six selections with the original's sound, closes, and is drawn as §2.43 says at 320 and at the widescreen width; with it closed the output is unchanged.
 - **A14\*** The 0.2 pot with `p1` = 3 releases the weapon icon; touching it **sets** selection 4's count to 5 (§2.44.b/e), plays the pickup sound and shows the count in the HUD once that weapon is selected; the other pots are unchanged.
-- **A15\*** The weapon the 0.2 pot grants (selection 4, §2.44; S0-17 was written for the glide, selection 1: retarget, Q97 a) behaves as §2.45 with the weapon and is unchanged without it.
+- **A15\*** The weapon the 0.2 pot grants (selection 4, §2.44; S0-17 was retargeted from the glide to it) behaves as §2.45 says — gate, charge, hop, `BUI1` clip, bubble platform, pop — and the hero is unchanged without it.
 - **A16** Weapon counts and selection persist over death, `Exit` and game over as §2.44 says.
-- **A17\*** Every weapon clip (wheel, icon, glide poses) draws all layers of every pose through its own chunk's palette slot (asymmetric synthetic tests).
+- **A17\*** Every weapon clip (wheel, icon, `BUI1`/`BUI2`/`BOOM` poses) draws all layers of every pose through its own chunk's palette slot (asymmetric synthetic tests).
 
 ## 7. How the maintainer verifies
 
@@ -253,10 +253,10 @@ Claude (no fallback; at a plan limit the card parks).
 | S0-13 | t_14f750cd | builder | those three | — | **0.1/0.2 have nothing missing** |
 | S0-15 | t_c0e8804f | specialist, docs | weapon select screen (wheel) and its input | §2.43, Q96 | — |
 | S0-16 | t_6df7e029 | specialist, docs | weapon icon pickup, ammo, persistence, weapon HUD | §2.44, Q97 | — |
-| S0-17 | t_68de6fb6 | specialist, docs | weapon 1: held glide / high jump | §2.45, Q98 | — |
+| S0-17 | t_68de6fb6 | specialist, docs | weapon selection 4 `BUI1` (bubble platform) — retargeted from the glide | §2.45, Q98 | — |
 | S0-18 | t_75f262c1 | builder | the select screen | — | **the wheel opens in any level** |
 | S0-19 | t_70618460 | builder | pot weapon reward, pickup, count, persistence | — | **0.2's weapon pot gives its icon; HUD count** |
-| S0-20 | t_331ca65e | builder | weapon 1 glide / high jump | — | **the weapon works** |
+| S0-20 | t_331ca65e | builder | weapon selection 4 `BUI1` (bubble platform) | — | **the weapon works** |
 | S0-14 | t_06c2d03e | builder | per-level smoke, witness where cheap, census, checklist, README | — | the milestone |
 
 **Revision 1 order (weapons).** S0-14 is still the last card; its parents are
@@ -330,7 +330,7 @@ waits for the window; nothing is reassigned.
 | Plan limit stalls the chain | one shared Claude subscription | cards park, never reassign; pacing §10 |
 | Hand-play finds many defects | roadmap 50: 15 % rework | fix cards, debug-first, one per report; the chain does not wait for them |
 | The select screen is larger than a card (look, pause rule, input swallowing, widescreen anchor) | its behaviour is documented only in part (§2.14.f); the screen is the game's own art and the engine has no pause or modal-screen layer yet | S0-15 pins it from the instructions first; S0-18 ships the open/step/close slice and hands back `needs_input` for the rest; Q96 holds what stays unread |
-| Weapon 1 changes the hero jump, so a mistake breaks every jump | `0xA800` vs `0x9800` launch counter, the `SPIN` exclusion and the `HELI` row are read, the glide is not fully pinned | S0-20 is last before verification; synthetic tests prove the hero is unchanged without the weapon; L1 goldens byte-identical |
+| The weapon adds a hero launch and a platform, so a mistake breaks the jump or the platform pass | the gate, the hop, the 26-tick use period, the platform surface and the pop are pinned and emulated (§2.45); the hero tick was read, not run | S0-20 is last before verification; synthetic tests prove the hero is unchanged without the weapon; L1 goldens byte-identical |
 | Persistence (death, `Exit`, game over) of counts is guessed | §2.14.f lists the reset writers, not the per-level rebuild | S0-16 states it from the writers; S0-19 uses S0-02's carry-over code |
 | The `End of demo` stand-in is the wrong choice | the original goes to `MAP` | Q1/Q2 in §12; the stand-in is one function and cheap to swap |
 
