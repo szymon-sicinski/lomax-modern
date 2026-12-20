@@ -103,3 +103,40 @@ def test_death_before_the_revive_returns_to_the_start_and_keeps_the_music(
     assert state.player.y + state.player.height == floor
     assert [e for e in player.events if e[0] != "play"] == []  # never stopped
     assert len([e for e in player.events if e[0] == "play"]) == 1  # never restarted
+
+
+@pytest.mark.parametrize("sublevel", [1, 2])
+def test_direct_start_dies_back_to_the_walk_in_start_with_no_loop(sublevel: int) -> None:
+    """FIX-Y: ``play --section 0 --sublevel N`` enters like the Exit hand-over (no (x, Start-40))."""
+    from lomax_modern.engine.run import run_slice
+    from lomax_modern.engine.sequence import LevelCursor
+
+    table = read_section_table(Path(GAME_DIR) / "LOMAX.EXE")
+    resolved = resolve_level(table, 0, sublevel)
+    cursor = LevelCursor(table, 0, sublevel, lambda r: Path(GAME_DIR) / "WORLDS" / r.world_file)
+    seen: dict = {}
+
+    def script(tick, state):
+        seen["state"] = state
+        seen.setdefault("point", state.entry.respawn_point)
+        if tick == 250:  # a pit death before any Revive
+            state.player.y = float(state.level.plane.height_cells * 16 + 300)
+            state.player.on_ground, state.player.vy = False, 6.0
+        return Input()
+
+    run_slice(
+        GAME_DIR,
+        world_path=Path(GAME_DIR) / "WORLDS" / resolved.world_file,
+        playfield=resolved.playfield,
+        backdrop_planes=resolved.backdrop,
+        max_ticks=1200,
+        script=script,
+        entry=True,
+        cursor=cursor,
+        stop_on_end=False,
+    )
+    state = seen["state"]
+    _x, floor = seen["point"]
+    assert floor > state.level.spawn[1] - 40  # the 100-row probe found the floor, not the fallback
+    assert len(state.rebuilds) == 1 and state.lives == 2  # one death, no loop
+    assert state.player.on_ground and state.player.y + state.player.height == floor
