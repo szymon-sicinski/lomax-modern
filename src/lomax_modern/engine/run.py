@@ -50,7 +50,7 @@ from .render import Frame, backdrop_report, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
 from .seesaw import seesaw_report
-from .sequence import EXIT_RUN_TICKS, LevelCursor, build_next_state
+from .sequence import EXIT_RUN_TICKS, LevelCursor, begin_walk_in, build_next_state
 from .state import (
     POSE_PHASE,
     GameState,
@@ -566,6 +566,7 @@ def run_slice(
     view_w: int = 320,
     debug: DebugOptions = NO_DEBUG,
     cursor: LevelCursor | None = None,
+    walk_in: bool | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -622,6 +623,11 @@ def run_slice(
     played: an ``Exit`` with a next sub-level runs the 94-tick exit run and then swaps in the next
     sub-level (walk-in, carry-over, music) instead of ending the run.  The report describes the
     last level; each transition adds one line to ``events``.  ``None`` = a single level.
+    ``walk_in`` (FIX-Y) starts the level as the arrival by an ``Exit`` (§2.38.c: the walk-in from
+    x = -100, the 100-row floor probe) instead of the trapdoor entry: the original has no direct
+    start, a sub-level that is not the first is only ever arrived at.  ``None`` = when the
+    ``cursor`` is past sub-level 0.  The walk-in has no trapdoor hold, so ``skip_entry`` and a
+    witness's entry prefix do not apply to it.
     """
     script = script or default_script
     root = Path(game_dir)
@@ -637,9 +643,16 @@ def run_slice(
     level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
     if music is not None:
         music.build(level)
-    state = new_game_state(level, entry=entry, view_w=view_w)
+    if walk_in is None:
+        walk_in = cursor is not None and cursor.sublevel > 0
+    walk_in = walk_in and entry
+    state = new_game_state(level, entry=entry and not walk_in, view_w=view_w)
+    if walk_in:
+        begin_walk_in(state)  # the arrival by Exit, whatever the way in (FIX-Y)
     witness_note = ""
-    if state.entry is not None and skip_entry:
+    if walk_in:
+        pass
+    elif state.entry is not None and skip_entry:
         if script_mode == "entry":
             raise ValueError(
                 "the witness was recorded with the entry (mode entry); replay it without "

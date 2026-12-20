@@ -529,6 +529,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             max_ticks_from_script=from_script,
             text_box=resolve_text_box_style(None, args.textbox),
             debug=debug,
+            walk_in=resolved is not None and resolved.sublevel > 0,  # FIX-Y
         )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
