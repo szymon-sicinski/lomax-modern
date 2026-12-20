@@ -197,9 +197,9 @@ def test_placement_role_maps_the_fifteen_level_one_names() -> None:
 
 
 def test_role_prefixes_are_unique_and_described() -> None:
-    assert len(PLACEMENT_ROLES) == 20  # the 15 of level 1 plus Mega (S0-05), Loos and Fall (S0-07), Sees (S0-08), Fini (S0-10)
+    assert len(PLACEMENT_ROLES) == 21  # the 15 of level 1 plus Mega (S0-05), Loos and Fall (S0-07), Sees (S0-08), Fini (S0-10), Wate (S0-10b)
     assert len({name[:4] for name in _L1_ROLES}) == 15
-    assert set(PLACEMENT_ROLES) == {name[:4] for name in _L1_ROLES} | {"Mega", "Loos", "Fall", "Sees", "Fini"}
+    assert set(PLACEMENT_ROLES) == {name[:4] for name in _L1_ROLES} | {"Mega", "Loos", "Fall", "Sees", "Fini", "Wate"}
     assert placement_role("Mega Platform") == placement_role("Mega platform") == "mega"
     assert set(ROLE_DESCRIPTIONS) == set(PLACEMENT_ROLES)
 

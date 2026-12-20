@@ -41,8 +41,8 @@ RULES_LINE = (
     "lower tile floor, no velocity inheritance, no side push, no head bump; "
     "[H]: the object pass is not gated by pause / hero states 0x80, 0x4000000 (the engine has "
     "none); slope kind of the predicted feet is 0 and the slope term of §2.39.e rule 1 is not "
-    "implemented (Q92 d); the water refusal is not modelled (the engine has no hero water "
-    "state); one hero plane; the ledge teeter is suppressed on a platform (§2.33.c probe not "
+    "implemented (Q92 d); the water refusal (state 0x200, platform vy > 0) is S0-10b's; "
+    "one hero plane; the ledge teeter is suppressed on a platform (§2.33.c probe not "
     "wired); a rider is cleared on a rope, in a forced run and in the entry freeze; "
     "'lockout != 0' at claim time is the engine's jump_lockout > 1 while airborne; "
     "solid box / side contact [V §2.40.c, M]: 0x4131C0 (16-px reach, side by the adjusted x, "
@@ -171,7 +171,9 @@ def claim(
     # 12: reached
     if support.predicted < top:
         return False
-    # 13: water refusal not modelled [H]
+    # 13: water: refused while the hero is in state 0x200 and the platform moves down [V]
+    if getattr(player, "in_water", False) and platform.vy16 > 0:
+        return False
     support.best = top  # 14
     support.claimed = platform
     support.rider = platform

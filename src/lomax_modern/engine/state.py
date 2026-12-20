@@ -55,6 +55,7 @@ from .entities import (
     AIR_POSE4_MIN_VY,
     AIR_POSE5_MIN_VY,
     AIR_POSE6_MIN_VY,
+    BREATH_MAX,
     COINS_PER_LIFE,
     DIZZ_LOOPS,
     DIZZ_POSES,
@@ -255,6 +256,7 @@ from .trees import (
     new_loose_trees,
     restore_trees,
 )
+from .water import capture_water, new_water, restore_water, step_water
 
 #: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
 EmitSound = Callable[[int, int], None]
@@ -1147,6 +1149,7 @@ def step_player(
             player.on_pad = False  # a touchdown clears 0x400 (§2.15.g)
             if not was_grounded:
                 emit(SND_FALL1, 0)  # 0x410DE6: every touchdown, a pad landing too
+                player.breath = BREATH_MAX  # 0x410DF3 (§2.41.f): every landing
     _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
     _update_spin(
         player,
@@ -1424,6 +1427,7 @@ class GameState:
             inp = step_finish(self, inp)  # S0-10: the Finish lift's entity update (§2.38.e)
             if self.exit_run is not None:
                 inp = Input()  # the lock 0x52C52C (§2.38.b)
+            inp = step_water(self, inp)  # S0-10b: the Water's update, after the entities (§2.41)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
@@ -1681,8 +1685,13 @@ class GameState:
         at once), the 5-tick spawn-window exclusion, and the restart of the spawn phases.
         """
         ents = self.entities
+        water_rng = ents.water.rng.state if ents.water is not None else None
+        water_children = (
+            len(ents.water.splashes) + len(ents.water.bubbles) if ents.water is not None else 0
+        )
         cleared = (
-            len(ents.coins)
+            water_children
+            + len(ents.coins)
             + len(ents.lids)
             + len(ents.pot_items)
             + len(self.freed)
@@ -1700,6 +1709,10 @@ class GameState:
             setattr(ents, name, objects)
         for tree in ents.falling_trees:
             tree.fallen = tree.gnmy_index in fallen
+        if ents.water is not None and water_rng is not None:
+            ents.water.rng.state = water_rng  # the stream is not restarted by a rebuild [H]
+        self.player.breath, self.player.in_water = BREATH_MAX, False  # 0x40FA23, 0x40E418
+        self.player.water_lock, self.player.water_age = False, 0  # 0x59F174 (§2.41.f)
         for pot in ents.pots:
             pot.persist_bit = pot.gnmy_index in created
             if pot_withheld(self, pot):
@@ -1771,6 +1784,7 @@ class GameState:
         self.hurt_by = -1  # not a Henchlemming: the life-lost event carries no contact note
         player.vy = PIT_VY
         player.on_ground = False
+        player.in_water = False  # a death clears state 0x200 (0x412E9F, §2.41.f)
         player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
         player.knockback_vx = 0.0
 
@@ -1788,6 +1802,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "falling_trees": new_falling_trees(level),
         "seesaws": new_seesaws(level),
         "finishes": new_finishes(level),
+        "water": new_water(level),
         "moneybags": new_moneybags(level),
         "thieves": new_thieves(level),  # FL50
         "lorocks": new_lorocks(level),
@@ -2022,6 +2037,9 @@ class Snapshot:
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
     section_end: bool = False
+    #: S0-10b: the ``Water`` entity and the hero's breath / lock (:func:`water.capture_water`).
+    #: Default lets old saves load.
+    water: dict = field(default_factory=dict)
     #: FL19: per bag ``(state, x16, y16, vx16, vy16, angle, velocity, target, anim, bursts,
     #: released, rng, hit tick, landing ticks)``, per live coin ``(x16, y16, vx16, vy16, delay)``
     #: and the coin counter's sources.  Defaults let old saves load.
@@ -2157,6 +2175,7 @@ class Snapshot:
             "seesaws": [list(t) for t in self.seesaws],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
+            "water": self.water,
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
             "freed": [list(f) for f in self.freed],
@@ -2282,6 +2301,7 @@ class Snapshot:
             seesaws=tuple(tuple(t) for t in data.get("seesaws", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
+            water=data.get("water", {}),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
             freed=tuple(tuple(f) for f in data.get("freed", ())),
@@ -2401,6 +2421,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_trees(state),
         **capture_seesaws(state),
         **capture_finishes(state),
+        **capture_water(state),
         **capture_moneybags(state),
         **capture_critters(state),
         **capture_freed(state),
@@ -2505,6 +2526,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_trees(state, snapshot)
     restore_seesaws(state, snapshot)
     restore_finishes(state, snapshot)
+    restore_water(state, snapshot)
     restore_support(state, snapshot.support)
     restore_moneybags(state, snapshot)
     restore_critters(state, snapshot)

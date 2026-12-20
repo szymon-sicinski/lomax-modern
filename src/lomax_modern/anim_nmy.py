@@ -346,6 +346,7 @@ PLACEMENT_ROLES: dict[str, str] = {
     "Mone": "moneybag",
     "Exit": "exit",
     "Fini": "finish",
+    "Wate": "water",
     "Loro": "npc",
     "Musi": "music",
     "Para": "parallax",
@@ -372,6 +373,7 @@ ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Mone": ("hanging coin bag", "[V]; burst count [H]"),
     "Exit": ("level end", "[V]"),
     "Fini": ("trapdoor lift that ends the section", "[V]; wake window, bob, pose phase [H]; sparkles, bonus look, BONUS not modelled (§2.38.e)"),
+    "Wate": ("the water level: wave layers, the hero's breath", "[V]; blend path, bubble and splash details [H] (§2.41)"),
     "Loro": ("talking NPC", "[V]"),
     "Musi": ("music cue", "[V]"),
     "Para": ("foreground backdrop layer", "[V]"),
@@ -630,8 +632,8 @@ def format_anim_nmy_report(report: AnimNmyReport) -> str:
     for w in report.worlds:
         lines.append(
             f"{w['name']:<12}{w['anim_chunks']:>8}{w['anim_clean']:>8}"
-            f"{str(w['nmy_records'] or '-'):>10}"
-            f"{str(int(w['nmy_clean'])):>8}"
+            f"{w['nmy_records'] or '-'!s:>10}"
+            f"{int(w['nmy_clean'])!s:>8}"
         )
     return "\n".join(lines)
 
