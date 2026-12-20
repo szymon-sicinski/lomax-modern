@@ -288,6 +288,9 @@ TUMB_BOX = (-12, -41, 12, -9)  # [M] §2.14.g, around the feet; not mirrored
 #: (38 ticks) ending on the wrap.  §2.33.c [V]: probe offset x +- 7, drop > 10 px is a
 #: ledge, object-platform box inset 8.
 EDGE_RATE = 68
+#: FL97 PUSH clip (§2.46.d [M]): 14 poses at rate 64 (4 ticks a pose).
+PUSH_RATE = 64
+PUSH_POSES = 14
 EDGE_POSES = 10
 LEDGE_PROBE_DX = 7
 LEDGE_DROP_PX = 10
@@ -398,6 +401,10 @@ class Player:
     jump_hold: int = JUMP_HOLD_RELEASED  # 0x59E94C, raw 16.16 hold-to-rise counter
     landing_counter: int = 0  # 0x59F1CC, ticks of LND1 still to draw
     lnd1_shown: bool = False  # set by step_player when this tick's ground branch drew LND1
+    #: FL97 (§2.46.d): this tick showed ``PUSH`` (a tree's solid box armed, state 0x200000
+    #: clear) and the clip's 1/256-pose position (rate 64, 14 poses = 3584).
+    push_shown: bool = False
+    push_phase: int = 0
     air_clip_tag: str = ""  # the air clip set last tick (actor+0x08's role in the air branch)
     air_frame: int = 0  # its pose index
     air_phase: int = 0  # its 1/256-pose position (rate 64/68 while it runs)

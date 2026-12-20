@@ -60,8 +60,9 @@ RULES_LINE = (
     "counter 10 only if the persistent 'fallen' bit was clear, LINK / RECH claim_box with the "
     "clamp-80 callback; the bit survives a death and a despawn; "
     "[H]: the wake phase (tick % 4 == field spawns, tick % 3 == field despawns) and the "
-    "object pass has no pause gate (as the Mega platform); the shake effect (§2.11.f step 7) "
-    "is not implemented, only the counter; the PUSH row and sound 0x25 are not modelled; the "
+    "object pass has no pause gate (as the Mega platform); the shake effect (§2.46.d) is "
+    "GameState._step_shake / render.shaken_camera (FL97; the rand stream is [H]); the PUSH "
+    "pose and sound 0x25 are GameState._step_push (FL97); the "
     "rotated draw: pivot = the placement point, sign (positive = counter-clockwise on "
     "screen), nearest-neighbour sampling (Q93 b; engine.rotate); the hero's resolution order "
     "(platforms.RULES_LINE)"
@@ -434,6 +435,7 @@ def capture_trees(state: GameState) -> dict:
             for t in ents.falling_trees
         ),
         "shake": state.shake,
+        "shake_y": state.shake_y,
     }
 
 
@@ -442,6 +444,7 @@ def restore_trees(state: GameState, snapshot: Snapshot) -> None:
     ents.loose_trees = new_loose_trees(state.level)
     ents.falling_trees = new_falling_trees(state.level)
     state.shake = snapshot.shake
+    state.shake_y = snapshot.shake_y
     if len(snapshot.loose_trees) == len(ents.loose_trees):
         for t, d in zip(ents.loose_trees, snapshot.loose_trees):
             t.spawned, t.s, t.t8c, t.rides = bool(d[0]), d[1], d[2], d[3]

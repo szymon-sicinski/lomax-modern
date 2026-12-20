@@ -126,6 +126,11 @@ PLAYER_PAD_RISE_ANIM = "JPAD"
 #: The ledge teeter (FL56, §2.33, selector row 27).
 PLAYER_EDGE_ANIM = "EDGE"
 
+#: The tree-push clip (FL97, §2.46.d, selector row 25): 14 poses, rate 64.  Not in
+#: :data:`PLAYER_CLIP_TAGS` (that tuple fixes the slice report's clip counts); it is
+#: loaded beside the table by :func:`load_level`.
+PLAYER_PUSH_ANIM = "PUSH"
+
 #: The clip tags the player's table carries, in table order (the report prints
 #: clips in this order): the ground clips (including ``DUCK``), the landing clip
 #: and the four air clips (``docs/file-formats.md`` §2.6.2 a).  The table is
@@ -2147,6 +2152,10 @@ def load_level(
     water_art = resolve_water_art(world, gnmy)
     vissekop_art = resolve_vissekop_art(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
+    clips = {
+        **clips,
+        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM,)),
+    }
     if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
         clips = {
             **clips,
