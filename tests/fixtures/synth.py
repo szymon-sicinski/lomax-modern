@@ -434,7 +434,10 @@ def backdrop_world(
             ("HEAD", head_payload(w * 2, h * 2, endian=">", palettes=backdrop_palettes())),
             ("TTAB", ttab_payload(ttab)),
             ("MAP", map_payload(w * 2, h * 2, cells=map_cells)),
-            ("GNMY", gnmy_entries_payload(plane.get("gnmy", ()))),
+            (
+                "GNMY",
+                gnmy_entries_payload(plane.get("gnmy", ()), trailer=plane.get("gnmy_trailer", 2)),
+            ),
         ]
     chunks += [("MACR", b"\0" * 8), ("PAGE", b"\0" * 8), ("CELL", cell_payload(cells))]
     chunks += [("ANIM", payload) for payload in sprites]

@@ -63,6 +63,7 @@ from .level import CELL_PX, PLAYER_WATER_ANIM, Level
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
+from .parallax_fg import draw_parallax_layers
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
@@ -894,7 +895,7 @@ def backdrop_report(level: Level) -> str:
         "backdrop: palette set = playfield HEAD (original's mask A not threaded "
         "through; equals it in L1) [H]"
     )
-    lines.append("backdrop: not drawn: playfield Parallax [H]")
+    lines.append("backdrop: playfield Parallax is drawn in front of the hero (S0-13, §2.42.g)")
     return "\n".join(lines)
 
 
@@ -1120,6 +1121,7 @@ def render_tiles(
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
+    draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
