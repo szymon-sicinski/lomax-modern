@@ -182,6 +182,7 @@ JUMP_HOLD_STEP = 0x800
 JUMP_HOLD_RELEASED = -1
 #: 16.16 fixed point -> pixels per tick.
 JUMP_HOLD_SCALE = 1.0 / 65536
+BREATH_MAX = 120  # [V] §2.41.f: 0x410DF3 (landing) and 0x40FA23 (level build)
 
 #: ``DUCK``'s own clip rate in 1/256 poses per tick: 65, one pose every ~3.94
 #: ticks (§2.6.2 a row 23, [V]).  *When* the clip is selected is [H]: this
@@ -388,6 +389,12 @@ class Player:
     anim_phase: int = 0
     jump_straight: bool = False  # state bit 0x2; straight == JMP1/FLO1
     jump_lockout: int = 0  # 0x59E764, ticks of the time-driven jump clip still to draw
+    #: S0-10b (§2.41.f): state bit 0x200 (the water state), the breath counter ``0x59E95C``
+    #: (120 at a level build and at every landing) and the permanent input lock ``0x59F174``.
+    in_water: bool = False
+    breath: int = BREATH_MAX
+    water_lock: bool = False
+    water_age: int = 0  # ticks in state 0x200: the DROW pose step [H]
     jump_hold: int = JUMP_HOLD_RELEASED  # 0x59E94C, raw 16.16 hold-to-rise counter
     landing_counter: int = 0  # 0x59F1CC, ticks of LND1 still to draw
     lnd1_shown: bool = False  # set by step_player when this tick's ground branch drew LND1
@@ -601,6 +608,8 @@ class Entities:
     seesaws: list = field(default_factory=list)
     #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
     finishes: list = field(default_factory=list)
+    #: S0-10b: the level's ``Water`` (§2.41); ``None`` = no water, the surface is 20000.
+    water: object = None
     #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
     moneybags: list = field(default_factory=list)
     #: FL50: one per ``Thief`` placement (§2.30); typed in thief.py.

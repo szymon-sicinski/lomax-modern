@@ -63,6 +63,7 @@ from .state import (
 )
 from .thief import thief_report
 from .trees import trees_report
+from .water import water_report
 
 #: A script turns the current tick and state into one tick of input.
 InputScript = Callable[[int, GameState], Input]
@@ -257,6 +258,8 @@ class SliceReport:
     seesaws: str = ""
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
+    #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
+    water: str = ""
     #: FL29: the ``critters:`` line and its rules line (:mod:`lomax_modern.engine.critters`).
     critters: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
@@ -423,6 +426,8 @@ class SliceReport:
             lines.append(self.seesaws)
         if self.finish:
             lines.append(self.finish)
+        if self.water:
+            lines.append(self.water)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
         if self.thief:
@@ -808,6 +813,7 @@ def run_slice(
         trees=trees_report(state),
         seesaws=seesaw_report(state),
         finish=finish_report(state),
+        water=water_report(state),
         critters=critters_report(state),
         lorock=lorocks_report(state, text_box),
         entry=entry_report(state),

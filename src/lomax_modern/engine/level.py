@@ -94,6 +94,9 @@ PLAYER_DIZZY_ANIM = "DIZZ"
 PLAYER_HURT_ANIM = "OUCH"
 PLAYER_DEATH_ANIM = "OHNO"
 
+#: Selector row 6 (§2.41.f): the hero in the water state ``0x200``.
+PLAYER_WATER_ANIM = "DROW"
+
 #: The hero's spin attack clip (FL15b, §2.14.c): 8 poses, rate forced to 128.
 PLAYER_SPIN_ANIM = "SPIN"
 
@@ -477,6 +480,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Star": "hero entry point; its Trapdoor record (MAIN) is drawn by the entry sequence "
     "(FL30, §2.20) from tick 136 [V]",
     "Fini": "the lift's open trapdoor is drawn by engine.finish (S0-10, §2.38.e) [V]",
+    "Wate": "the water layers are drawn by engine.water (S0-10b, §2.41.g) [V]",
     "Para": "drawn as a layer, not a sprite; playfield Parallax not drawn yet [H]",
 }
 
@@ -826,6 +830,31 @@ def resolve_tree_art(
         if not layers:
             continue
         out[index] = TreeArt({tag: a.box for tag, a in anims.items()}, layers)
+    return out
+
+
+#: The ``Water`` record's clips (§2.41.b) the engine draws.
+WATER_CLIPS = ("WAV1", "WAV2", "WAV3", "BACK", "SPL2", "SPLA", "BUBL")
+
+
+def resolve_water_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[str, SpriteClip]:
+    """The ``Water`` record's clips by tag (S0-10b); a clip that does not resolve is left out
+    (nothing is invented), and a level without a ``Water`` placement has none."""
+    entry = next((e for e in entries if placement_role(e.name) == "water"), None)
+    if entry is None:
+        return {}
+    record = _record_of(_records_for(world), entry)
+    if record is None:
+        return {}
+    sprites = anim_clip.sprite_map(world)
+    out: dict[str, SpriteClip] = {}
+    for tag in WATER_CLIPS:
+        anim = next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
+        clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+        if clip is not None:
+            out[tag] = clip
     return out
 
 
@@ -1533,6 +1562,10 @@ class Level:
     #: S0-07: ``Loose tree`` / ``Falling tree`` placement index -> :class:`TreeArt` (empty when
     #: none resolves).
     tree_art: dict[int, TreeArt] = field(default_factory=dict)
+    #: S0-10b: the ``Water`` record's clips by tag (``WAV1``, ``WAV2``, ``WAV3``, ``BACK``,
+    #: ``SPL2``, ``SPLA``, ``BUBL``), each pose layer with its own chunk's palette slot;
+    #: empty when the level has no ``Water`` placement or the record does not resolve.
+    water_art: dict[str, SpriteClip] = field(default_factory=dict)
     #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
     #: without a sibling ``LOMAX.EXE``.  Never written or cached.
     sine_table: tuple[int, ...] | None = None
@@ -1967,7 +2000,13 @@ def load_level(
     revive_poses = resolve_revive_poses(world, gnmy)
     mega_art = resolve_mega_art(world, gnmy)
     tree_art = resolve_tree_art(world, gnmy)
+    water_art = resolve_water_art(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
+    if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
+        clips = {
+            **clips,
+            **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_WATER_ANIM,)),
+        }
     cset_font, puff_clip = load_text_box_clips(source.parent / "MAIN.WLD")
     stand_poses = clips.get(PLAYER_STAND_ANIM, ())
 
@@ -1990,6 +2029,7 @@ def load_level(
         pad_poses=pad_poses,
         mega_art=mega_art,
         tree_art=tree_art,
+        water_art=water_art,
         sine_table=_load_sine_table(source) if mega_art else None,
         revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),

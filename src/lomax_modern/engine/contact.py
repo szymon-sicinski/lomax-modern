@@ -171,12 +171,13 @@ def step_contact(state: GameState) -> None:
             state.helmet_flying = False  # the projectile is released, the helmet is lost
             state.projectile = None
             state.hurt_timer = HELMET_HURT_TIMER
-            player.vy = HELMET_VY
+            if not player.in_water:  # 0x412F0F-0x412F23: no -5.0 hop and no knockback in 0x200
+                player.vy = HELMET_VY
             player.on_ground = False
             player.jump_straight = True  # [V] 0x412F05: state |= 0x3, touchdown arms LND1 (§2.27)
             player.hurt_clip, player.hurt_phase = HURT_CLIP_HELMET, 0
             state.hurt_log.append([state.tick_count, None, None])
-            player.knockback_vx = _knockback(player, feet[0], e)
+            player.knockback_vx = 0.0 if player.in_water else _knockback(player, feet[0], e)
             effect = EFFECT_HELMET
         else:
             state.emit_sound(SND_OHNO, (e.x, e.y))  # 0x412ECC, E = the toucher
@@ -187,6 +188,7 @@ def step_contact(state: GameState) -> None:
             state.hurt_by = e.index
             player.vy = DEATH_VY
             player.on_ground = False
+            player.in_water = False  # 0x412E9F: a hurt without helmet clears state 0x200
             player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
             player.knockback_vx = _knockback(player, feet[0], e)
             effect = EFFECT_DEATH

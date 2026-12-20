@@ -59,7 +59,7 @@ from .entry import (
 from .finish import draw_finish_banner, draw_finish_lifts, hero_clip_top
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
-from .level import CELL_PX, Level
+from .level import CELL_PX, PLAYER_WATER_ANIM, Level
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
@@ -71,6 +71,12 @@ from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
+from .water import (
+    DROW_POSE_TICKS,
+    draw_water_back,
+    draw_water_children,
+    draw_water_front,
+)
 
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
 VIEWPORT_WIDTH = 320
@@ -915,6 +921,7 @@ def render_tiles(
         # Backdrop planes (and their sky) go under the playfield, back to front.
         birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
         backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
+    draw_water_back(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV1 + BACK, depth 134
     cx0 = max(0, cam_x // CELL_PX)
     cy0 = max(0, cam_y // CELL_PX)
     cx1 = min(plane.width_cells - 1, (cam_x + vw - 1) // CELL_PX)
@@ -986,6 +993,7 @@ def render_tiles(
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
+    draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
     draw_helmet(fb, level, state.projectile, sprite_palette, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
@@ -995,6 +1003,10 @@ def render_tiles(
     # lives here, so AN4's air states / AN5's duck / AN6's idle change the
     # selector, not this function.
     tag, pose_index = select_clip(state.player)
+    if state.player.in_water:  # S0-10b: selector row 6, ``DROW``; absent clip = current pose [H]
+        drown = level.clip_pose(PLAYER_WATER_ANIM, state.player.water_age // DROW_POSE_TICKS)
+        if drown is not None:
+            tag, pose_index = PLAYER_WATER_ANIM, state.player.water_age // DROW_POSE_TICKS
     pose = level.clip_pose(tag, pose_index)
     # FL30 (§2.20.b): the hero's top clip, a world y line; rows above it are not drawn.
     clip_top = state.entry.hero_clip_top if state.entry is not None else None
@@ -1074,6 +1086,8 @@ def render_tiles(
     draw_clinging_thieves(fb, level, state, palettes, origin, cam_x, cam_y)
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
+    draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
+    draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
     draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)
