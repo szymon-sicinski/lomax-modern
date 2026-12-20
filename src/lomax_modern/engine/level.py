@@ -114,6 +114,12 @@ PLAYER_CLIMB_START_ANIM = "CLI2"
 PLAYER_CLIMB_HANG_ANIM = "CLI3"
 PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 
+#: Clips looked up **per pose** (one entry per ``0x80``-closed keyframe run, in play order,
+#: FL94 §2.46.e) instead of one sprite per distinct ``step``: ``CLI3`` is 32 poses on 7 steps,
+#: ``CLI4`` plays 3, 2, 1.  The other flattened clips (``STA1``, ``STA2``, ``WAHL``, ``THR1``-
+#: ``THR3``, ``OHNO``) have no pose list in §2.46 and stay on the per-step table [H].
+RUN_POSE_CLIPS = (PLAYER_CLIMB_HANG_ANIM, PLAYER_CLIMB_SETTLE_ANIM)
+
 #: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
 PLAYER_PAD_RISE_ANIM = "JPAD"
 
@@ -187,6 +193,13 @@ def load_clip_table(
         return {}
     table: dict[str, tuple[anim_clip.BodyPose, ...]] = {}
     for tag in clip_tags:
+        if tag in RUN_POSE_CLIPS:
+            runs = anim_clip.resolve_run_poses(
+                world, record_name=PLAYER_NMY_NAME, clip_tag=tag
+            )
+            if runs:
+                table[tag] = tuple(run.body for run in runs)
+                continue
         poses = anim_clip.resolve_body_poses(
             world, record_name=PLAYER_NMY_NAME, clip_tag=tag
         )
@@ -215,12 +228,51 @@ def load_overlay_table(
         return {}
     table: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = {}
     for tag, poses in clips.items():
+        runs = _run_poses(world, tag, poses)
+        if runs:
+            if any(run.helmet for run in runs):
+                table[tag] = tuple(run.helmet for run in runs)
+            continue
         layers = anim_clip.resolve_overlay_layers(
             world, record_name=PLAYER_NMY_NAME, clip_tag=tag
         )
         per_pose = tuple(layers.get(pose.step, ()) for pose in poses)
         if any(per_pose):
             table[tag] = per_pose
+    return table
+
+
+def _run_poses(
+    world: wld.World, tag: str, poses: tuple[anim_clip.BodyPose, ...]
+) -> tuple[anim_clip.RunPose, ...]:
+    """The per-pose runs of a :data:`RUN_POSE_CLIPS` tag whose table is per-pose, else ``()``."""
+    if tag not in RUN_POSE_CLIPS:
+        return ()
+    runs = anim_clip.resolve_run_poses(world, record_name=PLAYER_NMY_NAME, clip_tag=tag)
+    return runs if len(runs) == len(poses) else ()
+
+
+def load_extra_table(
+    main_world_path: str | Path,
+    clips: dict[str, tuple[anim_clip.BodyPose, ...]],
+) -> dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]]:
+    """The always-drawn extra (slot 0) layers of the per-pose clips, pose for pose.
+
+    ``CLI3``'s blink (§2.46.e): entry ``i`` of a tag belongs to ``clips[tag][i]``; a tag with no
+    extra layer at all is absent.  Missing or unparsable file -> ``{}``.
+    """
+    source = Path(main_world_path)
+    if not source.is_file():
+        return {}
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return {}
+    table: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = {}
+    for tag, poses in clips.items():
+        runs = _run_poses(world, tag, poses)
+        if any(run.extras for run in runs):
+            table[tag] = tuple(run.extras for run in runs)
     return table
 
 
@@ -1593,6 +1645,11 @@ class Level:
     overlays: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = field(
         default_factory=dict
     )
+    #: FL94: the always-drawn extra layers (``CLI3``'s blink) parallel to ``clips``
+    #: (:func:`load_extra_table`), each through its own chunk's palette slot.
+    extras: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = field(
+        default_factory=dict
+    )
     #: ``(clips, doubled poses, doubled by step)`` for :func:`helmet_overlay_line`.
     overlay_counts: tuple[int, int, int] = (0, 0, 0)
     #: Backdrop planes requested from :func:`load_level`, decoded only.
@@ -1689,6 +1746,15 @@ class Level:
     ) -> tuple[anim_clip.OverlayLayer, ...]:
         """The overlay layers of :meth:`clip_pose`'s pose; ``()`` if none."""
         poses = self.overlays.get(tag, ())
+        if not poses:
+            return ()
+        return poses[pose_index % len(poses)]
+
+    def clip_extras(
+        self, tag: str, pose_index: int
+    ) -> tuple[anim_clip.OverlayLayer, ...]:
+        """The extra slot-0 layers (the blink) of :meth:`clip_pose`'s pose; ``()`` if none."""
+        poses = self.extras.get(tag, ())
         if not poses:
             return ()
         return poses[pose_index % len(poses)]
@@ -2072,6 +2138,7 @@ def load_level(
         player_sprite=stand_poses[0].pixels if stand_poses else None,
         clips=clips,
         overlays=load_overlay_table(source.parent / "MAIN.WLD", clips),
+        extras=load_extra_table(source.parent / "MAIN.WLD", clips),
         overlay_counts=load_overlay_counts(source.parent / "MAIN.WLD"),
         backdrops=tuple(backdrops),
         placed_sprites=placed,
