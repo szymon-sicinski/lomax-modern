@@ -41,10 +41,7 @@ CENSUS = Path(__file__).resolve().parents[2] / "docs" / "research" / "data" / "f
 S0_MISSING = {
     "0.0": set(),
     "0.1": {"Ballon", "Foreground"},
-    "0.2": {
-        "Foreground",
-        "Vissekop",
-    },
+    "0.2": {"Foreground"},  # S0-11 built Vissekop
 }
 
 
