@@ -71,6 +71,7 @@ from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, select_clip
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
+from .vissekop import draw_vissekops
 from .water import (
     DROW_POSE_TICKS,
     draw_water_back,
@@ -1007,6 +1008,7 @@ def render_tiles(
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
+    draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
     draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
@@ -1104,6 +1106,7 @@ def render_tiles(
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
+    draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
