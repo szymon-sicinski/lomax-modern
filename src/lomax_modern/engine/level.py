@@ -481,6 +481,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "(FL30, §2.20) from tick 136 [V]",
     "Fini": "the lift's open trapdoor is drawn by engine.finish (S0-10, §2.38.e) [V]",
     "Wate": "the water layers are drawn by engine.water (S0-10b, §2.41.g) [V]",
+    "Viss": "the swimming platform is drawn by engine.vissekop (S0-11, §2.41.i) [V]",
     "Para": "drawn as a layer, not a sprite; playfield Parallax not drawn yet [H]",
 }
 
@@ -856,6 +857,52 @@ def resolve_water_art(
         if clip is not None:
             out[tag] = clip
     return out
+
+
+@dataclass(frozen=True)
+class VissekopArt:
+    """What the ``Vissekop`` draws and claims with (§2.41.i, resolved at load): the ``VIS``
+    clip's box, its poses (every layer through its own chunk's slot) and the two children's
+    clips (``BUB`` of the fish's own record, ``SPL4`` of the ``Water`` record); a child clip
+    that does not resolve is ``None`` (nothing is invented, the child is simply not drawn)."""
+
+    box: tuple[int, int, int, int]
+    vis: SpriteClip
+    bub: SpriteClip | None = None
+    spl4: SpriteClip | None = None
+
+
+def resolve_vissekop_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> VissekopArt | None:
+    """The :class:`VissekopArt` of the level (S0-11), or ``None`` without a ``Vissekop``
+    placement or when its ``VIS`` clip, box or pixels do not resolve (no fish is made)."""
+    entry = next((e for e in entries if placement_role(e.name) == "vissekop"), None)
+    if entry is None:
+        return None
+    records = _records_for(world)
+    record = _record_of(records, entry)
+    if record is None:
+        return None
+    sprites = anim_clip.sprite_map(world)
+
+    def clip(rec, tag: str):
+        anim = next((a for a in rec.anims if anim_tag_name(a.tag).strip() == tag), None)
+        if anim is not None:  # a step-0 keyframe is an attachment point, not drawn (§2.6.2 d)
+            anim = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
+        return anim, _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+
+    vis_anim, vis = clip(record, "VIS")
+    if vis is None or vis_anim is None:
+        return None
+    water = next((e for e in entries if placement_role(e.name) == "water"), None)
+    water_record = _record_of(records, water) if water is not None else None
+    return VissekopArt(
+        vis_anim.box,
+        vis,
+        clip(record, "BUB")[1],
+        clip(water_record, "SPL4")[1] if water_record is not None else None,
+    )
 
 
 #: ``PAD`` has nine poses (FL18, §2.15.f, [M]).
@@ -1566,6 +1613,8 @@ class Level:
     #: ``SPL2``, ``SPLA``, ``BUBL``), each pose layer with its own chunk's palette slot;
     #: empty when the level has no ``Water`` placement or the record does not resolve.
     water_art: dict[str, SpriteClip] = field(default_factory=dict)
+    #: S0-11: the ``Vissekop`` clips and box (§2.41.i); ``None`` = no fish.
+    vissekop_art: VissekopArt | None = None
     #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
     #: without a sibling ``LOMAX.EXE``.  Never written or cached.
     sine_table: tuple[int, ...] | None = None
@@ -2001,6 +2050,7 @@ def load_level(
     mega_art = resolve_mega_art(world, gnmy)
     tree_art = resolve_tree_art(world, gnmy)
     water_art = resolve_water_art(world, gnmy)
+    vissekop_art = resolve_vissekop_art(world, gnmy)
     clips = load_clip_table(source.parent / "MAIN.WLD")
     if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
         clips = {
@@ -2030,6 +2080,7 @@ def load_level(
         mega_art=mega_art,
         tree_art=tree_art,
         water_art=water_art,
+        vissekop_art=vissekop_art,
         sine_table=_load_sine_table(source) if mega_art else None,
         revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),

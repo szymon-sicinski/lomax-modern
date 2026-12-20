@@ -97,6 +97,7 @@ def sound_record(sound_id: int) -> SoundRecord:
 
 
 # Named ids used by the engine's emit sites (§2.21.e).
+SND_BOUNCE2 = 0x01  # [V] §2.41.i: the fish's trigger, positional
 SND_BOUNCE3 = 0x02
 SND_1UP = 0x03
 SND_COINBNCE = 0x04

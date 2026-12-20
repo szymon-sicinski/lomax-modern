@@ -8,7 +8,7 @@ runs down, a held Jump bounces the hero out once and a drowned hero sinks until 
 pit rule (§2.10.d) takes the life.  It draws three layers across the whole view (§2.41.g).
 
 Grades: [V] = an instruction carries it (§2.41), [H] = a guess, named in :data:`RULES_LINE`.
-Not built: ``Vissekop``/``SPL4``/``BUB `` (S0-11), the ``+0x11C`` second crest pair.
+Not built: the ``+0x11C`` second crest pair (``Vissekop``/``SPL4``/``BUB `` are S0-11's, :mod:`vissekop`).
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ RULES_LINE = (
     "0x59F174 does not make the hero hurt-immune, the hero's own jump in state 0x200 is not "
     "built (Water's branch covers it), the drowning death is the engine's pit rule "
     "(feet - view top > 300, §2.10.d), not the water branch at 270 (§2.41.f); "
-    "not built: Vissekop, SPL4, BUB , the +0x11C crest pair"
+    "not built: the +0x11C crest pair (Vissekop, SPL4 and BUB are engine.vissekop)"
 )
 
 
