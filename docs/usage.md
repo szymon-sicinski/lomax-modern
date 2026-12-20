@@ -337,6 +337,18 @@ config is still read and ignored (scanlines are `play --scanlines` only). It wri
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
 
+#### Start at
+
+The **Start at** list shows every level of the chosen game folder, read from its
+`LOMAX.EXE`, as section.level and world (for example `0.1  MEDIEVAL`). Levels of the
+first world (sections 0 to 5) are the ones the game models; the others are listed too
+and marked "not modelled yet". Until a usable game folder is set the list offers only
+`0.0`. The choice is saved as `level` (`[section, level]`, default `[0, 0]`)
+and passed to `play --section N --sublevel M` in both the modern and the authentic
+profile; the game then carries on from that level to the next as usual. Starting at 0.1
+or 0.2 enters the level the same way as arriving from the previous one, and the debug
+options still apply. `lomax-modern launcher --report` prints a `Start:` line.
+
 #### Where it looks for the game folder
 
 It takes the first of these that exists and has `WORLDS/` (and `SFX/` for sound):
