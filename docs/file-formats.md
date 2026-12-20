@@ -665,8 +665,9 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 **Not drawn on the player [V call site, H owner].** `PLOP` (`0x422054`,
 `0x42FFD0`), `HEL2`/`HEL6` (`0x42ED51`, `0x42ECD5`), `PLO2` (`0x428703`),
 `BUI2` (`0x4285AD`) and `BOOM` (`0x41B084`, `0x41FC98`, …) are set on another
-actor (`esi`/`edi`/`eax`, not `0x59F200`) — a separate splash/rotor/debris actor
-that uses the `Hero` record is the likely reading [H]; for `PLOP` at `0x42FFD0` it is
+actor (`esi`/`edi`/`eax`, not `0x59F200`) — for `BUI2` that actor is the **bubble platform** made by
+`0x428550` (§2.45.e, [V], S0-17); for `BOOM` a debris actor that uses the `Hero` record is
+the likely reading [H] (the bubble's pop is one such, §2.45.h); for `PLOP` at `0x42FFD0` it is
 [V]: the death burst's child entity (§2.22.c). `HEL3` (`0x42F18C`) and
 `HEL7` (`0x42EE48`) are pushed as immediates whose consumer was not traced [H].
 All 47 `Hero` tags are accounted for: 39 in the table's rows, 8 here.
@@ -2956,10 +2957,11 @@ Update `0x42F660` per tick [V]:
   `+0x70`, else sets it (`0x41050F`–`0x410523`); `+0x70` is a draw-layer
   mask whose meaning is [H] ("helmet layer shown" is the reading).
 - **Weapon counts / selection.** The six counts are the u16 words of
-  `0x466830` (§2.12.c); what a pot's `p1` 2–7 grants (the counter is the **rotated** table `0x466848`, so `p1` = 3 grants selection 4, not 1), the ammo (10, 5, 10, 5, 5, 5 by item index, **set** not added), the pickup, the hover and the HUD are §2.44 (S0-16). The weapon mask (default `0x0080`) newly pressed,
-  helmet worn, uses the selected weapon if its count ≠ 0: selection 5 →
+  `0x466830` (§2.12.c); what a pot's `p1` 2–7 grants (the counter is the **rotated** table `0x466848`, so `p1` = 3 grants selection 4, not 1), the ammo (10, 5, 10, 5, 5, 5 by item index, **set** not added), the pickup, the hover and the HUD are §2.44 (S0-16). The weapon mask (default `0x0080`) newly pressed
+  uses the selected weapon if its count ≠ 0 — selections 5, 2, 0 and the glide also need the
+  worn helmet, **selection 4 (`BUI1`) does not** (§2.45.b, S0-17): selection 5 →
   count `0x52C544` − 1, state `0x40100` (a `DREI` throw); 4 → `0x4777D4` − 1,
-  state `0x80000` (`BUI1`); 2 → `0x59F320` − 1, state `0x900` (the bomb
+  state `0x80000` (`BUI1`, sound `0x31`, a hop, then a bubble platform created at the clip position `0x480`: §2.45); 2 → `0x59F320` − 1, state `0x900` (the bomb
   throw); 0 → `0x49C4C0`, state `0x8000` (helicopter, `HEL*`)
   (`0x41084F`–`0x410A47`); 1 (`0x59F1E0`) is the held glide/high jump
   (`0x41052A`–`0x410569`, `0x410633`–`0x41065B`, `0x410B60`–`0x410BB1`).
@@ -8002,7 +8004,7 @@ Columns: **Exit** = the sub-level advance (`0x40F670` with `0x49C4B0`); **Death*
 | helmet in flight | `0x59E944` | **returns to the head at the rebuild if none is worn** (`0x40F741`–`0x40F753`) | same | — | (build := 0, `0x40FA07`) |
 | spare helmet | `0x59F1E4` | — | — | **:= 0** (`0x4245B6`) | := 0 |
 | **weapon selection** | `0x52C58C` | **—** | — | — | **:= 1** (`0x40EDE3`); written elsewhere only by the wheel (`0x430DC8`–`0x430DF9`), the password (`0x417A74` := 1) and the attract-demo overlay (`0x41C9A0`) |
-| **six weapon counts** | `0x49C4C0`, `0x59F1E0`, `0x59F320`, `0x46ABB8`, `0x4777D4`, `0x52C544` | **—** | — | — | **:= 0** (`0x40EDC7`–`0x40EE00`); decremented only by use (`0x59F1E0` at `0x411A22`/`0x411BA5`, the glide) |
+| **six weapon counts** | `0x49C4C0`, `0x59F1E0`, `0x59F320`, `0x46ABB8`, `0x4777D4`, `0x52C544` | **—** | — | — | **:= 0** (`0x40EDC7`–`0x40EE00`); decremented only by use (`0x59F1E0` at `0x411A22`/`0x411BA5`, the glide; `0x4777D4` at `0x4108F7`, `BUI1`, §2.45.c) |
 | bonus-level counter | `0x59F178` | — | — | — | := 0 |
 | HUD lemming flash | `0x52C700` | — (set to 60 at a kill, `0x42CD3C`) | — | — | — |
 | story section | `0x4645C8` | — (re-stored with the same value, `0x40EBEF`) | — | — | := 0 |
@@ -8574,7 +8576,7 @@ No placement carries parameters (`K` = 0). **Flags**: `Water` bit `0x4000` → s
 
 #### §2.41.e The update, part 1: the entities that float and splash (`0x431A33`–`0x431AF1`) [V; M]
 
-For every entity of slot bank 0 (mask `0x52C5A0`, slots 0–32) and bank 1 (mask `0x59E768`, slots 33–65) whose `+0x58` has **`0x80000`** (a flag set by the coin item `0x42C240` (`0x42C2D5`), the pot's item (`0x42C483`), the pot's lid (`0x42C0FC`), the freed lemming `0x42CD00` (`0x42CD69`), the hero-made `BUI2` entity of `0x428550` (`0x4285CE`: a platform with its own update `0x428640` that calls `0x413510`; what creates it is unread), and other handlers (`0x4215CB`, `0x42619D`, `0x4249F9` = the `Thief`'s `0x90000`, §2.12.b); **the dynamic bank 66+ is not scanned**): with `S` = the surface, `nxt := high word of (+0x48 + vy)` (the next integer y), `y` = `+0x40`:
+For every entity of slot bank 0 (mask `0x52C5A0`, slots 0–32) and bank 1 (mask `0x59E768`, slots 33–65) whose `+0x58` has **`0x80000`** (a flag set by the coin item `0x42C240` (`0x42C2D5`), the pot's item (`0x42C483`), the pot's lid (`0x42C0FC`), the freed lemming `0x42CD00` (`0x42CD69`), the hero-made `BUI2` entity of `0x428550` (`0x4285CE`: a platform with its own update `0x428640` that calls `0x413510`; created by the hero's `BUI1` clip at position `0x480`, §2.45.e), and other handlers (`0x4215CB`, `0x42619D`, `0x4249F9` = the `Thief`'s `0x90000`, §2.12.b); **the dynamic bank 66+ is not scanned**): with `S` = the surface, `nxt := high word of (+0x48 + vy)` (the next integer y), `y` = `+0x40`:
 
 1. `S < nxt` **and** `y ≤ S` → splash at the entity (§2.41.h): **falling in**;
 2. else `nxt − 16 < S` **and** `y − 16 ≥ S` → splash: **rising out** (the point 16 px above the entity crosses the surface);
@@ -9058,7 +9060,7 @@ python3 -I model_w.py ; python3 -I mut.py       # the model vs the real handlers
 | `p1` | item index `i` = `p1 − 2` (`+0x84`) | item clip (`Icons`) | `0x466848[i]` = counter | selection (`0x466830[sel]`) | HUD clip of that selection | amount `0x466860[i]` | what the selection's use is (§2.14.f; not specified here) |
 |---:|---:|---|---|---:|---|---:|---|
 | 2 | 0 | `EINS` | `0x46ABB8` | 3 | `EINS` | 10 | consumer at `0x4211C1`–`0x421222` (hero state bit `0x1000000`, a per-entity counter `+0x84`; unidentified, S0-17/S0-21) |
-| **3** | **1** | **`ZWEI`** | **`0x4777D4`** | **4** | **`ZWEI`** | **5** | **`BUI1`, state `0x80000`** (`0x4108D0`–`0x41093B`: sound `0x31`, count − 1; on the ground a launch with vy −4.0) |
+| **3** | **1** | **`ZWEI`** | **`0x4777D4`** | **4** | **`ZWEI`** | **5** | **`BUI1`, state `0x80000`** (`0x4108D0`–`0x41093B`: sound `0x31`, count − 1; whenever the airborne bit is clear — ducking included, **no helmet needed** — a launch with vy −4.0; the bubble: §2.45) |
 | 4 | 2 | `DREI` | `0x52C544` | 5 | `DREI` | 10 | the `DREI` throw, state `0x40100` (the fire helmet, §2.46) |
 | 5 | 3 | `VIER` | `0x49C4C0` | 0 | `VIER` | 5 | helicopter, state `0x8000` |
 | 6 | 4 | `FUNF` | `0x59F1E0` | 1 | `FUNF` | 5 | the held glide / high jump |
@@ -9211,7 +9213,280 @@ So a weapon picked up in 0.2 survives a death in 0.2 with its remaining charges,
 
 #### §2.44.n What stays open (Q97)
 
-(a) **Scope**: the 0.2 pot grants selection 4 (`BUI1`), not the glide; the milestone's weapon-use card must be retargeted or the pot's weapon declared out of scope — a maintainer/lead decision. (b) **Nothing was observed in a running `LOMAX.EXE`**; the item's handlers were run under emulation with the floor probe, `rand`, sound, allocation and blit stubbed (the floor probe is the engine's port of `0x413B90`, not the original's code over the real collision plane). (c) **Creation-tick vs next-tick first update** of the item (the §2.23.i/Q70 rule) and the hero-before-item order of the touch test. (d) **What `+0x4` moving from the pot to the item means** for a pot that is not `Generator`-spawned (planes 2, 4–7 have some; the effect is on respawn/one-time, not in 0.2). (e) The blend path of `0xA0` on the reference machines (stipple or alpha 160/255, Q94 a) and the sparkle draw's exact offsets (§2.37.b is by reading). (f) Selection 3's consumer (`0x4211C1`…, state `0x1000000`) and the uses of selections 4 and 0 (§2.14.f) are read here only to the extent of §2.44.b/j; the weapon-use specs are S0-17's. (g) Any frame of the original showing the icon or the HUD count after a pickup (none available): the hover height (floor − 26…30 px for 0.2's floor) and the HUD look at count 5 are code-derived. (h) What happens to an icon that falls with no floor (no despawn found; the pit rule of §2.10.d for `0x80000` entities does not apply to it) — not reachable in section 0.
+(a) **Scope**: the 0.2 pot grants selection 4 (`BUI1`), not the glide; the milestone's weapon-use card must be retargeted or the pot's weapon declared out of scope — a maintainer/lead decision. (b) **Nothing was observed in a running `LOMAX.EXE`**; the item's handlers were run under emulation with the floor probe, `rand`, sound, allocation and blit stubbed (the floor probe is the engine's port of `0x413B90`, not the original's code over the real collision plane). (c) **Creation-tick vs next-tick first update** of the item (the §2.23.i/Q70 rule) and the hero-before-item order of the touch test. (d) **What `+0x4` moving from the pot to the item means** for a pot that is not `Generator`-spawned (planes 2, 4–7 have some; the effect is on respawn/one-time, not in 0.2). (e) The blend path of `0xA0` on the reference machines (stipple or alpha 160/255, Q94 a) and the sparkle draw's exact offsets (§2.37.b is by reading). (f) Selection 3's consumer (`0x4211C1`…, state `0x1000000`) and the uses of selections 4 and 0 (§2.14.f) are read here only to the extent of §2.44.b/j; the use of selection 4 is §2.45 (S0-17); the others are not specified. (g) Any frame of the original showing the icon or the HUD count after a pickup (none available): the hover height (floor − 26…30 px for 0.2's floor) and the HUD look at count 5 are code-derived. (h) What happens to an icon that falls with no floor (no despawn found; the pit rule of §2.10.d for `0x80000` entities does not apply to it) — not reachable in section 0.
+
+### 2.45 Weapon selection 4 — `BUI1`, the bubble platform: the use, the charge, the hop, the bubble, the pop (2026-12-20, S0-17)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md), card S0-17). **Scope (lead, 2026-12-21):** the card was written for the held glide / high jump (selection 1), but §2.44 showed that 0.2's only weapon pot (`p1` = 3) grants **selection 4**; the instruction is "recreate the weapons *used* in those sections", so this section specifies **selection 4's use**. Selection 1 is not obtainable in section 0 (only `p1` = 6 grants it, §2.44.b) and is **not specified here** beyond one line (§2.45.n). Evidence: a capstone listing of `LOMAX.EXE` (outside the repository) read over `0x4107EB`–`0x410A47` (the weapon-use block), `0x40FB70`–`0x40FCF7` (the hero tick's head: input words, clip advance), `0x410B0A`–`0x410BD6` (gravity), `0x4113A0`–`0x41164C` and `0x411FD0` (clip selector), `0x428550`–`0x4286CD` (the bubble's spawner, callback and update), `0x413510`–`0x4136AF` (the platform claim), `0x414450`–`0x41450C` (the landing probe), `0x430690`–`0x43083E` (the debris), `0x416110`–`0x4162CC` (set/advance clip), `0x412800`–`0x4129A5` (allocation), plus a scan of the whole `.text` for every reader and writer of `0x4777D4`, of hero state bit `0x80000` and of `0x428550`/`0x428640`. The **real** spawner `0x428550`, update `0x428640`, callback `0x4285F0`, platform claim `0x413510`, landing probe `0x414450`, debris `0x430690` and the clip machinery `0x416110`/`0x416140`/`0x4161B0` were then run under Unicorn (`LOMAX.EXE` and `MAIN.WLD` read at run time; the sound call, allocation and release, `rand` and the floor probe `0x413B90` stubbed and logged — the floor is a settable function, **not** the original's probe over real collision data). A Python model of §2.45.f/§2.45.h matches the real handlers on **7 508 compared ticks** (11 scenarios: both facings, floors from 456 to 520 and none, a stepped floor; 0 mismatches) and **9 mutations** of the model (life 599, wobble period bit, wobble speed, expiry gravity, landing reach 7, pose rate, x offset, y offset, no `vy \|= 1`) are all caught. Grades as §2.10: **[V]** read in the executable (VAs given), **[M]** measured (emulation of the real handler, or the engine on the user's files), **[derived]** arithmetic on those, **[H]** hypothesis. Only addresses, names and integers are recorded here; no frame, sprite or hash of game data is in the repository. **Nothing was observed in a running `LOMAX.EXE`**, and the hero's own tick `0x40FB70` was **not** run as a whole (§2.45.p).
+
+**Reproduce** (scratch scripts outside the repository in `artifacts/s0-17/`, not committed; they read the EXE and `MAIN.WLD` only at run time and print integers and clip names):
+
+```
+python3 -I dumpall.py                              # the whole .text -> all.txt (grep for every reader/writer)
+python3 -I xdis.py 4107EB 410A50 ; python3 -I xdis.py 428550 428800 ; python3 -I xdis.py 413510 4136B0   # the listings read
+python3 -I clips.py hero BUI1 BUI2 BOOM ; python3 -I slots.py 120 121 122 124 ; python3 -I dims.py       # clips, palette slots, frame sizes
+python3 -I sc1.py ; python3 -I sc2.py ; python3 -I sc3.py ; python3 -I sc4.py ; python3 -I sc5.py ; python3 -I sc6.py ; python3 -I sc7.py
+python3 -I hop.py                                  # the hop arc in 16.16
+python3 -I cmp_b.py ; python3 -I mut_b.py          # the model vs the real handlers; the mutations
+```
+
+#### §2.45.a Verdict
+
+1. **Selection 4 is "`BUI1`": it makes a floating platform, a bubble.** The use (`0x4108CA`–`0x41093B`) spends one charge, plays sound `0x31`, sets hero state `0x80000` and — on the ground — launches a hop (vy −4.0). The hero's `BUI1` clip then runs 6 poses at rate 64; at the tick its position word is exactly `0x480` (the 18th advance) `0x428550` creates a **`BUI2` entity from the `Hero` record**: a one-way **platform** 25 px in front of the hero and 20 px above his feet, 600 ticks of ±0.25 px/tick bobbing in place, then a fall until it meets the floor, where it **pops** (sound `0x36`, three `BOOM` droplets). The §2.9 note "BUI2 … set on another actor, a separate splash/rotor/debris actor [H]" and §2.41.e's "what creates it is unread" are answered (§2.45.m).
+2. **The gate** (§2.45.b) is: weapon key newly pressed ∧ selection = 4 ∧ count ≠ 0 ∧ hero state has none of `0x188100` (`0x100` throwing, `0x8000` helicopter, `0x80000` `BUI1` running, `0x100000` never set on the hero [H]). **No helmet is needed** — unlike selections 5, 2 and 0, and unlike the glide (§2.14.f's "helmet worn" for every mode is wrong for selection 4, §2.45.m). It does **not** test SPIN, ducking, water, the ground or a count above one.
+3. **The charge is spent at once** (`0x4108F7`, a 16-bit decrement, before anything can fail); **a count of 0 does nothing at all** (no sound, no state). There is no timer, no per-use or per-landing decrement and no refund: 5 charges (§2.44.b) are 5 presses; the bubble's own life does not touch the count. **Allocation failure** (the second entity bank full, `0x412800` → 0) makes the spawner return silently — **the charge is lost** (§2.45.e).
+4. **The hop is the plain launch.** Only when the airborne bit `0x1` is clear (so also while **ducking**, unlike the helmet throw's `test dl, 5`): lockout `0x59E764` := 0, state \|= `0x1`, jump-hold counter `0x59E94C` := 0, vy := **−4.0**, state &= ~`0x2` (`0x410910`–`0x410936`). Same tick, gravity 0.375 (`0x6000`) applies: arc §2.45.l. **Not** the glide's 0.125 fall branch.
+5. **The clip is the hero's `BUI1` (one-shot, 6 poses, rate 64 = 24 ticks), selector row 5**: it outranks the hurt (`OUCH`/`OHNO`), `SPIN`, every air and ground clip (rows 7–37); only `JPAD`, `WAHL`, `HEL*`, `THR*` are above it (§2.9). It ends when the advance reports "finished" (tick U+24) and the selector clears `0x80000` **in the same tick**; because the use test runs *before* the selector, the first press that can start a new use is **U+25 — and that press spends a charge for nothing** (§2.45.d, a quirk of the original, [V] + [M]).
+6. **The bubble** (§2.45.f–h): a platform whose surface is `y − 2 + trunc(T[pose] · relx / 150)` with `T` = (0, −32, −64, −32) by its pose (a clip of 4 poses, rate 33), window `relx` ∈ (−25, 21) exclusive; it stays at its x, bobs vy ∓0.25 (`+0x80` counter, flip at bit `0x20`), lives 600 updates (class 3, never despawned), then class 0 and a fall (vy += 0.0625 per tick, no cap) until the landing probe finds a floor within 7 px above its y; **no hit box, no damage, no effect on enemies, no collision except the top surface**.
+7. **Pop**: the landing probe `0x414450` returning non-zero → sound `0x36` at the bubble, `0x430690(bubble, 0xE00)`: the bubble becomes `Hero` `BOOM` debris (3 pieces, scale 3584).
+8. **Persistence**: the count and selection persist as §2.44.i; the bubble does not (every slot is freed on a rebuild, `Exit` or death, §2.31) and the hero's state bit is cleared by the rebuild. Widescreen: nothing here is screen-anchored; the one screen-dependent rule is the class-0 despawn window (§2.45.h), which must use `state.view_w`.
+
+#### §2.45.b The use test, step by step [V by reading `0x4107ED`–`0x41093B`; the input-zeroing rows M by reading]
+
+Hero tick order [V]: the head of `0x40FB70` zeroes the two input words in the cases below, **advances the hero's clip once** (`0x40FC91`; the "finished" result is kept in the frame at `+0x24`, the clip tag at `+0x1C`), may open the wheel (`0x40FC9D`–`0x40FCD6`); the movement code then reaches the weapon block: helmet throw (`0x4107ED`), **selection 5** (`0x41084F`–`0x4108C4`), **selection 4 (`0x4108CC`–`0x410936`)**, the `BUI2` spawn check (`0x41093B`–`0x410951`), a countdown `0x59C70C` (`0x410956`–`0x410965`, role unread), then selection 2, selection 0, the duck code; gravity, integration and the floor code come later (`0x410B0A` on); the clip selector (`0x411400`–`0x412037`) is last. Everything is evaluated against the registers/globals as left by the tick so far; `0x464438` is the **new-press** word, `0x464434` the held word.
+
+| # | Test | VA | Meaning |
+|---:|---|---|---|
+| 1 | `0x52C57C & word [0x464438]` ≠ 0 | `0x410854` (`and eax, ecx`), `0x4108CC` | the weapon mask (row 0: `0x0080`, the `Ability` key, DIK 16 = **Q**, §2.28.a) **newly pressed this tick**. Holding does nothing. |
+| 2 | `[0x52C58C]` = 4 | `0x4108D0`–`0x4108D8` | the selected weapon is 4 (§2.44.b) |
+| 3 | word `[0x4777D4]` ≠ 0 | `0x4108DA`–`0x4108E1` | a charge is left (a **16-bit compare**) |
+| 4 | `state & 0x188100` = 0 | `0x4108E3`–`0x4108ED` | not throwing (`0x100`), not the helicopter (`0x8000`), not already `BUI1` (`0x80000`); `0x100000` has no store on the hero in the executable (the literal's only stores are to entity `+0x58`) [H] |
+
+**Not tested** (all [V], the block `0x4108CA`–`0x41093B` has no read of them): the worn helmet `0x52C570`, `SPIN` (`0x59F164`, `0x498F70`), the ground/air bit `0x1` (only chooses the launch), ducking `0x4`, tumbling `0x8`, water `0x200`, the hurt and death timers. Those last two never get here because the hero's own head **zeroes both input words**:
+
+| Zeroed by | Condition | VA |
+|---|---|---|
+| lock | state `0x10` or lock `0x52C52C` ≠ 0 | `0x40FBDE`–`0x40FBF8` |
+| helicopter hover | state `0x8000` and `0x10000` | `0x40FC03`–`0x40FC17` |
+| the **hurt timer** | `0x59E938` > 0 (every tick of it; the press is lost, not buffered) | `0x4100D0`–`0x4100E7` |
+| **dying** | `0x59C708` ≠ 0 | `0x41025F`–`0x41031A` (stores at `0x41030E`/`0x410314`) |
+| the **wheel** | state `0x80` | `0x40FCDB`–`0x40FCF2` (and the tick skips the rest) |
+| a **rope** | the rope entity's update runs before the hero and consumes the keys (§2.15.d, §2.14.f table); the rope code starts only the bomb (`0x900`) and `DREI` (`0x40100`) | `0x42A16B`–`0x42A271` |
+| **pause** / frozen | `0x52C5F8` ≠ 0 or state `0x10000000`: the tick returns at once | `0x40FBB7`–`0x40FBC9` |
+| state `0x20000` | the free-flight branch: the weapon key only zeroes vx and vy | `0x40FD99`–`0x40FDC2` |
+
+So BUI1 **cannot** be used on a rope, in the wheel, while hurt or dying, or while paused; it **can** be used airborne (no hop, §2.45.c), in a `SPIN`, on the ground or **ducking**, in water [H: the water tick was not read for the launch], on a moving platform or a bubble.
+
+#### §2.45.c What the use does, at tick U [V; hero tick not run as a whole]
+
+In this order (`0x4108EF`–`0x410936`):
+
+1. sound: `0x40D5F0(0, 0x31)` — entity 0 = the hero, so positional at the hero (§2.21.c); `0x31` = `THROW2`, volume 200, rate 360 (§2.21.a). Not a locked sound (no `0x40D570`).
+2. `[0x4777D4]` −= 1 (16-bit).
+3. state \|= `0x80000`.
+4. if state bit `0x1` (airborne) is **clear**: `0x59E764` := 0; state \|= `0x1`; `0x59E94C` := 0; `0x59F250` := `0xFFFC0000` (−4.0); state &= ~`0x2`.
+5. later in the same tick: the duck code is skipped by `0x109` (`0x410A50`); **gravity adds `0x6000`** (`0x410BB3`–`0x410BC2`: the glide branch needs selection 1, so not taken) and the position integrates; the clip selector (§2.45.d) starts `BUI1` at position 0.
+
+Nothing else: **no facing change**, vx untouched (the hop carries the speed the hero had), no message, no `Generator`, no effect on any enemy.
+
+#### §2.45.d The hero's clip `BUI1`, the finish, the spawn tick, the quirk [V; M for the advance `0x4161B0`]
+
+`Hero` `BUI1`: 15 keyframes, **6 poses**, rate **64** (a pose per 4 ticks), box (−7, −50, 8, −9). Selector row 5 (`0x4115FD`–`0x41164C`), reading `tag` = the hero's clip tag at the start of the tick (`[esp+0x1C]`) and `fin` = the flag the head's advance returned (`[esp+0x24]`):
+
+- state `& 0x80000` ≠ 0 ∧ `fin` ≠ 0 ∧ `tag` = `BUI1` → **clear `0x80000`**, no new clip this tick;
+- otherwise `0x416110(hero, BUI1)` ("set, no restart if already that clip"); then `+0x58 |= 1` (one-shot: hold the last pose) both ways (`0x41163F`).
+
+`0x4161B0` (real, emulated; positions in 16.16-style words, `+0x6A` = position word): each tick `pos += 64`; the pose is the high byte; at pose ≥ 6 the clip is **finished**: with `+0x58` bit 0 set the position becomes `0x5FF` (pose 5, low byte `0xFF`) and the call returns 1 — **on that tick and on every later tick** (the hold state keeps returning 1). Known answers, `U` = the tick the use ran (`pos` = the word after the head's advance of that tick):
+
+| tick | pos | pose | what happens |
+|---|---:|---:|---|
+| U | (clip set by the selector at the end of the tick) 0 | 0 | the selector sets `BUI1`, `+0x58 \|= 1` |
+| U+1 … U+3 | 64, 128, 192 | 0 | `0x80000` set; a press is refused (test 4) |
+| U+4 / U+8 / U+12 / U+16 / U+20 | 256 / 512 / 768 / 1024 / 1280 | 1 / 2 / 3 / 4 / 5 | keyframe starts of the poses: 0, 2, 4, 8, 10, 13 (`+0x6E`) — emulated |
+| **U+18** | **`0x480`** (1152) | 4 | `0x41093B`–`0x410951`: tag = `BUI1` ∧ `[0x59F26A]` = `0x480` → **`call 0x428550`** — the bubble is created (§2.45.e) |
+| U+23 | `0x5C0` | 5 | last animated tick |
+| **U+24** | **`0x5FF`** | 5 (held) | `fin` = 1 first time; the selector **clears `0x80000`** at the end of this tick; but the use test of this tick ran earlier with the bit still set → a press is refused |
+| **U+25** | `0x5FF` | 5 | the clip is still `BUI1` (nothing replaced it), `fin` = 1. A press now **passes the gate** (bit clear), spends a charge, plays `0x31`, launches the hop, sets `0x80000` — and the selector (`tag` = `BUI1`, `fin` = 1) **clears it again at once and starts no clip**: `pos` never reaches `0x480`, **no bubble**. |
+| U+26 on | — | — | the normal selector replaced `BUI1` at U+25; a press is a fresh, full use |
+
+So the shortest period of full uses is 26 ticks; **a press exactly 25 ticks after the last use wastes a charge** [V by reading + M for the clip advance; the whole hero tick was not run, so the selector row order against `0x412037`'s tail is read, not run]. The press is a *new* press, so a held key never does it.
+
+**What else the clip does or does not stop** [V]: it does not freeze the hero (movement code runs; the hero keeps steering in the air and walking on the ground). The hero's `OUCH` (hurt) is selector row 10, **below** row 5: a hero hurt during the 24 ticks keeps drawing `BUI1`, and the bubble **still appears at `0x480`** at his then position, placed by his then facing; hurt does not clear `0x80000`. `SPIN` (row 7): a use during a spin (allowed, no test) draws `BUI1` instead of `SPIN`, the `0x59F164` spin keeps running (its contact rules stay), and the stray `SPIN` pose returns after the finish. Death/respawn: the rebuild sets state := 0 (§2.31.b), so the bit and the bubble are gone together.
+
+**Layers of the hero's `BUI1` poses** [M, decoding `MAIN.WLD` `Hero`; the pose is a run of keyframes closed by flag `0x80`; `slot` = `flags & 7`; **slot 1 is the helmet overlay, drawn only while the helmet is worn** (§2.28.c, mask `0x59F270`); **palette slot** = the `ANIM` chunk's (`flags & 0x7FFF`): sprite chunks 120 and 121 are slot **0**]:
+
+| pose | keyframes (chunk, frame, dx, dy, flags → slot) |
+|---:|---|
+| 0 | kf0 (121, 1, −10, −63, `0x1` → 1 overlay); kf1 (120, 1, −16, −55, `0x80` → 0) |
+| 1 | kf2 (120, 3, −26, −62, `0x0` → 0); kf3 (120, 2, −12, −66, `0x80` → 0) |
+| 2 | kf4 (121, 2, −8, −65, `0x1` → 1 overlay); kf5 (120, 6, −28, −64, 0); kf6 (120, 5, 12, −65, 0); kf7 (120, 4, −12, −69, `0x80`) |
+| 3 | kf8 (121, 3, −5, −65, 1 overlay); kf9 (120, 7, −13, −57, `0x80`) |
+| 4 | kf10 (121, 4, −4, −62, 1 overlay); kf11 (120, 9, 18, −32, 0); kf12 (120, 8, −14, −56, `0x80`) |
+| 5 | kf13 (121, 5, −7, −66, 1 overlay); kf14 (120, 10, −20, −58, `0x80`) |
+
+(Frame sizes, w × h: chunk 120 frames 1–10 = 32×54, 34×65, 16×40, 26×68, 26×29, 18×32, 50×55, 34×55, 18×19, 40×57; chunk 121 frames 1–5 = 18×17, 14×21, 16×17, 18×17, 18×17.) A **hero who has no helmet** may use the weapon: the overlays are then skipped, the body layers are all that is drawn.
+
+#### §2.45.e The spawner `0x428550` [V; real code run, M]
+
+Called once, from `0x410951`, **with no arguments**: it reads the hero's globals as they stand at that point of the hero tick (position `0x59F23C`/`0x59F240` **as left by the previous tick**, before this tick's own movement — the only stores to them before `0x410B00` are the free-flight branch, [V]; facing flag `0x59F258` bit `0x8` as the input code set it **this tick**).
+
+1. `0x412800(hero, "Hero")` (§2.12.a): the entity goes to the **second bank** (slots `0x21`–`0x40`, **shared with every other dynamic child**: coins, items, debris, balloon bombs …); it takes the hero's record pointer's first clip, copies x, y, plane `+0x5E`, depth `+0x60`, class `+0x62` from the hero and zeroes `+0x58`, `+0x1C` (draw), `+0x4C`/`+0x50`/`+0x54`, `+0x44`/`+0x48` (the spawn writes the integer words). **Full bank → 0 → the spawner returns, the charge stays spent.**
+2. update `+0x18` := `0x428640`; **depth index `+0x60` := 1**; **class `+0x62` := 3** (never window-despawned while alive).
+3. **x** := hero x − 25 if hero `+0x58` bit `0x8` (facing left) else hero x + 25 (`0x428583`–`0x428591`); **y** := hero y − 20 (`0x42859E`); the 16.16 words `+0x46`/`+0x4A` := the integers (fractions 0); vx = vy = 0.
+4. `+0x80` := 0 (the bob counter), `+0x84` := **600** (life), `+0x58` \|= **`0x80000`** (the water loop's flag, §2.41.e), then **the clip is forced to `BUI2`** of the `Hero` record (`0x416140`: rate 33, 4 poses, position 0).
+
+Created (hero at (1000, 492), facing right): (1025, 472), clip `BUI2`, depth 1, class 3, flags `0x80000`, `+0x84` 600; facing left → (975, 472) [M, `sc1.py`/`sc7.py`]. It is first **updated in the next tick's entity pass** (the entity pass `0x40EE50` runs before the hero's tick, §2.39.c; the §2.23.i rule; the first update number n = 1 is at tick U+19 [derived, H]) but **drawn in this tick** at its spawn position, pose 0.
+
+**The bubble spawn point after a ground hop** [derived, §2.45.l]: the hero's integer y at the start of U+18 is y₀ − 8 (the hop from the floor y₀), so the bubble appears at (hero x ± 25, **y₀ − 28**), 2 ticks before the hero touches down (U+20), and the bubble's platform surface (relx 0) is y₀ − 30.
+
+#### §2.45.f The bubble's update `0x428640`, every tick [V; M; model 0 mismatches]
+
+Order, with `n` = the update number (1 at tick U+19):
+
+1. **Advance the clip** (`0x4161B0`): the position word += 33; pose = high byte; at pose 4 it **loops** (pose −= 4, the low byte is kept). So the position is `pos(n) = (33 · n) mod 1024`, pose = `pos >> 8` — poses last 8 ticks (n = 1…7 for the first pose 0), the loop is 31.03 ticks, so the phase drifts (n = 31: 1023; n = 32: 32; n = 63: 31; n = 64: 64).
+2. **Life** (`+0x84`): if > 0 it is decremented; if it is then **0** (at n = 600) → step 3b, else 3a.
+3. **a) Bob** (n = 1…599): `+0x80` += 1; **vy := −0.25 (`0xFFFFC000`) if `+0x80 & 0x20` = 0, else +0.25 (`0x4000`)**. **b) Expiry** (n ≥ 600, every tick): class `+0x62` := **0**; **vy += 0x1000** (0.0625; no cap, nothing stops it) — `+0x80` stops counting.
+4. **`0x413510(bubble, 0x4285F0)`**: the platform claim of §2.39.d with the callback of §2.45.g: `y16 += vy`, y := its high word; x never moves (vx = 0 always).
+5. **`0x414450(bubble)`**: the landing probe; **if it returns non-zero** → sound `0x36` (`WOODBNC1` 200/180, positional at the bubble) then `0x430690(bubble, 0xE00)` (§2.45.h). Otherwise nothing more.
+
+`vy \|= 1`: the probe's first line makes a negative vy odd (`or eax, 1`, `0x41445C`); the value is overwritten next tick, so only the stored vy differs (−16383 for −16384 at the end of every rising tick). The integration uses the value **before** the probe.
+
+Known answers (bubble spawned at y = 472, no floor: probe = none; `y16` in 16.16 units, y = `y16 >> 16`; **identical for both facings** and for any x, y shifted):
+
+| n | y | y16 | vy (after the tick) | `+0x80` | `+0x84` | class | pos | pose |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 471 | 30 916 608 | −16 383 | 1 | 599 | 3 | 33 | 0 |
+| 2 | 471 | 30 900 224 | −16 383 | 2 | 598 | 3 | 66 | 0 |
+| 31 | 464 | 30 425 088 | −16 383 | 31 | 569 | 3 | 1023 | 3 |
+| 32 | 464 | 30 441 472 | +16 384 | 32 | 568 | 3 | 32 | 0 |
+| 63 | 472 | 30 949 376 | +16 384 | 63 | 537 | 3 | 31 | 0 |
+| 64 | 472 | 30 932 992 | −16 383 | 64 | 536 | 3 | 64 | 0 |
+| 95 | 464 | 30 425 088 | −16 383 | 95 | 505 | 3 | 63 | 0 |
+| 96 | 464 | 30 441 472 | +16 384 | 96 | 504 | 3 | 96 | 0 |
+| 599 | 466 | 30 556 160 | −16 383 | 599 | 1 | 3 | 311 | 1 |
+| **600** | 466 | 30 543 873 | −12 287 | 599 | **0** | **0** | 344 | 1 |
+| 601 | 465 | 30 535 682 | −8 191 | 599 | 0 | 0 | 377 | 1 |
+| 602 | 465 | 30 531 587 | −4 095 | 599 | 0 | 0 | 410 | 1 |
+| 603 | 465 | 30 531 588 | +1 | 599 | 0 | 0 | 443 | 1 |
+| 604 | 465 | 30 535 685 | +4 097 | 599 | 0 | 0 | 476 | 1 |
+
+(The bob is a triangle wave of **exactly 64 ticks**: y16(n + 64) = y16(n) for every n ≥ 0 — counter 1…31 up (31 ticks), 32…63 down (32), 64…95 up (32), 96…127 down (32), and so on. The lowest y16 is at n = 31 (spawn y − 7.75), the highest at n = 63 (spawn y + 0.25); from a spawn at 472 the integer y moves between 464 and 472. The platform surface (§2.45.g) is that y − 2 plus the pose's tilt term.) With the floor at 500 under the spawn (28 px below): the expiry fall reaches y = 500 at **n = 636** (y16 32 829 477) and pops.
+
+#### §2.45.g The platform: claim, surface, carry, rider [V; M by emulation of the real `0x413510`]
+
+`0x413510(bubble, 0x4285F0)` is exactly §2.39.d with the clip box of `BUI2` = **(−25, −2, 21, 5)** (all four poses, [M]) and the callback
+
+`cb(bubble, relx) = trunc( T[pose] · relx / 150 )`, `T` = (0, −32, −64, −32) (the word table built on the stack at `0x4285F0`–`0x428617`, indexed by the bubble's current pose `+0x6E`; `idiv` truncates toward 0), `relx` = hero x − bubble x taken before the platform moves.
+
+So **the top surface is tilted**: `S(relx) = y − 2 + cb`, where "y" is the bubble's integer y after this tick's move. Pose 0: flat; pose 2: a slope of 0.427 px per px (left edge lower, right edge higher by up to ±10 px); poses 1 and 3: half of it. Emulated 49 relx values × 4 poses (no mismatch to the formula); claim window `relx` ∈ **[−24, 20]** (the strict window `x + L < hero x < x + R`, L = −25, R = 21):
+
+| bubble y = 480 | relx −24 | −12 | 0 | +10 | +20 |
+|---|---:|---:|---:|---:|---:|
+| pose 0 | 478 | 478 | 478 | 478 | 478 |
+| pose 1 / pose 3 | 483 | 480 | 478 | 476 | 474 |
+| pose 2 | 488 | 483 | 478 | 474 | 470 |
+
+Everything else is §2.39.d–§2.39.f unchanged: one-way (a hero below the previous surface is not claimed), the rising gate (platform vy −0.25 → `min(vy, 0) − 1.0` = −1.25: a hero falling or standing is claimed), the strict best-surface rule (lower slot wins ties; **the bubble is in the second bank, after every placement-spawned platform**), the rider is carried by the platform's dx (always 0 here) before the hero's tick, the platform wins over a lower tile floor, **no velocity inheritance, no side push, no head bump** (the bubble can be walked through from the side and jumped up through). The ground-follow tolerance of 18 px (§2.39.e) carries a standing rider over the bob (≤ 0.25 px/tick) and over the pose steps (≤ 5 px). The claim is refused while the hero is in state `0x20000`, dying, or on another plane.
+
+**Gates of the entity pass** [V, §2.39.c]: bubbles are updated only while the game is not paused and the hero has neither `0x80` (the wheel) nor `0x4000000`: **a bubble freezes while the wheel is open** (its life, bob and clip stop).
+
+**Water** [V by reading §2.41.e, not emulated with a bubble]: `+0x58 & 0x80000` makes the `Water` entity's loop splash it and slow it: the next integer y crossing the surface (falling in, or rising out by the 16-px rule) splashes; a bubble falling at vy > 0.25 while more than 32 px below the surface gets vx := 0, vy := +0.5 (the expiry fall is slowed to 0.5 px/tick under water; the bob's ±0.25 is below the limit and untouched). The class-3 life is unaffected.
+
+#### §2.45.h The pop and the despawn [V; M for the real probe and debris]
+
+**Landing probe `0x414450`** (real, emulated with the floor stubbed) — `y` = the bubble's integer y, `F` = `0x413B90(plane, x, y, 4)` (§2.9.a; `20000` when none), `vy` as left by the move:
+
+| vy | returns | what it does |
+|---|---|---|
+| < 0 | 0 | `vy \|= 1`; no probe, no pop |
+| ≥ 0, `F` = 20000 | 0 | nothing |
+| > 0, `F` > y (floor below the centre) | 0 | nothing |
+| > 0, `F` ≤ y and **y − F ≥ 8** | 0 | nothing: **a floor more than 7 px above the centre is ignored** (the bubble falls through; with no other floor it falls without limit) |
+| > 0, `F` ≤ y and **y − F ≤ 7** | 1 | y := F, vy := 0 → pop |
+| = 0 (never happens: every vy in §2.45.f is odd or ±16 384) | 1 | y := F |
+
+(Emulated at y = 480: `F` = 470–472 → 0, 473–480 → 1, 481, 482 and 20000 → 0 with vy = +16 384.) The branch that returns 2 (slope kind `0x52C4C8` = 2 with the mirror toggle `+0x58 ^= 8`) needs vx ≠ 0, so it cannot occur: vx is always 0 [V]. A **pop** happens only when the bubble's centre is at or just below a floor: with the hop spawn (§2.45.e) over flat ground that is the expiry fall; spawned inside or beside terrain it can pop on the first tick with vy ≥ 0.
+
+Known answers, spawn y = 472 (stub `F` constant), pop = the update number n:
+
+| `F` | 456 | 457 | 464 | 472 | 473 | 474 | 480 | 500 | 520 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| pop at n (y) | never (floor 16 px above the fall) | 32 (457) | 32 (464) | 62 (472) | 618 (473) | 619 (474) | 624 (480) | 636 (500) | 645 (520) |
+
+**On the pop, in this update** (after the claim, so the hero is still claimed once): sound `0x36` at the bubble, then `0x430690(bubble, 0xE00)` — the same routine as the pot's shatter (§2.29) with a different scale and the **`Hero` record's `BOOM`** clip: `+0x58` &= ~`0x90000` (no more water splash), depth `+0x60` := 2, clip `BOOM`, update `0x430840`, draw `0x4308F0`; **3 pieces** (one per keyframe of `BOOM` pose 0: chunk 124, frames 3, 2, 1, sizes 24×20, 24×20, 24×17, **palette slot 6**, offsets (−6, −6), (−12, −10), (−20, −11), top-left anchored at bubble x/y + offset), from one block of the 32-block pool (empty pool → no pieces, removed on the first draw). **vx = ((r & 31) << 13) − 2.0** + trunc(`+0x54` / 3) with `+0x54` = 0 for a bubble; **vy = (−50 − (r & 31)) · 3584 / 65 536** (×5/4 if `0x46441C` ≠ 0; it is 0). Per piece vx then vy are drawn from the shared LCG in keyframe order. Real run, bubble at (1025, 460): pieces start at (1019, 454), (1013, 450), (1005, 449); r = 0: vx −131 072 (−2.0), vy −179 200 (−2.734375); r = 31: vx +122 880 (+1.875), vy −290 304 (−4.4296875); draws (5, 17, 9, 30, 2, 22) give (−90 112, −240 128), (−57 344, −286 720), (−114 688, −258 048). Per tick, fall and removal as §2.29.a (`vx → 0` by 1/256, vy += 0.1875, gone when all three are outside [−32, 352] × [−32, 272]). **The bubble is no longer a platform from the next tick**; a rider falls (his claim fails, §2.39.e). The engine's `boom.py` is the same debris with the pot's piece table: it needs the `Hero` `BOOM` table and the scale as parameters.
+
+**Despawn** [V by §2.13.f]: the class is 3 for the 600 updates, so **no window removes a live bubble**, wherever the hero walks. After the expiry the class is **0**: the entity is released silently (no sound, no debris) on the first despawn phase (every third tick) at which it is outside [cam x − 80, cam x + 320 + 80] × [cam y − 80, cam y + 240 + 80] — **in a widescreen view the right bound is `view_w`, never a literal 320**. A bubble that falls below the world with no floor is removed this way too (nothing else removes it).
+
+#### §2.45.i Draw [V; M for the clips]
+
+- **Bubble**: no draw pointer → the default draw `0x40C270(e, 1000, 0, 0)` (§2.12.a): scale 1000, rotation 0, blend 0 (opaque, no `0xA0`), no clip line (`+0x7C` = 20000), at its integer (x, y), **never mirrored** (the spawner does not set the mirror bit whatever the hero's facing). Depth index 1: the draw key is the plane's depth + `0x464B48[1]` = **+4**, the hero's is index 6 = **+6** (`0x40F90A`, `0x416920`): the hero is drawn **in front of** the bubble, a rider's feet over its surface. Frame sizes (w × h): chunk 122 frames 1–3 = 44×17, 44×21, 40×24; **palette slot 6** [M, `ANIM` flags].
+- **`BUI2`**: 4 poses, **one layer each**, flags `0x680` (slot 0 of the layer mask: always drawn), pose → (chunk, frame, dx, dy): 0 → (122, 1, −21, −8); 1 → (122, 2, −21, −10); 2 → (122, 3, −20, −11); 3 → (122, 2, −21, −10). The pose is `pos >> 8` (§2.45.f). **Layer-slot rule** (A17): every layer is drawn through *its own* chunk's palette slot (here a single chunk, slot 6, unlike the hero's slot 0).
+- **Debris**: §2.45.h: `BOOM` pose 0, 3 layers (chunk 124 frames 3, 2, 1, dx/dy as listed, flags `0x600`, `0x600`, `0x680`), slot 6.
+
+#### §2.45.j Interactions, in one table [V unless marked]
+
+| With | Result |
+|---|---|
+| **helmet** | not needed to use; not lost; the overlay layers of the hero's clip need it (§2.45.d); a thrown helmet in flight does not block (the gate has no helmet or `0x59E944` test) |
+| other weapons and the throw | state `0x80000` is in the `0x188100` mask of the **helmet throw** (`0x410809`), selection 5 (`0x41087B`), selection 0 (`0x410A04`) and `BUI1` itself, so none of them can start during the 24-tick run; the bomb (selection 2) tests only `0x100` (`0x41099A`) but the selection is one value, so a press uses only the selected weapon. The throw test runs first (`0x4107ED`): throw key and weapon key in one tick → the throw starts (state `0x100`), `BUI1` is refused |
+| **SPIN** (air) | allowed; `BUI1` clip hides the SPIN pose; the spin's rules keep running (`0x59F164`) |
+| **TUMB** | the use is allowed; the launch sets the airborne bit and the *next* tick's airborne test clears state `0x8` (`0x4107C0`, which runs before the weapon block) |
+| **ropes** | cannot be used on a rope (input consumed); a bubble present while a hero hangs: claim not read for state `0x1000` [H] |
+| **hurt** | blocks new uses (input zeroed); a running `BUI1` is not cancelled (§2.45.d); a bubble already made is untouched |
+| **water** | §2.45.g; launch in water [H, not read] |
+| **wheel** | cannot be used; bubbles freeze; the wheel can be opened between uses (a grounded hero with none of `0x000F` held, §2.43.b) — the weapon stays selected |
+| **a platform / rider / `Jumppad`** | the use works the same; the hero's `0x59C744` rider pointer is not cleared by the use itself (the hop on a Mega platform follows §2.39.e "jumping off") |
+| **enemies, coins, pots** | the bubble has no hit box and sets no `0x20000`; no enemy reads it (the look-ahead's `0x4145D0` reads `0x800000` entities only, §2.39.i) |
+| **death, `Exit`, continue** | bubbles are freed and the state bit cleared; the count persists (§2.44.i) |
+| **pause** | the hero tick and the bubble's updates stop; its draw stays |
+| **HUD** | unchanged during the weapon's run: the count (the selected weapon's) is already 1 lower from tick U (so 5 → 4 → … → 0), dimmed at 0 (§2.44.h); there is **no other indicator** of a bubble or of the hop |
+| **other `0x80000` entities** | the bubble shares the flag with coins, pot items and lids; nothing here reads it except the `Water` loop |
+
+#### §2.45.k The engine today and what each part changes
+
+| Original | Engine today | §2.45 |
+|---|---|---|
+| weapon key `0x0080`, **new press**, swallowed when the hero's input is zeroed | none: `Input` has `throw`, `spare`, no weapon key; `Keymap` in `input.py` has no field for it | `Input.weapon` + the press edge as the wheel's `select` (§2.43.n B1): **Q** in both layouts (the original's `Ability`, §2.28.a; Q is unbound today) [maintainer to confirm] |
+| the gate and the count | `weapon_counts[4]` and `weapon_select` exist (`state.py`, `sequence.py`, HUD); **nothing decrements them** | §2.45.b–c |
+| the hop | `step_player`'s throw hop (`THROW_HOP_VY`, `state.py:1068`–`1078`): ground and not ducking, vy −4, `jump_hold` 0, lockout 0, `jump_straight` False | the same assignments for the weapon, **ducking allowed** |
+| the clip row 5 | `select_clip` (`state.py:480`): hurt first, then throw, rope, spin, air, ground; no `BUI1` | `BUI1` between the throw and everything else, and **above the hurt clip** (original order: rows 1–4, **5**, 7, …, 10, §2.9) |
+| `BUI2` platform | `platforms.py` has the families `Mega`, `Jumppad`, `Seesaw`, the falling tree; no bubble; `Platform`/`claim` accept a callback `cb` | a family `bubble` (§2.39 "how to add a family") |
+| the pop | `boom.py` (pot debris, 7 pieces, scale 0x1400) | parameters: the clip's pieces and the scale (0xE00) |
+| sounds | `0x31` and `0x36` are in `SOUND_TABLE`; never requested for this | §2.45.c, §2.45.f |
+| water loop for `0x80000` entities | `water.py` handles the engine's coin/item/lemming classes | add the bubble to the same set (§2.41.e) |
+
+#### §2.45.l Known answers (numbers only; the builder's constants)
+
+**The hop** [derived from `0x410B0A`–`0x410BF5` and the launch, hero on a flat floor y₀, vx ignored, no input]: `vy` after the gravity add, y₀-relative integer y **after** tick U+j (the integer is the high word):
+
+| j | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| vy (16.16) | −237 568 | −212 992 | −188 416 | −163 840 | −139 264 | −114 688 | −90 112 | −65 536 | −40 960 | −16 384 | +8 192 | +32 768 | +57 344 | +81 920 | +106 496 | +131 072 | +155 648 | +180 224 | +204 800 | +229 376 | +253 952 |
+| y − y₀ | −4 | −7 | −10 | −13 | −15 | −17 | −18 | −19 | −20 | −20 | −20 | −19 | −18 | −17 | −15 | −13 | −11 | −8 | −5 | −2 | **+2 → lands (snap to 0)** |
+
+Apex −19.375 at j = 9; the hero stands again at U+20; the bubble is created at the start of U+18, when his integer y is **y₀ − 8**.
+
+**The use, for a hero at (1000, 500) on a floor y₀ = 500, count 5, facing right, flat floor** (model + emulation, the hero tick not run): U: count 4, sound `0x31`, vy −3.625 after gravity, clip `BUI1` pos 0. U+18: bubble at **(1025, 472)** (facing left (975, 472)); U+19: update 1 → y 471, pose 0 (§2.45.f); U+24: state bit cleared; U+25: a press wastes a charge; **U+18 + 636 = U+654**: pop at y = 500 (floor 500), sound `0x36`. After 5 uses: count 0, the weapon stays selected, the HUD dims.
+
+#### §2.45.m Corrections to earlier sections (made in this card)
+
+- **§2.14.f**: "The weapon mask … newly pressed, **helmet worn**, uses the selected weapon if its count ≠ 0" is true for selections 5, 2, 0 (`0x410871`, `0x410990`, `0x4109FB`) and the glide, **not for selection 4**: `BUI1` has no helmet test (`0x4108CA`–`0x41093B`). The sentence now says so; "`BUI1`" is described in §2.45.
+- **§2.9 clip table note** (the `BUI2` entry in "Not drawn on the player"): `BUI2` (`0x4285AD`) is **not** a splash/rotor/debris actor [H] but the **bubble platform** created by `0x428550` (§2.45.e) [V]; `BOOM` at `0x4306F0` is the same routine as the pot's debris, here for the bubble.
+- **§2.41.e** ("the hero-made `BUI2` entity of `0x428550` … what creates it is unread"): created by the hero's `BUI1` clip at position `0x480`, from the weapon use `0x4108CC`–`0x410936` (§2.45).
+- **§2.44.b** row `p1` = 3, last column: "on the ground a launch with vy −4.0" — the launch happens whenever the airborne bit is clear (**including ducking**) and needs **no helmet**.
+- **Persistence table** (§2.31.c / §2.12.c writers): the decrement of `0x4777D4` is `0x4108F7` (§2.45.c).
+- **roadmap 53**: S0-17/S0-20 are retargeted from the glide to selection 4 (§3.1, §8, A15\*, the cards).
+
+#### §2.45.n The glide, in one line
+
+Selection 1 (the held glide / high jump: `0x41052A`–`0x41056B` ORs the jump mask into the held word, `0x410633`–`0x41065B` the `0xA800` launch counter, `0x410B60`–`0x410BB1` the 0.125 fall clamped to 1.0, decrement `0x411A22`/`0x411BA5`, clip row `HELI` `0x411A08`) needs the worn helmet, the held weapon key and a non-zero `0x59F1E0`; **section 0 has no `p1` = 6 pot, so it is not obtainable there and is not specified by this card** (§2.14.f / §2.17.b stand as written).
+
+#### §2.45.o Builder list (one card, S0-20) with known-answer tests [derived]
+
+- **B0. Synthetic fixtures only**; clips (`Hero` `BUI1`/`BUI2`/`BOOM`) and sprites from the user's install at run time; the numbers of §2.45.f/g/h/l as test constants. **Widescreen: `state.view_w`, never a literal 320** — the weapon has no screen anchor (world-space bubble, hero-relative offsets); only the class-0 despawn window and the pop's debris window read the view. Default and `--authentic` output at 320 byte-identical to today except for the new objects; **with the weapon unused every existing golden and test is unchanged** (the hero is unchanged: the gate is false).
+- **B1. Input**: `Input.weapon` (level) + the new-press edge from the **raw** key state (not the zeroed one), bound to **Q** in both layouts (keysym and scancode, like `S` of FL79); update the two help strings (`input.py:211`–`216`, `tests/unit/test_input.py:233`/`:238`), README and launcher key tables. The press is lost, not buffered, in every row of §2.45.b's zeroing table.
+- **B2. The gate and the use** in `step_player`, next to the throw (state.py:1062–1078): the four tests of §2.45.b — selection 4, `weapon_counts[4]` ≠ 0, no throw / helicopter / `BUI1` state — **no helmet test**; effects §2.45.c in that order: sound `0x31` (at the hero), count −1, state on, and — only if grounded (ducking included) — the launch (`on_ground = False`, `vy = −4.0`, `jump_hold = 0`, `jump_lockout = 0`, `jump_straight = False`). Tests: counts 5 → 4 → … → 0; at 0 nothing (no sound, no state); a press while `BUI1` runs (U+1 … U+24) refused; airborne: count −1, no velocity change; ducking: launches; without the helmet: works; with a throw in flight / wheel / hurt / dying / rope: refused.
+- **B3. The clip**: `select_clip` row 5 as §2.45.d (above hurt; below throw): `BUI1`, rate 64, pose `pos >> 8`, position += 64 per tick from U+1, one-shot hold at `0x5FF`, the finished flag every tick from U+24, clear the state at U+24's end, **U+25 passes the gate and clears at once with no spawn** (test it: count −1, no bubble). Layers: §2.45.d table, each through its chunk's palette slot (slot 0), the helmet overlay (flag slot 1) only while the helmet is worn.
+- **B4. The spawn** at the tick the position word is exactly `0x480` with the clip `BUI1`: (hero x ± 25 by the hero's facing flag at that tick, hero y − 20), class 3, depth index 1, `0x80000` water flag, life 600, bob 0, clip `BUI2`; first update next tick; full second bank (the engine's shared 61-slot child pool, `lemming.pool_used`, as §2.44.m B2) → no bubble, charge stays spent. Known answers §2.45.e/l.
+- **B5. The bubble** as a platform family (`platforms.register_family`): `step(state, support)` runs update §2.45.f in order (clip, life, bob/expiry, claim with `cb`, probe/pop); box (−25, −2, 21, 5); `cb(relx) = trunc(T[pose] · relx / 150)` with `T` = (0, −32, −64, −32) — **C-truncating division, not floor**; table-driven tests: the 14 rows of §2.45.f for both facings, the surface table of §2.45.g (and `relx` = −25 / +21 not claimed), the pop table of §2.45.h with an injected floor function, pause and wheel freezes the bubble, class 0 at n = 600.
+- **B6. The pop**: `0x414450`'s rule with `Level.floor_probe(x, y, 4)` (the same call the weapon icon uses, §2.44.d), `vy ≥ 0` only, `F` ≤ y ∧ y − F ≤ 7; sound `0x36` at the bubble; debris via `boom.spawn_pieces`-style with the `Hero` `BOOM` pose-0 offsets (−6, −6), (−12, −10), (−20, −11) and `vy = (−50 − r) · 3584`; the three-piece test of §2.45.h with the draws (5, 17, 9, 30, 2, 22).
+- **B7. Water, despawn, persistence**: add the bubble to the `0x80000` set of `water.py` (§2.41.e) and test the splash crossing and the 0.5 px/tick limit; class-0 despawn window with `view_w`; the bubble and the state bit die with `respawn()`/`Exit`, the count persists (§2.44.i).
+- **B8. Existing tests that must stay unchanged** (the new code is additive): `tests/unit/test_helmet.py` (throw hop), `test_jump_physics.py`, `test_jump_input.py`, `test_air_states.py` (air clip rows), `test_hurt_ouch.py`, `test_duck.py`, `test_platforms.py`, `test_megaplatform.py`, `test_boom.py`, `test_hud.py`, `test_rebuild.py`, `test_sequence.py`. **Tests that change**: `test_input.py` (help strings, the `Keymap` field loop), `test_input_scancode.py`, `test_input_debug.py` (if it enumerates `Input` fields), the launcher key-table tests, `test_attack_hits.py`'s snapshot round-trip (new `Player` fields in `Snapshot`), and any `select_clip` test that lists the full priority chain.
+- **B9. Not in S0-20**: selection 1 (the glide), selections 0, 2, 3, 5; the wheel (S0-18); the pickup and HUD (S0-19); the engine's `hurt-above-throw` order (a separate difference: the original's rows 4–5 are above the hurt, the engine's hurt clip is above everything).
+
+#### §2.45.p What stays open (Q98)
+
+(a) **Nothing was observed in a running `LOMAX.EXE`**; the spawner, update, callback, claim, probe, debris and clip advance were run under emulation with the floor probe, `rand`, sound and allocation stubbed, and the hero's own tick `0x40FB70` was **read, not run**: the spawn-tick position and the 26-tick use period (and the U+25 quirk) rest on the read order inside that tick and on the emulated clip advance. (b) The **floor probe over real collision data** (a bubble spawned beside a wall, in a slope, inside terrain, over the water of 0.2) is the engine's port, not the original's. (c) **Whether the hero can reach the bubble** from the floor: the platform's surface is y₀ − 30 at relx 0 (y₀ − 20 at its low edge in pose 2) and the plain jump's apex without a hold is 21.3 px; the held-jump extension (§2.9) decides — to be measured on the engine with the real data, not asserted here. (d) **First update**: this tick or the next (§2.23.i/Q70), and the order of the claim against the hero. (e) The hero in **water** during the hop (the launch is not tested; the water tick was not read), and the **rope**-state claim of a bubble (`0x1000`). (f) What `0x100000` in the gate means (no store on the hero in the executable). (g) The **blend/stipple of `BOOM`/`BUI2`** (flags `0x680`/`0x600`: the high bits are the palette-slot field of §2.11.e? — read as slot bits `0x600` = 3 in bits 9–10 of the layer flags, **not verified** against the chunk-header slot 6 used above [H]). (h) The **draw order within the same depth** of the bubble against coins and items. (i) **Sound `0x31` volume/rate and the pop's `0x36`** as the user hears them on the reference machines (the table values only). (j) The **mirror** of `BUI2` layers (the spawner never sets bit `0x8`; the `[0x52C4C8]` = 2 flip branch is unreachable with vx = 0). (k) The name "bubble": the tags `BUI1`/`BUI2` and the look (a 44×17 … 40×24 floating sprite) suggest it [H]; nothing in the executable names it.
 
 ### 2.46 Four playtest differences: the helmet's bounce, the steep-slope foot, the tree push and its landing shake, the hanging idle (2026-12-20, FL93)
 
