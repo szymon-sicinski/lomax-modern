@@ -1044,8 +1044,8 @@ not yet reproduce, recorded here so they are not silently dropped:
   (`0x4103B6`–`0x4103B8`). The hero's own limit is Q51.
 
 The jump gravity-lockout and the hold-to-rise counter are adopted by the engine
-(FL8); the water/slide gravity, the other launch kinds and the stomp/spring
-impulses remain unmodelled.
+(FL8); the water capture (§2.41), the slide gravity, the other launch kinds and the
+stomp/spring impulses remain unmodelled.
 
 #### §2.9.a The collision byte: classes (2026-11-24, FL2; Q31, Q43)
 
@@ -1289,7 +1289,7 @@ written to a file outside the repository.
 | `0x49C4B0` | "exit reached" flag (set by the `Exit` handler) | [V] |
 | `0x46AB44` / `0x46AB48` | respawn point x / y: `−1` on every level load (`0x40EC7A`), set by a touched `Revive` | [V] |
 | `0x59C708` | death timer (300 at a death) | [V] |
-| `0x49C4C4` | hero state bits: `0x1` airborne, `0x2` straight-jump kind (§2.6.2 b), `0x10` frozen (vx and vy zeroed every tick, `0x410BD9`–`0x410BE4`; input cleared, `0x40FBE3`–`0x40FBF8`), `0x200` set at `0x431C89`, inside the code of the `Water` handler (name index 81, `0x4317F0`) [V by address range], `0x40000000` suppresses every life decrement (writers `0x419DEB`, `0x41A00F`; meaning [H]) | [V] bits as read; names [H] where marked |
+| `0x49C4C4` | hero state bits: `0x1` airborne, `0x2` straight-jump kind (§2.6.2 b), `0x10` frozen (vx and vy zeroed every tick, `0x410BD9`–`0x410BE4`; input cleared, `0x40FBE3`–`0x40FBF8`), `0x200` set at `0x431C89`, inside the code of the `Water` handler (name index 81, `0x4317F0`; the capture, the breath and the jump out: §2.41), `0x40000000` suppresses every life decrement (writers `0x419DEB`, `0x41A00F`; meaning [H]) | [V] bits as read; names [H] where marked |
 | `0x59F23C` / `0x59F240` | hero integer x / y (§2.9) — **the feet origin**, see §2.10.c | [V] |
 
 **Reproduce.** The scripts are scratch files outside the repository and are not
@@ -1606,7 +1606,9 @@ handler 42 → `0x424500`.
   the threshold is 30 px below the view (`0x41011A`–`0x410126`) and the life
   is taken at once, without the death timer (`0x410160`–`0x410166`), then the
   transition starts or, with no lives and no credits, the game-over banner.
-  "Drowning" is [H].
+  **Drowning is real and read (§2.41.f): the capture at 32 px below the surface, the 120-tick
+  breath, the input lock, one jump out; the death below is reached only ≥ 172 ticks after a
+  capture in 0.2 [derived].**
 - **The death timer [V].** `0x59C708` counts down once a tick
   (`0x41025F`–`0x41026D`). At **250** (50 ticks after the hit): state
   `|= 0x10`, `0x42FFB0` on the hero (the `PLOP` burst and 96 confetti particles,
@@ -4099,8 +4101,8 @@ deserves its own card; it re-routes `solve`.**
 
 #### §2.17.f What stays open
 
-The `0xB000` mid-air relaunch kind (state `0x200`, `0x59E95C`) and the `0xA800` weapon launch
-are named, not traced. The effect of a positive counter on the ground is [H]. The default
+The `0xB000` relaunch kind (state `0x200`, `0x59E95C`) is the jump out of the water, traced in
+§2.41.f (S0-09); the `0xA800` weapon launch is named, not traced. The effect of a positive counter on the ground is [H]. The default
 binding of held bit `0x0002` and the name "run" are [H]. The tap height of the original is
 predicted, not recorded. The recordings' timing is ±2–3 ticks; a constant-60 fps capture
 would tighten it. All in Q64.
@@ -8500,3 +8502,180 @@ C3. **Not in S0-08**: the hero's behaviour when the seesaw drops him (the §2.39
 #### §2.40.k What stays open (Q93)
 
 (a) **Runtime**: nothing here was observed in a running `LOMAX.EXE` or in `play`; [M] is emulation of the three handlers and of `0x413510` / `0x4131C0` / `0x4136B0` with a synthetic hero (fixed x, feet y following the claim). The hero's own tick (the resolution `0x411174`, the claim's rider bookkeeping after an unclaimed tick, the sliding while `x16` is nudged) is [V by reading] only; a recording of 0.2's first screen (the boughs) and of the falling trees would settle it. (b) The **rotation** argument of `0x40C270`: unit 1/1024 of a turn is [V] (`and ax, 0x3FF`, §2.18 / §2.19), pivot = the placement point and the sign (positive = counter-clockwise on screen) are [H], derived from the agreement of the three callbacks; the blit `0x40CD39`–`0x40CE52` is not read. (c) The **quirk windows** of `0x4131C0` (a hero at `relx` 9…15 moving right is "pushing" the upright trunk with `o = −19`): whether play can reach them. (d) **The seesaw tipped beyond ± 81**: the 1-in-10 support leaves the hero's reaction to the hero tick — what he does (fall? slide?) is [H]. (e) The **`PUSH` pose and sound** while pushing the falling tree: that row 8 is chosen is [V], that the animation looks like a push is not seen. (f) The **box asymmetry** of `LINK` (−118, −5, 13, 11, 16 px thick) against `RECH` (−14, −6, 123, 36, 42 px) — read as data; whether the left ramp is really that thin. (g) What the `Generator`'s `p0 = 0` of #100 means for the loose tree #99's spawn (the generic one-shot rule is §2.12.b). (h) Whether a **respawn after death** inside the despawn window re-runs the init of the trees that stayed alive (they do not: only released entities re-run it) — the fallen bit is the only persistence [V]. (i) The `Ballon` (`0x429720`, 0.1) sits between the Loose tree and the Mega platform in the executable and is **not** one of the three; its bomb (`0x429840`) writes the shake counter too. (j) A claim on a Falling tree that is still upright is impossible [V: `0x4131C0` has no top]; what a hero landing on its top does (falls past it) is [H].
+
+### 2.41 `Water` and `Vissekop`: the water level, the breath, the splashes, and the swimming fish that is a platform (2026-12-19, S0-09)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md), card S0-09; names `Water` and `Vissekop` of [`roadmap/50`](roadmap/50-first-world-estimate.md) §5.1) by the same read-only pass as §2.39/§2.40: an `objdump` listing of `LOMAX.EXE` (outside the repository) read over `0x4317F0`–`0x432172` (the `Water` handler: init, update, draw, splash helper; the next handler starts at `0x432180`), `0x428760`–`0x428AA0` (the `Vissekop` handler and its two children; the helper `0x428430` ahead of it is the bubble spawner both it and the hero call) and `0x431700`–`0x4317ED` (the splash child `SPL4`), plus the hero-side readers of the water state (`0x40F97A`, `0x40FA23`, `0x4100FE`–`0x4101B4`, `0x410584`–`0x410726`, `0x410B0A`–`0x410BF5`, `0x410DE2`–`0x410E19`, `0x411651`–`0x4116C9`, `0x412E80`–`0x412F46`), the blit queue `0x40AA70`/`0x40AAA0`/`0x40A510`, and the clip machinery of §2.6.2. The real handlers were run under Unicorn with the **real** clip machinery (`0x416140`, `0x4161B0`, `0x416210`, `0x4163A0`) fed real clip structures built from `MEDIEVAL.WLD`'s `NMY` records; stubbed and logged: the sound call, entity creation (`0x4129B0`/`0x412800`), the random source, the pool allocator, the blit queue, the wall and landing probes. Nothing from the EXE or the data is stored in the repository: the numbers below are integers.
+
+**Reproduce** (scratch scripts outside the repository in `artifacts/s0-09/`, not committed; they read the EXE and the `.WLD` only at run time and write none of their bytes):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/s009/dis.txt
+python3 -I r.py 4317f0 432180        # address-range reader over dis.txt (Water); 428760 428ab0 (Vissekop); 428430 428760 (its helpers)
+PYTHONPATH=src python3 m1.py         # NMY records 29 / 32 (clips, boxes, art) and the placements of 0.1 / 0.2 / 0.3
+python3 viss3.py; python3 viss4.py  # the real Vissekop update (emu9.py = the Unicorn harness): idle bob, step-on, wall, the five placements -> viss_answers.txt, viss_placements.txt
+python3 water1.py; python3 water2.py; python3 water3.py; python3 water4.py; python3 water5.py; python3 water6.py; python3 child.py
+                                     # init fields, the 24 draw calls, the hero part vs an independent port (6000 cases: DIFFS 0), the entity loop vs a port
+                                     # (5000 cases: DIFFS 0), a stub-hero trace, known answers, the children -> water_*_answers.txt, child_answers.txt
+```
+
+#### §2.41.a Verdict
+
+1. **`Water` (`0x4317F0`, name index 81, record 32, 0 placement parameters) is not a hazard object that is looked up by the hero: it is the water level of the whole sub-level, a full-width animated overlay, and the hero's drowning logic.** One placement per sub-level (0.2: one, 0.3: one; both flag `0x4000`, "spawn at level build") publishes its y as the global **water surface `0x59F1C4`** (the placement's y − 20), draws three layers across the whole view (wave crest behind the playfield tiles, a second crest and a translucent body in front of the hero) and every tick (a) captures the hero when his feet are ≥ 32 px below the surface, (b) makes entities flagged `0x80000` splash and sink, (c) spawns the splash entities. It has **no clip box and no contact** with anything.
+2. **What it takes from the hero** is control, not health: the moment the hero falls to ≥ 32 px below the surface (vy ≥ 0, alive) he gets state `0x201`, `vx := 0`, `vy := 0`, his input is cleared every tick, and a **breath counter `0x59E95C`** (120 at a landing and at a level build) runs down one per tick; the only thing the hero can do is **jump** (held Jump with the input lock clear: `vy := −4.0`, hold counter `0xB000`, sound `0x16`, state `0x201` → `0x3`), which also sets the breath to 0, so a hero who leaves the water and falls back in **before landing** goes straight to the drowning branch. At breath 0 the input stays locked for good (`0x59F174 := 1`) and the hero sinks (`vy := +0.25` every tick) until the existing pit rule of §2.10.d kills him (30 px below the view's bottom). **No life is taken by the object itself.**
+3. **`Vissekop` (`0x428760`, name index 58, record 29) is not an enemy.** It has neither `0x20` (harms the hero) nor `0x10000` (can be hit): the hero's contact loop skips it, a helmet passes it, it cannot be killed and drops nothing. It is a **swimming platform** (`0x413510`, §2.39): a fish that floats at the surface, **sinks 12 px when stepped on, then swims 101 px (one placement flag decides the direction) while its speed bleeds away by 0.0195 px/tick, then dives for good** (0.375 px/tick), trailing bubbles and splashes. It is a one-shot: after the first step-on it never reacts again until it is despawned and re-born. Roadmap 53's "0.2's last enemy" is wrong (§2.41.k).
+4. **The surface is a global.** `Vissekop`'s init reads `0x59F1C4` (its y := surface + 26, the placement's own y is ignored); the level build resets the global to `0x4E20` = 20000 (`0x40F97A`: "no water"), `Water`'s init sets it. **`Water` must therefore be spawned before any `Vissekop`** (it is: flag `0x4000` is spawned at level build, `Vissekop` by the window).
+5. **Draw order:** `WAV1` (wave crest) and `BACK` (a 0.75-parallax body) at plane depth − 10 (**behind** the playfield tiles), `WAV2` (second crest) and `WAV3` (the body, the **only blended layer**) at plane depth + 14 (**in front of** the hero at depth +6): the hero in the water is drawn *under* the front layers.
+6. **Builder list** (§2.41.l): S0-10 (`Water` + hero water state + the `Finish` lift of §2.38.h) and S0-11 (`Vissekop`).
+
+#### §2.41.b Identity, records, clips, boxes and art [V; M for the records]
+
+`W_A` flags word, `K = (W_A >> 4) & 0xF` (§2.5); boxes are the four `s16` after the clip's rate word (§2.39.b). Both records are in `MEDIEVAL.WLD`'s `NMY`; a `Water` record also exists in the other worlds' files (not read).
+
+| NMY record | Name | `W_A` | `K` | Handler: init / update / draw | Clips (poses · rate): box (L, T, R, B) · art (sprite id, size, palette slot) |
+|---|---|---|---|---|---|
+| 29 | `Vissekop` | `0x01` | 0 | `0x428760` / `0x4287E0` / default | `VIS ` (5 poses, 7 keyframes · 64): (−19, −27, 16, −3); poses 56×55, 64×40, 80×24, 80×24, 64×40 (sprite id 35; id 242 is the attachment keyframe of §2.6.2 d), slot 7 — `BUB ` (5 · 72, replaced by 32 at run time): 8×8, 12×10, 16×14, 16×16, 20×16 (id 36), slot 7 |
+| 32 | `Water` | `0x00` | 0 | `0x4317F0` / `0x431A20` / `0x431D80` | `WAV1` (12 poses · 64; id 46), 68 wide × 21–25, dy −18, −17, −18, −19, −21, −22, −22, −22, −21, −21, −20, −19, slot 5 — `WAV2` (12 · 64; id 47), 68 × 21–28, dy −12, −11, −8, −5, −7, −7, −6, −5, −8, −12, −12, −12, slot 5 — `WAV3` (1; id 48) 68 × 49, dy 5, slot 5 — `BACK` (1; id 55) 68 × 49, dy 5, **slot 6** — `SPL2` (15 poses incl. two empty · 64; id 49), `SPLA` (15 poses, 21 keyframes · 64; ids 50, 51), `SPL3` (5; id 52, unused by the code read), `SPL4` (8 · 76; id 53), `BUBL` (2 · 64; id 54, 8×8 and 12×10), slot 5 (`BUBL`: 7) |
+
+All other clip words are the filler (−20, −20, 20, 10) of §2.40.b; `Water`'s clips have **no box** (the filler is never read). Key: the **pose count** is the number of keyframes with flag `0x80` (§2.6.2), e.g. `SPLA` 21 keyframes → 15 poses. The keyframe flag words are `0x580` (the crests, `WAV3`, `SPLx`), `0x680` (`BACK`), `0x780` (`VIS `, `BUBL`, `BUB `) and `0x701` for the attachment keyframes.
+
+#### §2.41.c Placements, parameters, wake window [M for the data, V for the rule]
+
+| Sub-level | Name | x, y (placement) | Flags | Entity y |
+|---|---|---|---|---|
+| 0.2 (5152 × 704) | `Water` | (125, 689) | `0x4000` | **669** (= y − 20); the surface `0x59F1C4` = 669 (35 px above the map's bottom) |
+| 0.2 | `Vissekop` × 5 | (2878, 682), (3028, 681), (3576, 684), (4249, 670), (4480, 669) | all `0x0000` (not mirrored: swim right) | **695** = 669 + 26 for all five (the placement y is overwritten) |
+| 0.3 (6400 × 368) | `Water` | (6, 334) | `0x4000` | 314 (not section 0's card; recorded for the census) |
+
+No placement carries parameters (`K` = 0). **Flags**: `Water` bit `0x4000` → spawned at level build (§2.12.a); bit 0 → `+0x11C` := 1, a second pair of crests (§2.41.g, unplaced in section 0 [H]). `Vissekop` bit 0 → mirrored (`+0x58 |= 8`), which makes it swim **left** (`0x42878E`–`0x428794`, `0x4289A1`).
+**Wake windows**: `Water` sets `+0x62` := 3 (`0x431865`) = never released by the despawn window (§2.13.f: classes 0–2 only); the 5 fish keep the placement's 2-bit field (0 here) → spawn window (80, 80) beyond the camera, despawn at the same margin, **and re-born at their home position when they re-enter** (the placement's spawned bit is cleared by the release, `0x412C2E`), which re-arms the one-shot. A fish that dives leaves the despawn window at y > camera bottom + 80 (704 + 80 = 784 in 0.2 [derived]), i.e. ≈ 235 ticks after the dive starts.
+
+#### §2.41.d `Water` init (`0x4317F0`–`0x431A13`) [V; M]
+
+1. `e := 0x412B50(placement entity)` — the entity is **re-created in a dynamic slot**: `0x4129B0(old, 0)` clones record, x, y, plane, `+0x60`, `+0x62`, `+0x74` and **zeroes the flags `+0x58`**, the clone takes over the placement back-pointer `+0x4`, and the old one is released with `0x412C50` (release **without** clearing the placement's spawned bit, unlike `0x412B80`) (`0x412B50`–`0x412B7B`). Consequences: **flags `+0x58` = 0** and the update runs **after** every placement entity (platforms, fish) in the same tick (slot banks in order, §2.39.c; the dynamic bank is slots 66+).
+2. `blk := 0x412D10(e)` — one block of the 32-block global pool (264 bytes, bitmask `0x52C5AC`; the block is chained at `e+0xC`); **if the pool is full the handler releases itself** (`0x412B80`) and nothing exists (`0x431811`–`0x43181E`). The block keeps the per-pose copies of the layer pointers (below).
+3. Fields: `+0x80` := blk, `+0x84` := 0 (**tick counter**), `+0xF8` := 0 (**splash cooldown**), `+0xEC` := 0 (not read by the code read), **`+0xE8` := 138 (`0x8A`, the blend byte of `WAV3`)**, `+0x11C` := `placement flags & 1`, `+0x62` := 3, **`+0x40` −= 20** (the surface), `+0x74` := 1 (meaning [H], copied by `0x4129B0`), update `+0x18` := `0x431A20`, draw `+0x1C` := `0x431D80` (`0x43182A`–`0x431888`).
+4. **Layer cache** (`0x43188F`–`0x431A05`): clip `WAV1`, `+0x60` := 10, `key1 := 0x416920(e) << 24` (+`0x114`); for each of its 12 poses (`0x4163A0`, `+0x6A += 0x100`): pointer → `e+0x88+8i`, keyframe flags `0x59F1E8` → `e+0x8C+8i`, dy `0x59F16C` → the block (`0x4318D2`–`0x431913`). Clip `BACK`: pointer `+0xFC`, `+0x100` := `key1 | flags` (`0x431915`–`0x431948`; if the clip does not resolve `+0xFC` := −1 and nothing is drawn). Clip `WAV2`, `+0x60` := 5, `key2` (+`0x118`); 12 poses → the block (`0x431954`–`0x4319C8`). Clip `WAV3`: pointer `+0xF0`, `+0xF4` := `key2 | flags | 0xA0000` (`0x4319CE`–`0x4319FF`). With plane 0 of depth 144 [V rule §2.11.a, plane list per sub-level not read]: `key1` = 144 − 10 = **134**, `key2` = 144 + 14 = **158** (`0x416920`: for `+0x60` ≥ 8 it returns plane depth − `+0x60`; for 5 it adds the table `0x464B48[5]` = 14).
+5. **Publishes the surface**: `0x59F1C4 := e.y` (`0x431A05`–`0x431A0A`) and again at the start of every update (`0x431A30`–`0x431A33`). The clip left selected is `WAV3`.
+
+#### §2.41.e The update, part 1: the entities that float and splash (`0x431A33`–`0x431AF1`) [V; M]
+
+For every entity of slot bank 0 (mask `0x52C5A0`, slots 0–32) and bank 1 (mask `0x59E768`, slots 33–65) whose `+0x58` has **`0x80000`** (a flag set by the coin item `0x42C240` (`0x42C2D5`), the pot's item (`0x42C483`), the pot's lid (`0x42C0FC`), the freed lemming `0x42CD00` (`0x42CD69`), the hero-made `BUI2` entity of `0x428550` (`0x4285CE`: a platform with its own update `0x428640` that calls `0x413510`; what creates it is unread), and other handlers (`0x4215CB`, `0x42619D`, `0x4249F9` = the `Thief`'s `0x90000`, §2.12.b); **the dynamic bank 66+ is not scanned**): with `S` = the surface, `nxt := high word of (+0x48 + vy)` (the next integer y), `y` = `+0x40`:
+
+1. `S < nxt` **and** `y ≤ S` → splash at the entity (§2.41.h): **falling in**;
+2. else `nxt − 16 < S` **and** `y − 16 ≥ S` → splash: **rising out** (the point 16 px above the entity crosses the surface);
+3. else `vy > 0.25` **and** `S + 32 < nxt` → `vx := 0`, `vy := +0.5`: **a sink speed limit** (fast fallers are slowed to 0.5 px/tick once 32 px below the surface; slower ones are untouched).
+
+There is no cooldown here: an entity splashes on every crossing tick. A flagged entity in water otherwise falls under its own handler's gravity (nothing else is written). Checked against an independent port over 5,000 random cases (**DIFFS 0**, `water4.py`); known answers (feet integer, `vy` in px/tick, `S` = 669): (y 669, vy 1.0) splash; (669, 0.5) none (`nxt` 669); (668, 2.0) splash; (685, −1.0) splash (rising out); (686, −1.0) none; (702, 1.0) → vy 0.5 and vx 0; (702, 0.5) → vx 0 (vy is already 0.5); (701, 0.5) none; (700, 0.25) none.
+
+#### §2.41.f The update, part 2: the hero (`0x431AF1`–`0x431D71`) [V; M; port DIFFS 0 over 6,000 cases]
+
+Order: `+0xF8` −= 1 (if > 0), `+0x84` += 1 (`0x431AF1`–`0x431B06`); **return at once if the hero has state `0x20000`** (the helicopter row, `0x431B0C`–`0x431B18`). `P` = the predicted feet `0x59C710`, `Y0` = the hero's y at the tick start `0x52C6CC`, `cd` = `+0xF8`. Hero airborne = state bit `0x1`:
+
+| Block | Condition | Effect | VA |
+|---|---|---|---|
+| 1 splash in | airborne, `P > S`, `Y0 ≤ S`, `cd = 0` | splash at the hero, `cd := 30` | `0x431B1E`–`0x431B5A` |
+| 2 splash at 16 | airborne, `P − 16 > S`, `Y0 − 16 ≤ S`, `cd = 0` | splash, `cd := 30` | `0x431B5D`–`0x431BA7` |
+| 3 splash out | airborne, `P − 18 ≤ S`, `Y0 − 16 ≥ S` | splash if `cd = 0` (`cd := 30`), **and `0x59E95C` := 0 whether or not it splashed** | `0x431BAA`–`0x431BF3` |
+| terminal speed | `vy > 3.0` and `S + 24 < P` | `vy := 3.0` | `0x431BFD`–`0x431C1D` |
+| **capture** | `vy ≥ 0`, hero `y` (integer, `0x59F240`) ≥ `S + 32`, death timer `0x59C708` = 0 | `vx := 0`; `0x59E94C` := −1; hurt timer `0x59E938` > 0 → **negated** (the stun that clears input ends, the invulnerability stays); state := `(state & ~0x400) | 0x201` | `0x431C22`–`0x431C93` |
+
+After a capture, with `B` = the breath `0x59E95C` as it was **before** this tick:
+
+* **`B = 0` (drowning)**: `vy := +0.25`, `0x52C52C := 1`, **`0x59F174 := 1`** (input stays locked; the flag is re-derived every tick from `0x59F174`, §2.20 "Input lock", so it is permanent until the level is rebuilt: `0x40FA55`) (`0x431D54`–`0x431D6D`);
+* **Jump held** (`0x4777CC & word 0x464434`, the held word, not the pressed one) **and `0x52C52C` = 0**: `vy := −4.0`, `0x59E94C := 0xB000`, `B := 0`, state `|= 3` then `&= ~0x200` (→ `0x3`: airborne, straight-jump kind), `0x59F164` := 0, `0x498F70` := 0, jump lockout `0x59E764` := 10, sound `0x16` (`HUP`, not positional), return (`0x431C9D`–`0x431D0E`). **Holding Jump while falling in therefore bounces the hero out on the capture tick.** The hero's own jump code does the same for a press during the water state (`0x410603`–`0x4106B9`, §2.17.f: this is the `0xB000` kind that §2.17.f left "named, not traced") — both set `B := 0` and the counter `0xB000` (a higher launch than the ground's `0x9800`);
+* else: `B −= 1`, `vy := 0`, **`0x52C52C := 1`** (the hero's input is zeroed for his tick, `0x40FBE7`–`0x40FBF8`: pressed and held words), and if the hero's integer y > `S + 32` it is set to `S + 32` with the 16.16 y := `(S + 32) << 16` (`0x431D11`–`0x431D4B`).
+
+The vertical motion afterwards is the hero tick's, **read, not emulated**: gravity `+0.375` is added first (`0x410B0A`–`0x410BC2`, airborne, lockout 0) and `y += vy` follows (`0x410BED`), so a captured hero creeps `0.375` px per tick and is pulled back by the clamp: his integer y is `701, 701, 702, 701, 701, 702 …` (S + 32, S + 32, S + 33; 3-tick period) [derived, stub trace `water5.py`]; during drowning each tick moves him `0.25 + 0.375 = 0.625` px.
+
+**State `0x200` is cleared only by the jump above, by a death without helmet (`0x412E9F`) and by the level reset (`0x40E418`)**: a landing clears `0x1`, `0x400`, `0x400000` only (`0x410E19`: `and ecx, 0xFFBFFBFE`) — and **resets the breath to 120** (`0x410DF3`, with the landing sound `0x0C`; also `0x40FA23` at the level build). While `0x200` is set the hero's other readers are: the selector row 6 (clip `DROW`, set-if-different, `0x411651`–`0x41166A`), the **bubbles** (`0x428430(hero)` every 8th tick of `0x52C564`, §2.41.h), the **sounds** (`0x15` `HELP2` when `B` is 100, 60 or 20; when `B` = 0 sound `0x08` `DROWN` every 64th tick: `0x411683`–`0x4116C9`), the **pit rule** (§2.10.d: the branch `0x41011A` threshold is feet − camera top > 240 + 30 = 270, strict, and takes the life at once), the **hurt routine** (knockback skipped and the `−5.0` vy of the helmet hurt skipped, `0x412F0F`–`0x412F23`; a hurt without helmet clears `0x200`, `0x412E9F`) and the **platform claim** (step 13 of §2.39.d: refused while `0x200` and the platform is moving down).
+
+Known answers (state 1, `S` = 669, entity pass of one tick; `water6.py`): y 665 vy 3.0 → none; y 666 vy 3.0 → splash (block 1), `cd` 30, sound `0x2C`; y 669 vy 0 → splash; y 670 vy 3.0 → none; y 684 vy 3.0 → splash (block 2); y 686 vy 3.0 → none; y 685 vy −4.0 → splash, **breath := 0** (block 3); y 691 vy −4.0 → none; y 689 vy 5.0 → vy 3.0; y 700 vy 0 → no capture; **y 701 vy 0 → capture** (state `0x201`, breath 119, `0x52C52C` = 1, `0x59E94C` = −1); y 701 vy −1/65536 → none; y 702 vy 3.0 → capture, y := 701; y 666 vy 3.0 with `cd` = 5 → no splash, `cd` 4; death timer 300 → no capture; state `0x20000` → nothing; jump held and lock 0 → state `0x3`, vy −4.0, breath 0, sound `0x16`; jump held and lock 1 → plain capture; breath 0 → vy +0.25, `0x59F174` = 1. **Stub-hero trace** (hero tick = gravity + `y += vy` only; fall from y 569, no input): first splash tick 25, capture tick 32 (y 701), breath 0 at tick 151, **death at tick 204 = capture + 172** (119 ticks of breath, then 53 ticks of sinking from 702 to 735 against camera top 464) [derived]; holding Jump from the start: bounce at tick 32, and the fall back into the water goes straight to drowning (breath 0), death at tick 112.
+
+#### §2.41.g The draw (`0x431D80`–`0x4320D6`) [V; M for the 24 calls]
+
+`+0x1C` is called once per frame for the entity; it queues **24 blits** `0x40AA70(0, sprite, x, y, key | flags, 20000)` (top-left coordinates: `0x40AAA0` adds no sprite-header offset, no `+0x10`/`+0x12` read in `0x40AAA0`–`0x40B000` [V by scan]). With `p` = `(+0x84 >> 2) mod 12` (the pose index, one pose per 4 ticks, a 48-tick cycle), `(sx, sy)` = the scroll of the entity's plane record (`0x49B884`/`0x49B888` + `0x9C·plane`, §2.11.a), `x0` = `−(sx & 63)`:
+
+| Order | Layer | Per column `k = 0 … 5` (6 columns, 64 px apart) | Depth key | Flags |
+|---|---|---|---|---|
+| 1 | `WAV1` pose `p` | x = `x0 + 64k`, y = `S − sy + dy1[p]` | 134 | `0x580` |
+| 2 | `WAV2` pose `p` | x = `x0 + 64k`, y = `S − sy + dy2[p]` | 158 | `0x580` |
+| (1, 2 alternate per column: the pair for `k = 0`, then `k = 1`, …) | | | | |
+| 3 | `WAV3` | x = `x0 + 64k`, y = **`S − sy + 6`** | 158 | `0x580` with bits 16–23 := **`+0xE8` = 0x8A** (`0x431FDA`–`0x431FF1`) |
+| 4 | `BACK` | x = `−((sx · 75 / 100) & 63) + 64k` (C division, toward 0), y = `S − sy + 6` | 134 | `0x680` |
+
+Since the sprites are 68 px wide and the columns 64 px apart, six columns cover a view of **320 px** only for `x0 ∈ (−64, 0]` (the last column ends at `x0 + 388`); **a wider view needs `ceil(view_w / 64) + 1` columns — use `state.view_w`, never 320.** The `(sx, sy)` terms make the water follow the camera exactly (the surface is fixed in the world), the `BACK` row scrolls at 75 % of the camera (a slow parallax of the body behind the tiles). With `+0x11C` = 1 (unplaced here) a second pair of `WAV1`/`WAV2` is queued at keys `0x55` and `0x6D` with an offset derived from the plane's scroll, `0x464424` and `0xCF000000` — not read further [H].
+
+**Ordering [V rule §2.11.a, derived values]:** the bucket list is walked from depth 0 up (lower = behind): backdrop planes (≤ 64 + …) < **`WAV1` + `BACK` at 134** < the playfield tiles (144) < sprites 147 – 154, the hero 150 (§2.19.h, `0x40F90A`) < **`WAV2` + `WAV3` at 158**. So the crest and body behind the tiles show only through holes and over the sky; the **body in front of everything**, the hero included.
+
+**The blend byte [V code, runtime path H].** Bits 16–23 of the flags select a blended draw in `0x40A7B0`/`0x40AAA0`: when the byte is non-zero and `0x469A00` is **0** (the software path), `0x40A510` builds a **checkerboard copy** of the sprite — every other pixel is replaced by the colour key `0x46A8BC`, the row parity flips each row, so a pixel is kept iff `(x + y)` of the **sprite-local** coordinates is odd (8-bit and 16-bit display modes, `0x40A610`–`0x40A75F`) — and queues that copy; the byte's value is not used. When `0x469A00` ≠ 0 (set only at `0x406E6E` after a device-capability test; "Direct3D" is [H], §2.18) the byte (0x8A = 138 of 255) is the blend factor of a real alpha blend. **Which path the reference machines ran is unobserved** (Q94 a): the engine's 8-bit renderer can do the stipple exactly; a 54 % alpha is the alternative.
+
+#### §2.41.h The children: splashes and bubbles [V; M by emulation of each update]
+
+| Child | Made by | Clip, rate (poses) | Position / velocity at birth | Update | Depth `+0x60`, class `+0x62` | Life |
+|---|---|---|---|---|---|---|
+| `SPL2` | splash `0x4320E0(e)` | `SPL2`, 64 (15) | x = e.x, y = `S + 5` | `0x42FD20` (advance; release on wrap), no motion | 3 (index → depth 154 on plane 0); `+0x62` copied from the parent (3 for `Water`'s own splashes) | 60 ticks |
+| `SPLA` | the same, second | `SPLA`, 64 (15) | x = e.x, y = `S + 5` | `0x42FD20` | 0 (147), copied | 60 ticks |
+| splash sound | the same, once | — | `0x40D5F0(SPL2 entity, 0x2C)` (`SPLASH3`, positional) | | | |
+| `SPL4` (a droplet) | `0x431700(parent)`, by the fish every 16th of its own ticks | `SPL4`, 76 (8) | x = parent.x + (r & 31) − 16, y = `S`; vx = (r & 31)·1/16 − 1.0 (−1.0 … +0.9375); vy = −1.75 − (r & 15)/16 (−1.75 … −2.6875) | `0x4317A0`: `vy += 0.125`, move, advance, release on wrap | 3, copied (0 for the fish) | 27 ticks |
+| `BUBL` (a bubble) | `0x428430(parent)`: **the fish every 16th tick of `0x52C564`**, **the hero every 8th while in the water** | `BUBL` (2), advance **not** called: the pose is the initial one, `+0x6E` = 1 iff `r & 4` | x = parent.x + (r & 31) − 16, y = parent.y + (r & 15) − 8; vy = −0.375 − (r & 31)/256 (−0.375 … −0.496), vx 0; `+0x80` := r (a free counter) | `0x4284E0`: `+0x80 += 1`, vx := +0.25 if `+0x80 & 8` else −0.25, move; **released when y ≤ `S + 6`** | 2 (152), 3 | 43 – 63 ticks from a fish at y 700 (mid 55) |
+| `BUB ` (the fish's wake) | the fish, §2.41.i | `BUB `, rate := 32 (5) | x = fish.x ∓ 16 (− when not mirrored), y = fish.y − 8; vx = (r & 31)·2048/65536 − 0.5 − fish.vx; vy = (r & 31)·2048/65536 − 0.5 | `0x428A40`: vx → 0 by 0.0078125/tick (`0x200`), `vy −= 0.0039` (`0x100`), move, advance; release on the wrap of `0x4161B0` | 1 (148), 3 | **40 ticks** |
+
+(`r` = a call of `0x43AAD0`, §2.13.h, the MSVC `rand`; the rows give the full range of its low bits.) Entities are made by `0x4129B0(parent, "Water")` — the clone of `Water`'s record in the **dynamic** bank 66+, so none of them is scanned by §2.41.e — or `0x412800(parent, 0)` for the fish's bubbles (the parent's own record, bank 33–65). All of these are visual and harmless (no flags). Both pools can be full: every creation returns 0 and the caller does nothing, no error.
+
+#### §2.41.i `Vissekop` (`0x428760`–`0x428A3B`) [V; M by emulation of the real update, 400 ticks, 5 placements]
+
+**Init (`0x428760`–`0x4287D6`):** clip `VIS `; `y := 0x59F1C4 + 26`, home `+0x80` := y; mirrored iff placement flag bit 0 (`+0x58 |= 8`); `+0x84` (**target y**) := 0; `+0x88` (touch latch), `+0x8C` (animating), `+0x90` (**triggered, one-shot**), `+0x98` (spawn counter), `+0x9C` (own tick counter) := 0; `+0x94` (spawn interval) := 1; **`vy := +0.25`**. The entity flags are the placement's `flags & 0xFF00` = 0: **no `0x20`, no `0x10000`, not drawn specially** (default draw of the clip pose, mirrored by `+0x58 & 8`). The handler never writes x or y: **the position integrates inside the claim `0x413510`** (§2.39.d steps 2 and 4), once per tick, whether or not the hero is there.
+
+**Update (`0x4287E0`), in this order every tick:**
+1. every 16th tick of the global counter `0x52C564` (`& 15 = 0`): `0x428430(self)` — a `BUBL` bubble (§2.41.h) (`0x4287E1`–`0x4287F5`);
+2. if `+0x8C` ≠ 0: advance the clip (`0x4161B0`); on the wrap: clip `VIS ` again (pose 0), `+0x8C := 0` (`0x4287F8`–`0x428827`) — one run of the 5 poses = **20 ticks** at rate 64;
+3. if `vx ≠ 0`: `vx := approach(vx, 0, 0x500)` (0.0195/tick; `0x413A80`); **if it is now 0, or the wall probe `0x412F50(self, 0)` ≠ 0, the swim is over: `vx := 0`, `vy := +0.375`, target `+0x84 := y + 1000`** (the **dive**, `0x428922`–`0x428938`); otherwise the wake: `+0x98 += 1`; if `+0x94 > +0x98` nothing, else `+0x94 += 1`, `+0x98 := 0`, make a `BUB ` (§2.41.h) — so the bubbles are 2, 3, 4, … ticks apart (`0x428860`–`0x428920`);
+4. `0x413510(self, 0)` — the claim (§2.39.d); **a first successful claim with `+0x88 = 0` and `+0x90 = 0`** (the hero stands on the top, i.e. he has landed on it) is the **trigger**: `vy := +0.5`, target `+0x84 := y + 12`, `+0x88 := +0x8C := +0x90 := 1`, `vx := −2.0` if mirrored else **+2.0**, sound `0x01` (`BOUNCE2`, positional) (`0x428957`–`0x4289B3`). A tick without a claim re-arms the latch `+0x88 := 0` (`0x4289B5`) but **`+0x90` is never cleared**: **the fish reacts once** (re-armed only by a re-birth, §2.41.c);
+5. vertical control (`0x4289BF`–`0x428A0E`): if the target ≠ 0: when `y >` target: `vy := −0.5`, target := 0 (so after the trigger: sink at 0.5 until 12 px below home, then rise at 0.5); else (target 0): `home + 4 < y` and `vy > 0` → `vy := −0.25`; else `home > y` → `vy := +0.25` (**the idle bob**);
+6. `+0x9C += 1`; every 16th (`& 15 = 0`): `0x431700(self)` — an `SPL4` droplet at the surface (`0x428A0E`–`0x428A39`).
+
+**Contact and the helmet (nothing to do):** the fish's box is (−19, −27, 16, −3) (`VIS `); the claim's window is x strictly inside `(x − 19, x + 16)` and the surface is **y − 27**, i.e. 1 px above the water surface (`S − 1`) at home; the hero lands, stands and is carried exactly as on the `Mega platform` (§2.39), **including being carried by the fish's sinking**: his feet follow until they reach `S + 32`, where `Water` captures him (state `0x201`) and the claim is refused from then on (`vy > 0`, step 13). A projectile (`0x414130`) marks only entities with `0x10000`: **the helmet flies through the fish**. The hero's stomp/hurt loop needs `0x20`: no damage, no bounce; a jump into the fish from below passes through (one-way). There is no death, no drop, no score.
+
+Timings **[M, emulated; `viss_answers.txt`]**: **idle**: y = 695, 695, 695, 696 … (+1 per 4 ticks) to **700 at tick 20**, back to 694 at tick 41 (vy flips at ticks 20, 41, 62, 83, … = every 21 ticks), range **694 – 700**, period 42, x constant. **Stepped on at tick 5 (unmirrored)**: vx +2.0, vy +0.5, target 708 (y 696 + 12), sound `0x01` once; `y` reaches **709 at tick 31** (then vy −0.5; target 0) and bobs again around home; the animation runs ticks 5 – 24 and ends at tick 25 (`+0x6A` 0); `BUB ` made at ticks 6, 8, 11, 15, 20, 26, 33, 41, 50, 60, 71, 83, 96 (gaps 2 … 13); **vx reaches 0 at tick 108 (trigger + 103)**: x 2878 → **2979 (+101)**, mirrored: **−102**; then **dive**: vy +0.375, target y + 1000, y 696 → 715 in 50 ticks, 733 in 100; `BUBL` at ticks 16, 32, 48, … and `SPL4` at ticks 16, 32, … (own counter) all along. **With the wall probe true from tick 20**: the swim ends at tick 20 (x +25, y 703) and the dive starts. The five placements, with the wall probe replaced by the engine's port of `0x412F50` over the real collision plane (§2.9.c): all five complete the full swim, **+101 px** each (ends at 2979, 3129, 3677, 4350, 4581), no wall in the way [derived]. One-tick touch at tick 5: the swim runs to its end (the trigger needs no further contact); a second touch at tick 200 does nothing (`+0x90`).
+
+#### §2.41.j What the hero sees: the chain in 0.2 [derived]
+
+The fish sit at 2878, 3028, 3576, 4249, 4480 over a **pit-and-water section whose floor is gone**; the surface is 35 px above the map's bottom (669 vs 704). A hero that falls into the water is captured at 701 (S + 32), has 120 ticks of breath (2 s), may jump out once (vy −4.0, hold counter `0xB000`, lockout 10): a 20-line model of rows 1–6 of §2.17.b (not emulated) gives an apex ≈ 114 px above the capture point when Jump is **held** and ≈ 19 px when it is only tapped (a fish's top is 33 px above the capture point), so **only a held jump reaches a fish** [derived]; if he stays, the pit rule fires at feet 735 (≈ 53 ticks of sinking after the breath, §2.41.f). A hero on a fish is carried 101 px, then **dropped by the dive within ≈ 85 ticks** (the fish's top reaches S + 32 after 32 px at 0.375 px/tick), after which `Water` captures him (breath 120, because he **landed** on the fish).
+
+#### §2.41.k Corrections to earlier sections
+
+1. **§2.10.d, "Water [V]" (`file-formats.md` ≈ line 1605): "\"Drowning\" is [H]" is replaced**: the state is real — a 120-tick breath, input locked, one jump out, the hero sinks at breath 0 — and the death is still the pit rule (30 px below the **view's bottom** `[0x464424] + 30`, strict; no timer). The statement "the threshold is 30 px below the view" is unchanged but **it is reached only after the breath** (≥ 172 ticks after the capture in 0.2 [derived]), not at the capture.
+2. **§2.11 (camera):** nothing is wrong, but the hero in the water is held at `S + 32` = 701 in 0.2 with the camera's bottom at 704 (`704 − 240 = 464` top at the pin): his feet are 3 px above the view's bottom edge for the whole breath [derived]. The camera is not touched by `Water` or by the fish.
+3. **§2.17.f ("the `0xB000` mid-air relaunch kind (state `0x200`, `0x59E95C`) … named, not traced")**: traced — it is the **jump out of the water**, made by `Water`'s update (`0x431CBA`) on the capture tick or by the hero's own jump code (`0x410696`–`0x4106D2`); counter `0xB000`, vy −4.0, lockout 10, breath := 0, sound `0x16`.
+4. **§2.39.d step 13 ("Water. Refuse if hero state `0x200` and entity vy > 0")**: unchanged; `engine/platforms.py` marks it "not modelled" — S0-10 supplies the state, then it applies. §2.39.b's caller list names `Viss` 58 for `0x413510` (kept).
+5. **`docs/roadmap/53`** (the chain table, S0-11's last column): `Vissekop` is not an enemy (§2.41.a 3); "0.2's last enemy" is corrected there; the census rows of `Water` and `Vissekop` stay "unmapped" until S0-10 / S0-11 (a census-regression card flips them, as for the trees).
+6. **§2.5 / §2.12.a (entity struct)**: `+0x11C`, `+0xE8`, `+0xF8` etc. are `Water`'s own fields (above); the entity pool of **264-byte blocks** `0x412D10` (bitmask `0x52C5AC`, 32 blocks) is shared with the confetti (§2.22.c) — a full pool makes `Water` release itself.
+7. **§2.21.b sound table**: ids `0x01`, `0x08`, `0x15`, `0x16`, `0x2C` now have their callers listed here (fish trigger, drowning loop, breath warnings, jump out, splash).
+
+#### §2.41.l Builder list
+
+**S0-10 — `Water`, the hero water state, and the `Finish` lift** (the lift is §2.38.h items 10 – 14, not repeated):
+
+W0. **Synthetic fixtures only**; the numbers of §2.41.e/f as test constants; boxes and sprites from the user's install at run time (as for §2.39).
+W1. **`engine/water.py`**: `new_water(level)` from the `Water` placement (flag `0x4000`, y − 20 → the surface; **a sub-level without it has the surface 20000** — the global default `0x4E20`, so that no splash and no capture can happen); init fields; the tick counter; the cooldown.
+W2. **The entity loop** of §2.41.e for entities that carry the `0x80000` flag in the engine (coin items, pot items and lids, freed lemmings — the engine's equivalents), with the splash and the sink limit; the dynamic bank is not scanned (the engine has no banks: scan the same classes).
+W3. **The hero part** of §2.41.f in this exact order, as a hook before `step_player` (it runs in the entity phase, before the hero's tick): the three splash blocks with the shared 30-tick cooldown and the block-3 breath reset, the terminal speed, the **capture** (state `0x201`, `vx := 0`, `0x59E94C := −1`, negated hurt timer), the drowning branch, the jump-out branch (held Jump, input lock clear), the breath countdown with the input lock, the y clamp. Add the **breath counter** to the hero state (120 at a level build and at **every landing**, set to 0 by the jump-out and by block 3) and the lock `0x59F174` (reset at a rebuild).
+W4. **The hero hooks**: the `DROW` clip (selector row 6), the bubbles every 8th tick, the sounds `0x15` at breath 100/60/20 and `0x08` every 64th tick at breath 0, the §2.39.d step-13 refusal, the hurt exceptions (§2.41.f), clearing `0x200` on the jump-out and on the death.
+W5. **The draw** of §2.41.g: 6 + 6 + 6 + 6 queued layers at the two depths; **tile count from `state.view_w`**; the `BACK` parallax `sx · 75 / 100`; the blend: **default = the stipple of the software path** (keeps the 8-bit pipeline), the alpha factor 138/255 behind a documented flag (Q94 a); default and `--authentic` output at 320 byte-identical except where the original differs.
+W6. **The children** of §2.41.h (`SPL2`, `SPLA`, `BUBL`) with their lifetimes and the sound `0x2C`; `SPL4` and `BUB ` belong to S0-11.
+W7. **Tests (synthetic)**: the tables of §2.41.e/f (entity loop, the three blocks, capture edges, jump-out, drowning, breath bookkeeping), the draw positions of §2.41.g at three scrolls, the stub-hero trace (capture tick 32, death tick 204). Mutation checks, each must fail a test: `≥` for `>` in block 1, drop the cooldown, drop block 3's breath reset, capture at `S + 31`, keep the hurt timer positive, forget the lock re-derivation, drop the landing's breath reset, `+ 14` for `− 10` in the depth. A `realgame` test: the 0.2 and 0.3 placements decode to §2.41.c's table and a frame of 0.2 at the bottom shows the crest and body.
+W8. **Not in S0-10**: `Vissekop` (S0-11); the `+0x11C` pair (unplaced); the other readers of `0x59F1C4` (`0x41ACB2`, `0x41CE60`, `0x421F9F`, `0x42275A`–`0x422963`, `0x4246EF`, `0x4261B8`–`0x426D75`, `0x431636`, `0x43168F`, `0x4322C6`, `0x4323E6`: handlers of other names, e.g. 3.2's `Blowfish`/`Bubble`, not placed in section 0 [H]).
+
+**S0-11 — `Vissekop`** (one card, small; needs S0-05 `engine/platforms.py` and S0-10's surface):
+
+V0. Fixtures only (§2.41.i's timings as test constants).
+V1. **`engine/vissekop.py`**: `new_vissekops(level)` for the five placements (`y := surface + 26`, mirrored by bit 0), the update in the exact order of §2.41.i, **through the platform claim** with the surface `y − 27` and the window `(−19, 16)`, position integrating in the claim.
+V2. The wake: the shared window by the node field, **re-init on re-birth** (the one-shot re-arms), despawn class 0.
+V3. The children: `BUB ` (40 ticks, §2.41.h), `SPL4` (27 ticks), `BUBL` from the fish every 16th tick; sound `0x01` at the trigger.
+V4. **Tests**: the idle bob (694 – 700, flips at 20, 41, …), the trigger sequence (vx ±2.0, vy 0.5, target y + 12, y 709 at tick 31), the decay (vx 0 at trigger + 103; displacement 101 / −102), the wall dive (tick 20 case), the one-shot (a second touch does nothing), the bubble gaps (2 … 13), the carry of a hero standing on it. Mutations: `+0x90` never set, vx decay 0x500 → 0x400, trigger on a tick without a claim, target y + 12 → +8, dive vy 0.375 → 0.25, mirrored sign. A `realgame` test: the five placements and a frame with a fish.
+V5. **Not in S0-11**: any damage, hit or drop (there is none); changing the claim.
+
+#### §2.41.m What stays open (Q94)
+
+(a) **The blend path** of `WAV3` on the reference machines (`0x469A00`: software stipple or alpha 138/255; §2.18 records the same unknown for the `WIN` box), and the stipple's anchoring (sprite-local parity) [V code, runtime H]; (b) the **hero's own tick in the water** (gravity-then-integrate order read at `0x410B0A`–`0x410BF5` but not emulated; the sawtooth and the 0.625 px/tick sink are [derived]; the camera at the bottom of 0.2; whether the 53-tick sinking is observed); (c) the **`0x80000` handlers** other than the coin/pot/lemming ones (`0x4215CB`, `0x42619D`) and how the *helmet* in flight behaves over water [H]; (d) the **pose and `+0x6E` use** of the default draw for `BUBL` (the 50 % choice of the pose is read, the draw not traced), and the palette slot of the translucent `WAV3` (5) versus `BACK` (6); (e) the **second pair** of crests (`+0x11C` = 1) read only as far as its 12 blits; (f) what **`+0x74` := 1** and `+0x58 = 0x4000` mean (no reader found); (g) the hero–fish interaction at the sink limit (**capture while standing on a sinking fish** at `S + 32`, in the original: the claim is refused at the next tick — emulated for the claim only); (h) nothing here was observed in a running `LOMAX.EXE`: a recording of 0.2's pit (the water, a fall in, a jump out, a fish) would settle (a), (b), (g).
