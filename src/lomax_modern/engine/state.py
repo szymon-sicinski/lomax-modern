@@ -694,8 +694,30 @@ def _resolve_floor(
     player.on_ground = True
 
 
+def _follow_lockout_floor(
+    level: Level, player: Player, start_floor: tuple[int, int] | None, start_y: int
+) -> None:
+    """One jump-lockout tick of the grounded branch ``0x410F09`` (§2.47.c) [V by reading].
+
+    After the x step: the steep-entry refusal (§2.46.c), then the floor follow -- the probe at
+    the new x and the tick's start y; a floor within 18 px snaps ``y`` onto it (``vy`` kept).
+    With no floor that close the original ends the lockout (``0x410F2F``-``0x410F5E``); the
+    engine keeps its old freeze there instead (y unchanged), so a jump off a ledge or a platform
+    is unchanged [H, not observed].
+    """
+    _refuse_steep_entry(level, player, start_floor)
+    found = level.floor_at(_feet(player)[0], start_y)
+    if found is not None and abs(start_y - found[0]) <= GROUND_FOLLOW_TOLERANCE_PX:
+        player.y = found[0] - player.height
+
+
 def _update_air_and_landing(
-    player: Player, inp: Input, *, was_grounded: bool, launched: bool
+    player: Player,
+    inp: Input,
+    *,
+    was_grounded: bool,
+    launched: bool,
+    launch_vx: float | None = None,
 ) -> None:
     """The touchdown, landing-counter and air-clip bookkeeping of one tick.
 
@@ -710,7 +732,7 @@ def _update_air_and_landing(
         # 0x4106DE-0x41070B: the kind comes from the *resolved* vx -- the value
         # _resolve_x leaves, so a jump launched pressed against a wall (vx
         # zeroed by the wall) is the straight kind.
-        player.jump_straight = player.vx == 0.0
+        player.jump_straight = (player.vx if launch_vx is None else launch_vx) == 0.0
         player.jump_lockout = (
             JUMP_LOCKOUT_STRAIGHT if player.jump_straight else JUMP_LOCKOUT_MOVING
         )
@@ -1139,8 +1161,11 @@ def step_player(
     start_bottom = player.y + player.height
     on_platform_now = False
     # Physics gate (0x410B19, 0x410BED, 0x410D4A): while the original's lockout
-    # 0x59E764 != 0 there is no gravity, no vertical integration and no ground
-    # probe.  It is set on the launch tick and decremented at the end of that same
+    # 0x59E764 != 0 there is no gravity and no vertical integration; the ground probe
+    # DOES run (FL99 §2.47.c): the first N - 1 lockout ticks go through the grounded
+    # branch 0x410F09 (floor follow + steep-entry refusal, ``_follow_lockout_floor``) and
+    # only the last runs the airborne landing test.  It is set on the launch tick and
+    # decremented at the end of that same
     # tick, while this engine's ``jump_lockout`` is the clip counter and is not
     # decremented on the launch tick.  So the original's value at physics time on
     # tick k after launch is (engine value at the start of tick k) - 1: frozen iff
@@ -1179,8 +1204,13 @@ def step_player(
         and (support is None or support.rider is None)
     ):
         _refuse_steep_entry(level, player, start_floor)
+    launch_vx = player.vx  # the jump kind is read before the lockout's refusal can zero vx
     if frozen:
         player.on_ground = False
+        # FL101 (§2.47.c): the launch tick and every frozen tick but the last (engine value
+        # before this tick > 2) follow the floor and run the steep-entry refusal.
+        if (launched or player.jump_lockout > 2) and (support is None or support.rider is None):
+            _follow_lockout_floor(level, player, start_floor, start_feet[1])
     else:
         player.y += player.vy
         player.on_ground = False
@@ -1208,7 +1238,9 @@ def step_player(
             if not was_grounded:
                 emit(SND_FALL1, 0)  # 0x410DE6: every touchdown, a pad landing too
                 player.breath = BREATH_MAX  # 0x410DF3 (§2.41.f): every landing
-    _update_air_and_landing(player, inp, was_grounded=was_grounded, launched=launched)
+    _update_air_and_landing(
+        player, inp, was_grounded=was_grounded, launched=launched, launch_vx=launch_vx
+    )
     _update_spin(
         player,
         was_active=spin_was_active,
