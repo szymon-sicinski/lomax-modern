@@ -383,8 +383,8 @@ class CollisionModel:
     ``0x80``-``0xBF``, or ``0x01``-``0x7F``) stays on the conservative rule
     "solid from all sides" [H].
 
-    Residual [H]: steep (``0xF0``) grounded behaviour (``0x410F63`` untraced),
-    ``0xC8``'s bit ``0x08``, the 8-16 px collision-vs-art offset (Q52) and the
+    Residual [H]: the platform branch of the steep foot (``0x410F63``; the uphill refusal is
+    ``state._refuse_steep_entry``, §2.46.c), ``0xC8``'s bit ``0x08``, the 8-16 px collision-vs-art offset (Q52) and the
     ground-follow tolerance choice.
     """
 
