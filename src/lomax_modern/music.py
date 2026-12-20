@@ -193,6 +193,7 @@ class MusicDirector:
         self._exit_bit = False
         self._jingled = False
         self._ended = False
+        self._stopped = False
         self._restore_in = 0
         self._rebuilds = 0
         self._level: Level | None = None
@@ -249,7 +250,7 @@ class MusicDirector:
     def _level_init(self) -> None:
         music = self._level.music_cue if self._level is not None else None
         self._exit_bit = music is not None and music.fade_on_exit
-        self.fade_flag = self._jingled = self._ended = False
+        self.fade_flag = self._jingled = self._ended = self._stopped = False
         self.duck = self.exit_counter = 0
         self._restore_in = RESTORE_AFTER_TICKS
         if music is not None and music.requested is not None:
@@ -293,6 +294,11 @@ class MusicDirector:
         ending = getattr(state, "ending", None)
         if ending is None:
             ending = state.complete  # type: ignore[attr-defined]
+        if getattr(state, "section_end", False) and not self._stopped:
+            # §2.38.g: the selector (``0x417CFD``) stops the CD when the section ends; the
+            # Finish dissolve itself uses no exit fade (the jingle ran), only the duck.
+            self._stopped = True
+            self.stop()
         if ending and not self._ended:
             self._ended = True
             self.fade_flag = self.fade_flag or self._exit_bit

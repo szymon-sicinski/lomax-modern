@@ -1557,7 +1557,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             perf.lap("other")
         if end_gate is not None and state_cell[0] is not None:
             verdict = end_gate.step(
-                state_cell[0].complete and not state_cell[0].has_next,  # S0-02: the last level
+                state_cell[0].level_over,  # S0-02: the last level; S0-10: or a Finish
                 poll_cell["pressed"],
                 poll_cell["quit"],
                 tick_index,
@@ -1584,8 +1584,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 print("game over: press Esc to quit")
             if (
                 end_gate is None
-                and live.complete
-                and not live.has_next
+                and live.level_over
                 and "level complete" not in announced
             ):
                 announced.add("level complete")

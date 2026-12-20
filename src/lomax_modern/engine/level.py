@@ -476,6 +476,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Ufos": "ambient spawner, its children are not placements [V]",
     "Star": "hero entry point; its Trapdoor record (MAIN) is drawn by the entry sequence "
     "(FL30, §2.20) from tick 136 [V]",
+    "Fini": "the lift's open trapdoor is drawn by engine.finish (S0-10, §2.38.e) [V]",
     "Para": "drawn as a layer, not a sprite; playfield Parallax not drawn yet [H]",
 }
 
@@ -1144,6 +1145,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
         ("EINS", "Trapdoor", "EINS"),
         ("ZWEI", "Trapdoor", "ZWEI"),
         ("BANNER", "Inserts", "ZWEI"),
+        ("FUNF", "Inserts", "FUNF"),  # S0-10: banner kind 4 (§2.38.e)
     )
     out: dict[str, SpriteClip] = {}
     for key, record, tag in wanted:
@@ -1151,7 +1153,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
             _clip_of(records.get(record), tag),
             sprites,
             per_keyframe=False,
-            slot=key == "BANNER",  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
+            slot=key in ("BANNER", "FUNF"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
         )
         if clip is not None:
             out[key] = clip

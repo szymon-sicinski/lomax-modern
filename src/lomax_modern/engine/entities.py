@@ -599,6 +599,8 @@ class Entities:
     falling_trees: list = field(default_factory=list)
     #: S0-08: one per ``Seesaw tree`` placement with resolved art (:mod:`seesaw`).
     seesaws: list = field(default_factory=list)
+    #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
+    finishes: list = field(default_factory=list)
     #: FL19: one per ``Moneybag`` placement, and the live coins (§2.16); typed in moneybag.py.
     moneybags: list = field(default_factory=list)
     #: FL50: one per ``Thief`` placement (§2.30); typed in thief.py.

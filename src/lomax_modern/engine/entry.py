@@ -516,6 +516,9 @@ def apply_exit_fade(fb: Framebuffer, state: GameState) -> None:
 
     ``c`` is the counter evaluated this tick (``state.fade_eval``, -64 ... -1); 0 = no fade.
     """
+    if getattr(state, "section_end", False):  # S0-10 [H]: the dissolve's end fill, held until the run is closed
+        fb.pixels[:] = [0] * len(fb.pixels)
+        return
     c = state.fade_eval
     if c >= 0:
         return

@@ -26,6 +26,7 @@ from .debug import NO_DEBUG, DebugOptions
 from .enemies import enemies_report
 from .entities import LEDGE_PROBE_DX, START_FEET_OFFSET_Y, WALK_SPEED, Input
 from .entry import entry_report, fast_forward_entry
+from .finish import finish_report
 from .helmet import helmet_report
 from .hits import hits_report
 from .hud import hud_report
@@ -254,6 +255,8 @@ class SliceReport:
     trees: str = ""
     #: The ``seesaws:`` block (:func:`lomax_modern.engine.seesaw.seesaw_report`, S0-08).
     seesaws: str = ""
+    #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
+    finish: str = ""
     #: FL29: the ``critters:`` line and its rules line (:mod:`lomax_modern.engine.critters`).
     critters: str = ""
     #: FL28: the ``lorock:`` lines (:func:`lomax_modern.engine.lorock.lorocks_report`).
@@ -418,6 +421,8 @@ class SliceReport:
             lines.append(self.trees)
         if self.seesaws:
             lines.append(self.seesaws)
+        if self.finish:
+            lines.append(self.finish)
         if self.moneybags_report:
             lines.append(self.moneybags_report)
         if self.thief:
@@ -706,7 +711,7 @@ def run_slice(
                 music.build(level)  # a sub-level advance: no stop (§2.38.g)
             if on_frame is not None:  # the next frame is the new level's
                 captured = None
-        if stop_on_end and ((state.complete and not state.has_next) or state.game_over):
+        if stop_on_end and (state.level_over or state.game_over):
             break
         if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:
             life_lost = (tick, state.hurt_by)
@@ -802,6 +807,7 @@ def run_slice(
         megas=megas_report(state),
         trees=trees_report(state),
         seesaws=seesaw_report(state),
+        finish=finish_report(state),
         critters=critters_report(state),
         lorock=lorocks_report(state, text_box),
         entry=entry_report(state),
