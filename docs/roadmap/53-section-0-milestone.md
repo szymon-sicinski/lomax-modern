@@ -105,12 +105,18 @@ counts 3 / 8 / 14 of the census rows and the `MEDIEVAL` per-plane list of
 | 0 (helmet) | 2 | 3 | 2 |
 | 1 (`UP`) | 0 | 0 | 5 |
 | −n (n coins) | 1 | 5 | 6 |
-| **3 (weapon icon for selection 1)** | **0** | **0** | **1** |
+| **3 (weapon icon, item index 1 → selection 4 `ZWEI`/`BUI1`; corrected by S0-16, §2.44)** | **0** | **0** | **1** |
 | 2, 4–7 (other weapon icons) | 0 | 0 | 0 |
 
 So section 0 contains **one** weapon pickup, in **0.2**, and the only weapon it
-can ever hold is **selection 1 — the held glide / high jump** (§2.14.f; its
-count word `0x59F1E0`). The earlier text of this plan said "`p1` = 3 and 5";
+can ever hold is **selection 4 — `BUI1`, state `0x80000`** (§2.14.f; its count
+word `0x4777D4`, five charges). **Correction by S0-16 (§2.44.b):** revision 1
+read the item index `p1 − 2` as the selection and named the held glide /
+high jump (selection 1, count `0x59F1E0`); the pickup writes the counter
+through the table `0x466848`, which is the count list rotated by three, so
+`p1` = 3 grants selection 4 and the glide is granted only by `p1` = 6
+(none in section 0). Which weapon the milestone must make usable (S0-17 /
+S0-20) is therefore a lead/maintainer decision (Q97 a). The earlier text of this plan said "`p1` = 3 and 5";
 `p1` = 5 (weapon 3) occurs only in planes 3–9 of `MEDIEVAL` (§2.25), **not in
 section 0**. 0.0 (shipped in 0.5.0) has no weapon pot, so its pots stay as
 documented. No other placement name in the three levels carries a weapon
@@ -188,8 +194,8 @@ test where it is cheap and says "not proven" for the rest).
 - **A11\*** Default and `--authentic` output of 0.0 at 320 is byte-identical to 0.5.0, except where §2.42 shows the original differs (called out in that PR).
 - **A12\*** Each level runs 900 ticks headless, exit clean, frame time reported per level (`scripts/bench_play.py`).
 - **A13\*** The weapon **select screen** opens on the original's input, steps through the six selections with the original's sound, closes, and is drawn as §2.43 says at 320 and at the widescreen width; with it closed the output is unchanged.
-- **A14\*** The 0.2 pot with `p1` = 3 releases the weapon icon; touching it adds the §2.44 ammo, plays the pickup sound and shows the count in the HUD; the other pots are unchanged.
-- **A15\*** Weapon 1 (glide / high jump) behaves as §2.45 with the weapon and is unchanged without it.
+- **A14\*** The 0.2 pot with `p1` = 3 releases the weapon icon; touching it **sets** selection 4's count to 5 (§2.44.b/e), plays the pickup sound and shows the count in the HUD once that weapon is selected; the other pots are unchanged.
+- **A15\*** The weapon the 0.2 pot grants (selection 4, §2.44; S0-17 was written for the glide, selection 1: retarget, Q97 a) behaves as §2.45 with the weapon and is unchanged without it.
 - **A16** Weapon counts and selection persist over death, `Exit` and game over as §2.44 says.
 - **A17\*** Every weapon clip (wheel, icon, glide poses) draws all layers of every pose through its own chunk's palette slot (asymmetric synthetic tests).
 
@@ -210,9 +216,9 @@ test where it is cheap and says "not proven" for the rest).
 ## 8. Not in the milestone
 
 The level-selection screen (`MAP`) and any section 1+; **weapons that no
-section 0 placement can grant** — helicopter (selection 0), bomb (2), 3, 4 and
-5 (`DREI` throw) and their ammo/behaviour (`p1` = 5 first occurs in planes
-3–9); how the select screen treats entries the player cannot own is §2.43's
+section 0 placement can grant** — helicopter (selection 0), glide / high jump
+(1), bomb (2), 3 and 5 (`DREI` throw) and their ammo/behaviour (`p1` = 5 first
+occurs in planes 3–9; **selection 4 is granted by 0.2's pot, §2.44**); how the select screen treats entries the player cannot own is §2.43's
 (Q96), not a guess here; the
 bonus section; save/continue and password; tall-level camera work (C4, sections 3–5);
 `ForceScrolling`; other worlds; new art, upscaling (roadmap 52), filters;

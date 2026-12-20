@@ -313,7 +313,7 @@ Spikes, Water, Blowfish, Vissekop, Bubble … ─> independent once C3 is done
 | C3 generalise the loaders beyond L1 (idle-clip table, per-world banks, palettes) | 0–1 | 2–3 | 1–2 |
 | C4 tall-level camera and fail rule | 1–1 | 2–2 | 1–1 |
 | C5 hero supported or carried by an object (foundation) | 2–2 | 2–2 | 1–2 |
-| C6 weapon pickups p1 = 3 and 5 (glide/high jump, weapon 3) + wheel | 2–2 | 3–3 | 1–1 |
+| C6 weapon pickups p1 = 3 and 5 (selections 4 `BUI1` and 0 helicopter, §2.44.b; this row once read them as glide/high jump and weapon 3) + wheel | 2–2 | 3–3 | 1–1 |
 | C7 music across transitions and jingles | 0–0 | 1–2 | 1–1 |
 | C8 launcher and packaging for several levels | 0–0 | 1–2 | 1–1 |
 | C9 docs, tests, census regression | 1–1 | 1–2 | 0–0 |
