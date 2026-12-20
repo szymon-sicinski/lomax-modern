@@ -1045,8 +1045,12 @@ def render_tiles(
         sx -= cam_x
         sy -= cam_y
         blit_hero(pixels.indices, pixels.width, pixels.height, sx, sy)
+        # FL94 (§2.46.e): the pose's other slot-0 layers (CLI3's blink), always drawn, each
+        # through its own chunk's palette slot, on top of the body.  Draw order is [H].
         # §2.28.c: the worn helmet is the pose's slot-1 layer, on top of the body.
-        for layer in level.clip_overlay(tag, pose_index) if state.helmet else ():
+        extra = level.clip_extras(tag, pose_index)
+        worn = level.clip_overlay(tag, pose_index) if state.helmet else ()
+        for layer in (*extra, *worn):
             pixels = layer.pixels
             if state.player.facing < 0:
                 pixels = anim_clip.mirrored(pixels)

@@ -447,6 +447,65 @@ def pose_runs(frames) -> list[list]:
     return runs
 
 
+@dataclass(frozen=True)
+class RunPose:
+    """One pose of a clip looked up **per ``0x80``-closed run** (§2.46.e), not per step.
+
+    ``body`` is the run's whole-body sprite, ``extras`` its other slot-0 layers (``CLI3``'s
+    blink, drawn without a helmet), ``helmet`` its slot-1 layers (the worn helmet, §2.28.c).
+    """
+
+    body: BodyPose
+    extras: tuple[OverlayLayer, ...]
+    helmet: tuple[OverlayLayer, ...]
+
+
+def _decoded_layer(sprites, kf):
+    """``(chunk, sub_frame, pixels)`` of keyframe ``kf``, or ``None`` if it draws nothing."""
+    chunk = sprite_for(sprites, kf[0])
+    sub = frame_for_step(kf[1], chunk.frame_count) if chunk is not None else None
+    pixels = decode_anim_pixels(chunk, sub) if sub is not None else None
+    return None if pixels is None else (chunk, sub, pixels)
+
+
+def resolve_run_poses(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> tuple[RunPose, ...]:
+    """A clip's true pose list: one :class:`RunPose` per keyframe run, in play order.
+
+    Unlike :func:`resolve_body_poses` (one sprite per distinct ``step``, sorted) a step that
+    repeats stays a pose of its own and the order is the file's.  ``()`` if the clip is
+    absent or any run has no resolvable body, so the caller keeps the per-step lookup.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return ()
+    sprites = sprite_map(world)
+    poses: list[RunPose] = []
+    for run in pose_runs(anim.frames):
+        slot0 = [
+            (kf, layer)
+            for kf in run
+            if kf[4] & 7 != 1 and (layer := _decoded_layer(sprites, kf)) is not None
+        ]
+        if not slot0:
+            return ()
+        body_kf, (_chunk, sub, pixels) = max(slot0, key=lambda d: _content_area(d[1][2]))
+        body = BodyPose(body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels)
+        extras: list[OverlayLayer] = []
+        for kf, (chunk, esub, epixels) in slot0:
+            if kf is body_kf:
+                continue
+            slot = chunk.flags & 0x7FFF
+            if slot >= art.PALETTE_SLOT_COUNT:
+                slot = art.SPRITE_PALETTE_SLOT
+            extras.append(
+                OverlayLayer(kf[1], kf[0], esub, _signed(kf[2]), _signed(kf[3]), epixels, slot)
+            )
+        poses.append(RunPose(body, tuple(extras), _overlay_layers(sprites, run)))
+    return tuple(poses)
+
+
 def _overlay_layers(sprites, frames) -> tuple[OverlayLayer, ...]:
     """The slot-1 layers (``flags & 7 == 1``) of ``frames``, in file order.
 
