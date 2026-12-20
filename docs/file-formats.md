@@ -2078,7 +2078,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
 | `Rope` (5) | 67 → `0x429F60` | **climbable rope** | `ROPE`; draw `0x42A280` paints keyframe 0 p1 times stepping y by 32, then keyframe 1 (`0x42A292`–`0x42A2D9`); the tip is drawn after `y -= 0x20`, i.e. at +32·(p1 − 1) plus its own dy [V] | length = p1 · 32 px (`0x429F9A`–`0x429FA1`). Grab `0x413D60`: hero airborne, \|hero x − rope x\| ≤ 2 and rope y + 20 ≤ hero y ≤ rope y + length + 20 → hero x := rope x, vx = vy = 0, state \|= `0x1010` (`0x413DAC`–`0x413E05`). Then (update `0x42A000`) input `0x1000` (Up) climbs and `0x4000` (Down) descends 1 px/tick within that span, leaving the bottom releases (`0x42A0D3`–`0x42A161`); the jump input releases with vx ±2.0 (`0x42A06E`–`0x42A0C9`), being hurt releases (`0x42A019`–`0x42A04F`); 10-tick re-grab delay (`+0x80` := 10). L1 p1 = 5, 3, 4, 5, 3 → 160, 96, 128, 160, 96 px [derived]; placement flags `0x100`/`0x200` reach `+0x58` (no reader) and are the spawn/despawn class 1/2 (`+0x62`, §2.15.e) [V]; hero side: §2.15 | yes | [V] |
 | `Generator` (4) | 86 → `0x42D0D0` | **invisible spawn trigger** | none (no clips) | `+0x58` \|= `0x4` (`0x42D0E0`); target = the placement's resolved extra word (`0x42D0DA`–`0x42D0E3`), none → removed (`0x42D0F7`); height = p1, or 64 when p1 = 0 (`0x42D10A`–`0x42D11E`); repeat = placement flag bit 0 (`0x42D128`–`0x42D145`). When the hero (same plane) has the generator's x inside its box's x-span and its box's y-span overlaps [y − height, y] (`0x42D18F`–`0x42D1DA`), it spawns the target and then each placement the target's own extra word names, skipping those already spawned (`0x42D228`–`0x42D25E`); a one-shot generator then removes itself (`0x42D287`–`0x42D292`). L1: all four flags `0x8000`, p1 0 → 64 px, one-shot [M/derived]; chains: (424, 560) → `Pots` (521, 560); (1231, 336) → `Henchlemming` (1018, 320); (1129, 544) → `Pots` (1238, 464); (1934, 272) → `Pots` (2032, 240) [M, `gen_chain.py`] | **hidden by design** | [V] |
 | `Jumppad` (3) | 68 → `0x433ED0` | **springboard platform** | `PAD` pose 0, held: the animation advances only while `+0x80` = 1 (`0x433F48`–`0x433F59`) | the hero stands on it (`0x413510` with a per-pose surface-height function `0x433F20`, table `0x466870`; `0x433F5B`–`0x433F69`) → sound `0x3F` once, the pad animates; when its pose (`+0x6A >> 8`) equals the launch pose — poses − 2, or 4 when poses > 5 (`0x433EFC`–`0x433F18`; `PAD` has 9 poses [M] → 4) — the hero gets state \|= `0x403`, **vy := −6.0** (`0xFFFA0000`) and the hold counter `0x59E94C` := `0xA000`, sound `0x35` (`0x433FA0`–`0x433FDE`); at the wrap it re-forces `PAD` and stops (`0x433FF2`–`0x434001`). The normal jump is −4.0 (§2.9) | yes | [V] |
-| `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [V + M] (§2.25.d: the generic draw clips the pot at its placement y, and the same call throws a 16-chunk `ROCK` burst, sound `0x3D`, §2.25.e). **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` clip for weapon p1 − 2 (`0x42C4ED`–`0x42C55E`; "ammo" [H]); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
+| `Pots` (3) | 85 → `0x42BEE0` | **breakable container** (not a platform: no call to `0x413510` in `0x42BEE0`–`0x42D0CF` [V by scan]; no `0x20`: harmless) | record replaced by `MAIN`'s `Krug` (`0x42BFBC`–`0x42BFC9`), clip `CLAY` (`0x42BFD5`) | content = p1 (`0x42BEED`–`0x42BEF1`); `+0x58` \|= `0x10000` (`0x42BFDA`). With placement flag `0x2000` it attaches `ROCK` (`0x42BFFE`–`0x42C004`) and starts 40 px low, launched at vy −4.0 (`0x42C00C`–`0x42C03C`) and pulled back to its placement y (`0x42C184`–`0x42C18D`) — "it pops out of the ground" is [V + M] (§2.25.d: the generic draw clips the pot at its placement y, and the same call throws a 16-chunk `ROCK` burst, sound `0x3D`, §2.25.e). **Hit** (`0x413E40`, `0x42C067`): sound `0x11`, a `LID` child flies off at vy −6.0, vx ±2.0 (`0x42C0C9`–`0x42C132`), and the pot releases its content (`0x42C2E0`): p1 −200 empty (`0x42C367`–`0x42C372`); p1 < 0 → −p1 coins (`0x42C37C`–`0x42C3BC`); 0 → an `Items` `HELM` (`0x42C42C`–`0x42C48B`); 1 → an `Items` `UP` (`0x42C490`–`0x42C4EB`); 2–7 → an `Icons` weapon icon of item index p1 − 2 (`0x42C4ED`–`0x42C55E`; it grants selection (p1 − 2 + 3) mod 6 with the ammo of §2.44.b, [V] by S0-16); then content := −200 (`0x42C56B`). Hit again it drops one coin when its x is odd and shatters into `BOOM` debris (`0x42C590`–`0x42C5DB`, §2.14.h). L1: (521, 560) p1 0 → helmet; (1238, 464) p1 −5 → 5 coins; (2032, 240) p1 0 → helmet; all three flags `0x2000` → spawned only by their `Generator` [M] | yes, once its `Generator` fires | [V] |
 | `Moneybag` (2) | 57 → `0x428190` | **hanging coin bag** | `HANG` (`0x428191`), own draw `0x428400` passing a rotation argument `+0x80`/10 (`0x428400`–`0x42841C`); `+0x80` swings, turning at ±400 (`0x428226`–`0x428280`; from the first tick, amplitude ±805…±1025, period 168–186 ticks, §2.16.b) | `+0x58` \|= `0x10000` (`0x4281B1`), no `0x20`: **not stompable, not harmful**. **Hit** (`0x413E40`, `0x428287`) → clip `JUMP`, falls with \|vx\| = 1.0 + (x & 31)/64 px/tick, signed like the hero's vx at the hit (`+0x54`, stored by `0x413E40` at `0x413F43`), y + 32, default draw, `0x10000` cleared (`0x428297`–`0x4282FC`); gravity 0.1875/tick capped at 5.0 (`0x428391`–`0x4283A3`), bounces off walls (`0x42837A`–`0x42838E`); on the ground sound `0x4A`, vy := −4.0 (`0x4283DB`–`0x4283EA`), and when its pose position reaches 2.0 (`+0x6A` = `0x200`) it releases **3 coins** (`0x428323`–`0x428373`; velocities from `0x4645E8`). It bursts on every landing until the despawn window releases it (Q56, §2.14.h); in L1 that is after 4–5 landings, when it drops into a pit (§2.16.c). Only a `SPIN`/`TUMB` overlap or the helmet's mark starts the fall, and only while it hangs (Q63, §2.16.a) | yes | [V] |
 | `Exit` (1) | 2 → `0x427670` | level end (§2.10.b) | `EXIT` | §2.10.b: the last 50 px of the plane at its height | yes | [V] |
 | `Lorock` (1) | 69 → `0x4339B0` | **talking NPC** (the wizard) | `HAT` (`0x433A1F`) with four `STAR` satellites (`0x433A0D`–`0x433A17`) in its own draw `0x433DC0`; the hat bobs at ±0.25 px/tick, flipping every 32 ticks (`0x433AFE`–`0x433B2F`) | touch (`0x414390`, `0x433AA5`) → `APPE` (`0x433ACA`), then `STAY`/`TALK`/`EXHA`/`BLAH` at random every 60–183 ticks (`0x433CB9`–`0x433D3A`), with a speech-bubble child (draw `0x433DF0`, created at `0x433B9E`); message index = p1 (`0x433A49`; L1 p1 = 0). When the hero is more than 100 px away horizontally, or \|wizard y − hero y − 20\| > 80 → `DISA`, sound `0x1B`, removed when `DISA` ends (`0x433D47`–`0x433D85`, `0x433C84`–`0x433C95`); the removal re-arms the placement. Full behaviour, the text box and the builder list: §2.18. **No write** to lives, coins, power-up or hero state in `0x4339B0`–`0x433ECF` [V by scan] | yes | [V] |
@@ -2199,7 +2199,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
      `KLEI` | units (35, 41), tens (30, 41) when ≠ 0 |
      `0x42A660`–`0x42A6F4`; icon = `Icons` clip `0x466818[sel]` (`VIER FUNF
      SECH EINS ZWEI DREI` for 0–5), pose (`+0x80` >> 2) mod its poses, at (27,
-     30), drawn with a 4th argument `0xA0` when the count is 0
+     30), drawn with a 4th argument `0xA0` (and the pose forced to 0, not animated) when the count is 0; the count is not stored back (§2.44.h)
      (`0x42A6F7`–`0x42A773`; the 4th argument is the **blend byte**, §2.41.g/§2.42.g:
      a half-transparent draw, not a grey — corrected by S0-15, §2.43.l)
 - **The four elements of plan 47 §2.2 [V positions; names H]:** element 1
@@ -2956,7 +2956,7 @@ Update `0x42F660` per tick [V]:
   `+0x70`, else sets it (`0x41050F`–`0x410523`); `+0x70` is a draw-layer
   mask whose meaning is [H] ("helmet layer shown" is the reading).
 - **Weapon counts / selection.** The six counts are the u16 words of
-  `0x466830` (§2.12.c). The weapon mask (default `0x0080`) newly pressed,
+  `0x466830` (§2.12.c); what a pot's `p1` 2–7 grants (the counter is the **rotated** table `0x466848`, so `p1` = 3 grants selection 4, not 1), the ammo (10, 5, 10, 5, 5, 5 by item index, **set** not added), the pickup, the hover and the HUD are §2.44 (S0-16). The weapon mask (default `0x0080`) newly pressed,
   helmet worn, uses the selected weapon if its count ≠ 0: selection 5 →
   count `0x52C544` − 1, state `0x40100` (a `DREI` throw); 4 → `0x4777D4` − 1,
   state `0x80000` (`BUI1`); 2 → `0x59F320` − 1, state `0x900` (the bomb
@@ -5362,7 +5362,7 @@ and reset it to −1.
 | Coin pickup (`moneybag.py`, `hud.py`) | `0x05` `COINS` | `0x42C8D3` in `0x42C7EA`–`0x42C915` (also on the 100th coin, `0x42C817`) | self / lock 10 | [V] |
 | `Items` `UP` = extra life (`hits.py`) | `0x03` `1UP` | `0x42CA45` (`0x42CA25`–`0x42CA3D`) | self | [V] |
 | `Items` `HELM`, and the dropped spare helmet (`helmet.py`) | `0x14` `FANFARE` | `0x42C8E0` (`0x42C8DD`–`0x42C90B`); spare `0x42E790` in `0x42E760` | self | [V] |
-| Weapon icon pickup | `0x40` `PICKUP4` | `0x42CCB2` (ammo table `0x466848`, capped 99) | self | [V]; not modelled |
+| Weapon icon pickup | `0x40` `PICKUP4` | `0x42CCB2` (count := the amount `0x466860[i]` = 10, 5, 10, 5, 5, 5 into `0x466848[i]`, a **set**, never reaching the cap 99; §2.44.e) | self | [V]; not modelled |
 | `Moneybag` landing (`moneybag.py`) | `0x4A` → `POTBNCE2` at rate 300 | `0x4283DE` in `0x4283DB`–`0x4283EA`; the hit itself has none (no other request in `0x428210`–`0x4283FB`) | self | [V] |
 | `Jumppad` touch (`jumppad.py`) | `0x3F` `POTBNCE1` | `0x433F7A`, first tick of a touch, re-armed when the touch test fails (`0x433F6D`–`0x433F96`) | self | [V] |
 | `Jumppad` launch (`jumppad.py`) | `0x35` `WOOAAH` | `0x433FDE` (`0x433FB5`–`0x433FDE`, §2.15.g) | 0 / lock 40 | [V] |
@@ -5620,9 +5620,9 @@ routines, so the engine is missing it.** It is not a different clip and not a ri
   finish their ≤ 24 ticks in place (the update returns early, `0x42C6C9`, so the entity no longer moves), and the entity
   (one pool slot) is released the first tick no particle is alive: **up to 25 ticks after pickup**.
 - **`UP`** is the same with its own update (`0x42C970`, mask 0). **Weapon icon:** mask 0 while it flies; `+0x88` := 1
-  (`0x42CC3C`, when the floor probe `0x413B90` finds ground less than 0x28 = 40 px below) switches the mask to 15, a
-  16 × 16 scatter box [V: the write and the mask; reading it as a "near the floor" latch is [H]]. L1 has no weapon pot
-  (§2.25.b), so this branch is not reachable in the first level.
+  (`0x42CC3C`, when the floor probe `0x413B90` finds ground less than 0x28 = 40 px below while the item is falling) switches the mask to 15, a
+  16 × 16 scatter box [V: the write, the mask and the "hover latch" reading, confirmed by running the real update under emulation in §2.44.d/f (S0-16)]. L1 has no weapon pot
+  (§2.25.b), so this branch is not reachable in the first level; section 0 has one, in 0.2 (§2.44).
 
 #### §2.37.c What the maintainer's frame shows [M by eye; nothing committed]
 
@@ -6534,8 +6534,8 @@ clips through `anim_nmy.decode_nmy`. It reproduced the known answers first: thre
   while that weapon's count is non-zero; a p1 = 1 or negative pot with the flag is removed at once (no such pot
   exists in the data) [V by reading]. None of L1's three has the flag (§2.14.h); it occurs in planes 5–7 (below).
 - **Decoding p1** (`0x42C2E0`, §2.14.h, re-read): `−200` empty; `< 0` → `−p1` coins; `0` → one
-  `Items` `HELM`; `1` → `Items` `UP`; `2`–`7` → an `Icons` pick-up of weapon `p1 − 2`
-  (`0x42C4ED`–`0x42C55E`); after the release the content is overwritten with −200
+  `Items` `HELM`; `1` → `Items` `UP`; `2`–`7` → an `Icons` pick-up of item index `p1 − 2`
+  (`0x42C4ED`–`0x42C55E`; **the granted selection is `(p1 − 2 + 3) mod 6`**, §2.44.b: `p1` = 3 → selection 4, `p1` = 5 → selection 0); after the release the content is overwritten with −200
   (`0x42C56B`). So the "reward" is fully data: p1 in the level file.
 - **Every `Pots` of L1**, with the `Generator` that creates it (all `Generator` flags `0x8000`,
   p1 0 → 64 px, one-shot, §2.12.b) [M, probe over `MEDIEVAL.WLD` plane 0]:
@@ -6550,7 +6550,7 @@ clips through `anim_nmy.decode_nmy`. It reproduced the known answers first: thre
   engine therefore gives the helmet to the right pots and does not give coins where the original
   gives a helmet.
 - **Census of `MEDIEVAL.WLD`** [M, the same probe over every plane]: 66 `Pots` in planes 0–9 (none in
-  plane 10), `p1` → pots: **0 (helmet) 25**, 1 (`UP`) 9, 3 (weapon icon 1) 4, 5 (weapon icon 3) 13, −4
+  plane 10), `p1` → pots: **0 (helmet) 25**, 1 (`UP`) 9, 3 (weapon icon, item index 1 = selection 4) 4, 5 (item index 3 = selection 0) 13, −4
   (4 coins) 2, −5 (5 coins) 5, −6 2, **−8 (8 coins) 6**; no −1…−3, no −7, no 2, 4, 6, 7. By plane (p1 →
   count): 0: 0×2, −5; 1: 0×3, −4×2, −5×2, −8; 2: 0×2, 1×5, 3, −5, −6, −8×4 (three of them,
   (5103, 368), (4930, 272), (4814, 240), have flags `0x0`: **no `Generator`, present from the start**);
@@ -7374,7 +7374,7 @@ Known answers (synthetic fixtures or the L1 placement list; every number from §
 - **Moneybag:** hit the bag at (2104, 304) (3 coins released, bag falling), die: the bag hangs again at its placement, `entities.coins` is empty, `coin_counter` unchanged.
 - **Thief (after FL49):** clinging with 4 coins taken, die: the coins stay on the floor? **No** — they are entities, so they are gone with the rebuild; the counter stays at the value after the steals.
 - **Persistence set:** lives 3 → 2 at the burst; coins 7 → 7; helmet worn at a contact death → impossible (a worn helmet prevents it); helmet in flight at a pit death → worn after the rebuild; weapon counts (1, 0, 0, 0, 0, 0) unchanged; `touched_revive` unchanged and the hero stands on that `Revive`.
-- **One-time pot (synthetic):** placement flags `0x2001`, p1 = 3, weapon count `0x4777D4` = 0 → created and bit set; picked up (count 1), die: not created; count 0 again (cannot happen in play, test only) → created. p1 = 0 with the helmet worn: not created; without: created.
+- **One-time pot (synthetic):** placement flags `0x2001`, p1 = 3, weapon count `0x4777D4` = 0 → created and bit set; picked up (count 5, §2.44.e), die: not created; count 0 again (cannot happen in play, test only) → created. p1 = 0 with the helmet worn: not created; without: created.
 - **Timing:** hit at tick T: `lives` − 1 at T+49 or T+50 (§2.22.b), transition starts T+149, rebuild T+212, control T+212 + 60 + the banner (§2.20.e); a pit death follows the same ticks (§2.22.d). The spawn pass runs in tick T+212 itself, so the hero stands and the `Start` entities exist on the first tick after the rebuild.
 
 #### §2.31.h What stays open (Q79)
@@ -9012,7 +9012,7 @@ Hero at (1000, 500), selection 1, created in tick T (all values from the **real 
 #### §2.43.n Builder list (one card, S0-18)
 
 B0. **Synthetic fixtures only**; the numbers of §2.43.j as test constants; clips, sprites and the sine table from the user's install at run time; **widescreen: `state.view_w`, never a literal 320** — the wheel has **no screen anchor**: it is world-space around the hero (centre = hero x, y − 20), drawn through the camera like any entity, so at 426 it looks and sits exactly as at 320; only its clipping at the view edge differs. `--authentic` and the default are identical (the original has no variant).
-B1. **Input.** Add `Input.select` (level) and the new-press edge `select_new = select & ~prev_select_raw`, where `prev_select_raw` is the **real** previous key state (not the zeroed one the hero sees): keep the raw copy of the tick's inputs and give the hero an empty `Input()` while the wheel is open (§2.43.f). **Decision for the maintainer** (record it in the card): the original's `Select` is Space but the engine's Space is jump; recommended default = keep Space = jump and bind `Select` to **Tab** (and `Q` = the weapon key later), documented in the control list; or move jump to `W` as the original (a larger change). The code must not guess: a `Keymap.select` field with the chosen default.
+B1. **Input.** Add `Input.select` (level) and the new-press edge `select_new = select & ~prev_select_raw`, where `prev_select_raw` is the **real** previous key state (not the zeroed one the hero sees): keep the raw copy of the tick's inputs and give the hero an empty `Input()` while the wheel is open (§2.43.f). **Decision (maintainer, 2026-12-21, recorded by S0-16):** the original's `Select` is Space but the engine's Space is jump; **`Select` is bound to Tab, in both layouts (keysym and scancode, like `S` of FL79), Space stays jump, `E` stays the helmet throw, nothing else is remapped**; add Tab to the launcher/README key tables; a held Tab must not re-close the wheel (§2.43.f). The code must not guess: a `Keymap.select` field with the chosen default.
 B2. **Opening** in `GameState.tick` at the hero's step: `select_new` ∧ grounded (state bit `0x1` clear in the engine's terms: not airborne, not jumping, not in water/rope states the engine maps to `0x1`) ∧ not run held ∧ not look keys held ∧ wheel not open ∧ not locked (exit run, lift, entry freeze, dying/hurt-input-cleared) ∧ not paused ⇒ create the wheel: sound `0x17`, hero → `WAHL`, hero movement skipped from this tick, input cleared for the hero.
 B3. **`engine/wheel.py`** — (the sine table: `exe_tables.read_sine_table` returns 1024 entries; the cosine view is `S[(idx + 256) % 1024]`, identical to the original's 256 repeated entries) a small `Wheel` (radius, angle, turn, saved clip state) with `update(held, new, lock, paused)` and `ring_positions()` exactly as §2.43.d/§2.43.j (integers, C-truncating division, the 1280-entry table, front window idx < 10 or > 1010); a pure function test against the §2.43.j rows. Release in the tick the radius reaches ≤ 0, before the hero's step.
 B4. **Freeze**: while the wheel exists run **only** the HUD and the wheel; skip `step_enemies … step_player`, the contact, the hurt/death timers and the camera; keep the hero's clip advancing (`WAHL`); keep sounds, pause, the tick counter.
@@ -9020,11 +9020,196 @@ B5. **Draw**: six blits in the order `EINS ZWEI DREI VIER FUNF SECH` at depth 24
 B6. **Selection**: Left → `(s + 1) % 6`, Right → `(s − 1) % 6`, immediately on acceptance; the HUD follows; nothing is confirmed on close; counts are never consulted.
 B7. **Sounds**: `0x17` in the creation tick, `0x41` per accepted step, `0x18` per accepted close; none otherwise. World-kind-5 music pause is out of scope (no kind-5 section in the milestone; note it in the code).
 B8. **Golden images** with the wheel open at T, T+15, T+30, T+31… (numbers of §2.43.j) at 320 and 426 (identical ring offsets); the world frozen under it (a regression test: an enemy's position is unchanged over a 60-tick open/close).
-B9. **Not in S0-18**: the weapon key (`0x0080`) and the six weapons' use (§2.14.f; section 0 needs glide/high jump only, selection 1), the pot's weapon pickup (p1 = 3), world-kind-5 music.
+B9. **Not in S0-18**: the weapon key (`0x0080`) and the six weapons' use (§2.14.f), the pot's weapon pickup (p1 = 3, **which grants selection 4 `BUI1`, not the glide**: §2.44), world-kind-5 music.
 
 #### §2.43.o What stays open (Q96)
 
 (a) **The hero tick was read, not run**: the opening conditions (§2.43.b), the input restore and the freeze (§2.43.f–g) are code reading; nothing was observed in a running `LOMAX.EXE`. (b) **Which hero states carry bit `0x1`** (rope hang, ledge, the hurt hop, the death hop, jump-pad rise): the opening test is on that bit; for each the answer is whether `Select` opens the wheel there [H] (a death hop opens it only if bit `0x1` is clear). (c) **The blend path** of `0xA0` on the reference machines (stipple or alpha 160/255), as Q94 a. (d) `0x59E788` (§2.43.g) and any `0x59E938`-style timers that run before the opening test. (e) **Draw order inside depth 249** (HUD vs wheel) [H]. (f) The weapon key's use of the selection, the `0x59F1E0` glide count and the pot pickup (§2.14.f, §2.31) are not part of this spec. (g) The footage's per-tick timing (variable frame rate): geometry only (§2.43.k). (h) The level-teardown-while-open case (§2.43.i).
+
+### 2.44 Weapon pickups from pots and the weapon HUD: which weapon `p1` grants, the icon's flight, the pickup, the ammo, the HUD, what persists (2026-12-20, S0-16)
+
+Recovered for the milestone "Section 0 fully finished" ([`roadmap/53`](roadmap/53-section-0-milestone.md), card S0-16) by the same read-only pass as §2.39–§2.43: a capstone listing of `LOMAX.EXE` (outside the repository) read over `0x42C2E0`–`0x42C5E0` (the pot's post-hit update, whose `0x42C3C3`–`0x42C56B` builds the content), `0x42CB20`–`0x42CCF8` (the weapon icon's draw `0x42CB20` and update `0x42CB60`), the emitter `0x42B910`/`0x42B9B0`, the touch test `0x414390`, the clip advance `0x4161B0`, the HUD draw `0x42A390`–`0x42A77E`, and a scan of the whole `.text` for every reference to the six counts, their tables and the selection. The **real** create branch, update, draw, emitter, touch test and HUD draw were then run under Unicorn (`LOMAX.EXE` and `MAIN.WLD` read at run time; the sound call, entity allocation and release, `rand`, the record lookup `0x4162D0`, the floor probe `0x413B90` and the blit `0x40C270` stubbed and logged; the engine's own `Level.floor_probe` stands in for `0x413B90` and is [M], not the original's code). A Python model of §2.44.b–§2.44.f matches the real handlers on 17 388 compared ticks (6 icons × 2 hero directions × 5 pickup ticks × 3 floor functions, counts and sound and release tick included; 0 mismatches), and 8 mutations of the model (set → add, delay 39, latch 41, slot map, one amount, gravity, bob phase, friction) are all caught.
+
+**Reproduce** (scratch scripts outside the repository in `artifacts/s0-16/`, not committed; they read the EXE and `MAIN.WLD` only at run time and print integers and clip names):
+
+```
+python3 -I xdis.py 42CB20 42CE00 ; python3 -I xdis.py 42C2E0 42C5E0 ; python3 -I xdis.py 42A640 42A7B0   # the listings read
+python3 -I tbl.py                               # 0x466818, 0x466830, 0x466848, 0x466860 and the names 0x4669d0
+python3 -I xref.py 49c4c0 59f1e0 59f320 46abb8 4777d4 52c544 52c58c   # every reader and writer of the counts and the selection
+python3 -I sc1.py ; python3 -I sc2.py ; python3 -I sc3.py ; python3 -I sc4.py ; python3 -I sc5.py   # create, flight, pickup, touch box, poses
+python3 -I sc6.py ; python3 -I sc7.py           # the real HUD draw: every count and selection
+python3 -I model_w.py ; python3 -I mut.py       # the model vs the real handlers; the mutations
+```
+
+#### §2.44.a Verdict
+
+1. **`p1` 2…7 builds one weapon icon whose counter is NOT the one `p1 − 2` suggests.** The item's index is `i = p1 − 2` (`0x42C53B`–`0x42C53E`), its clip tag is the `i`-th of `EINS ZWEI DREI VIER FUNF SECH` (the prologue table of `0x42C2E0`, §2.37.a), and the pickup writes the u16 that `0x466848[i]` points to — but `0x466848` is the count-word list `0x466830` **rotated by three** (`0x466848` = `0x46ABB8 0x4777D4 0x52C544 0x49C4C0 0x59F1E0 0x59F320`; `0x466830` = `0x49C4C0 0x59F1E0 0x59F320 0x46ABB8 0x4777D4 0x52C544`). So `p1` 2, 3, 4, 5, 6, 7 grant **selection 3, 4, 5, 0, 1, 2** (§2.44.b). **`p1` = 3, the only weapon pot of section 0 (0.2), grants selection 4: counter `0x4777D4`, icon `ZWEI`, five charges — not selection 1 (the held glide / high jump), which only `p1` = 6 grants and section 0 has none.** The milestone text that says otherwise (roadmap 53 §3.1, §2.25.b's "weapon icon 1", §2.43.n B9) is corrected by this card (§2.44.k).
+2. **A pickup sets the count, it does not add to it.** `mov [counter], amount` (`0x42CC85`–`0x42CC94`): 8 charges and a pickup → 5. The amounts are the u16 table `0x466860` = **10, 5, 10, 5, 5, 5** for `i` = 0…5 (selection 3 → 10, 4 → 5, 5 → 10, 0 → 5, 1 → 5, 2 → 5). The cap (`cmp [counter], 99`, `0x42CCA4`) can never fire: the largest amount is 10.
+3. **A pickup does not select the weapon.** `0x52C58C` has exactly these writers: the new-game reset (`0x40EDE3`, := 1), the password (`0x417A74`, := 1), the attract-demo setup (`0x41C9A0`) and the wheel (`0x430DC8`–`0x430DF9`) [V by scan of `.text`]. After picking up selection 4 with selection 1 held, the HUD still shows `FUNF` with a dimmed "0"; the new weapon appears there only after the player turns the wheel to `ZWEI`.
+4. **The item is a short flight and then a hover, not a bounce.** Spawned at the pot's rest position with vy −5.5 and a sideways speed of ±1.25 that friction removes, it rises under gravity 0.1875, has **no wall or floor collision at all**, and — the first tick it is falling with the floor probe finding a floor less than 40 px below it — it **latches** and bobs ±0.25 px/tick in the air until it is taken or the sub-level is rebuilt. Class 3: never removed by the spawn/despawn window (§2.13.f).
+5. **Pickup**: the hero's box against the icon's clip box (−5, −5, 4, 4), **inclusive**, from the 41st update; sound `0x40` `PICKUP4`; the icon stops drawing at once; its sparkles finish 20–25 ticks later and the entity is then released.
+6. **The HUD** (`0x42A660`–`0x42A773`) shows the **selected** weapon: its `Icons` clip at (27, 30), its count mod 100 as `KLEI` digits at (35, 41) and (30, 41); at count 0 the icon is pose 0 only and drawn with the blend byte `0xA0`. Anchor: top-left, `x` never shifts in a wider view.
+7. **Persistence** (all six counts and the selection are hero-global): kept over a death and its respawn, over `Exit`, over a spent continue credit; reset to 0 / 1 only by a new game or game over (§2.44.i). The 0.2 pot has no one-time flag, so it comes back after every rebuild.
+
+#### §2.44.b `p1` → icon → counter → amount [V + M by emulation]
+
+| `p1` | item index `i` = `p1 − 2` (`+0x84`) | item clip (`Icons`) | `0x466848[i]` = counter | selection (`0x466830[sel]`) | HUD clip of that selection | amount `0x466860[i]` | what the selection's use is (§2.14.f; not specified here) |
+|---:|---:|---|---|---:|---|---:|---|
+| 2 | 0 | `EINS` | `0x46ABB8` | 3 | `EINS` | 10 | consumer at `0x4211C1`–`0x421222` (hero state bit `0x1000000`, a per-entity counter `+0x84`; unidentified, S0-17/S0-21) |
+| **3** | **1** | **`ZWEI`** | **`0x4777D4`** | **4** | **`ZWEI`** | **5** | **`BUI1`, state `0x80000`** (`0x4108D0`–`0x41093B`: sound `0x31`, count − 1; on the ground a launch with vy −4.0) |
+| 4 | 2 | `DREI` | `0x52C544` | 5 | `DREI` | 10 | the `DREI` throw, state `0x40100` (the fire helmet, §2.46) |
+| 5 | 3 | `VIER` | `0x49C4C0` | 0 | `VIER` | 5 | helicopter, state `0x8000` |
+| 6 | 4 | `FUNF` | `0x59F1E0` | 1 | `FUNF` | 5 | the held glide / high jump |
+| 7 | 5 | `SECH` | `0x59F320` | 2 | `SECH` | 5 | the bomb throw, state `0x900` |
+
+The icon on the ground is the same clip as the HUD shows for the selection it grants (item clip = HUD clip in every row — an independent check of the rotation). The same mapping gates the one-time pots (jump table `0x42C048`, §2.31.c) and is what the engine already has in `hits.ONE_TIME_WEAPON_SLOT = {2: 3, 3: 4, 4: 5, 5: 0, 6: 1, 7: 2}`; §2.25.b's census wording "3 (weapon icon 1), 5 (weapon icon 3)" means the **item index** 1 and 3, i.e. selections 4 and 0. By counter slot (the engine's `weapon_counts` order) the amounts are `[5, 5, 5, 10, 5, 10]`.
+
+Census consequence [derived from §2.25.b]: of the 66 `MEDIEVAL` pots, the 4 with `p1` = 3 grant selection 4 (planes 2, 4, 5, 6) and the 13 with `p1` = 5 grant selection 0 (the helicopter; planes 6, 7). **Section 0 (planes 0–2) has exactly one weapon pot: (4742, 624) in 0.2** [M, the repo's loader on the maintainer's install: placement 96, flags `0x2000`, params (3,), created by `Generator` 95 at (4556, 661), flags `0x8000`, p1 120].
+
+#### §2.44.c What the pot builds (the weapon branch of `0x42C2E0`) [V, run under emulation]
+
+At the tick the opened pot lands (§2.25.c: `vy ≥ 0` and `y ≥ +0x7C`; y := the placement y), content `p1` 2…7 (`+0xA8`) runs `0x42C3C3`–`0x42C56B`:
+
+1. `0x412800(pot, "Items")` allocates the item in the second entity bank (slots `0x21`+; one pool slot; copies the pot's record, x, y, plane `+0x5E`, depth, class). No sound is requested here.
+2. Depth index `+0x60` := **1**; **clip line `+0x7C` := pot y − 23** (the item is drawn only above it, i.e. it rises out of the pot's mouth, until its vy > 0); **delay `+0x80` := 40**; **y := pot y − 16** (`+0x40`/`+0x4A`); x = the pot's x.
+3. **vx := +1.25 (`0x14000`) if the hero's vx `0x59F24C` ≥ 0, else −1.25 (`0xFFFEC000`)** (`0x42C412`–`0x42C42C`); **vy := −5.5 (`0xFFFA8000`)** (`0x42C52E`). The hero's vx is read on the landing tick, as for the helmet (§2.25.c).
+4. The clip is forced to `TAIL` of the `Items` record and the 4-particle sparkle emitter is built into `+0x94` (`0x42C4FF`, §2.44.f); then `+0x90` := 1 (alive), `+0x88` := 0 (the latch), `+0x8C` := 0 (the bob counter), `[+0x00]` := the **`Icons`** record (`0x4162D0("Icons")`), update `+0x18` := `0x42CB60`, draw `+0x1C` := `0x42CB20`, `+0x62` := **3** (never despawned by a window), `+0x84` := `p1 − 2`; finally the clip is set to the table tag (`0x416140`, the same call as the helmet's, `0x42C561`). `+0x58` stays 0: **no `0x80000` bit, so the `Water` does not splash it** (Q94), no `0x10000` (not a hit target) and no mirror.
+5. The pot's link `+0x4` is copied to the item and cleared in the pot (`0x42C558`–`0x42C55E`) [V]; for a `Generator` pot it is 0 already (`0x42C08F`), so for 0.2's pot it changes nothing. What it means for an ungenerated pot is [H] (Q97).
+6. The pot's content := −200 (`0x42C56B`), as for every content (§2.25.c).
+
+Created at (4742, 608) for the 0.2 pot, with `ZWEI`, index 1, vx ±81920 (±1.25), vy −360448 (−5.5), delay 40, clip line 601, depth 1, class 3, `+0x90` = 1, `+0x88` = 0. Whether the new item runs its first update in the creation tick or the next is [H] (the §2.23.i rule: next; Q70/Q97).
+
+#### §2.44.d The update `0x42CB60`: order, flight, latch, hover [V, emulated; 0 mismatches]
+
+Per update, in this order (`E` = the emitter, `L` = the latch `+0x88`, `n` = update number from 1):
+
+1. **Emitter first** (`0x42B9B0(e, +0x94, enabled = +0x90, mask = L ? 15 : 0)`): §2.44.f. If `+0x90` = 0 (taken): return while any particle is alive, else release the entity (`0x412B80`); nothing else runs.
+2. **Delay**: if `+0x80` ≠ 0 it is decremented (updates 1…40) and the touch test is **skipped**; with `+0x80` = 0 (update 41 on) the touch test (§2.44.e) runs; a hit ends the update (the item does not move that tick).
+3. **Clip line**: if vy > 0 (the value left by the previous update) `+0x7C` := 20000 (no clip) (`0x42CBC0`–`0x42CBC7`).
+4. **Advance the clip** `0x4161B0`: the position word `+0x6A` += the clip's rate; pose = its high byte (§2.44.g).
+5. **L = 0 (flight)**: `vy += 0x3000` (**0.1875**, no cap); `vx` moves toward 0 by `0x600` (**0.0234375**, `0x413A80`); **if the new vy > 0**: floor = `0x413B90(plane, x, y, 4)` (§2.9.a, the integer x, y left by the previous update; 20000 when none), and **if floor − y < 40 (signed; a floor above the item counts) then L := 1** (`0x42CC0A`–`0x42CC3C`); then `x16 += vx`, `y16 += vy`, integer x, y = the high words (`0x42CC46`–`0x42CC6B`). **The latch update still applies this update's vy (≈ +4.8) and vx.** There is no wall, ceiling or floor collision.
+6. **L = 1 (hover)** (`0x42CCC4`–`0x42CCF5`): `vx` is not applied again (x stays), `+0x8C` += 1, **vy := −0.25 (`0xFFFFC000`) if `+0x8C` & 0x20 else +0.25 (`0x4000`)**, `y16 += vy`. So +0.25 for counter 1…31 (31 ticks), −0.25 for 32…63, +0.25 for 64…95, …: a ±8 px triangle wave with a 64-tick period whose first half is one tick short.
+
+Known answers for the 0.2 pot (4742, 624), p1 = 3, with the floor at y = 624 under the whole path (`Level.floor_probe(4742…4774, y, 4)` returns 624 for 576 ≤ y ≤ 639 and nothing above; the latch therefore needs 624 − y < 40, i.e. y ≥ 585, and the first probe with that y is update 55's, at the y 589 left by update 54) [M by emulation]:
+
+| update | hero vx ≥ 0: x, y | hero vx < 0: x | vx (16.16) | vy (16.16) | L | clip line |
+|---:|---|---:|---:|---:|---:|---:|
+| 0 (created) | 4742, 608 | 4742 | ±81920 | −360448 | 0 | 601 |
+| 1 | 4743, 602 | 4740 | ±80384 | −348160 | 0 | 601 |
+| 10 | 4753, 563 | 4730 | ±66560 | −237568 | 0 | 601 |
+| 20 | 4762, 537 | 4721 | ±51200 | −114688 | 0 | 601 |
+| 29 | 4768, 530 | 4715 | ±37376 | −4096 | 0 | 601 |
+| 30 | 4768, 530 | 4715 | ±35840 | +8192 | 0 | 601 |
+| 31 | 4769, 530 | 4714 | ±34304 | +20480 | 0 | 20000 |
+| 41 (first touch test) | 4773, 543 | 4710 | ±18944 | +143360 | 0 | 20000 |
+| 54 | 4774, 589 | 4709 | 0 | +303104 | 0 | 20000 |
+| **55 (latch)** | **4774, 594** | **4709** | 0 | +315392 | **1** | 20000 |
+| 56 | 4774, 594 | 4709 | 0 | +16384 | 1 | 20000 |
+| 60 | 4774, 595 | 4709 | 0 | +16384 | 1 | 20000 |
+| 80 | 4774, 600 | 4709 | 0 | +16384 | 1 | 20000 |
+| 100 | 4774, 598 | 4709 | 0 | −16384 | 1 | 20000 |
+| 120 | 4774, 594 | 4709 | 0 | +16384 | 1 | 20000 |
+| 140 | 4774, 599 | 4709 | 0 | +16384 | 1 | 20000 |
+
+(Apex y = 530 at updates 29–30; `vx` reaches 0 at update 54: 1.25 / 0.0234375 = 53.3. With no floor within the probe's reach (`floor` = 20000) the item falls without limit — nothing removes it — which cannot happen in 0.2.)
+
+#### §2.44.e The pickup [V, emulated]
+
+- **Rule**: from update 41 (delay 0 at the start of the update), `0x414390(item)`: false if the hero is dead (`0x59C708` ≠ 0) or his plane `0x59F25E` ≠ the item's `+0x5E`; else the **inclusive** box test between the hero's current clip box (`0x59F208` + 0x10: L, T, R, B, words) at his integer (`0x59F23C`, `0x59F240`) and the item's clip box (`Icons` clip: **(−5, −5, 4, 4)**, all six clips) at its integer (`+0x3C`, `+0x40`): touching iff `hR + hx ≥ x − 5` ∧ `x + 4 ≥ hL + hx` ∧ `y − 5 ≤ hB + hy` ∧ `hT + hy ≤ y + 4`. Verified at the edges (item (1000, 500), hero box (−8, −30, 8, 0): x 987…1012 and y 495…534 touch; 986, 1013, 494, 535 do not). **No other condition**: no helmet, no hero state, no selection, no count test — a full count is overwritten.
+- **Effect** (`0x42CC7F`–`0x42CCBA`): `counter(i) := amount(i)` (16-bit store, §2.44.b); if the counter > 99 := 99 (dead code); **sound `0x40` `PICKUP4`** (`0x40D5F0(item, 0x40)`, positional at the item) in the same update; `+0x90` := 0. Nothing else: **no selection change**, no other counter touched, no score/HUD flash, no text. In the emulation, preloading 8 → 5, 99 → 10 (selection 3), the other five counters unchanged.
+- **After**: the icon is not drawn from this update's draw on; the emitter runs with enabled = 0 (§2.44.f); the entity is **released on the first update where no particle has age ≥ 0**: 21 updates after the pickup when picked in flight (pickup update 41 → release 62); 20–25 when latched, by the phase of the four particles (pickup at 55 → release 80, 60 → 80, 100 → 122).
+- **Hero order**: `0x414390` reads the hero's position from the globals, so the result depends on whether the hero's tick ran before the item's update in the same tick [H] (the entity bank vs hero order, §2.38.f/§2.39).
+
+#### §2.44.f The sparkle emitter [V, emulated]
+
+The same 4-particle `TAIL` emitter as a coin (§2.37.a row "Weapon icon from a pot", built at `0x42C4FF`; update `0x42B9B0`, draw `0x42BAD0` (not run, §2.37.b), `Items` `TAIL` 6 frames, palette slot 9 [M, §2.37]). Weapon-specific parts:
+
+- **Buffer** at `+0x94`: K = 6 (the `TAIL` pose count), N = 4, K (sprite pointer, shared word) pairs, then four particles (x16, y16, age) with ages **(−1, −7, −13, −19)**.
+- **Per update** (before everything else): `age += 1`; a particle with age 0 or ≥ 24 **respawns** (age := 0) when `enabled` (`+0x90`) is non-zero, else is parked at age −10000; the "alive" result is the OR of `age ≥ 0` after the increment (before the respawn test). Particle k therefore respawns at updates **1 + 6k and every 24 after** (1, 7, 13, 19; 25, 31, 37, 43; …).
+- **Respawn position** (`0x42BA0C`–`0x42BA46`): `x16 = ((rand & mask) + e.x − (mask / 2 truncated) − 8) << 16`, `y16 = ((rand & mask) + e.y − (mask / 2) − 10) << 16`, with e.x, e.y the item's integer position **left by the previous update** (`+0x3C`/`+0x40`). **Mask 0 until the latch**: x − 8, y − 10, no scatter (`rand` is still called twice); **mask 15 once L = 1**: x ∈ [e.x − 15, e.x], y ∈ [e.y − 17, e.y − 2] (a 16 × 16 box above the hover). So `+0x88` is the **hover latch** [V] (§2.37's "[H] near the floor" reading is confirmed: the floor probe finds ground under 40 px) and the scatter starts with the first respawn after it.
+- Example, the 0.2 pot with `rand & 15` fixed at 3 then 5: update 1: particle 0 at (4734, 598); 7: particle 1 at (4741, 568); latch at 55: particle 1 respawns at update 55 at (4766, 579).
+- Not clipped by `+0x7C` (the particle draw never reads it, §2.37.b): sparkles appear at the spawn point while the icon is still hidden in the pot's mouth.
+
+#### §2.44.g Draw, poses, layers, palette [V + M]
+
+- **Item** (`0x42CB20`): `0x40C270(item, 1000, 0, 0)` only while `+0x90` ≠ 0 — scale 1000, rotation 0, blend 0 (opaque, no `0xA0`), at the item's (`+0x3C`, `+0x40`), clip line `+0x7C`, depth index 1; then the emitter's draw `0x42BAD0(item, +0x94)`.
+- **Poses.** Every `Icons` pose is **one layer** (keyframe flag `0x80` closes the run), **18 × 17 px, offset (−8, −8), palette slot 0** [M, `MAIN.WLD` `Icons`, 61 poses, all slot 0, the same table as §2.43.d]. Clip, poses, rate (`+0x6A` += rate per update; pose = `+0x6A` >> 8; created at 0), and the (sprite chunk, frame) of each pose:
+
+| clip | poses | rate | pose → (chunk, frame) |
+|---|---:|---:|---|
+| `EINS` | 10 | 60 | 0…9 → (67, 1…10) |
+| `ZWEI` | 8 | 34 | 0…7 → (68, 1…8) |
+| `DREI` | 8 | 80 | 0…7 → (117, 1…8) |
+| `VIER` | 12 | 64 | (69, 1) ×4 (poses 0–3), (69, 2), (69, 3), (69, 4) ×4 (poses 6–9), (69, 3), (69, 2) |
+| `FUNF` | 4 | 68 | 0…3 → (70, 1…4) |
+| `SECH` | 19 | 64 | (71, 1) ×5 (poses 0–4), (71, 2…12) (poses 5–15), (72, 1) ×3 (poses 16–18) |
+
+- **`ZWEI` (the 0.2 pot) timeline**: the pose shown in update `n` is `((34 · n) >> 8) mod 8` (0 for n = 1…7, 1 for 8…15, 2 for 16…22, 3 for 23…30, …; 7.53 updates per pose), 0 in the creation tick.
+
+#### §2.44.h The weapon HUD, for every count and selection [V; the real draw run under emulation]
+
+The weapon element is the last of the nine draws of §2.12.d (after the face): units digit, tens digit, then the icon. y values are the `0x46441C` = 0 branch.
+
+- **Selected weapon**: `0x52C58C` (0…5; the wheel wraps, so no other value occurs) picks both the counter (`0x466830[sel]`) and the icon (`0x466818[sel]` = `VIER FUNF SECH EINS ZWEI DREI`, i.e. selections 0…5 → clip `VIER`, `FUNF`, `SECH`, `EINS`, `ZWEI`, `DREI`; poses 12, 4, 19, 10, 8, 8). It shows **only the selected weapon**; the other five counts are not shown anywhere.
+- **Digits**: c = the u16 count (signed `idiv`), r = c mod 100 (the count is **not** stored back, unlike the coin and lemming counters). **Units**: `KLEI` pose r mod 10 at **(35, 41)**, always drawn (so 0 → "0"). **Tens**: `KLEI` pose r / 10 at **(30, 41)**, drawn only when r / 10 ≠ 0. Known answers (real draw): c = 1 → units pose 1, no tens; 5 → pose 5; 10 → units 0 at (35, 41) and tens pose 1 at (30, 41); 99 → both pose 9; **100 → units 0 only** (r = 0, no tens), icon still opaque (the dim test reads the raw count). A pickup never leaves more than 10 (§2.44.b); the other values are what the HUD would show for any count.
+- **Icon**: the `Icons` clip for the selection at **(27, 30)**; pose = `((+0x80) >> 2) mod poses` with `+0x80` the HUD's own counter (+1 per tick, frozen while paused, `0x42A370`, §2.12.d): ZWEI shows pose 0, 1, 3, 7, 0, 1 at HUD tick 0, 4, 12, 28, 32, 36; `EINS` pose 1 at 44; `FUNF` pose 3 at 15. **Dimming**: when the raw count word is 0 the pose is forced to **0** (not animated) and the draw's 4th argument is **`0xA0`** (the blend byte, §2.43.l; the path — stipple or alpha — is [H], Q94 a); with count ≠ 0 the argument is 0 (opaque, animated).
+- **Anchor**: screen space, top-left, **no `view_w` dependence in the original** (the 320-wide view); the engine's `anchor="left"` (offset 0) is right; no literal 320 is needed.
+- **The 0.2 sequence** (selection 1 as at reset): before and after the pot's pickup the HUD shows `FUNF` pose 0, dimmed, digit "0". After the wheel turns to `ZWEI` (selection 4): `ZWEI` opaque, animated, digit "5", and the HUD follows the count (a use lowers it by one, §2.14.f). A helmet throw changes no count (§2.14.f).
+
+#### §2.44.i Persistence: death, respawn, `Exit`, continue, game over [V by scan]
+
+Writers of the six counts, found by scanning the whole `.text` for the six addresses and for `0x466848`: the reset `0x40EDC7`–`0x40EE00`; the attract-demo setup `0x41C93B`–`0x41C976`; the pickup `0x42CC94`; and decrements by use (`0x410889`, `0x4108F7`, `0x4109A5`, `0x411A22`, `0x411BA5`, `0x421222`, `0x42A20D`, `0x42EE64`, `0x42F1A8`). Callers of the reset `0x40EDC0`: `0x403453` (start-up), `0x40E2AA`, `0x417A43` (password), `0x417C27` (the selector, **game over**), `0x41D674`, `0x41D86F` (the `TITLE` level) (§2.10.a). Hence:
+
+| event | counts and selection | the pot / an icon in flight |
+|---|---|---|
+| **death** (burst) and **respawn** after a lost life | **kept** — the rebuild `0x40F670` has no store to them (§2.31.c) | **gone**: every placement-derived object and every child is rebuilt (§2.31); a flying or hovering icon is dropped; **0.2's pot (flags `0x2000`, no one-time bit) is created again by its `Generator`**, so it can be taken again and, since a pickup **sets** the count, refills to 5 but never beyond |
+| **`Exit`** to the next sub-level | **kept** (§2.38.f) | none exists in the new sub-level unless its own placements make one |
+| **continue** (a spent credit; same sub-level restart) | **kept** | rebuilt as for a death |
+| **game over → `TITLE` → new game**, password, start-up | counts := 0 (`0x40EDC7`–`0x40EE00`), selection := 1 (`0x40EDE3`) | rebuilt |
+| a pot with the one-time bit (placement flag bit 0) | the count is read: `p1` 2…7 pot is not created a second time while the matching count is ≠ 0 and its node bit is set (§2.31.c) | **not applicable to 0.2** (flags `0x2000`, bit 0 clear) |
+
+So a weapon picked up in 0.2 survives a death in 0.2 with its remaining charges, and one carried out of 0.1 would be in hand in 0.2 (section 0 has none to carry: its only weapon pot is in 0.2). The engine already carries `weapon_select` and `weapon_counts` over `Exit` (`sequence.py`) and over `respawn()`.
+
+#### §2.44.j Selection 3's consumer, found while scanning [V reading, role H]
+
+`0x4211C1`–`0x421222` (in the handler range of `0x420000`…): selection 3 (`0x46ABB8`, granted by `p1` = 2) is consumed there when a key of the mask `0x52C57C` is **held** (`0x464434`), the counter is non-zero, selection = 3, hero state has neither `0x1000000` nor the entity-test bits, the entity's `+0x84` ≥ 0, `0x59F164` = 0 (not spinning) and `0x498F70` = 0: counter − 1, hero state |= `0x1000000`, `+0x84` − 1. §2.14.f's "selection 3: consumer not read" is therefore **partly closed**; what the state `0x1000000` does is S0-17's/§2.45's business and a question (Q97 f). Not in section 0.
+
+#### §2.44.k Corrections to earlier sections (made in this card)
+
+- **§2.14.f / §2.25.b / §2.25.c**: "Pots content 2–7 → weapon p1 − 2" is the **item index**; the granted selection is `(p1 − 2 + 3) mod 6` (§2.44.b). §2.25.b's census words "weapon icon 1 / weapon icon 3" mean item index 1 and 3 = selections 4 and 0. The "ammo [H]" of §2.14.f/§2.24 is now [V]: 10, 5, 10, 5, 5, 5 by item index, **set** not added.
+- **§2.37.a/§2.37.b**: the weapon icon's `+0x88` is the **hover latch** (floor probe < 40 px below while falling), [V] not [H]; mask 15 (16 × 16 scatter box) only after it; the weapon icon is **not** `0x80000` (no water splash) and **not** window-despawned (class 3). The row "Weapon icon pickup … capped 99" of §2.21's event map means "count := the table amount, the cap is never reached".
+- **§2.43.n B9** (and its `p1` = 3 / "selection 1" wording) and **roadmap 53 §3.1 / §4 / A14\*–A16**: the 0.2 pot grants selection **4** (`ZWEI`, `BUI1`), not the glide; the glide is `p1` = 6. The milestone's weapon-use spec (S0-17 / S0-20) must therefore cover selection 4, or the maintainer must decide that the pot's weapon is out of scope (Q97 a).
+- **§2.12.d draw 9**: at count 0 the pose is forced to 0 (the text said "pose (+0x80 >> 2) mod its poses" for every count); the counter is **not** stored back.
+- `debug.py` `WEAPON_GRANTS`: the comment "the original's ammo per pickup is not measured" is obsolete (builder item B8).
+
+#### §2.44.l What the engine has and lacks
+
+| Original | Engine today | §2.44 |
+|---|---|---|
+| `p1` 2…7 → item, index, counter, amount | `hits.ONE_TIME_WEAPON_SLOT` has the slot map; `_release_pot` creates nothing for `p1` ≥ 2 ("not modelled [H]"); `pot_items` kinds are `HELM`, `UP` | §2.44.b–c: a new item kind `WEAPON` |
+| flight, latch, hover | none | §2.44.d (no collision; gravity 0.1875; friction 0.0234375; hover ±0.25) |
+| pickup (box, set count, sound `0x40`, release) | none; sound `0x40` `PICKUP4` is in `SOUND_TABLE`, never requested | §2.44.e |
+| sparkle emitter with the latch mask | `SparkleTrail` exists (mask 0, `engine/sparkle.py`); it has no mask-15 scatter | §2.44.f |
+| class 3 (never despawned) | `pot_items` drops items outside the class-2 window every third tick | not for the weapon item |
+| HUD weapon element | present (clip by selection, digits, icon at (27, 30), left anchor); the dim is a `(word >> 1) & mask` darkening and the pose keeps animating at count 0 | §2.44.h: forced pose 0 and the blend `0xA0` (shared with the wheel and `Water`, Q94 a) |
+| persistence | `weapon_select`/`weapon_counts` carried by `sequence.carry_over` and `respawn()`; game over ends the run | §2.44.i; credits/continue and password are not modelled |
+
+#### §2.44.m Builder list (one card, S0-19) with known-answer tests [derived]
+
+- **B0. Synthetic fixtures only**; clips and sprites from the user's install at run time (`Icons`, `Items` `TAIL`); the numbers of §2.44.b/d/e/h as test constants; **widescreen: `state.view_w`, never a literal 320** — the item and its sparkles are world-space; the only screen-space part is the HUD, anchored left (offset 0); default and `--authentic` output at 320 byte-identical except the new item and the corrected dim/pose of the HUD at count 0.
+- **B1. The map** (`hits.py`/`pot_items.py`): `WEAPON_ITEM = {p1: (index = p1 − 2, clip = EINS…SECH[index], slot = ONE_TIME_WEAPON_SLOT[p1], amount = (10, 5, 10, 5, 5, 5)[index])}`; test p1 = 3 → (1, `ZWEI`, 4, 5) and the whole table of §2.44.b; **test that the clip of the item equals `hud.WEAPON_CLIPS[slot]` for every row**.
+- **B2. Spawn** in `_release_pot` for p1 2…7: (pot x, pot y − 16), clip line pot y − 23, delay 40, vx = +1.25 if `player.vx ≥ 0` else −1.25 (16.16), vy −5.5, class 3, depth 1, no water splash, no mark. 0.2 pot: (4742, 608), clip 601. First update in the next tick [H] (as the helmet, §2.25.c).
+- **B3. Update** in the order of §2.44.d: emitter, delay/touch, clip line, advance, gravity 0x3000, friction 0x600, latch rule (`vy > 0` after gravity, `Level.floor_probe(x, y, 4)` of the previous integer position, `floor − y < 40`), hover. Table-driven known-answer test: the 16 rows of §2.44.d (x, y, vx, vy, L, clip line) for both hero directions, with a synthetic probe returning 624 for 576 ≤ y ≤ 639 and "none" (20000) otherwise (an engine level is not needed; inject the probe).
+- **B4. Pickup**: the inclusive box test with (−5, −5, 4, 4) against the hero's box at update ≥ 41 (the 41st, **not** the 40th), dead hero or other plane → no; effect `weapon_counts[slot] := amount` (**set**: 8 → 5, 99 → 10), the other five counts and `weapon_select` untouched; `emit_sound(0x40, at the item)`; draw stops the same tick; release when no particle is alive. Edge tests: x 987/1012 and y 495/534 touch, 986/1013/494/535 do not, for the item at (1000, 500) and the box (−8, −30, 8, 0).
+- **B5. Sparkles**: a mask parameter on `SparkleTrail` (0 → none, 15 → `rand & 15` for x and y, `x − 15 + r`, `y − 17 + r`), the item passes 15 from the latch on; four particles with ages −1, −7, −13, −19; respawn at updates 1 + 6k and every 24; **enabled = 0 after the pickup** (parked particles, release when none alive: 21 ticks after an in-flight pickup).
+- **B6. Draw**: the item with the `Icons` clip, pose `((rate · n) >> 8) mod poses` (rate and poses of §2.44.g), one layer per pose, palette slot 0 (each pose draws its single layer through its own chunk's slot — use the asymmetric synthetic test of roadmap 53 A17), depth 1, clipped above `+0x7C` until vy > 0; then the sparkles.
+- **B7. HUD** (`hud.py`): at count 0 the weapon icon uses pose 0 and the blend `0xA0` through the shared blend path (not a `>> 1` shade); count ≠ 0 animates `(tick >> 2) mod poses`; digits keep mod 100 and the tens-only-when-nonzero rule; add the `100 → "0"` test; anchor stays left. Golden: 0.2 after the pickup with selection 1 is unchanged; with selection 4 shows `ZWEI` and "5".
+- **B8. Persistence tests**: death, `respawn()`, `Exit` carry (exists); a new test that the 0.2 pot is created again after `rebuild_level()` and a second pickup after using 2 charges gives 5, not 3; update `debug.WEAPON_GRANTS` amounts/comment (the maxima by slot `[5, 5, 5, 10, 5, 10]` are the original's pickup values; 99 stays only for the debug grant).
+- **B9. Not in S0-19**: the use of the weapons (S0-17 → S0-20: note the retarget to selection 4), the wheel (S0-18), one-time-pot node bits beyond what exists, continue credits and the password.
+
+#### §2.44.n What stays open (Q97)
+
+(a) **Scope**: the 0.2 pot grants selection 4 (`BUI1`), not the glide; the milestone's weapon-use card must be retargeted or the pot's weapon declared out of scope — a maintainer/lead decision. (b) **Nothing was observed in a running `LOMAX.EXE`**; the item's handlers were run under emulation with the floor probe, `rand`, sound, allocation and blit stubbed (the floor probe is the engine's port of `0x413B90`, not the original's code over the real collision plane). (c) **Creation-tick vs next-tick first update** of the item (the §2.23.i/Q70 rule) and the hero-before-item order of the touch test. (d) **What `+0x4` moving from the pot to the item means** for a pot that is not `Generator`-spawned (planes 2, 4–7 have some; the effect is on respawn/one-time, not in 0.2). (e) The blend path of `0xA0` on the reference machines (stipple or alpha 160/255, Q94 a) and the sparkle draw's exact offsets (§2.37.b is by reading). (f) Selection 3's consumer (`0x4211C1`…, state `0x1000000`) and the uses of selections 4 and 0 (§2.14.f) are read here only to the extent of §2.44.b/j; the weapon-use specs are S0-17's. (g) Any frame of the original showing the icon or the HUD count after a pickup (none available): the hover height (floor − 26…30 px for 0.2's floor) and the HUD look at count 5 are code-derived. (h) What happens to an icon that falls with no floor (no despawn found; the pit rule of §2.10.d for `0x80000` entities does not apply to it) — not reachable in section 0.
 
 ### 2.46 Four playtest differences: the helmet's bounce, the steep-slope foot, the tree push and its landing shake, the hanging idle (2026-12-20, FL93)
 
