@@ -110,7 +110,9 @@ def step_jumppads(state: GameState) -> tuple[int | None, int]:
     if not pads:
         return None, -1
     player = state.player
-    live = state.death_timer == 0 and state.hurt_timer == 0 and not player.on_rope
+    # FIX-W: only the knockback phase (hurt_timer > 0, no control) is held off [H]; the blinking
+    # phase (< 0, invulnerable, input live, §2.27.a) uses pads as usual (§2.15.f lists no gate).
+    live = state.death_timer == 0 and state.hurt_timer <= 0 and not player.on_rope
     best: tuple[int, int] | None = None
     for pad in pads:
         surface_prev = pad.surface()
