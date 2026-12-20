@@ -1292,6 +1292,9 @@ class GameState:
     weapon_select: int = 1
     weapon_counts: list[int] = field(default_factory=lambda: [0] * 6)
     projectile: Projectile | None = None
+    #: FL95: a helmet-source overlap marked a target this tick (``0x414130``'s return, §2.46.b);
+    #: set by the hit passes, consumed and cleared by ``step_projectile`` in the same tick.
+    helmet_marked: bool = False
     hurt_timer: int = 0
     death_timer: int = 0
     hurt_by: int = -1

@@ -70,6 +70,12 @@ CATCH_BOTTOM_SLACK = 20  # [V] ... hero y + box top + 20
 HERO_CATCH_BOX_TOP = -41  # [M] §2.10.c
 HELMET_POSE_RATE = 128  # [V] 0x42F495-0x42F4B2
 HELMET_BOX = (-10, -18, 10, -1)  # [M] Helmet EINS, not mirrored
+#: FL95 (§2.46.b): the clips of the projectile.  ``EINS`` is the plain helmet, ``ZWEI`` what
+#: it becomes on its first hit (never tested again), ``DREI`` the fire helmet (selection 5).
+CLIP_PLAIN, CLIP_BOUNCED, CLIP_FIRE = "EINS", "ZWEI", "DREI"
+FIRE_WEAPON_SELECTION = 5  # [V] 0x41084F-0x410A47 (count 0x52C544, state 0x40100)
+FIRE_BOX = (-15, -23, 16, -2)  # [M] Helmet DREI
+BOUNCE_VY = -3.0  # [V] 0x42F6CD (0xFFFD0000)
 TRAIL_LEN = 16  # [V] 0x42F518-0x42F53B
 TRAIL_DRAW = (4, 8, 12)  # [V] trail images 4/8/12 ticks old
 REMOVE_AFTER_CATCH = 12  # [derived] 0x42FA5D-0x42FB20
@@ -105,6 +111,7 @@ class Projectile:
     counter: int = HELMET_OUT_TICKS
     pose_phase: int = 0  # clip position in 1/256 pose
     caught_ticks: int = 0
+    clip: str = CLIP_PLAIN  # FL95: EINS / ZWEI (after a hit) / DREI (fire helmet)
     trail: list[tuple[float, float]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -112,7 +119,7 @@ class Projectile:
             self.trail = [(self.x, self.y)] * TRAIL_LEN
 
     def to_dict(self) -> dict:
-        return {
+        out = {
             "x": self.x,
             "y": self.y,
             "vx": self.vx,
@@ -126,6 +133,9 @@ class Projectile:
             "caught_ticks": self.caught_ticks,
             "trail": [list(t) for t in self.trail],
         }
+        if self.clip != CLIP_PLAIN:  # absent for the plain helmet: old output unchanged
+            out["clip"] = self.clip
+        return out
 
     @classmethod
     def from_dict(cls, d: dict) -> Projectile:
@@ -142,6 +152,7 @@ class Projectile:
             pose_phase=d["pose_phase"],
             caught_ticks=d["caught_ticks"],
             trail=[(t[0], t[1]) for t in d["trail"]],
+            clip=d.get("clip", CLIP_PLAIN),
         )
 
 
@@ -182,6 +193,9 @@ def spawn_projectile(state: GameState, inp: Input) -> None:
         vy=vy,
         facing=player.facing,
         rise_rate=rate,
+        # Selection 5 spawns the DREI clip [V 0x42F447-0x42F492]; whether it spends a count
+        # (slot 5) is not pinned by §2.46 [H]: none is taken here.
+        clip=CLIP_FIRE if state.weapon_select == FIRE_WEAPON_SELECTION else CLIP_PLAIN,
     )
     state.helmet = False
     state.helmet_flying = True
@@ -212,10 +226,16 @@ def _hover(state: GameState, p: Projectile) -> None:
 
 
 def step_projectile(state: GameState) -> None:
-    """One tick of ``0x42F660`` (hit test omitted: FL15d), after the hero's update."""
+    """One tick of ``0x42F660`` after the hero's update.
+
+    The marker half (``0x414130``) ran in :func:`hits.step_attack_hits` and the thief pass,
+    which set ``state.helmet_marked``; a plain helmet that was marked becomes ``ZWEI`` here and
+    returns without the rising stage (FL95, §2.46.b).
+    """
     from .state import _feet
 
     p = state.projectile
+    marked, state.helmet_marked = state.helmet_marked, False
     if p is None:
         return
     if p.phase == PHASE_CAUGHT:
@@ -224,6 +244,10 @@ def step_projectile(state: GameState) -> None:
         if p.caught_ticks >= REMOVE_AFTER_CATCH:
             state.projectile = None
         return
+    if marked and p.clip == CLIP_PLAIN:  # 0x42F6BA-0x42F709; DREI jumps over it
+        p.clip, p.pose_phase = CLIP_BOUNCED, 0  # the clip restarts (0x416140)
+        p.vx, p.vy = 0.0, BOUNCE_VY
+        p.phase, p.counter = PHASE_RETURN, 0  # +0x84 := 0: no rising stage
     p.pose_phase += HELMET_POSE_RATE
     hero_x, hero_y = _feet(state.player)
     dying = state.death_timer > 0
@@ -278,7 +302,10 @@ def helmet_hits(snapshot: Snapshot) -> list[tuple[int, int, int, int]]:
     d = snapshot.projectile
     if d is None or d["phase"] == PHASE_CAUGHT:
         return []
-    left, top, right, bottom = HELMET_BOX
+    clip = d.get("clip", CLIP_PLAIN)
+    if clip == CLIP_BOUNCED:  # one hit per throw: never tested again (§2.46.b)
+        return []
+    left, top, right, bottom = FIRE_BOX if clip == CLIP_FIRE else HELMET_BOX
     x, y = int(d["x"]), int(d["y"])
     return [(x + left, y + top, x + right, y + bottom)]
 

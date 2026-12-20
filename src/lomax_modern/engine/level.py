@@ -1537,28 +1537,55 @@ class EnemyClip:
     rate: int
     poses: tuple[anim_clip.BodyPose, ...]
     mirrored: tuple[AnimPixels, ...]
+    #: FL95: the body layer's own ``ANIM`` chunk palette slot, and per pose the other slot-0
+    #: layers with theirs (a pose's layers are each drawn through their own slot, §2.11.e).
+    palette_slot: int = art.SPRITE_PALETTE_SLOT
+    extras: tuple[tuple[anim_clip.OverlayLayer, ...], ...] = ()
 
 
 #: The helmet projectile's record in ``MAIN.WLD`` and its outbound clip (§2.14.e).
 HELMET_NMY_NAME = "Helmet"
 HELMET_CLIP_TAG = "EINS"
+#: FL95: the clips the projectile can be in (§2.46.b): plain, bounced, fire.
+HELMET_CLIP_TAGS = ("EINS", "ZWEI", "DREI")
 
 
-def load_helmet_clip(main_world_path: str | Path) -> EnemyClip | None:
-    """``Helmet`` ``EINS`` from ``MAIN.WLD`` (poses + mirrored pixels), or ``None``."""
+def load_helmet_clip(
+    main_world_path: str | Path, tag: str = HELMET_CLIP_TAG
+) -> EnemyClip | None:
+    """``Helmet`` clip ``tag`` from ``MAIN.WLD`` (poses + mirrored pixels), or ``None``.
+
+    ``EINS`` keeps the per-step whole-body lookup it always had; ``ZWEI``/``DREI`` (FL95) are
+    looked up per pose with every other slot-0 layer kept (retail has one layer per pose, but
+    each layer is drawn through its own chunk's palette slot either way).
+    """
     source = Path(main_world_path)
     if not source.is_file():
         return None
     try:
         world = wld.parse_file(source)
-        poses = anim_clip.resolve_body_poses(
-            world, record_name=HELMET_NMY_NAME, clip_tag=HELMET_CLIP_TAG
+        runs = anim_clip.resolve_run_poses(
+            world, record_name=HELMET_NMY_NAME, clip_tag=tag
         )
+        if tag == HELMET_CLIP_TAG or not runs:
+            poses = anim_clip.resolve_body_poses(
+                world, record_name=HELMET_NMY_NAME, clip_tag=tag
+            )
+            runs = ()
+        else:
+            poses = tuple(run.body for run in runs)
+        sprites = anim_clip.sprite_map(world)
     except (OSError, wld.WLDError):
         return None
     if not poses:
         return None
-    return EnemyClip(128, poses, tuple(anim_clip.mirrored(p.pixels) for p in poses))
+    return EnemyClip(
+        128,
+        poses,
+        tuple(anim_clip.mirrored(p.pixels) for p in poses),
+        _keyframe_slot(sprites, (poses[0].sprite_index,)),
+        tuple(run.extras for run in runs),
+    )
 
 
 #: The Henchlemming clips loaded for rendering (§2.13.b).
@@ -1687,6 +1714,8 @@ class Level:
     thief_clips: dict[str, SpriteClip] = field(default_factory=dict)
     #: ``Helmet`` ``EINS`` from ``MAIN.WLD`` (FL15c); ``None`` when it does not resolve.
     helmet_clip: EnemyClip | None = None
+    #: FL95: the ``ZWEI`` / ``DREI`` clips by tag (``helmet_clip`` is ``EINS``).
+    helmet_clips: dict[str, EnemyClip] = field(default_factory=dict)
     #: FL29: record name (``Birds``/``Ufos``/``Beestjes``) -> clip tag -> :class:`CritterClip`,
     #: clips in the record's file order; empty when nothing resolves (synthetic worlds).
     critter_clips: dict[str, dict[str, CritterClip]] = field(default_factory=dict)
@@ -2154,6 +2183,11 @@ def load_level(
         enemy_clips=resolve_enemy_clips(world, gnmy),
         thief_clips=resolve_thief_clips(world),
         helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),
+        helmet_clips={
+            tag: clip
+            for tag in HELMET_CLIP_TAGS[1:]
+            if (clip := load_helmet_clip(source.parent / "MAIN.WLD", tag)) is not None
+        },
         critter_clips=resolve_critter_clips(world),
         lorock_clips=resolve_lorock_clips(world, gnmy),
         cset_font=cset_font,

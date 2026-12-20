@@ -213,6 +213,7 @@ def _check_hit(state: GameState, t: Thief) -> None:
     for source, box, _hitter_vx in attack_sources(capture(state)):
         if not boxes_overlap(box, (0, 0), THIEF_BOX, (t.x, t.y)):
             continue
+        state.helmet_marked |= source == "helmet"
         if source != "helmet":
             t.hit_vx16 = int(player.vx * ONE)
         t.vy16 = KNOCK_VY16
