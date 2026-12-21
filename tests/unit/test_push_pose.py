@@ -38,7 +38,8 @@ def _walk_until_armed(state):
     raise AssertionError("never armed")
 
 
-def test_push_pose_follows_the_tick_from_the_first_armed_tick(tmp_path):
+def test_push_pose_follows_the_tick_from_the_first_armed_tick(tmp_path, monkeypatch):
+    monkeypatch.setattr("lomax_modern.engine.state.PUSH_HOLD_THROUGH_FLAG_TICK", False)  # FL97 rule
     # The engine's walk-in ramps vx by 0.125 a tick, so the contact lasts 7 ticks before
     # |vx| > 1.0 sets state 0x200000 (§2.40.c); the pose index is (t // 4) % 14 over them.
     state = _pushing_state(tmp_path)
@@ -58,6 +59,7 @@ def test_push_clip_loops_over_14_poses_at_4_ticks_each(tmp_path):
     state = _pushing_state(tmp_path)
     _walk_until_armed(state)
     state.player.push_shown, state.player.push_phase = False, 0
+    state.player.push_tree = -1  # FL102: a fresh pointer too
     poses = []
     for _ in range(120):  # armed support kept as is: a sustained push
         state._step_push(True)
@@ -95,7 +97,8 @@ def test_releasing_the_key_returns_to_stand(tmp_path):
     assert select_clip(state.player) == ("STA1", 0)
 
 
-def test_push_flag_contact_does_not_select_push(tmp_path):
+def test_push_flag_contact_does_not_select_push(tmp_path, monkeypatch):
+    monkeypatch.setattr("lomax_modern.engine.state.PUSH_HOLD_THROUGH_FLAG_TICK", False)  # FL97 rule
     state = _pushing_state(tmp_path)
     _walk_until_armed(state)
     assert state.support.pushed is state.entities.falling_trees[0]

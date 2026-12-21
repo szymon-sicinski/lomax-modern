@@ -265,8 +265,8 @@ from .thief import (
     step_thieves,
 )
 from .trees import (
+    FALL_VEL,
     FallingTree,
-    LooseTree,
     capture_trees,
     new_falling_trees,
     new_loose_trees,
@@ -1362,6 +1362,16 @@ def _clamp_cam_x(level: Level, feet_x: int, vw: int) -> int:
     return max(0, min(feet_x - vw // 2, max(0, level.width_px - vw)))
 
 
+#: [H] FL102: the sticky push pointer also ends when the hero's vx points away from the tree
+#: (a hero turning back); the original's clearing rule alone (§2.47.d) does not say.
+PUSH_TURN_AWAY = True
+#: [H] FL102: the engine's own first-contact tick (state ``0x200000``, ``vx := 0``) recurs about
+#: every 10 ticks while pushing; a pointer that was showing ``PUSH`` keeps showing it through
+#: that tick instead of the row's ``LND1`` branch (the original's tick-level length is not
+#: measured).  A fresh contact on a ``0x200000`` tick still does not show ``PUSH``.
+PUSH_HOLD_THROUGH_FLAG_TICK = True
+
+
 @dataclass
 class GameState:
     """Everything mutable in one play session, advanced by :meth:`tick`.
@@ -1728,29 +1738,51 @@ class GameState:
         self.shake_y = off
 
     def _step_push(self, free: bool) -> None:
-        """FL97 (§2.46.d, row 25 ``0x411CFD``): the tree-push pose and sound ``0x25``.
+        """FL97/FL102 (§2.46.d row 25 ``0x411CFD``, §2.47.d): the push pose and sound ``0x25``.
 
-        Pushing = the hero free to walk, grounded, ``support.pushed`` a loose/falling tree
-        armed this tick and state ``0x200000`` (``support.push_flag``) clear.  The first
-        armed tick shows pose 0; each later pushing tick advances the clip by its rate 64;
-        sound ``0x25`` on every tick with ``tick_count & 0x1F == 0`` (lock 0).  Anything else
-        resets the clip.
+        The contact routine sets a sticky pointer (:attr:`Player.push_tree`, the original's
+        ``0x59F1FC``) when the free, grounded hero's ``support.pushed`` is a falling tree.
+        ``PUSH`` is shown while the pointer is set and state ``0x200000``
+        (``support.push_flag``) is clear: the first shown tick is pose 0, each later one
+        advances the clip by ``PUSH_RATE`` (the phase persists across a pointer tick that is
+        not shown, the clip is not restarted; with [H] ``PUSH_HOLD_THROUGH_FLAG_TICK`` a
+        pointer already showing ``PUSH`` keeps it on a ``0x200000`` tick); sound ``0x25`` on
+        ``tick_count & 0x1F == 0`` (lock 0).  Leaving the ground or losing control drops the
+        pointer, as does a tree that
+        despawned or left its solid stage (``vel >= FALL_VEL``) [H].
+
+        After this tick's pose the pointer is cleared when ``vx == 0`` and the tree's
+        ``speed`` (the unmeasured ``+0x4C``, [H]) is 0 (``0x411374``-``0x41138A``), or, [H]
+        ``PUSH_TURN_AWAY``, when ``vx`` points away from the tree.  The clearing tick still
+        shows ``PUSH``; the next tick shows the ordinary pose.
         """
         player, support = self.player, self.support
-        pushing = (
-            free
-            and player.on_ground
-            and isinstance(support.pushed, (LooseTree, FallingTree))
-            and not support.push_flag
-        )
-        if not pushing:
-            player.push_shown, player.push_phase = False, 0
+        trees = self.entities.falling_trees
+        was_set = player.push_tree >= 0
+        if free and player.on_ground and isinstance(support.pushed, FallingTree):
+            for i, tree in enumerate(trees):
+                if tree is support.pushed:
+                    player.push_tree = i
+                    break
+        elif not (free and player.on_ground):
+            player.push_tree, player.push_shown, player.push_phase = -1, False, 0
             return
-        if player.push_shown:
-            player.push_phase = (player.push_phase + PUSH_RATE) % (PUSH_POSES << 8)
-        player.push_shown = True
-        if self.tick_count & 0x1F == 0:
-            self.emit_sound(SND_PUSH, 0)
+        tree = trees[player.push_tree] if 0 <= player.push_tree < len(trees) else None
+        if tree is None or not tree.spawned or tree.vel >= FALL_VEL:
+            player.push_tree, player.push_shown, player.push_phase = -1, False, 0
+            return
+        if support.push_flag and not (PUSH_HOLD_THROUGH_FLAG_TICK and player.push_shown):
+            player.push_shown = False
+        else:
+            if player.push_shown or was_set:
+                player.push_phase = (player.push_phase + PUSH_RATE) % (PUSH_POSES << 8)
+            player.push_shown = True
+            if self.tick_count & 0x1F == 0:
+                self.emit_sound(SND_PUSH, 0)
+        toward_right = _feet(player)[0] < tree.x
+        away = PUSH_TURN_AWAY and (player.vx < 0.0 if toward_right else player.vx > 0.0)
+        if (player.vx == 0.0 and tree.speed == 0) or away:
+            player.push_tree = -1  # the phase is kept: this tick still draws PUSH
 
     @property
     def forced_run(self) -> bool:
@@ -2269,6 +2301,7 @@ class Snapshot:
     edge_phase: int = 0
     push_shown: bool = False  # FL97
     push_phase: int = 0
+    push_tree: int = -1  # FL102
     dizzy_ticks: int = 0
     dizzy_loops: int = 0
     dizzy_phase: int = 0
@@ -2440,6 +2473,7 @@ class Snapshot:
             "edge_phase": self.edge_phase,
             "push_shown": self.push_shown,
             "push_phase": self.push_phase,
+            "push_tree": self.push_tree,
             "dizzy_ticks": self.dizzy_ticks,
             "dizzy_loops": self.dizzy_loops,
             "dizzy_phase": self.dizzy_phase,
@@ -2575,6 +2609,7 @@ class Snapshot:
             edge_phase=data.get("edge_phase", 0),
             push_shown=data.get("push_shown", False),
             push_phase=data.get("push_phase", 0),
+            push_tree=data.get("push_tree", -1),
             dizzy_ticks=data.get("dizzy_ticks", 0),
             dizzy_loops=data.get("dizzy_loops", 0),
             dizzy_phase=data.get("dizzy_phase", 0),
@@ -2721,6 +2756,7 @@ def capture(state: GameState) -> Snapshot:
         edge_phase=state.player.edge_phase,
         push_shown=state.player.push_shown,
         push_phase=state.player.push_phase,
+        push_tree=state.player.push_tree,
         dizzy_ticks=state.player.dizzy_ticks,
         dizzy_loops=state.player.dizzy_loops,
         dizzy_phase=state.player.dizzy_phase,
@@ -2831,6 +2867,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.edge_phase = snapshot.edge_phase
     state.player.push_shown = snapshot.push_shown
     state.player.push_phase = snapshot.push_phase
+    state.player.push_tree = snapshot.push_tree
     state.player.dizzy_ticks = snapshot.dizzy_ticks
     state.player.dizzy_loops = snapshot.dizzy_loops
     state.player.dizzy_phase = snapshot.dizzy_phase
