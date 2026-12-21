@@ -58,6 +58,7 @@ from .contact import (
     HURT_CLIP_DEATH,
     PIT_BELOW_VIEW,
     PIT_VY,
+    WATER_PIT_BELOW_VIEW,
     end_hurt_tick,
     step_contact,
     step_dying,
@@ -251,7 +252,13 @@ from .rope import (
     step_ropes,
 )
 from .seesaw import capture_seesaws, new_seesaws, restore_seesaws
-from .sequence import ExitRun, forced_run_step, start_exit_run, step_exit_run
+from .sequence import (
+    TRANSITION_TICKS,
+    ExitRun,
+    forced_run_step,
+    start_exit_run,
+    step_exit_run,
+)
 from .sound import (
     LOCK_DIZZY,
     LOCK_SPIN,
@@ -264,6 +271,7 @@ from .sound import (
     SND_FALL1,
     SND_HELMSPN2,
     SND_HUP,
+    SND_JINGLE_GAMEOVER,
     SND_OHNO,
     SND_OK,
     SND_PUSH,
@@ -1577,6 +1585,8 @@ class GameState:
     #: the value evaluated *this* tick (what the fade picture and the music read); 0 = none.
     transition: int = 0
     fade_eval: int = 0
+    #: FL107: the running black-out is a drowning's (§2.50.a): no death timer, the hero stays live.
+    drowned: bool = False
     #: Set at the end of tick F+93: the caller swaps in the next sub-level's state.
     advance_due: bool = False
     #: S0-10: the ``Finish`` lift's section end (§2.38.e): ``complete`` with no sub-level swap,
@@ -2050,6 +2060,7 @@ class GameState:
         self.rebuild_level()
         self.camera = CameraRig.snap(self.level, self.player, self.view_w)
         self.hurt_timer = self.death_timer = 0
+        self.drowned = False
         self.blink_frames = 0
         self.hurt_by = -1
         self.player.hidden = False  # hotspot: FL35 the rebuild shows the hero again
@@ -2152,6 +2163,9 @@ class GameState:
         the original.  The clamp pins the camera on ``height_px - 240`` in a fall, so this is
         "feet 61 px or more below the plane's bottom" [derived, no recording of a pit].
         """
+        if self.player.in_water:
+            self._check_drown()
+            return
         if (
             self.complete
             or self.hurt_immune
@@ -2176,6 +2190,35 @@ class GameState:
         player.in_water = False  # a death clears state 0x200 (0x412E9F, §2.41.f)
         player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
         player.knockback_vx = 0.0
+
+    def _check_drown(self) -> None:
+        """FL107 (§2.50.a, ``0x41011A``-``0x4101AF`` [V]): the water state's own death branch.
+
+        With the water state set the test is ``floor(feet) - camera top > 240 + 30`` and has no
+        ``vy`` condition.  Skipped unless the transition counter is 0 and a life is left; then the
+        helmet is gone (none is thrown), a life is lost (the last one ends in game over) and the
+        counter is set to -64 at once.  No death timer, hurt timer, hop, ``OHNO``, burst or hidden
+        flag: the hero stays in ``DROW`` and keeps sinking while ``step_exit_run`` runs the 64-tick
+        dissolve and the rebuild; the water state is only cleared by that rebuild.
+        """
+        if (
+            self.complete
+            or self.hurt_immune
+            or self.game_over
+            or self.transition != 0
+            or self.lives <= 0
+            or _feet(self.player)[1] - self.camera.cam_y <= WATER_PIT_BELOW_VIEW
+        ):
+            return
+        self.helmet = False  # 0x52C570 := 0; no 0x42E850, no helmet flies off
+        self._take_life(" (drowned)")
+        self.drowned = True  # the black-out is this branch's, not a pit death's
+        if self.lives <= 0:
+            self.game_over = True
+            self.events.append(f"game over at tick {self.tick_count}")
+            self.emit_sound(SND_JINGLE_GAMEOVER, None)  # 0x427940(2), §2.34.f
+        else:
+            self.transition = -TRANSITION_TICKS  # 0x4101A5
 
 
 def _placement_entities(level: Level) -> dict[str, list]:

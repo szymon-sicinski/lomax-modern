@@ -66,6 +66,7 @@ DEATH_LIFE_LOST_AT = 250  # 50 ticks after the hit
 DEATH_GAME_OVER_AT = 150
 DEATH_RESPAWN_AT = 86  # 214 ticks after the hit
 DEATH_DISSOLVE_AT = 150  # 0x410272: 100 ticks after the burst, the -64 dissolve starts (§2.22.b)
+WATER_PIT_BELOW_VIEW = 240 + 30  # 0x410121: the water state's own threshold (strict), §2.50.a
 PIT_BELOW_VIEW = 240 + 60  # 0x4101CD: feet - camera top above this (strict), §2.10.d
 HURT_BY_EXPLOSION = 1 << 16  # S0-13: ``hurt_by`` of a death by the balloon's bomb (never an enemy index)
 HELMET_HURT_TIMER = 180
