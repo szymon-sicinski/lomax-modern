@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 
 from .. import anim_clip, wld
 from ..anim_nmy import anim_tag_name, decode_nmy
-from ..renderer import Framebuffer, Palette565
+from ..renderer import Framebuffer, Palette565, mix565
 
 if TYPE_CHECKING:  # pragma: no cover
     from .state import GameState
@@ -37,6 +37,11 @@ if TYPE_CHECKING:  # pragma: no cover
 #: ``NMY`` record names of the two HUD sprite sources [V].
 DISPLAY_RECORD = "Display"
 ICONS_RECORD = "Icons"
+#: The ``0xA0`` blend byte of the faded weapon icons (§2.43, §2.44.h) as a real alpha:
+#: ``out = (src*160 + dst*95) // 255`` over the drawn frame (FL105; fitted on the retail
+#: screenshot, 160 vs 138: mean error 9.07 vs 12.96).  Rounding is the shared truncating
+#: ``blend_rgb8`` [H].
+FADE_ALPHA = 0xA0
 
 
 
@@ -234,7 +239,7 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
         ),
         _weapon,
         note="icon Icons clip by weapon_select; at count 0 pose 0 and the 0xA0 blend "
-        "(stipple, [H] Q94 a), else animated and opaque (§2.44.h) + weapon_counts[select] "
+        "(alpha 160 over the frame, FL105), else animated and opaque (§2.44.h) + weapon_counts[select] "
         "mod 100; a helmet throw changes no count",
     ),
     HudElement(
@@ -340,6 +345,8 @@ class _Span:
     rel_y: int
     rel_x: int
     words: tuple[int, ...]
+    #: Draw as ``mix565(word, drawn, FADE_ALPHA)`` over what is already in the frame (FL105).
+    blend: bool = False
 
 
 class Hud:
@@ -414,15 +421,9 @@ class Hud:
                     start = x
                     while x < w and line[x]:
                         x += 1
-                    if dim:
-                        # 0xA0 through the shared stipple of ``water.stipple``: a pixel is
-                        # kept iff its sprite-local (x + y) is odd [H, Q94 a].
-                        for px in range(start, x):
-                            if (px + row) & 1:
-                                spans.append(_Span(y_rel, dx + px, (palette.word(line[px]),)))
-                        continue
                     words = tuple(palette.word(i) for i in line[start:x])
-                    spans.append(_Span(y_rel, dx + start, words))
+                    # dim: the 0xA0 blend byte is a real alpha over the frame (FL105)
+                    spans.append(_Span(y_rel, dx + start, words, dim))
         out = tuple(spans)
         self._spans[key] = out
         return out
@@ -491,7 +492,13 @@ class Hud:
                 words = words[: vw - x]
             if words:
                 base = y * vw + x
-                pix[base : base + len(words)] = words
+                if span.blend:
+                    pix[base : base + len(words)] = [
+                        mix565(w, under, FADE_ALPHA)
+                        for w, under in zip(words, pix[base : base + len(words)])
+                    ]
+                else:
+                    pix[base : base + len(words)] = words
 
     # -- reporting ---------------------------------------------------------
 

@@ -17,7 +17,7 @@ from lomax_modern.engine.hud import (
     hud_report,
     load_hud,
 )
-from lomax_modern.renderer import Framebuffer
+from lomax_modern.renderer import Framebuffer, mix565
 from tests.fixtures.synth import anim_payload, backdrop_world
 
 # 1x1 sprites; sprite byte b -> ANIM type_index b - 1; palette index = the value
@@ -99,8 +99,13 @@ class _Pal:
         return 0x1000 + i
 
 
-def _draw(hud: Hud, state) -> Framebuffer:
+def _draw(hud: Hud, state, backdrop=None) -> Framebuffer:
+    """Draw the HUD over black, or over ``backdrop(x, y) -> word`` when given."""
     fb = Framebuffer(320, 240, fill=0)
+    if backdrop is not None:
+        for y in range(240):
+            for x in range(320):
+                fb.pixels[y * 320 + x] = backdrop(x, y)
     hud.draw(fb, state, _Pal())
     return fb
 
@@ -173,9 +178,9 @@ def test_weapon_icon_is_dimmed_and_fixed_parts_stay(tmp_path: Path) -> None:
     level = _level(tmp_path)
     state = new_game_state(level)
     fb = _draw(level.hud, state)
-    # count 0: the 0xA0 stipple keeps a pixel iff its sprite-local (x + y) is odd [H, Q94 a];
-    # the fixture's 1x1 icon sits at local (0, 0), so it is not drawn (was a >> 1 shade)
-    assert _px(fb, 27, 30) == 0
+    # count 0: the 0xA0 blend byte is a real alpha, out = (src*160 + dst*95) // 255 over the
+    # frame (FL105; was the checker stipple); black backdrop here
+    assert _px(fb, 27, 30) == mix565(0x1000 + FUNF_B, 0, 160)
     # box: the fixture's single EINS keyframe is layer 0 = the BONUS text [H],
     # drawn only with bonus_level (see test_box_*).
     assert _px(fb, 160, 51) == 0
@@ -327,7 +332,8 @@ def _full_hud(tmp_path: Path) -> Hud:
 
 
 def _icon_word(byte: int, dim: bool) -> int:
-    return 0 if dim else 0x1000 + byte  # dim = the stipple drops the 1x1 icon's even pixel
+    # dim = the 0xA0 alpha blend (160) over the black test backdrop
+    return mix565(0x1000 + byte, 0, 160) if dim else 0x1000 + byte
 
 
 def test_weapon_icon_clip_follows_selection(tmp_path: Path) -> None:
@@ -503,7 +509,7 @@ def _icons_hud(tmp_path: Path) -> Hud:
     return Hud(clips)
 
 
-def test_count_zero_icon_is_pose_0_and_stippled_nonzero_animates(tmp_path: Path) -> None:
+def test_count_zero_icon_is_pose_0_and_blended_nonzero_animates(tmp_path: Path) -> None:
     hud = _icons_hud(tmp_path)
     state = new_game_state(_level(tmp_path))
     state.weapon_select = 1
@@ -512,7 +518,7 @@ def test_count_zero_icon_is_pose_0_and_stippled_nonzero_animates(tmp_path: Path)
         fb = _draw(hud, state)
         for dy in range(3):
             for dx in range(3):
-                want = 0x1000 + 40 if (dx + dy) & 1 else 0  # sprite-local (x + y) odd kept
+                want = mix565(0x1000 + 40, 0, 160)  # every pixel, alpha 160: no stipple holes
                 assert _px(fb, 27 + dx, 30 + dy) == want, (tick, dx, dy)
     state.weapon_counts[1] = 3  # opaque, (tick >> 2) mod 2 poses
     for tick, byte in ((0, 40), (4, 50), (8, 40)):
@@ -528,3 +534,25 @@ def test_count_100_shows_only_units_zero_and_stays_opaque(tmp_path: Path) -> Non
     fb = _draw(hud, state)
     assert _px(fb, 35, 41) == 0x1000 + KLEI_BASE and _px(fb, 30, 41) == 0
     assert _px(fb, 27, 30) == 0x1000 + 40 and _px(fb, 28, 30) == 0x1000 + 40  # the raw count is read
+
+
+def test_count_zero_icon_shows_the_backdrop_through_no_checker(tmp_path: Path) -> None:
+    """FL105: the faded weapon icon is out = (src*160 + dst*95) // 255 over what is drawn."""
+    hud = _icons_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    state.weapon_select = 1
+
+    def backdrop(x: int, y: int) -> int:  # asymmetric: every pixel a different word
+        return 0x0820 + 37 * x + 1031 * y
+
+    fb = _draw(hud, state, backdrop)
+    for dy in range(3):
+        for dx in range(3):
+            under = backdrop(27 + dx, 30 + dy)
+            assert _px(fb, 27 + dx, 30 + dy) == mix565(0x1000 + 40, under, 160), (dx, dy)
+    # the pixels left and right of the icon keep the backdrop (nothing else changed)
+    assert _px(fb, 26, 30) == backdrop(26, 30) and _px(fb, 30, 30) == backdrop(30, 30)
+    # a counted weapon is opaque again
+    state.weapon_counts[1] = 3
+    fb = _draw(hud, state, backdrop)
+    assert all(_px(fb, 27 + dx, 30 + dy) == 0x1000 + 40 for dx in range(3) for dy in range(3))
