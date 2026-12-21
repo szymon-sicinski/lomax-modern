@@ -52,12 +52,23 @@ class BoomBurst:
     pieces: list[list[int]] = field(default_factory=list)
 
 
-def spawn_pieces(px: int, py: int, hvx16: int, rand) -> list[list[int]]:
-    """§2.29.a: one piece per keyframe, two draws each in the order vx, vy."""
+def spawn_pieces(
+    px: int,
+    py: int,
+    hvx16: int,
+    rand,
+    offsets: tuple[tuple[int, int], ...] = OFFSETS,
+    vy_mul: int = VY_MUL,
+) -> list[list[int]]:
+    """§2.29.a: one piece per keyframe, two draws each in the order vx, vy.
+
+    ``offsets`` / ``vy_mul``: the pot's table and scale by default; the bubble's pop (§2.45.h)
+    passes the ``Hero`` ``BOOM`` pose-0 offsets and ``0xE00`` scale (3584).
+    """
     out = []
-    for dx, dy in OFFSETS:
+    for dx, dy in offsets:
         vx = ((rand() & 31) << 13) + VX_BASE + trunc_div(hvx16, 3)
-        vy = (-50 - (rand() & 31)) * VY_MUL
+        vy = (-50 - (rand() & 31)) * vy_mul
         out.append([(px + dx) << 16, (py + dy) << 16, vx, vy])
     return out
 

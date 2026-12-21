@@ -44,6 +44,7 @@ from .backdrop_geom import (
     trunc_div,
 )
 from .boom import draw_booms
+from .bubble import draw_bubbles
 from .confetti import draw_burst
 from .contact import hero_blink_hidden
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
@@ -1022,6 +1023,7 @@ def render_tiles(
     draw_thieves(fb, level, state, palettes, cam_x, cam_y)  # FL50: depth index 2
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
+    draw_bubbles(fb, level, state, palettes, cam_x, cam_y)  # S0-20: depth index 1, behind the hero
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147

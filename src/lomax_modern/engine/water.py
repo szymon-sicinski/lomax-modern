@@ -69,7 +69,7 @@ DEPTH_FRONT = 158  # [V] WAV2, WAV3: in front of the hero (150)
 
 RULES_LINE = (
     "water rules [V §2.41.d-h]: surface = placement y - 20 (flag 0x4000, none = 20000); "
-    "flagged entities (coins, pot items and lids, freed lemmings) splash on crossing and sink at "
+    "flagged entities (coins, pot items and lids, freed lemmings, the S0-20 bubble) splash on crossing and sink at "
     "0.5 px/tick below S + 32; hero: splash blocks 1-3 (shared 30-tick cooldown, block 3 sets "
     "breath 0), terminal vy 3.0, capture at feet >= S + 32 with vy >= 0 (state 0x201, vx 0, "
     "stun timer negated), breath 120 counting down (landing resets it), held Jump bounces out "
@@ -170,7 +170,7 @@ def _flagged(state: GameState):
     ents = state.entities
     # the weapon icon has no 0x80000 bit: the Water never splashes it (§2.44.c, Q94)
     pot_items = (i for i in ents.pot_items if i.kind != WEAPON)
-    for obj in (*ents.coins, *pot_items, *state.freed):
+    for obj in (*ents.coins, *pot_items, *state.freed, *getattr(state, "bubbles", ())):
         yield obj, "vx16", "y16", "vy16", "x16"
     for obj in ents.lids:
         yield obj, "vx", "y", "vy", "x"

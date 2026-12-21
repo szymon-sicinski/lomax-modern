@@ -29,6 +29,13 @@ from .boom import (
     restore_booms,
     step_booms,
 )
+from .bubble import (
+    Bubble,
+    capture_bubbles,
+    restore_bubbles,
+    spawn_bubble,
+)
+from .bubble import register as register_bubble_family
 from .bui1 import (
     BUI1_HOP_VY,
     BUI1_SELECTION,
@@ -290,6 +297,8 @@ from .wheel import (
     Wheel,
     extend_sine,
 )
+
+register_bubble_family()  # S0-20: after every other platform family (§2.45.g, the second bank)
 
 #: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
 EmitSound = Callable[[int, int], None]
@@ -1507,6 +1516,9 @@ class GameState:
     #: shatter (-1 = none) for the slice report.
     boom_bursts: list[BoomBurst] = field(default_factory=list)
     boom_rand: MsvcRand = field(default_factory=lambda: MsvcRand(BOOM_SEED))
+    #: S0-20 (§2.45): the bubbles (platform family) and the pieces of their pops.
+    bubbles: list[Bubble] = field(default_factory=list)
+    bubble_bursts: list[list[list[int]]] = field(default_factory=list)
     #: S0-13 (§2.42): the balloon's own stream (the leaving target's ``rand & 63``) and its
     #: bomb's debris stream; never ``rand``, so a balloon cannot move the hero's idle choices [H].
     ballon_rand: MsvcRand = field(default_factory=lambda: MsvcRand(BALLON_SEED))
@@ -1627,6 +1639,8 @@ class GameState:
                 self._finish_frozen_tick()
                 return
             was_hurt = self.hurt_timer != 0 and self.death_timer == 0
+            self.player.bui1_spawn_tick = False  # re-armed by the head's advance (§2.45.d)
+            pre_feet = _feet(self.player)  # 0x428550 reads the position the last tick left
             free = False  # set by the branch that runs step_player (not rope/hurt/dying)
             if self.entry is not None and self.entry.frozen:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
@@ -1670,6 +1684,8 @@ class GameState:
                     self.weapon_counts[BUI1_SELECTION] -= 1  # 0x4108F7: spent at once, no refund
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
+            if self.player.bui1_spawn_tick:  # §2.45.e: the hero's BUI1 position word is 0x480
+                spawn_bubble(self, pre_feet[0], pre_feet[1], self.player.facing < 0)
             self._step_push(free)
             finish_jumppads(self, pad_index, pad_surface)
             step_projectile(self)  # after the hero update; a new helmet first moves next tick
@@ -2080,6 +2096,7 @@ class GameState:
         self.freed = []
         self.lemming_fx = LemmingFx(rng=self.lemming_fx.rng)
         self.rock_bursts, self.boom_bursts = [], []
+        self.bubbles, self.bubble_bursts = [], []  # §2.45.d: every slot is freed
         self.death_burst = None
         critter_rng = self.critters.rng.state
         self.critters = new_critters(self.level)
@@ -2473,6 +2490,9 @@ class Snapshot:
     pot_items: tuple[tuple[int, ...], ...] = ()
     #: FL47 (§2.29): the shatter debris, its stream, tick, coin flag and the pots' hit vx.
     boom_bursts: tuple = ()
+    #: S0-20 (§2.45): the bubbles and the pieces of their pops.
+    bubbles: tuple = ()
+    bubble_bursts: tuple = ()
     boom_rng: int = BOOM_SEED
     boom_tick: int = -1
     boom_coined: bool = False
@@ -2612,6 +2632,8 @@ class Snapshot:
             "rock_tick": self.rock_tick,
             "pot_items": [list(i) for i in self.pot_items],
             "boom_bursts": [[list(p) for p in pieces] for pieces in self.boom_bursts],
+            "bubbles": [list(b) for b in self.bubbles],
+            "bubble_bursts": [[list(p) for p in pieces] for pieces in self.bubble_bursts],
             "boom_rng": self.boom_rng,
             "boom_tick": self.boom_tick,
             "boom_coined": self.boom_coined,
@@ -2755,6 +2777,10 @@ class Snapshot:
                 tuple(tuple(p) for p in pieces)
                 for pieces in data.get("boom_bursts", ())
             ),
+            bubbles=tuple(tuple(b) for b in data.get("bubbles", ())),
+            bubble_bursts=tuple(
+                tuple(tuple(p) for p in pieces) for pieces in data.get("bubble_bursts", ())
+            ),
             boom_rng=data.get("boom_rng", BOOM_SEED),
             boom_tick=data.get("boom_tick", -1),
             boom_coined=data.get("boom_coined", False),
@@ -2855,6 +2881,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_pot_hops(state),  # hotspot: FL38
         **capture_rocks(state),  # FL40
         **capture_booms(state),  # FL47
+        **capture_bubbles(state),  # S0-20
         **capture_pot_items(state),
         **capture_thieves(state),  # FL50
         sound_locks=tuple(sorted(state.sound_locks.items())),
@@ -2967,6 +2994,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ropes(state, snapshot)
     restore_jumppads(state, snapshot)
     restore_megas(state, snapshot)
+    restore_bubbles(state, snapshot)  # before restore_support: the rider index counts them
     restore_vissekops(state, snapshot)
     restore_ballons(state, snapshot)
     restore_trees(state, snapshot)
