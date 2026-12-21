@@ -7,15 +7,16 @@ locked and his rows above the lift line cut, raises banner kind 4 (``FUNF`` of `
 later the section ends (the stand-in of the selector call ``0x404AD6``).
 
 Grades: [V] = an instruction carries it (§2.38.e), [H] = a guess, named in :data:`RULES_LINE`.
-Not modelled: the sparkle column, the bonus look and ``BONUS``.
+The sparkle column is FL108 (§2.50.c).  Not modelled: the bonus look and ``BONUS``.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
+from .confetti import MsvcRand
 from .entities import GRAVITY, Input
 from .entry import EINS_FALLBACK_RATE, POSE_UNIT
 from .sound import SND_JINGLE_LEVELEND
@@ -36,6 +37,21 @@ BANNER_TICKS = 120  # [V] +0x88
 BANNER_Y = 120  # [V] view height / 2; x = view_w // 2
 DISSOLVE_TICKS = 64  # [V] counter -64 .. -1
 
+SPARK_PERIOD = 4  # [V] +0x98 & 3 == 0
+SPARK_X_MASK, SPARK_X0 = 0x7F, -64  # [V] 0x42AE5C-0x42AE6C
+SPARK_Y_MASK, SPARK_Y0 = 0x1F, 64  # [V] 0x42AE6F-0x42AE7F
+SPARK_VY0 = -0x4000  # [V] -0.25 px/tick (16.16)
+SPARK_VY_SHIFT = 10  # [V] minus (rand & 0x1F) << 10: up to -0.7344
+SPARK_DECEL = 0x1000  # [V] vy -= 1/16 each update
+SPARK_HOME = 2048  # [V] vx = (lift x - x) * 2048 (16.16)
+SPARK_RELEASE_ABOVE = (
+    16  # [V] +0x84 = lift y - 16: released once the integer y is above it
+)
+SPARK_CUT_ABOVE = CLIP_ABOVE_LIFT  # [V] +0x7E = lift y - 8, like the hero
+SPARK_CLIPS = ("STE1", "STE2", "STE3", "STE4")  # [V] rand & 3
+SPARK_RATE_FALLBACK = 64  # [H] 1/256 pose per tick when a clip carries no rate
+SPARK_SEED = 1  # [H] the original's seed is unknown (Q66)
+
 RULES_LINE = (
     "finish rules [V §2.38.e]: launch (grounded, keys free, |dx| < 32, lift y < feet < lift y + "
     "120, Up held) vy -4.0; rise vy -0.4375 and vx = dx / 32 per tick before the hero update "
@@ -45,8 +61,22 @@ RULES_LINE = (
     "the bob (§2.20.c 5), x velocity of the launch tick (kept), banner animation unscaled and "
     "unwobbled as kind 1, the first banner update in the tick after its creation (+-2), the "
     "black fill colour after the dissolve (the fill colour 0x469FB8 was not read, Q91 (c)); "
-    "it is held until the run is closed; not modelled: sparkle column, bonus look, BONUS"
+    "it is held until the run is closed; FL108 sparkle column [V §2.50.c], [H] its rand seed, the "
+    "first update one tick after the birth, the draw just after the lift and the pose rate "
+    "fallback; not modelled: bonus look, BONUS"
 )
+
+
+@dataclass
+class Spark:
+    """One ``STE1``-``STE4`` child of the lift (``0x4129B0``, update ``0x42ACF0``)."""
+
+    x16: int
+    y16: int
+    vy16: int
+    clip: int  # index into SPARK_CLIPS
+    vx16: int = 0
+    pos: int = 0  # 8.8 pose position
 
 
 @dataclass
@@ -64,6 +94,9 @@ class FinishLift:
     banner_ttl: int = 0
     dissolving: bool = False
     end_tick: int = -1
+    ticks: int = 0  # +0x98, the sparkle counter
+    rand: MsvcRand = field(default_factory=lambda: MsvcRand(SPARK_SEED))
+    sparks: list[Spark] = field(default_factory=list)
 
     @property
     def done(self) -> bool:
@@ -107,6 +140,43 @@ def _in_launch_zone(state: GameState, lift: FinishLift) -> bool:
     )
 
 
+def spawn_spark(lift: FinishLift, rand) -> None:
+    """``0x4129B0``: one child, four draws in the order clip, x, y, vy (§2.50.c)."""
+    clip = rand() & 3
+    x = lift.x + (rand() & SPARK_X_MASK) + SPARK_X0
+    y = lift.y + (rand() & SPARK_Y_MASK) + SPARK_Y0
+    vy = SPARK_VY0 - ((rand() & SPARK_Y_MASK) << SPARK_VY_SHIFT)
+    lift.sparks.append(Spark(x << 16, y << 16, vy, clip))
+
+
+def step_sparks(
+    lift: FinishLift, rates: tuple[int, ...] = (SPARK_RATE_FALLBACK,) * 4
+) -> None:
+    """``0x42ACF0`` for every child: release above the line, else home, decelerate, integrate."""
+    line = lift.y - SPARK_RELEASE_ABOVE
+    alive = []
+    for s in lift.sparks:
+        if (s.y16 >> 16) < line:
+            continue
+        s.vx16 = (lift.x - (s.x16 >> 16)) * SPARK_HOME
+        s.vy16 -= SPARK_DECEL
+        s.x16 += s.vx16
+        s.y16 += s.vy16
+        s.pos += rates[s.clip]
+        alive.append(s)
+    lift.sparks = alive
+
+
+def _spark_rates(state: GameState) -> tuple[int, ...]:
+    clips = state.level.entry_clips or {}
+    return tuple(
+        clip.rate
+        if (clip := clips.get(name)) is not None and clip.rate > 0
+        else SPARK_RATE_FALLBACK
+        for name in SPARK_CLIPS
+    )
+
+
 def step_finish(state: GameState, inp: Input) -> Input:
     """The lift's entity update (§2.38.e), before the hero update; returns the tick's input."""
     lifts = state.entities.finishes
@@ -114,8 +184,15 @@ def step_finish(state: GameState, inp: Input) -> Input:
         return inp
     tick = state.tick_count
     player = state.player
+    rates = _spark_rates(state)
     for lift in lifts:
         lift.bob += 1
+        step_sparks(
+            lift, rates
+        )  # a child first updates on the tick after its birth [H]
+        lift.ticks += 1
+        if lift.ticks % SPARK_PERIOD == 0:
+            spawn_spark(lift, lift.rand)
         if lift.launched:
             if lift.launch_tick != tick:  # rise: from the tick after the launch
                 player.vy -= RISE_ACCEL
@@ -215,6 +292,40 @@ def draw_finish_lifts(fb, state: GameState, palette, cam_x: int, cam_y: int) -> 
         _blit_pose(fb, clip, 0, palette, lift.x - cam_x, bob_y(lift) - cam_y)
 
 
+def draw_finish_sparkles(fb, state: GameState, palette, cam_x: int, cam_y: int) -> None:
+    """The sparkle column: each layer through its own slot, rows above lift y - 8 cut."""
+    clips = state.level.entry_clips
+    if not clips:
+        return
+    for lift in state.entities.finishes:
+        cut_line = lift.y - SPARK_CUT_ABOVE - cam_y
+        for s in lift.sparks:
+            clip = clips.get(SPARK_CLIPS[s.clip])
+            if clip is None or not clip.poses:
+                continue
+            pose = (s.pos >> 8) % len(clip.poses)
+            ox, oy = (s.x16 >> 16) - cam_x, (s.y16 >> 16) - cam_y
+            for layer in clip.poses[pose]:
+                slot = (
+                    layer.palette_slot
+                    if layer.palette_slot is not None
+                    else clip.palette_slot
+                )
+                pal = palette(slot) if callable(palette) else palette
+                x, y = ox + layer.dx, oy + layer.dy
+                indices, height = layer.indices, layer.height
+                if y < cut_line:
+                    cut = min(cut_line - y, height)
+                    if cut >= height:
+                        continue
+                    indices, height, y = (
+                        indices[cut * layer.width :],
+                        height - cut,
+                        y + cut,
+                    )
+                fb.blit_sprite(indices, layer.width, height, pal, x, y)
+
+
 def draw_finish_banner(fb, state: GameState, palette) -> None:
     """Banner kind 4 (``FUNF``), screen space at (view_w // 2, 120); drawn while locked."""
     clips = state.level.entry_clips
@@ -263,6 +374,14 @@ def capture_finishes(state: GameState) -> dict:
                 lift.end_tick,
                 lift.bob,
                 state.transition if lift.dissolving else 0,
+                (
+                    lift.rand.state,
+                    lift.ticks,
+                    tuple(
+                        (k.x16, k.y16, k.vy16, k.clip, k.vx16, k.pos)
+                        for k in lift.sparks
+                    ),
+                ),
             )
             for lift in state.entities.finishes
         ),
@@ -282,6 +401,11 @@ def restore_finishes(state: GameState, snapshot: Snapshot) -> None:
             lift.end_tick, lift.bob = d[5:7]
             if lift.dissolving:
                 state.transition = d[7]
+            if len(d) > 8:
+                lift.rand.state, lift.ticks = d[8][0], d[8][1]
+                lift.sparks = [
+                    Spark(x, y, vy, c, vx, p) for x, y, vy, c, vx, p in d[8][2]
+                ]
 
 
 __all__ = [
@@ -289,6 +413,7 @@ __all__ = [
     "capture_finishes",
     "draw_finish_banner",
     "draw_finish_lifts",
+    "draw_finish_sparkles",
     "finish_launched",
     "finish_report",
     "forced_rise_step",

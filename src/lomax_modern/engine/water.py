@@ -174,6 +174,11 @@ def _flagged(state: GameState):
         yield obj, "vx16", "y16", "vy16", "x16"
     for obj in ents.lids:
         yield obj, "vx", "y", "vy", "x"
+    # FL108 (§2.50.b): the thief stores 0x90000 (0x4249F9).  A clinging one is the hero's
+    # draw and is left out [H]; the weapon-2 bomb and the two unplaced handlers are not built.
+    for thief in ents.thieves:
+        if thief.spawned and not thief.clinging:
+            yield thief, "vx16", "y16", "vy16", "x16"
 
 
 def step_flagged(state: GameState, water: Water) -> None:
