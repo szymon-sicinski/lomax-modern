@@ -111,6 +111,9 @@ class FallingTree(_Tree):
     fallen: bool = False
     clip: str = "TREE"
     despawn_field: int = FALLING_DESPAWN_FIELD
+    #: [H] stand-in for the object's ``+0x4C`` (unmeasured, §2.47.d): |angle change| of this
+    #: tick, 0 when the angle did not change.  Transient: reset in ``update_falling``.
+    speed: int = 0
 
 
 # --- init ------------------------------------------------------------------------------------
@@ -240,19 +243,23 @@ def update_falling(state: GameState, support: ObjectSupport, t: FallingTree) -> 
     """``0x429370`` (§2.40.e)."""
     if t.t94 > 0:
         t.t94 -= 1
+    t.speed = 0
     if t.vel < FALL_VEL:  # stage 1: the solid box, the TREE clip
         if solid_box(support, state, t):
             if t.t94 == 0:
                 state.emit_sound(SND_TREECRK2, (t.x, t.y))
                 t.t94 = CREAK_DEBOUNCE
             t.vel += 2
+            before = t.angle
             t.angle -= t.vel
             t.angle = max(t.angle, t.end)
+            t.speed = abs(before - t.angle)
         return
     if not t.done:  # stage 2
         t.clip = "LINK" if t.flag else "RECH"
         t.box = t.boxes[t.clip]
         t.vel += 3
+        before = t.angle
         t.angle -= t.vel
         if t.angle < t.end:
             t.angle, t.done = t.end, 1
@@ -260,6 +267,7 @@ def update_falling(state: GameState, support: ObjectSupport, t: FallingTree) -> 
                 state.shake = SHAKE_TICKS
             t.fallen = True
             state.emit_sound(SND_TREEFALL, (t.x, t.y))
+        t.speed = abs(before - t.angle)
     if claim_box(support, state, t, falling_cb):
         t.rides += 1
 
