@@ -606,3 +606,116 @@ def test_slice_report_has_the_fl19_lines(tmp_path: Path) -> None:
     assert "moneybags: 1 placements, 0 hit, 0 landings" in text
     assert "moneybag 0: hit at tick -" in text
     assert "collect:" not in text
+
+
+# --- coin on a slope: a steep bounce turns an uphill vx downhill (FL109, §2.51.d) --------
+
+SH = 48  # rows of the slope world
+
+
+def _slope_state(tmp_path: Path, cells: dict[tuple[int, int], int]):
+    """A 40 x 48 world holding only the given ``(col, row): byte`` floor cells."""
+    grid = [(0, cells.get((col, row), 0)) for row in range(SH) for col in range(W)]
+    chunks = [
+        ("WRLD", b"PS-X" + b"\0" * 4),
+        ("NMY", nmy_payload([(n, 0) for n in ("Start",)], trailer=2)),
+        ("PARA", b"\0" * 8),
+        ("HEAD", head_payload(W * 2, SH * 2)),
+        ("TTAB", ttab_payload([[0, 0, 0, 0, 0, 0, 0, 0]])),
+        ("MAP", map_payload(W * 2, SH * 2, cells=grid)),
+        ("GNMY", gnmy_entries_payload([_entry(0, 64, 100)])),
+        ("MACR", b"\0" * 8),
+        ("PAGE", b"\0" * 8),
+        ("CELL", cell_payload([bytes(64)])),
+        ("ANIM", b"\0" * 20),
+        ("END", b""),
+    ]
+    path = tmp_path / "SLOPE.WLD"
+    path.write_bytes(build_container(chunks, endian=">"))
+    state = new_game_state(load_level(path))
+    state.camera = CameraRig(cam_y_fp=0, speed_fp=0, cam_x=0)
+    state.death_timer = 1
+    state.entities.moneybags = []
+    return state
+
+
+def _descends_right(byte: int) -> dict[tuple[int, int], int]:
+    """Surface y = x + 48 (45 degrees down to the right) for ``byte`` = 0xF0."""
+    return {(cx, cx + 3): byte for cx in range(W)}
+
+
+def _rises_right(byte: int) -> dict[tuple[int, int], int]:
+    """Surface y = 607 - x (``0xF8``)."""
+    return {(cx, 37 - cx): byte for cx in range(W)}
+
+
+def _shallow(descends_right: bool) -> dict[tuple[int, int], int]:
+    """A 1:2 run built from shape-1/shape-2 cell pairs (two cells per 16 px of height)."""
+    cells: dict[tuple[int, int], int] = {}
+    for cx in range(W):
+        if descends_right:  # 0xE0 (y 0..7) then 0xD0 (y 8..15) of the next row down
+            cells[(cx, 8 + cx // 2)] = 0xD0 if cx % 2 else 0xE0
+        else:  # 0xD8 (y 15..8) then 0xE8 (y 7..0), one row up
+            cells[(cx, 24 - cx // 2)] = 0xE8 if cx % 2 else 0xD8
+    return cells
+
+
+def _coin_bounces(state, x: int, y: int, vx: float, n: int):
+    """Run ``n`` ticks; list ``(tick, x, y, vx)`` at every bounce (``vy`` = -5.0 afterwards)."""
+    coin = Coin(x << 16, y << 16, int(vx * ONE), 0, delay=0)
+    state.entities.coins = [coin]
+    seen = []
+    for tick in range(1, n + 1):
+        _run(state, 1)
+        if coin.vy16 == -5 * ONE:
+            seen.append((tick, coin.x16 / ONE, coin.y16 / ONE, coin.vx16 / ONE))
+    return seen
+
+
+def test_steep_bounce_turns_an_uphill_leftward_coin_downhill(tmp_path: Path) -> None:
+    state = _slope_state(tmp_path, _descends_right(0xF0))
+    bounces = _coin_bounces(state, 200, 200, -1.375, 70)
+    assert bounces[0] == (15, 179.375, 227.0, 1.375)  # engine alone: -1.375
+    assert [b[0] for b in bounces[:2]] == [15, 67]
+    assert bounces[1][1:3] == (250.875, 298.5) and bounces[1][3] == 1.375
+
+
+def test_steep_bounce_keeps_a_downhill_coin_going(tmp_path: Path) -> None:
+    state = _slope_state(tmp_path, _descends_right(0xF0))
+    bounces = _coin_bounces(state, 200, 200, 1.375, 80)
+    assert bounces[0] == (26, 235.75, 283.0, 1.375)
+    assert bounces[1][:3] == (78, 307.25, 355.5)
+
+
+def test_steep_bounce_turns_an_uphill_rightward_coin_on_a_mirrored_ramp(
+    tmp_path: Path,
+) -> None:
+    state = _slope_state(tmp_path, _rises_right(0xF8))
+    bounces = _coin_bounces(state, 200, 300, 1.375, 30)
+    assert bounces[0] == (24, 233.0, 374.0, -1.375)  # engine alone: +1.375
+
+
+def test_steep_bounce_leaves_vx_zero_at_zero(tmp_path: Path) -> None:
+    state = _slope_state(tmp_path, _descends_right(0xF0))
+    bounces = _coin_bounces(state, 200, 200, 0.0, 70)
+    assert [(b[0], b[1], b[2], b[3]) for b in bounces[:2]] == [
+        (20, 200.0, 248.5, 0.0),
+        (59, 200.0, 248.5, 0.0),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("descends_right", "start", "vx"),
+    [
+        (False, (200, 250), 1.375),
+        (False, (200, 250), -1.375),
+        (True, (120, 100), 1.375),
+        (True, (120, 100), -1.375),
+    ],
+)
+def test_shallow_bounce_never_turns_a_coin(
+    tmp_path: Path, descends_right, start, vx
+) -> None:
+    state = _slope_state(tmp_path, _shallow(descends_right))
+    bounces = _coin_bounces(state, *start, vx, 60)
+    assert bounces and all(b[3] == vx for b in bounces)

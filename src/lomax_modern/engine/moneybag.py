@@ -339,6 +339,11 @@ def _step_coin(state: GameState, coin: Coin) -> bool:
             coin.y16 = (found[0] << 16) | (coin.y16 & 0xFFFF)
             coin.vy16 = COIN_BOUNCE_VY16
             state.emit_sound(SND_COINBNCE, (coin.x, coin.y))  # 0x42C925
+            # [V] 0x42C93B-0x42C96A (§2.51.d): on a steep cell (kind 2) an uphill vx is
+            # reflected downhill, same speed; shallow/flat cells and vx 0 never turn.
+            # The probe is the one that decided the bounce, not a second one.
+            if found[1] == 2 and (coin.vx16 > 0 if found[2] else coin.vx16 < 0):
+                coin.vx16 = -coin.vx16
     if armed and state.death_timer == 0:
         player = state.player
         box = hero_box(select_clip(player)[0], player.facing)
