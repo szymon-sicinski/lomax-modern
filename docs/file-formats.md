@@ -9200,6 +9200,8 @@ So a weapon picked up in 0.2 survives a death in 0.2 with its remaining charges,
 | HUD weapon element | present (clip by selection, digits, icon at (27, 30), left anchor); the dim is a `(word >> 1) & mask` darkening and the pose keeps animating at count 0 | §2.44.h: forced pose 0 and the blend `0xA0` (shared with the wheel and `Water`, Q94 a) |
 | persistence | `weapon_select`/`weapon_counts` carried by `sequence.carry_over` and `respawn()`; game over ends the run | §2.44.i; credits/continue and password are not modelled |
 
+**Built (S0-19).** `pot_items` has the kind `WEAPON` (`p1` 2…7 through `hits._release_pot`; flight, latch, hover, the inclusive pickup box, a SET of the count, sound `0x40`, release 21 updates after the pickup), the sparkle mask 15 once latched, class 3 (never despawned), the HUD pose 0 with the stipple at count 0, and the persistence tests (death, respawn, snapshot round trip). On the real 0.2 pot the latch is measured at update 55, hover y 594 [M]. Still [H]: the item's own LCG for the sparkle scatter (the original's generator is not modelled), the hero's plane is not modelled for the touch test, the order of hero vs item within a tick, and the stipple pattern for blend `0xA0` (Q94 a).
+
 #### §2.44.m Builder list (one card, S0-19) with known-answer tests [derived]
 
 - **B0. Synthetic fixtures only**; clips and sprites from the user's install at run time (`Icons`, `Items` `TAIL`); the numbers of §2.44.b/d/e/h as test constants; **widescreen: `state.view_w`, never a literal 320** — the item and its sparkles are world-space; the only screen-space part is the HUD, anchored left (offset 0); default and `--authentic` output at 320 byte-identical except the new item and the corrected dim/pose of the HUD at count 0.

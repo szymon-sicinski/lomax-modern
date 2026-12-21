@@ -47,8 +47,8 @@ NO_DEBUG = DebugOptions()
 #: six words of ``0x466830`` (file-formats §2.14.f); the names are the consumers found there.
 #: **A weapon card (S0-19, S0-20, ...) adds its weapon here**; ``tests/unit/test_debug_options.py``
 #: fails while a slot of the engine's own weapon tables (HUD clips, pot pickup slots, the counts
-#: list) is missing.  The amount is [H]: the original's ammo per pickup is not measured; 99 is the
-#: most the HUD can show (count mod 100).
+#: list) is missing.  A real pot pickup *sets* the count to 5, 5, 5, 10, 5, 10 for slots 0..5
+#: (§2.44.b); the 99 here is the debug grant only, the most the HUD can show (count mod 100).
 WEAPON_GRANTS: tuple[tuple[int, str, int], ...] = (
     (0, "helicopter (state 0x8000)", 99),
     (1, "glide / high jump (0x59F1E0)", 99),

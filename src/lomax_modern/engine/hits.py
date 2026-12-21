@@ -36,7 +36,7 @@ from .moneybag import (
     hit_bag,
 )
 from .pot_hop import spawn_lid, start_hop
-from .pot_items import HELM, UP, spawn_item
+from .pot_items import HELM, UP, WEAPON, WEAPON_ITEM, spawn_item
 from .rock import spawn_rock
 from .sound import (
     SND_HELMHIT1,
@@ -307,7 +307,9 @@ def _release_pot(state: GameState, pot: Pot) -> None:
         spawn_item(state, pot, HELM)
     elif pot.p1 == 1:
         spawn_item(state, pot, UP)
-    pot.state = POT_OPEN  # weapon icons (p1 >= 2) are not modelled [H]
+    elif pot.p1 in WEAPON_ITEM:
+        spawn_item(state, pot, WEAPON)  # §2.44.c
+    pot.state = POT_OPEN
 
 
 def step_pots(state: GameState) -> None:

@@ -38,9 +38,6 @@ if TYPE_CHECKING:  # pragma: no cover
 DISPLAY_RECORD = "Display"
 ICONS_RECORD = "Icons"
 
-#: Draw-call 9's 4th argument ``0xA0`` (count 0); "greyed" is [H].  Rendered as
-#: a halving of each RGB565 channel.
-DIM_MASK = 0x7BEF
 
 
 @dataclass(frozen=True)
@@ -176,6 +173,11 @@ def _weapon_dim(state: GameState) -> bool:
     return _weapon(state) == 0
 
 
+def _weapon_pose_of(state: GameState) -> int:
+    """§2.44.h: pose 0 (not animated) at count 0, else ``(tick >> 2) mod poses``."""
+    return 0 if _weapon(state) == 0 else _weapon_pose(state.tick_count)
+
+
 def _spare_helmet(state: GameState) -> bool:
     return bool(state.spare_helmet)
 
@@ -222,6 +224,7 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
                 "sprite",
                 (27, 30),
                 pose=_weapon_pose,
+                pose_of=_weapon_pose_of,
                 clip_of=_weapon_clip,
                 dim_of=_weapon_dim,
                 optional_clips=tuple(
@@ -230,8 +233,9 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
             ),
         ),
         _weapon,
-        note="icon Icons clip by weapon_select (dimmed when its count is 0: 0xA0 arg, "
-        "meaning [H]) + weapon_counts[select]; a helmet throw changes no count",
+        note="icon Icons clip by weapon_select; at count 0 pose 0 and the 0xA0 blend "
+        "(stipple, [H] Q94 a), else animated and opaque (§2.44.h) + weapon_counts[select] "
+        "mod 100; a helmet throw changes no count",
     ),
     HudElement(
         "lemmings",
@@ -410,9 +414,14 @@ class Hud:
                     start = x
                     while x < w and line[x]:
                         x += 1
-                    words = tuple(palette.word(i) for i in line[start:x])
                     if dim:
-                        words = tuple((wd >> 1) & DIM_MASK for wd in words)
+                        # 0xA0 through the shared stipple of ``water.stipple``: a pixel is
+                        # kept iff its sprite-local (x + y) is odd [H, Q94 a].
+                        for px in range(start, x):
+                            if (px + row) & 1:
+                                spans.append(_Span(y_rel, dx + px, (palette.word(line[px]),)))
+                        continue
+                    words = tuple(palette.word(i) for i in line[start:x])
                     spans.append(_Span(y_rel, dx + start, words))
         out = tuple(spans)
         self._spans[key] = out

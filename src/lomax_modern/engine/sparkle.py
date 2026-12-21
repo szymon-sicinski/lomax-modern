@@ -7,6 +7,7 @@ feeds back into the coins.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .lorock import PARTICLE_LIFE, PARTICLE_START_AGES
@@ -27,8 +28,20 @@ class SparkleTrail:
     x: int = 0
     y: int = 0
 
-    def step(self, x: int, y: int, enabled: bool) -> bool:
-        """``0x42B9B0``: one tick; ``True`` while any particle reached age >= 0."""
+    def step(
+        self,
+        x: int,
+        y: int,
+        enabled: bool,
+        mask: int = 0,
+        rand: Callable[[], int] | None = None,
+    ) -> bool:
+        """``0x42B9B0``: one tick; ``True`` while any particle reached age >= 0.
+
+        A respawn is at ``((rand & mask) + e - mask // 2 + SPAWN_D)`` (§2.44.f).  With ``rand``
+        ``None`` (the coin) nothing is drawn and the result is the plain mask-0 spawn; with a
+        ``rand`` it is called twice per respawn (x, then y) whatever the mask.
+        """
         if enabled:
             self.x, self.y = x, y
         alive = False
@@ -37,8 +50,11 @@ class SparkleTrail:
             alive |= part[2] >= 0
             if part[2] == 0 or part[2] >= PARTICLE_LIFE:
                 if enabled:
-                    part[0] = (x + SPAWN_DX) << 16
-                    part[1] = (y + SPAWN_DY) << 16
+                    rx = ry = 0
+                    if rand is not None:
+                        rx, ry = rand() & mask, rand() & mask
+                    part[0] = (rx + x - mask // 2 + SPAWN_DX) << 16
+                    part[1] = (ry + y - mask // 2 + SPAWN_DY) << 16
                     part[2] = 0
                 else:
                     part[2] = DEAD_AGE
