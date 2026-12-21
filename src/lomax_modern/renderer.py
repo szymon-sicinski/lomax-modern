@@ -165,6 +165,27 @@ def rgb565_to_rgb8(word: int) -> tuple[int, int, int]:
     return ((red << 3) | (red >> 2), (green << 2) | (green >> 4), (blue << 3) | (blue >> 2))
 
 
+def blend_rgb8(
+    src: tuple[int, int, int], dst: tuple[int, int, int], alpha: int
+) -> tuple[int, int, int]:
+    """``SRCALPHA``/``INVSRCALPHA`` per channel: ``(src*a + dst*(255-a)) // 255``.
+
+    ``docs/file-formats.md`` §2.47.a (alpha 138 -> 117): truncating division.
+    """
+    inv = 255 - alpha
+    return (
+        (src[0] * alpha + dst[0] * inv) // 255,
+        (src[1] * alpha + dst[1] * inv) // 255,
+        (src[2] * alpha + dst[2] * inv) // 255,
+    )
+
+
+def mix565(src: int, dst: int, alpha: int = 138) -> int:
+    """Blend two ``B5G6R5`` words: expand to 8 bits, :func:`blend_rgb8`, repack (``>> 3/2/3``)."""
+    r, g, b = blend_rgb8(rgb565_to_rgb8(src), rgb565_to_rgb8(dst), alpha)
+    return (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
+
+
 def fade_surface_width(width: int) -> int:
     """Round ``width`` up to a multiple of 32 — the fade/dissolve surface rule.
 
@@ -559,6 +580,33 @@ class Framebuffer:
         else:
             stamp = _sprite_stamp(indices, width, height, palette, transparent_index)
         self._draw_stamp(stamp, x0, y0)
+
+    def blit_sprite_alpha(
+        self,
+        indices: Sequence[int],
+        width: int,
+        height: int,
+        palette: Palette565,
+        x0: int,
+        y0: int,
+        alpha: int,
+        *,
+        transparent_index: int = TRANSPARENT_INDEX,
+    ) -> None:
+        """Draw an indexed sprite blended over what is already in the buffer.
+
+        Every opaque pixel becomes :func:`mix565` ``(sprite, backdrop, alpha)``;
+        ``transparent_index`` pixels and everything off-buffer are left alone.
+        """
+        pixels, fw, fh = self.pixels, self.width, self.height
+        for y in range(max(0, -y0), min(height, fh - y0)):
+            row = (y0 + y) * fw
+            for x in range(max(0, -x0), min(width, fw - x0)):
+                index = indices[y * width + x]
+                if index == transparent_index:
+                    continue
+                at = row + x0 + x
+                pixels[at] = mix565(_resolve(palette, index), pixels[at], alpha)
 
     def blit_map_field(
         self,

@@ -35,7 +35,7 @@ GRID_OVERRUN = 320
 #: these two are in front of the hero; indices 0/1 would be behind it and are not drawn [H].
 DEPTH_OF_INDEX = {2: 152, 3: 154}
 BLEND_STIPPLE = (
-    "stipple"  # [H] Q94 (a): as ``water.WAV3_BLEND``; the 80/255 alpha is not built
+    "stipple"  # [H] Q94 (a): the water's body is an alpha blend since FL100; this layer's 80/255 alpha is not built
 )
 
 
