@@ -29,6 +29,14 @@ from .boom import (
     restore_booms,
     step_booms,
 )
+from .bui1 import (
+    BUI1_HOP_VY,
+    BUI1_SELECTION,
+    SND_BUI1,
+)
+from .bui1 import head_advance as bui1_head_advance
+from .bui1 import idle_tick as bui1_idle_tick
+from .bui1 import select_row as bui1_select_row
 from .confetti import (  # hotspot: FL35 death burst
     CONFETTI_SEED,
     DeathBurst,
@@ -177,6 +185,7 @@ from .jumppad import (
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
     CELL_PX,
+    PLAYER_BUI1_ANIM,
     PLAYER_DIZZY_ANIM,
     PLAYER_DUCK_ANIM,
     PLAYER_EDGE_ANIM,
@@ -497,6 +506,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     Rules (``docs/file-formats.md`` §2.6.2 a; Q38 is answered [V]):
 
     * the weapon wheel open (:attr:`Player.wheel_shown`) → ``WAHL`` (S0-18, §2.43.b row 2);
+    * selection 4's ``BUI1`` (:attr:`Player.bui1_tag`, S0-20, §2.45.d row 5) → ``BUI1``, above the
+      hurt clip and everything below the throw / ``JPAD`` rows;
     * throw active (:attr:`Player.throw_active`) → ``THR1``/``THR2``/``THR3`` (FL15c);
     * held by a rope (:attr:`Player.on_rope`) → ``CLIM``/``CLI2``/``CLI3``/``CLI4``
       chosen by :func:`lomax_modern.engine.rope.step_hero_on_rope` (FL17; a throw on a
@@ -527,6 +538,10 @@ def select_clip(player: Player) -> tuple[str, int]:
     """
     if player.wheel_shown:  # WAHL while the weapon wheel is open (S0-18, §2.43.b row 2)
         return PLAYER_WHEEL_ANIM, (player.wheel_phase >> 8) % HERO_CLIP_POSES
+    if player.bui1_tag and not player.throw_active and not _pad_rising(player):
+        # BUI1 (S0-20, §2.45.d row 5): above the hurt clip, SPIN, air and ground; the throw and
+        # JPAD rows are above it.  One-shot, 6 poses, holds the last.
+        return PLAYER_BUI1_ANIM, min(player.bui1_pos >> 8, 5)
     if player.hurt_clip:  # OUCH / OHNO (FL15, §2.13.g): the hurt clip outranks the rest
         if player.hurt_clip == "OUCH":  # one-shot (§2.27.a): holds the last of 3 poses
             return player.hurt_clip, min(player.hurt_phase >> 8, 2)
@@ -1046,6 +1061,7 @@ def step_player(
     pad_standing: bool = False,
     support: ObjectSupport | None = None,
     emit: EmitSound | None = None,
+    bui1_press: bool = False,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
 
@@ -1072,6 +1088,11 @@ def step_player(
 
     ``emit`` receives the hero's sound requests ``(id, lock)`` (§2.21.e: launch ``0x16``,
     touchdown ``0x0C``, duck ``0x09``, teeter ``0x35``/40, tumble ``0x33``/30, SPIN ``0x2B``/30); ``None`` = silent.
+
+    ``bui1_press`` is "the weapon key was newly pressed, the selection is 4 and its count is not
+    0" (S0-20, §2.45.b rows 1-3; :meth:`GameState.tick` evaluates them against the raw key
+    state).  Row 4 (no throw / ``BUI1`` state) is tested here; a use sets
+    :attr:`Player.bui1_started` and the caller spends the charge.
     """
     if emit is None:
         emit = _no_sound
@@ -1083,6 +1104,8 @@ def step_player(
     throw_was_active = player.throw_active
     player.throw_started = player.throw_release_now = False
     player.spin_started = player.spin_pressed = False
+    bui1_head_advance(player)  # the head of the hero's tick (0x40FC91): before the weapon block
+    player.bui1_started = False
     # SPIN trigger [V] 0x410726-0x41074D: a newly pressed jump while airborne at the
     # start of the tick, hold counter below 0x9000, not hurt.  The launch press is on
     # the ground and a held jump gives no edge, so neither can spin.
@@ -1106,6 +1129,20 @@ def step_player(
         if player.on_ground and not ducking:  # the hop [V] 0x41081D-0x410849
             player.on_ground = False
             player.vy = THROW_HOP_VY
+            player.jump_hold = 0
+            player.jump_lockout = 0
+            player.jump_straight = False
+    # Selection 4, BUI1 [V] 0x4108CA-0x410936 (§2.45.c): no helmet test, no SPIN / duck / water
+    # test; not throwing (0x100) and not already BUI1 (0x80000).  The press is lost on a rope hop
+    # (the rope update consumed the keys).  Sound, then the charge (the caller), then the state,
+    # then — only when grounded, ducking included — the plain hop.
+    if bui1_press and not rope_hop and not player.throw_active and not player.bui1_active:
+        emit(SND_BUI1, 0)
+        player.bui1_started = True
+        player.bui1_active = True
+        if player.on_ground:
+            player.on_ground = False
+            player.vy = BUI1_HOP_VY
             player.jump_hold = 0
             player.jump_lockout = 0
             player.jump_straight = False
@@ -1283,6 +1320,7 @@ def step_player(
     _update_idle(
         player, rand if rand is not None else default_random_bits(), teetering=teetering
     )
+    bui1_select_row(player, outranked=player.throw_active or _pad_rising(player))
 
 
 #: Camera rule (§2.11.f [V]): easing step per tick, and the step while reversing,
@@ -1525,6 +1563,9 @@ class GameState:
     #: :class:`Snapshot` (an open wheel is game state).
     wheel: Wheel | None = None
     prev_select_raw: bool = False
+    #: S0-20 (§2.45.b row 1): the true previous raw weapon key, for its new-press edge.  In
+    #: :class:`Snapshot`.
+    prev_weapon_raw: bool = False
     #: The original's application pause ``0x52C5F8`` (§2.43.d 2).  The engine has no pause of
     #: its own (a paused caller just stops ticking); this lets a caller or test freeze the
     #: wheel's radius, angle and animation and refuse an opening.  Session setting, not in
@@ -1544,6 +1585,8 @@ class GameState:
         raw = inp  # the wheel reads the raw words; the hero never sees them while it is open
         select_new = raw.select and not self.prev_select_raw  # §2.43.f: from the TRUE previous
         self.prev_select_raw = raw.select
+        weapon_new = raw.weapon and not self.prev_weapon_raw  # §2.45.b: the TRUE previous raw tick
+        self.prev_weapon_raw = raw.weapon
         if not self.game_over:
             if self.wheel is not None:
                 self._update_wheel(raw, select_new)  # entity phase: before the hero (§2.43.d)
@@ -1594,13 +1637,22 @@ class GameState:
             elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
-                step_hurt(self)
+                step_hurt(self)  # input zeroed (no use); its step_player keeps the BUI1 clip running
                 if self.player.on_ground:
                     touch_down_hurt(self)  # §2.27.a: input back from the next tick
             elif self.player.on_rope:
+                bui1_idle_tick(self.player)
                 step_hero_on_rope(self, inp)
             else:
                 free = True
+                # §2.45.b rows 1-3; ``inp.weapon`` is False wherever the hero's input was zeroed
+                # (entry lock, exit run, lift, water lock), so such a press is lost, not buffered.
+                bui1_press = (
+                    weapon_new
+                    and inp.weapon
+                    and self.weapon_select == BUI1_SELECTION
+                    and self.weapon_counts[BUI1_SELECTION] != 0
+                )
                 step_player(
                     self.level,
                     self.player,
@@ -1612,7 +1664,10 @@ class GameState:
                     pad_standing=pad_surface is not None,
                     support=self.support,
                     emit=self._hero_sound,
+                    bui1_press=bui1_press,
                 )
+                if self.player.bui1_started:
+                    self.weapon_counts[BUI1_SELECTION] -= 1  # 0x4108F7: spent at once, no refund
                 if self.player.spin_started:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
             self._step_push(free)
@@ -1684,6 +1739,7 @@ class GameState:
         self.wheel = Wheel.create(x, y, self.weapon_select, sine)
         self.player.wheel_shown = True
         self.player.wheel_phase = 0
+        self.player.bui1_tag = False  # WAHL replaced the clip; row 5 restarts it at pose 0
         self.emit_sound(SND_OPEN, 0)
         # [H] §2.43.i: the original also pauses the CD music in a world-kind-5 section; none of the
         # Section 0 levels is kind 5, so nothing is done here.
@@ -2012,6 +2068,7 @@ class GameState:
             ents.water.rng.state = water_rng  # the stream is not restarted by a rebuild [H]
         self.player.breath, self.player.in_water = BREATH_MAX, False  # 0x40FA23, 0x40E418
         self.player.water_lock, self.player.water_age = False, 0  # 0x59F174 (§2.41.f)
+        self.player.cancel_bui1()  # the state word is rebuilt as 0 (§2.45.d)
         for pot in ents.pots:
             pot.persist_bit = pot.gnmy_index in created
             if pot_withheld(self, pot):
@@ -2362,6 +2419,13 @@ class Snapshot:
     wheel: tuple[int, ...] = ()
     wheel_phase: int = 0
     prev_select_raw: bool = False
+    #: S0-20 (§2.45): ``BUI1``'s state bit, clip flag, position word and last "finished"; the
+    #: previous raw weapon key.  Defaults let old saves load.
+    bui1_active: bool = False
+    bui1_tag: bool = False
+    bui1_pos: int = 0
+    bui1_fin: bool = False
+    prev_weapon_raw: bool = False
     #: S0-10b: the ``Water`` entity and the hero's breath / lock (:func:`water.capture_water`).
     #: Default lets old saves load.
     water: dict = field(default_factory=dict)
@@ -2510,6 +2574,11 @@ class Snapshot:
             "wheel": list(self.wheel),
             "wheel_phase": self.wheel_phase,
             "prev_select_raw": self.prev_select_raw,
+            "bui1_active": self.bui1_active,
+            "bui1_tag": self.bui1_tag,
+            "bui1_pos": self.bui1_pos,
+            "bui1_fin": self.bui1_fin,
+            "prev_weapon_raw": self.prev_weapon_raw,
             "water": self.water,
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
@@ -2646,6 +2715,11 @@ class Snapshot:
             wheel=tuple(data.get("wheel", ())),
             wheel_phase=data.get("wheel_phase", 0),
             prev_select_raw=data.get("prev_select_raw", False),
+            bui1_active=data.get("bui1_active", False),
+            bui1_tag=data.get("bui1_tag", False),
+            bui1_pos=data.get("bui1_pos", 0),
+            bui1_fin=data.get("bui1_fin", False),
+            prev_weapon_raw=data.get("prev_weapon_raw", False),
             water=data.get("water", {}),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
@@ -2796,6 +2870,11 @@ def capture(state: GameState) -> Snapshot:
         ),
         wheel_phase=state.player.wheel_phase,
         prev_select_raw=state.prev_select_raw,
+        bui1_active=state.player.bui1_active,
+        bui1_tag=state.player.bui1_tag,
+        bui1_pos=state.player.bui1_pos,
+        bui1_fin=state.player.bui1_fin,
+        prev_weapon_raw=state.prev_weapon_raw,
     )
 
 
@@ -2908,6 +2987,11 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_thieves(state, snapshot)  # FL50
     state.sound_locks = dict(snapshot.sound_locks)
     state.prev_select_raw = snapshot.prev_select_raw
+    state.prev_weapon_raw = snapshot.prev_weapon_raw
+    state.player.bui1_active = snapshot.bui1_active
+    state.player.bui1_tag = snapshot.bui1_tag
+    state.player.bui1_pos = snapshot.bui1_pos
+    state.player.bui1_fin = snapshot.bui1_fin
     state.player.wheel_phase = snapshot.wheel_phase
     state.player.wheel_shown = bool(snapshot.wheel)
     if snapshot.wheel and state._wheel_sine() is not None:

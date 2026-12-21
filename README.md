@@ -75,6 +75,7 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Run | Right Ctrl |
 | Duck | Down arrow |
 | Weapon wheel (select a weapon) | `Tab` — on the ground; Left/Right turn it, `Tab` again closes |
+| Use the selected weapon | `Q` — the selected weapon's count must not be 0 (selection 4 makes a bubble hop; pick it with the wheel) |
 | Drop the spare helmet | `S` (you need a spare: pick up a second helmet while wearing one; walk into the helmet that falls to wear it, or keep it as the spare) |
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |

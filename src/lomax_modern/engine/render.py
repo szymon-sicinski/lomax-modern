@@ -59,7 +59,7 @@ from .entry import (
 from .finish import draw_finish_banner, draw_finish_lifts, hero_clip_top
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
-from .level import CELL_PX, PLAYER_WATER_ANIM, PLAYER_WHEEL_ANIM, Level
+from .level import CELL_PX, PLAYER_BUI1_ANIM, PLAYER_WATER_ANIM, PLAYER_WHEEL_ANIM, Level
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
@@ -1071,7 +1071,9 @@ def render_tiles(
         # facing -x, dy applied as-is on top of the physics y
         # (docs/file-formats.md 2.6.2 c [V]).  The origin itself is this
         # engine's chosen mapping -- see pose_origin.
-        wheel_open = tag == PLAYER_WHEEL_ANIM  # S0-18 (§2.43.e): keyframe order, body last
+        # S0-18 (§2.43.e) WAHL and S0-20 (§2.45.d) BUI1: keyframe order, body last, every layer
+        # through its own chunk's palette slot (the overlay only while the helmet is worn).
+        wheel_open = tag in (PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM)
 
         def draw_body() -> None:
             pixels = pose.pixels

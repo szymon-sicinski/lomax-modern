@@ -118,12 +118,22 @@ PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 #: :data:`PLAYER_PUSH_ANIM` it is not in :data:`PLAYER_CLIP_TAGS`; :func:`load_level` loads it.
 PLAYER_WHEEL_ANIM = "WAHL"
 
+#: Selection 4's hero clip (S0-20, §2.45.d, selector row 5): 6 poses of 2-4 layers, rate 64.
+#: Per pose like ``WAHL`` (every layer through its own chunk's palette slot); loaded beside the
+#: table by :func:`load_level`.
+PLAYER_BUI1_ANIM = "BUI1"
+
 #: Clips looked up **per pose** (one entry per ``0x80``-closed keyframe run, in play order,
 #: FL94 §2.46.e) instead of one sprite per distinct ``step``: ``CLI3`` is 32 poses on 7 steps,
 #: ``CLI4`` plays 3, 2, 1.  The other flattened clips (``STA1``, ``STA2``, ``THR1``-
 #: ``THR3``, ``OHNO``) have no pose list in §2.46 and stay on the per-step table [H].  ``WAHL``
 #: (S0-18, §2.43.e) is per pose too: 30 poses, body + helmet overlay (+ a type-49 layer).
-RUN_POSE_CLIPS = (PLAYER_CLIMB_HANG_ANIM, PLAYER_CLIMB_SETTLE_ANIM, PLAYER_WHEEL_ANIM)
+RUN_POSE_CLIPS = (
+    PLAYER_CLIMB_HANG_ANIM,
+    PLAYER_CLIMB_SETTLE_ANIM,
+    PLAYER_WHEEL_ANIM,
+    PLAYER_BUI1_ANIM,
+)
 
 #: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
 PLAYER_PAD_RISE_ANIM = "JPAD"
@@ -2283,7 +2293,7 @@ def load_level(
     clips = load_clip_table(source.parent / "MAIN.WLD")
     clips = {
         **clips,
-        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM, PLAYER_WHEEL_ANIM)),
+        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM, PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM)),
     }
     if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
         clips = {
