@@ -445,5 +445,5 @@ def test_the_report_names_every_guess(tmp_path: Path) -> None:
     state = water_state(tmp_path, feet=300.0)
     text = water_report(state)
     assert text.startswith("water: surface 669") and RULES_LINE in text
-    for word in ("stipple", "pit rule", "DROW", "SPL4", "seed", "no pool limit"):
+    for word in ("alpha 138/255", "pit rule", "DROW", "SPL4", "seed", "no pool limit"):
         assert word in RULES_LINE

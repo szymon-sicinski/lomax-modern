@@ -18,7 +18,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
-from ..renderer import derived
 from .confetti import MsvcRand
 from .entities import BREATH_MAX, JUMP_HOLD_RELEASED, Input
 from .sound import SND_DROWN, SND_HELP2, SND_HUP, SND_SPLASH3
@@ -63,8 +62,7 @@ POSE_SHIFT = 2
 WAVE_BODY_DY = 6  # [V] WAV3 and BACK: y = S - sy + 6
 BACK_PARALLAX = 75  # [V] BACK scrolls at sx * 75 / 100
 COLUMN_PX = 64
-WAV3_BLEND = "stipple"  # [H] Q94 (a): the software path; "alpha" (138/255) is not built
-BLEND_BYTE = 0x8A  # [V] +0xE8, unused by the stipple
+BLEND_BYTE = 0x8A  # [V] +0xE8 = the vertex alpha of WAV3: out = (src*138 + dst*117) // 255
 DEPTH_BEHIND = 134  # [V] WAV1, BACK: behind the playfield tiles (144)
 DEPTH_FRONT = 158  # [V] WAV2, WAV3: in front of the hero (150)
 
@@ -78,8 +76,9 @@ RULES_LINE = (
     "for good and vy +0.25 until the pit rule; sounds 0x15 at 100/60/20, 0x08 every 64th tick "
     "at 0; bubbles every 8th tick; wave layers 6 columns of 64 px (view_w based), WAV1 + BACK "
     "behind the tiles, WAV2 + WAV3 in front of the hero; "
-    "[H]: WAV3's blend is the software stipple (Q94 a; the 138/255 alpha is not built), the "
-    "wake (Water exists from the level build), same-depth order WAV1 then BACK, "
+    "WAV3 is blended with alpha 138/255 over what is drawn (FL99 §2.47.a; 565 repack), "
+    "crests over bodies (BACK then WAV1, WAV3 then WAV2); "
+    "[H]: the wake (Water exists from the level build), "
     "WAV3/BACK use y = S - sy + 6 for every layer, the layers' dx is not applied to the waves, "
     "children update from the tick after their birth, one rand per bubble and its seed, no "
     "pool limit, the DROW pose step (8 ticks) and the fallback to the current pose without the "
@@ -367,7 +366,11 @@ def pose_index(water: Water, clip: SpriteClip) -> int:
 
 
 def stipple(indices: tuple[int, ...], width: int) -> tuple[int, ...]:
-    """The software blend of ``0x40A510``: kept iff the sprite-local ``(x + y)`` is odd [H, Q94 a]."""
+    """The software blend of ``0x40A510``: kept iff the sprite-local ``(x + y)`` is odd.
+
+    No longer the water's blend (FL100: the water is an alpha blend); ``parallax_fg``
+    still uses it for its own layers [H].
+    """
     return tuple(
         v if ((i % width) + (i // width)) & 1 else 0 for i, v in enumerate(indices)
     )
@@ -378,34 +381,42 @@ def _pal(palette, layer, clip):
     return palette(slot) if callable(palette) else palette
 
 
-def _wave_row(fb, clip, pose, palette, x0, cols, y_for, *, blend=False) -> None:
+def _wave_row(fb, clip, pose, palette, x0, cols, y_for, *, alpha=None) -> None:
+    """One wave clip across ``cols`` columns; ``alpha`` blends it over what is drawn."""
     for k in range(cols):
         for layer in clip.poses[pose]:
-            indices = layer.indices
-            if blend:
-                indices = derived(
-                    layer.indices,
-                    ("stipple", layer.width),
-                    lambda lay=layer: stipple(lay.indices, lay.width),
-                )
-            fb.blit_sprite(
-                indices,
+            args = (
+                layer.indices,
                 layer.width,
                 layer.height,
                 _pal(palette, layer, clip),
                 x0 + COLUMN_PX * k,
                 y_for(layer),
             )
+            if alpha is None:
+                fb.blit_sprite(*args)
+            else:
+                fb.blit_sprite_alpha(*args, alpha)
 
 
 def draw_water_back(fb, state: GameState, palette, cam_x: int, cam_y: int) -> None:
-    """``WAV1`` and ``BACK`` (depth 134): behind the playfield tiles."""
+    """``BACK`` then ``WAV1`` over it (depth 134, first-queued-in-front): behind the tiles."""
     water = state.entities.water
     art = state.level.water_art
     if water is None or not art:
         return
     cols = columns(state.view_w)
     wav1, back = art.get("WAV1"), art.get("BACK")
+    if back is not None and back.poses:
+        _wave_row(
+            fb,
+            back,
+            0,
+            palette,
+            -(back_scroll(cam_x) & 63),
+            cols,
+            lambda lay: water.y - cam_y + WAVE_BODY_DY,
+        )
     if wav1 is not None and wav1.poses:
         p = pose_index(water, wav1)
         _wave_row(
@@ -417,26 +428,27 @@ def draw_water_back(fb, state: GameState, palette, cam_x: int, cam_y: int) -> No
             cols,
             lambda lay: water.y - cam_y + lay.dy,
         )
-    if back is not None and back.poses:
-        _wave_row(
-            fb,
-            back,
-            0,
-            palette,
-            -(back_scroll(cam_x) & 63),
-            cols,
-            lambda lay: water.y - cam_y + WAVE_BODY_DY,
-        )
 
 
 def draw_water_front(fb, state: GameState, palette, cam_x: int, cam_y: int) -> None:
-    """``WAV2`` and ``WAV3`` (depth 158): in front of the hero; ``WAV3`` through the stipple."""
+    """``WAV3`` (alpha 138/255 over what is drawn) then ``WAV2`` over it (depth 158)."""
     water = state.entities.water
     art = state.level.water_art
     if water is None or not art:
         return
     cols = columns(state.view_w)
     wav2, wav3 = art.get("WAV2"), art.get("WAV3")
+    if wav3 is not None and wav3.poses:
+        _wave_row(
+            fb,
+            wav3,
+            0,
+            palette,
+            -(cam_x & 63),
+            cols,
+            lambda lay: water.y - cam_y + WAVE_BODY_DY,
+            alpha=BLEND_BYTE,
+        )
     if wav2 is not None and wav2.poses:
         p = pose_index(water, wav2)
         _wave_row(
@@ -447,17 +459,6 @@ def draw_water_front(fb, state: GameState, palette, cam_x: int, cam_y: int) -> N
             -(cam_x & 63),
             cols,
             lambda lay: water.y - cam_y + lay.dy,
-        )
-    if wav3 is not None and wav3.poses:
-        _wave_row(
-            fb,
-            wav3,
-            0,
-            palette,
-            -(cam_x & 63),
-            cols,
-            lambda lay: water.y - cam_y + WAVE_BODY_DY,
-            blend=WAV3_BLEND == "stipple",
         )
 
 
