@@ -83,20 +83,20 @@ def test_the_clips_resolve_with_the_documented_slots(level) -> None:
 
 def test_a_hero_over_the_water_is_captured_and_drowns(level) -> None:
     state = _over_the_water(level)
-    captured = death = None
+    captured = loss = rebuild = None
     for n in range(700):
         state.tick(Input())
         if captured is None and state.player.in_water:
             captured = n
             assert int(state.player.y + state.player.height) == SURFACE + 32
-        if state.death_timer > 0:
-            death = n
+        if loss is None and state.lives < 3:
+            loss = n  # FL107 (§2.50.a): the water branch, 270 below the view top
+            assert state.death_timer == 0 and not state.player.hidden
+        if state.rebuilds:
+            rebuild = n
             break
-    assert captured is not None and death is not None
-    assert state.player.breath == 0 and state.player.water_lock
-    assert (
-        death - captured > 172
-    )  # breath + the engine's pit rule (300 below the view top)
+    assert captured is not None and loss is not None and rebuild is not None
+    assert loss - captured == 172 and rebuild - captured == 235  # no hop, no burst
     assert "water: surface 669" in water_report(state)
 
 
