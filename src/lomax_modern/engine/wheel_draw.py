@@ -6,9 +6,7 @@ ring has no screen anchor, so the frame at any view width differs only by its cl
 
 from __future__ import annotations
 
-from ..renderer import derived
-from .hud import ICONS_RECORD
-from .water import stipple
+from .hud import FADE_ALPHA, ICONS_RECORD
 from .wheel import ICON_CLIPS
 
 
@@ -18,9 +16,9 @@ def draw_wheel(
     """Nothing when the wheel is closed (frames stay byte-identical).
 
     The front icon (radius 60 and in the front window) is opaque at its animated pose; the other
-    five, and all six while the radius is below 60, are at pose 0 through the ``0xA0`` blend (the
-    software stipple of ``water.stipple`` [H, Q96 c]).  Every layer goes through its own palette
-    slot, at the entity origin + the layer's own ``(dx, dy)``.
+    five, and all six while the radius is below 60, are at pose 0 through the ``0xA0`` blend, a
+    real alpha of 160/255 over what is already drawn (FL105; was the stipple).  Every layer goes
+    through its own palette slot, at the entity origin + the layer's own ``(dx, dy)``.
     """
     wheel = state.wheel
     hud = level.hud
@@ -32,23 +30,15 @@ def draw_wheel(
             continue
         pose = clip.poses[(wheel.front_pose() if icon.front else 0) % len(clip.poses)]
         for layer in pose:
-            indices = layer.indices
-            if not icon.front:
-                indices = derived(
-                    layer.indices,
-                    ("stipple", layer.width),
-                    lambda lay=layer: stipple(lay.indices, lay.width),
-                )
             palette = (
                 sprite_palette
                 if layer.palette_slot is None
                 else palettes(layer.palette_slot)
             )
-            fb.blit_sprite(
-                indices,
-                layer.width,
-                layer.height,
-                palette,
-                icon.x + layer.dx - cam_x,
-                icon.y + layer.dy - cam_y,
-            )
+            x, y = icon.x + layer.dx - cam_x, icon.y + layer.dy - cam_y
+            if icon.front:
+                fb.blit_sprite(layer.indices, layer.width, layer.height, palette, x, y)
+            else:
+                fb.blit_sprite_alpha(
+                    layer.indices, layer.width, layer.height, palette, x, y, FADE_ALPHA
+                )
