@@ -164,7 +164,9 @@ def test_a_landing_on_the_ramp_is_not_refused(tmp_path: Path) -> None:
         step_player(level, hero, RIGHT)
         if hero.on_ground:
             break
-    assert hero.on_ground and hero.vx > 0.0
+    # Not refused (x stays on the ramp), but the touchdown itself (§2.51.b, FL110) replaces an
+    # uphill vx by 1/65536 downhill (rising right: left), so he does not keep climbing.
+    assert hero.on_ground and _feet_x(hero) > 320.0 and hero.vx == -1 / 65536
 
 
 def test_a_hero_riding_a_platform_is_not_snapped(tmp_path: Path) -> None:

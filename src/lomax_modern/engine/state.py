@@ -717,10 +717,10 @@ def _resolve_floor(
     """One-way floor landing (airborne) or ground-follow (grounded at tick start)."""
     feet_x, feet_y = _feet(player)
     bottom = player.y + player.height
-    found = level.floor_at(feet_x, feet_y)
-    if found is None:
+    probe = level.floor_probe(feet_x, feet_y)
+    if probe is None:
         return
-    floor1, kind = found
+    floor1, kind, rising_right = probe
     if grounded:
         if abs(bottom - floor1) > GROUND_FOLLOW_TOLERANCE_PX:
             return
@@ -735,6 +735,22 @@ def _resolve_floor(
     player.y = floor1 - player.height
     player.vy = 0.0
     player.on_ground = True
+    if not grounded and kind == TUMB_FLOOR_KIND:
+        _nudge_steep_touchdown(player, rising_right)
+
+
+def _nudge_steep_touchdown(player: Player, rising_right: bool) -> None:
+    """The steep touchdown of ``0x410E53``-``0x410E94`` (§2.51.b step 4) [V by reading].
+
+    Landing on a steep cell while moving uphill or standing still, ``vx`` becomes 1/65536
+    downhill (rising right: downhill is left); landing while moving downhill keeps ``vx``.
+    No key, speed, spin or facing test.
+    """
+    if rising_right:
+        if player.vx >= 0.0:
+            player.vx = -1 / _FP_ONE
+    elif player.vx <= 0.0:
+        player.vx = 1 / _FP_ONE
 
 
 def _follow_lockout_floor(
