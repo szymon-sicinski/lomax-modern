@@ -1381,7 +1381,18 @@ class CameraRig:
         if y != self.cam_y:
             self.cam_y_fp = y << 16
 
-    def update(self, level: Level, player: Player, vw: int = 320, vh: int = 240) -> None:
+    def update(
+        self,
+        level: Level,
+        player: Player,
+        vw: int = 320,
+        vh: int = 240,
+        *,
+        freeze_y: bool = False,
+    ) -> None:
+        """One camera pass.  ``freeze_y`` is hero state bit ``0x40`` (the ``Finish`` lift's launch,
+        ``0x42B082``): step 6 is skipped (``0x4121C6``) but the speed still integrates and x
+        follows (§2.50.c)."""
         feet_x, feet_y = _feet(player)
         self.cam_x = _clamp_cam_x(level, feet_x, vw)
         anchor_y = (2 * vh) // 3
@@ -1396,7 +1407,8 @@ class CameraRig:
             step = CAM_REVERSE_ACCEL_FP if speed > 0 else CAM_ACCEL_FP
             speed = max(speed - step, target)
         self.speed_fp = speed
-        self.cam_y_fp -= speed  # step 6
+        if not freeze_y:
+            self.cam_y_fp -= speed  # step 6
         self._clamp_y(level, vh)
 
 
@@ -1708,7 +1720,9 @@ class GameState:
             if not self.game_over and not (self.entry is not None and self.entry.frozen):
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
-                self.camera.update(self.level, self.player, self.view_w)
+                self.camera.update(
+                    self.level, self.player, self.view_w, freeze_y=finish_launched(self)
+                )
                 self._step_shake()
         step_exit_run(self)
         step_finish_end(self)  # S0-10: after the Exit's counter; the Finish has its own
