@@ -140,6 +140,13 @@ def _step_pit_dissolve(state: GameState) -> None:
     start = state.death_timer == DEATH_DISSOLVE_AT and state.hurt_by < 0 and state.lives > 0
     if start and state.transition == 0:
         state.transition = -TRANSITION_TICKS
+    if state.drowned and state.transition < 0:
+        # FL107 (§2.50.a): the drowning's black-out runs on the counter alone, the hero live
+        state.fade_eval = state.transition
+        state.transition += 1
+        if state.transition == 0:
+            state.respawn()
+        return
     if state.transition < 0 and state.hurt_by < 0 and state.death_timer > 0:
         state.fade_eval = state.transition
         state.transition += 1

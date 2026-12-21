@@ -295,30 +295,107 @@ def test_stub_trace_holding_jump(tmp_path: Path) -> None:
     assert seen["bounce"] == 32 and seen["death"] == 112
 
 
-def test_the_real_tick_loop_captures_and_kills_through_the_pit_rule(
-    tmp_path: Path,
-) -> None:
-    """Drowning goes through the engine's existing pit rule (feet - view top > 300).
+def drown_run(tmp_path: Path, ticks: int = 300) -> dict:
+    """Drive the real tick loop from a fall into the water and log what the drowning does."""
+    from lomax_modern.engine.contact import SND_OHNO
 
-    The doc's water branch is at 270 (§2.41.f), the engine's rule at 300: the death comes
-    later than the stub trace's tick 204 (reported, not changed).
-    """
     state = water_state(tmp_path, feet=569.0)
-    cap = death = None
-    for n in range(500):
+    log: dict = {"fade": {}, "ohno": [], "burst": False, "hidden": False, "hurt": False}
+    lives0 = state.lives
+    for n in range(ticks):
+        state.tick(Input())
+        if "cap" not in log and state.player.in_water:
+            log["cap"] = n
+        if "loss" not in log and state.lives < lives0:
+            log["loss"] = n
+            log["loss_state"] = (state.player.in_water, state.player.hurt_clip, state.transition)
+        if state.fade_eval:
+            log["fade"][n] = state.fade_eval
+        log["ohno"] += [n for e in state.sounds if e.id == SND_OHNO]
+        state.sounds.clear()
+        log["burst"] |= state.death_burst is not None
+        log["hidden"] |= state.player.hidden
+        log["hurt"] |= state.death_timer > 0 or state.hurt_timer != 0
+        if state.rebuilds and "rebuild" not in log:
+            log["rebuild"] = n
+            break
+    log["state"] = state
+    return log
+
+
+def test_drowning_is_the_water_branch_known_answer_ticks(tmp_path: Path) -> None:
+    """§2.50.a: capture C, life lost + black-out at C + 172, rebuild at C + 235 (0.2 numbers)."""
+    log = drown_run(tmp_path)
+    cap, loss = log["cap"], log["loss"]
+    assert state_cam_top(log) == CAM_TOP
+    assert loss - cap == 172
+    assert log["rebuild"] - cap == 235
+    assert list(log["fade"]) == list(range(loss, loss + 64))  # -64 ... -1, one per tick
+    assert log["fade"][loss] == -64 and log["fade"][loss + 63] == -1
+
+
+def state_cam_top(log: dict) -> int:
+    return log["state"].camera.cam_y if not log["state"].rebuilds else CAM_TOP
+
+
+def test_drowning_has_no_ohno_hop_burst_confetti_or_hidden_hero(tmp_path: Path) -> None:
+    log = drown_run(tmp_path)
+    assert log["ohno"] == [] and not log["burst"] and not log["hidden"] and not log["hurt"]
+    # at the loss the hero is still in the water state, with no OHNO clip, black-out started
+    assert log["loss_state"] == (True, "", -63)  # -64 set and evaluated, then counted up (0x40F530)
+
+
+def test_the_drowned_hero_keeps_sinking_in_drow_through_the_blackout(tmp_path: Path) -> None:
+    state = water_state(tmp_path, feet=569.0)
+    cap = loss = None
+    ys = []
+    for n in range(300):
         state.tick(Input())
         if cap is None and state.player.in_water:
             cap = n
-        if state.death_timer > 0:
-            death = n
+        if loss is None and state.lives < 3:
+            loss = n
+        if loss is not None and not state.rebuilds:
+            assert state.player.in_water and not state.player.hidden
+            assert state.player.vy > 0 and state.death_timer == 0
+            ys.append(state.player.y + state.player.height)
+        if cap is not None and n == cap + 234:
             break
-    assert cap is not None and death is not None
-    assert state.camera.cam_y == CAM_TOP
-    assert state.player.breath == 0 and state.player.water_lock
-    # 119 ticks of breath + the sinking from 702 to 765 (> 300 below the view top at 0.625
-    # px/tick) = 172 + 48: the doc's water branch (270) would be capture + 172
-    assert death - cap == 172 + 48
-    assert not state.player.in_water  # a death clears state 0x200
+    assert len(ys) == 63 and all(b - a == pytest.approx(0.625) for a, b in zip(ys, ys[1:]))
+
+
+def test_drowning_leaves_the_music_level_intact(tmp_path: Path) -> None:
+    """FIX-X: a lost life's black-out neither fades nor stops the music."""
+    state = water_state(tmp_path, feet=569.0)
+    seen = False
+    for _ in range(300):
+        state.tick(Input())
+        seen |= state.fade_eval != 0
+        assert not state.ending
+        if state.rebuilds:
+            break
+    assert seen and state.rebuilds
+
+
+def test_drowning_the_last_life_is_game_over_with_no_black_out(tmp_path: Path) -> None:
+    state = water_state(tmp_path, feet=569.0)
+    state.lives = 1
+    for _ in range(300):
+        state.tick(Input())
+        if state.game_over:
+            break
+    assert state.game_over and state.lives == 0
+    assert state.transition == 0 and not state.rebuilds
+
+
+def test_the_dry_pit_rule_still_fires_at_300_with_the_hop(tmp_path: Path) -> None:
+    from tests.unit.test_pit_death import pit_y
+
+    state = water_state(tmp_path, feet=569.0, with_water=False)
+    state.player.y = pit_y(state)
+    state.player.vy, state.player.on_ground = 6.0, False
+    state.tick(Input())
+    assert state.death_timer > 0 and state.player.vy < 0
 
 
 # --- bookkeeping: landing, rebuild, respawn, hurt, platforms -----------------------------------
@@ -356,9 +433,9 @@ def test_respawn_after_a_drowning_death(tmp_path: Path) -> None:
     assert state.lives < 3, "the drowned hero lost a life"
     for _ in range(600):  # the dissolve, then the respawn rebuild
         state.tick(Input())
-        if state.death_timer == 0:
+        if state.rebuilds:
             break
-    assert state.death_timer == 0
+    assert state.rebuilds and state.death_timer == 0
     p = state.player
     assert (p.breath, p.water_lock, p.in_water) == (BREATH_MAX, False, False)
 

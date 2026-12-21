@@ -1420,6 +1420,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
         ("ZWEI", "Trapdoor", "ZWEI"),
         ("BANNER", "Inserts", "ZWEI"),
         ("FUNF", "Inserts", "FUNF"),  # S0-10: banner kind 4 (§2.38.e)
+        *((tag, "Trapdoor", tag) for tag in ("STE1", "STE2", "STE3", "STE4")),  # FL108
     )
     out: dict[str, SpriteClip] = {}
     for key, record, tag in wanted:
@@ -1427,7 +1428,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
             _clip_of(records.get(record), tag),
             sprites,
             per_keyframe=False,
-            slot=key in ("BANNER", "FUNF"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
+            slot=key in ("BANNER", "FUNF") or key.startswith("STE"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
         )
         if clip is not None:
             out[key] = clip
