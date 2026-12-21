@@ -325,9 +325,14 @@ def draw_pot_items(
         clip = level.helm_item_clip if item.kind == HELM else level.up_item_clip
         if clip is not None and clip.poses:
             pal = palette(clip.palette_slot) if callable(palette) else palette
-            pose = clip.poses[((HELM_RATE * item.age) >> 8) % len(clip.poses)]
+            # the clip's own rate (HELM 122, UP 39; §2.52.c); a clip without one keeps the helmet's
+            rate = clip.rate if clip.rate > 0 else HELM_RATE
+            pose = clip.poses[((rate * item.age) >> 8) % len(clip.poses)]
             line = None if item.clip_y == NO_CLIP else item.clip_y - cam_y
-            blit_layers_clipped(fb, pose, pal, item.x - cam_x, item.y - cam_y, line)
+            if item.kind == UP and callable(palette):  # two layers, each in its own chunk's slot
+                blit_pose_own_palettes(fb, pose, palette, item.x - cam_x, item.y - cam_y, line)
+            else:
+                blit_layers_clipped(fb, pose, pal, item.x - cam_x, item.y - cam_y, line)
         # FL83: the sparkles are not clipped by clip_y; same cull as the coin's (§2.37.b)
         if (
             item.trail is not None
