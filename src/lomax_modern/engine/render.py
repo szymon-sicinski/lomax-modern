@@ -57,7 +57,12 @@ from .entry import (
     draw_puff,
     draw_trapdoor,
 )
-from .finish import draw_finish_banner, draw_finish_lifts, hero_clip_top
+from .finish import (
+    draw_finish_banner,
+    draw_finish_lifts,
+    draw_finish_sparkles,
+    hero_clip_top,
+)
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import CELL_PX, PLAYER_BUI1_ANIM, PLAYER_WATER_ANIM, PLAYER_WHEEL_ANIM, Level
@@ -1026,6 +1031,7 @@ def render_tiles(
     draw_bubbles(fb, level, state, palettes, cam_x, cam_y)  # S0-20: depth index 1, behind the hero
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
+    draw_finish_sparkles(fb, state, palettes, cam_x, cam_y)  # FL108: STE1-4, depth 1 [H: here]
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
     draw_ballons(fb, state, palettes, cam_x, cam_y, BEHIND)  # S0-13: balloon 146-148, the bomb 148
