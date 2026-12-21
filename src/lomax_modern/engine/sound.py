@@ -134,6 +134,7 @@ SND_WOODSTP1 = 0x37
 SND_YIPPEE = 0x39
 SND_POTBNCE0 = 0x3E
 SND_POTBNCE1 = 0x3F
+SND_PICKUP4 = 0x40  # [V] §2.44.e: the weapon icon's pickup, positional at the item
 SND_DIEXPLOS = 0x43
 SND_BOMBDROP = 0x44  # [V] §2.42.e: the balloon drops its bomb, positional
 SND_TDOROPEN = 0x45

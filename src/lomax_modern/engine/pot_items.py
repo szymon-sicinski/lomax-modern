@@ -19,16 +19,42 @@ from .moneybag import (
     COIN_DELAY_TICKS,
     COIN_GRAVITY16,
     DESPAWN_PHASE,
+    _next_rng,
     _outside,
     wall_blocked,
 )
-from .sound import SND_1UP, SND_FANFARE, SND_ITEMBNCE
+from .sound import SND_1UP, SND_FANFARE, SND_ITEMBNCE, SND_PICKUP4
 from .sparkle import SparkleTrail
 
 if TYPE_CHECKING:
     from .state import GameState, Snapshot
 
-HELM, UP = 0, 1
+HELM, UP, WEAPON = 0, 1, 2
+
+#: §2.44.b: pot ``p1`` 2..7 -> ``(item index, ``Icons`` clip, ``weapon_counts`` slot, amount)``.
+#: The slot is ``hits.ONE_TIME_WEAPON_SLOT`` (the count list rotated by three, not ``p1 - 2``);
+#: it is repeated here because ``hits`` imports this module.
+WEAPON_ITEM = {
+    2: (0, "EINS", 3, 10),
+    3: (1, "ZWEI", 4, 5),
+    4: (2, "DREI", 5, 10),
+    5: (3, "VIER", 0, 5),
+    6: (4, "FUNF", 1, 5),
+    7: (5, "SECH", 2, 5),
+}
+WEAPON_ITEM_TAGS = ("EINS", "ZWEI", "DREI", "VIER", "FUNF", "SECH")
+WEAPON_AMOUNTS = (10, 5, 10, 5, 5, 5)  # [V] 0x466860 by item index
+WEAPON_RATES = (60, 34, 80, 64, 68, 64)  # [M] §2.44.g, by item index (== wheel.ICON_RATES)
+WEAPON_DELAY = 40  # [V] +0x80
+WEAPON_GRAVITY16 = 0x3000  # [V]
+WEAPON_FRICTION16 = 0x600  # [V]
+WEAPON_LATCH_BAND = 40  # [V] floor - y < 40
+WEAPON_HOVER16 = 0x4000  # [V] +-0.25
+WEAPON_BOX = (-5, -5, 4, 4)  # [V] §2.44.e, inclusive
+WEAPON_PROBE_ROWS = 4
+WEAPON_NO_FLOOR = 20000
+WEAPON_SPARKLE_MASK = 15# [V] once latched
+WEAPON_RNG_SEED = 0x5EED2  # [H] the item's own LCG (gameplay-neutral)
 ITEM_DY = -16  # [V] y := pot y - 16
 HELM_CLIP_DY = -23  # [V] +0x7C := pot y - 23: clipped to the pot's mouth until vy > 0
 HELM_VX16 = 0x14000  # [V] +-1.25
@@ -60,6 +86,16 @@ class PotItem:
     star: bool = False
     #: FL83 (§2.37.d): the coin's ``TAIL`` emitter; ``None`` on a dropped spare helmet.
     trail: SparkleTrail | None = None
+    #: ``WEAPON`` only (§2.44): ``weapon_counts`` slot, item index, the hover latch ``+0x88``,
+    #: the bob counter ``+0x8C``, the clip position word ``+0x6A``, ``+0x90`` = 0 once taken,
+    #: and the item's own LCG for the sparkle scatter.
+    slot: int = -1
+    index: int = 0
+    latched: bool = False
+    bob: int = 0
+    pos: int = 0
+    taken: bool = False
+    rng: int = 0
 
     @property
     def x(self) -> int:
@@ -77,7 +113,23 @@ def spawn_item(state: GameState, pot, kind: int) -> PotItem | None:
     if pool_used(state) >= POOL_SLOTS:
         return None
     y16 = (pot.y + ITEM_DY) << 16
-    if kind == HELM:
+    if kind == WEAPON:
+        index, _clip, slot, _amount = WEAPON_ITEM[pot.p1]
+        vx = HELM_VX16 if state.player.vx >= 0 else -HELM_VX16
+        item = PotItem(
+            WEAPON,
+            pot.x << 16,
+            y16,
+            vx,
+            HELM_VY16,
+            delay=WEAPON_DELAY,
+            clip_y=pot.y + HELM_CLIP_DY,
+            trail=SparkleTrail(),
+            slot=slot,
+            index=index,
+            rng=(WEAPON_RNG_SEED + pot.x * 31 + pot.y * 17 + pot.p1) & 0x7FFFFFFF,
+        )
+    elif kind == HELM:
         vx = HELM_VX16 if state.player.vx >= 0 else -HELM_VX16
         item = PotItem(
             HELM,
@@ -121,10 +173,78 @@ def drop_spare(state: GameState) -> bool:
     return True
 
 
+def weapon_touch(box, origin, x: int, y: int) -> bool:
+    """``0x414390``: the **inclusive** test of the hero box at ``origin`` against the icon's box."""
+    left, top, right, bottom = box
+    ox, oy = origin
+    ix0, iy0, ix1, iy1 = WEAPON_BOX
+    return (
+        ox + right >= x + ix0
+        and x + ix1 >= ox + left
+        and y + iy0 <= oy + bottom
+        and oy + top <= y + iy1
+    )
+
+
+def _weapon_rand(item: PotItem) -> int:
+    item.rng = _next_rng(item.rng)
+    return item.rng >> 16
+
+
+def _step_weapon(state: GameState, item: PotItem) -> bool:
+    """``0x42CB60`` in the order of §2.44.d; ``False`` once the entity is released."""
+    from .state import _feet, select_clip
+
+    alive = item.trail.step(
+        item.x,
+        item.y,
+        not item.taken,
+        WEAPON_SPARKLE_MASK if item.latched else 0,
+        lambda: _weapon_rand(item),
+    )
+    if item.taken:
+        return alive
+    item.age += 1
+    if item.delay != 0:
+        item.delay -= 1
+    elif state.death_timer == 0:  # [H] the hero's plane is not modelled; 0x59C708 only
+        player = state.player
+        box = hero_box(select_clip(player)[0], player.facing)
+        if weapon_touch(box, _feet(player), item.x, item.y):
+            amount = WEAPON_AMOUNTS[item.index]
+            state.weapon_counts[item.slot] = min(amount, 99)  # a SET; the cap is dead code
+            state.emit_sound(SND_PICKUP4, (item.x, item.y))
+            item.taken = True
+            return True
+    if item.vy16 > 0:
+        item.clip_y = NO_CLIP
+    item.pos += WEAPON_RATES[item.index]
+    if not item.latched:
+        item.vy16 += WEAPON_GRAVITY16
+        if item.vx16 > 0:
+            item.vx16 = max(0, item.vx16 - WEAPON_FRICTION16)
+        else:
+            item.vx16 = min(0, item.vx16 + WEAPON_FRICTION16)
+        if item.vy16 > 0:
+            found = state.level.floor_probe(item.x, item.y, WEAPON_PROBE_ROWS)
+            floor = WEAPON_NO_FLOOR if found is None else found[0]
+            if floor - item.y < WEAPON_LATCH_BAND:
+                item.latched = True
+        item.x16 += item.vx16
+        item.y16 += item.vy16
+    else:
+        item.bob += 1
+        item.vy16 = -WEAPON_HOVER16 if item.bob & 0x20 else WEAPON_HOVER16
+        item.y16 += item.vy16
+    return True
+
+
 def _step_item(state: GameState, item: PotItem) -> bool:
     """One tick (the coin's update ``0x42C6A0`` / ``0x42C970``); ``False`` when picked up."""
     from .state import _feet, select_clip
 
+    if item.kind == WEAPON:
+        return _step_weapon(state, item)
     level = state.level
     if item.trail is not None:
         item.trail.step(item.x, item.y, True)  # FL83: before the motion
@@ -183,7 +303,10 @@ def step_pot_items(state: GameState) -> None:
     if state.tick_count % 3 == DESPAWN_PHASE and state.camera is not None:
         cam = state.camera
         state.entities.pot_items = [
-            i for i in items if not _outside(i.x, i.y, cam.cam_x, cam.cam_y, state.view_w)
+            i
+            for i in items
+            if i.kind == WEAPON  # class 3: never despawned (§2.44.c)
+            or not _outside(i.x, i.y, cam.cam_x, cam.cam_y, state.view_w)
         ]
 
 
@@ -196,6 +319,9 @@ def draw_pot_items(
 
     tail = level.tail_clip
     for item in state.entities.pot_items:
+        if item.kind == WEAPON:
+            _draw_weapon(fb, level, item, palette, cam_x, cam_y)
+            continue
         clip = level.helm_item_clip if item.kind == HELM else level.up_item_clip
         if clip is not None and clip.poses:
             pal = palette(clip.palette_slot) if callable(palette) else palette
@@ -223,6 +349,46 @@ def draw_pot_items(
             blit_layers_clipped(fb, star_pose, star_pal, item.x - cam_x, sy, None)
 
 
+def blit_pose_own_palettes(fb, layers, palette, x: int, y: int, line: int | None) -> None:
+    """Like ``blit_layers_clipped`` but every layer through ITS OWN palette slot (§2.44.g).
+
+    ``palette`` is the ``slot -> palette`` function; a layer without a slot uses slot 0.
+    """
+    from .rock import _top_rows
+
+    for layer in layers:
+        ly, h = y + layer.dy, layer.height
+        if line is not None:
+            h = min(h, line - ly + 1)
+            if h <= 0:
+                continue
+        slot = 0 if layer.palette_slot is None else layer.palette_slot
+        pal = palette(slot) if callable(palette) else palette
+        fb.blit_sprite(_top_rows(layer, h), layer.width, h, pal, x + layer.dx, ly)
+
+
+def _draw_weapon(fb, level, item: PotItem, palette, cam_x: int, cam_y: int) -> None:
+    """``0x42CB20``: the ``Icons`` pose while not taken, then the sparkles (§2.44.g)."""
+    from .lorock import draw_particles
+
+    hud = level.hud
+    clip = None if hud is None else hud.clips.get(f"Icons.{WEAPON_ITEM_TAGS[item.index]}")
+    if not item.taken and clip is not None and clip.poses:
+        pose = clip.poses[(item.pos >> 8) % len(clip.poses)]
+        line = None if item.clip_y == NO_CLIP else item.clip_y - cam_y
+        blit_pose_own_palettes(fb, pose, palette, item.x - cam_x, item.y - cam_y, line)
+    tail = level.tail_clip
+    if (
+        item.trail is not None
+        and tail is not None
+        and tail.poses
+        and -200 <= item.x - cam_x <= 520
+        and -200 <= item.y - cam_y <= 440
+    ):
+        tail_pal = palette(tail.palette_slot) if callable(palette) else palette
+        draw_particles(fb, tail, tail_pal, item.trail.parts, cam_x, cam_y)
+
+
 def capture_pot_items(state: GameState) -> dict:
     return {
         "pot_items": tuple(
@@ -238,6 +404,13 @@ def capture_pot_items(state: GameState) -> dict:
                 i.wobble_dir,
                 i.star,
                 i.trail.capture() if i.trail is not None else None,
+                i.slot,
+                i.index,
+                int(i.latched),
+                i.bob,
+                i.pos,
+                int(i.taken),
+                i.rng,
             )
             for i in state.entities.pot_items
         ),
@@ -253,6 +426,9 @@ def restore_pot_items(state: GameState, snapshot: Snapshot) -> None:
             item.trail = None if row[10] is None else SparkleTrail.from_capture(row[10])
         elif not item.star:  # a save from before FL83
             item.trail = SparkleTrail()
+        if len(row) > 11:
+            item.slot, item.index, latched, item.bob, item.pos, taken, item.rng = row[11:18]
+            item.latched, item.taken = bool(latched), bool(taken)
         items.append(item)
     state.entities.pot_items = items
     state.item_trail_spawns = snapshot.item_trail_spawns

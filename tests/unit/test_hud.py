@@ -173,7 +173,9 @@ def test_weapon_icon_is_dimmed_and_fixed_parts_stay(tmp_path: Path) -> None:
     level = _level(tmp_path)
     state = new_game_state(level)
     fb = _draw(level.hud, state)
-    assert _px(fb, 27, 30) == ((0x1000 + FUNF_B) >> 1) & 0x7BEF  # [H] dim
+    # count 0: the 0xA0 stipple keeps a pixel iff its sprite-local (x + y) is odd [H, Q94 a];
+    # the fixture's 1x1 icon sits at local (0, 0), so it is not drawn (was a >> 1 shade)
+    assert _px(fb, 27, 30) == 0
     # box: the fixture's single EINS keyframe is layer 0 = the BONUS text [H],
     # drawn only with bonus_level (see test_box_*).
     assert _px(fb, 160, 51) == 0
@@ -325,8 +327,7 @@ def _full_hud(tmp_path: Path) -> Hud:
 
 
 def _icon_word(byte: int, dim: bool) -> int:
-    word = 0x1000 + byte
-    return (word >> 1) & 0x7BEF if dim else word
+    return 0 if dim else 0x1000 + byte  # dim = the stipple drops the 1x1 icon's even pixel
 
 
 def test_weapon_icon_clip_follows_selection(tmp_path: Path) -> None:
@@ -491,3 +492,39 @@ def test_digit_parts_sort_after_all_sprite_parts_in_order() -> None:
     assert [p.order for p in hud.parts if p.kind == "digits"] == [1, 2, 3, 9]
     sprites = [p.order for p in hud.parts if p.kind != "digits"]
     assert sprites == sorted(sprites)
+
+
+def _icons_hud(tmp_path: Path) -> Hud:
+    """The ``Icons.FUNF`` clip replaced by two 3x3 poses (all pixels set, index 40 / 50)."""
+    base = _full_hud(tmp_path)
+    poses = tuple(((HudSprite(0, 0, 3, 3, (b,) * 9),)) for b in (40, 50))
+    clips = dict(base.clips)
+    clips["Icons.FUNF"] = HudClip("Icons", "FUNF", poses)
+    return Hud(clips)
+
+
+def test_count_zero_icon_is_pose_0_and_stippled_nonzero_animates(tmp_path: Path) -> None:
+    hud = _icons_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    state.weapon_select = 1
+    for tick in (0, 4, 8):  # count 0: never animated
+        state.tick_count = tick
+        fb = _draw(hud, state)
+        for dy in range(3):
+            for dx in range(3):
+                want = 0x1000 + 40 if (dx + dy) & 1 else 0  # sprite-local (x + y) odd kept
+                assert _px(fb, 27 + dx, 30 + dy) == want, (tick, dx, dy)
+    state.weapon_counts[1] = 3  # opaque, (tick >> 2) mod 2 poses
+    for tick, byte in ((0, 40), (4, 50), (8, 40)):
+        state.tick_count = tick
+        fb = _draw(hud, state)
+        assert all(_px(fb, 27 + dx, 30 + dy) == 0x1000 + byte for dx in range(3) for dy in range(3))
+
+
+def test_count_100_shows_only_units_zero_and_stays_opaque(tmp_path: Path) -> None:
+    hud = _icons_hud(tmp_path)
+    state = new_game_state(_level(tmp_path))
+    state.weapon_select, state.weapon_counts = 1, [0, 100, 0, 0, 0, 0]
+    fb = _draw(hud, state)
+    assert _px(fb, 35, 41) == 0x1000 + KLEI_BASE and _px(fb, 30, 41) == 0
+    assert _px(fb, 27, 30) == 0x1000 + 40 and _px(fb, 28, 30) == 0x1000 + 40  # the raw count is read

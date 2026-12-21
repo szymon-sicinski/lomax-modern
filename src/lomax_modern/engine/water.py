@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from ..anim_nmy import placement_role
 from .confetti import MsvcRand
 from .entities import BREATH_MAX, JUMP_HOLD_RELEASED, Input
+from .pot_items import WEAPON
 from .sound import SND_DROWN, SND_HELP2, SND_HUP, SND_SPLASH3
 
 if TYPE_CHECKING:
@@ -167,7 +168,9 @@ def entity_rule(surf: int, y16: int, vy16: int) -> tuple[bool, bool]:
 def _flagged(state: GameState):
     """``(object, vx, y, vy, x attribute names)`` of every engine entity with 0x80000."""
     ents = state.entities
-    for obj in (*ents.coins, *ents.pot_items, *state.freed):
+    # the weapon icon has no 0x80000 bit: the Water never splashes it (§2.44.c, Q94)
+    pot_items = (i for i in ents.pot_items if i.kind != WEAPON)
+    for obj in (*ents.coins, *pot_items, *state.freed):
         yield obj, "vx16", "y16", "vy16", "x16"
     for obj in ents.lids:
         yield obj, "vx", "y", "vy", "x"
