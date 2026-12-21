@@ -368,6 +368,9 @@ class Input:
     #: Level-triggered: the original's ``Select`` (0x0100, §2.43), the weapon wheel.  The
     #: new-press edge is taken by ``GameState`` from the true previous raw tick.
     select: bool = False
+    #: Level-triggered: the original's ``Ability`` key (mask ``0x0080``, DIK 16 = Q, §2.28.a, §2.45);
+    #: the new-press edge is taken by ``GameState`` from the true previous raw tick, like ``select``.
+    weapon: bool = False
 
 
 @dataclass
@@ -494,6 +497,17 @@ class Player:
     wheel_phase: int = 0
     throw_started: bool = False  # transient: this step_player call began a throw
     throw_release_now: bool = False  # transient: the event keyframe fired this call
+    #: S0-20 (§2.45.c/d): selection 4's ``BUI1``: state bit ``0x80000`` (running), whether the
+    #: hero's clip *is* ``BUI1`` (the selector's ``tag``), its position word (1/256 poses, +64 a
+    #: tick, held at ``0x5FF``), and the head's advance results of this tick (``fin`` = "finished",
+    #: ``spawn_tick`` = the position word is exactly ``0x480`` with the clip ``BUI1``; part B
+    #: spawns the bubble on it).  ``bui1_started`` is a transient: this call spent a charge.
+    bui1_active: bool = False
+    bui1_tag: bool = False
+    bui1_pos: int = 0
+    bui1_fin: bool = False
+    bui1_spawn_tick: bool = False
+    bui1_started: bool = False
 
     @property
     def on_rope(self) -> bool:
@@ -520,6 +534,12 @@ class Player:
         self.throw_clip = ""
         self.throw_phase = 0
         self.throw_released = False
+
+    def cancel_bui1(self) -> None:
+        """A rebuild / respawn sets the state word to 0 (§2.45.d): the bit and the clip go."""
+        self.bui1_active = self.bui1_tag = False
+        self.bui1_pos = 0
+        self.bui1_fin = self.bui1_spawn_tick = self.bui1_started = False
 
     @property
     def centre_x(self) -> float:

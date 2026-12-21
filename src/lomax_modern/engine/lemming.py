@@ -167,6 +167,7 @@ def pool_used(state: GameState) -> int:
     used = len(state.freed) + len(state.entities.coins)
     used += len(state.rock_bursts) + len(state.entities.pot_items)  # FL40
     used += len(state.boom_bursts)  # FL47
+    used += len(getattr(state, "bubbles", ())) + len(getattr(state, "bubble_bursts", ()))  # S0-20
     if state.critters is not None:
         used += len(state.critters.bugs)
     return used

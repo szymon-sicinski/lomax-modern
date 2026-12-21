@@ -118,12 +118,22 @@ PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 #: :data:`PLAYER_PUSH_ANIM` it is not in :data:`PLAYER_CLIP_TAGS`; :func:`load_level` loads it.
 PLAYER_WHEEL_ANIM = "WAHL"
 
+#: Selection 4's hero clip (S0-20, §2.45.d, selector row 5): 6 poses of 2-4 layers, rate 64.
+#: Per pose like ``WAHL`` (every layer through its own chunk's palette slot); loaded beside the
+#: table by :func:`load_level`.
+PLAYER_BUI1_ANIM = "BUI1"
+
 #: Clips looked up **per pose** (one entry per ``0x80``-closed keyframe run, in play order,
 #: FL94 §2.46.e) instead of one sprite per distinct ``step``: ``CLI3`` is 32 poses on 7 steps,
 #: ``CLI4`` plays 3, 2, 1.  The other flattened clips (``STA1``, ``STA2``, ``THR1``-
 #: ``THR3``, ``OHNO``) have no pose list in §2.46 and stay on the per-step table [H].  ``WAHL``
 #: (S0-18, §2.43.e) is per pose too: 30 poses, body + helmet overlay (+ a type-49 layer).
-RUN_POSE_CLIPS = (PLAYER_CLIMB_HANG_ANIM, PLAYER_CLIMB_SETTLE_ANIM, PLAYER_WHEEL_ANIM)
+RUN_POSE_CLIPS = (
+    PLAYER_CLIMB_HANG_ANIM,
+    PLAYER_CLIMB_SETTLE_ANIM,
+    PLAYER_WHEEL_ANIM,
+    PLAYER_BUI1_ANIM,
+)
 
 #: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
 PLAYER_PAD_RISE_ANIM = "JPAD"
@@ -1477,6 +1487,23 @@ def _load_krug_item_clip(main_world_path: str | Path, record: str, tag: str) -> 
     return _sprite_clip(anim, sprites, per_keyframe=True, slot=True)
 
 
+def _load_hero_clip(
+    main_world_path: str | Path, tag: str, *, per_keyframe: bool = False
+) -> SpriteClip | None:
+    """A ``Hero`` clip per pose (one pose per ``0x80``-closed run), every layer with its own
+    chunk's palette slot (S0-20, §2.45.i); ``per_keyframe``: pose i = keyframe i (the debris)."""
+    source = Path(main_world_path)
+    if not source.is_file():
+        return None
+    try:
+        world = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return None
+    sprites = anim_clip.sprite_map(world)
+    anim = _clip_of(_records_by_name(world).get(PLAYER_NMY_NAME), tag)
+    return _sprite_clip(anim, sprites, per_keyframe=per_keyframe, slot=True)
+
+
 def load_rock_clip(main_world_path: str | Path) -> SpriteClip | None:
     """``Krug`` ``ROCK`` (the 4 chunk sprites of the pot's burst, §2.25.e) or ``None``."""
     return _load_krug_item_clip(main_world_path, "Krug", "ROCK")
@@ -1866,6 +1893,9 @@ class Level:
     #: FL40 (§2.25.e/c): ``Krug`` ``ROCK`` (the burst's chunks) and ``Items`` ``HELM`` / ``UP``.
     rock_clip: SpriteClip | None = None
     boom_clip: SpriteClip | None = None
+    #: S0-20 (§2.45.i): ``Hero`` ``BUI2`` (the bubble) and ``Hero`` ``BOOM`` (its pop's debris).
+    bubble_clip: SpriteClip | None = None
+    bubble_boom_clip: SpriteClip | None = None
     helm_item_clip: SpriteClip | None = None
     up_item_clip: SpriteClip | None = None
     #: FL35 (§2.22.c): ``PLOP`` (``Hero``) and ``CON1``-``CON8`` (``Confetti``) by tag; empty
@@ -2283,7 +2313,7 @@ def load_level(
     clips = load_clip_table(source.parent / "MAIN.WLD")
     clips = {
         **clips,
-        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM, PLAYER_WHEEL_ANIM)),
+        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM, PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM)),
     }
     if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
         clips = {
@@ -2338,6 +2368,8 @@ def load_level(
         lid_clip=load_lid_clip(source.parent / "MAIN.WLD"),
         rock_clip=load_rock_clip(source.parent / "MAIN.WLD"),
         boom_clip=load_boom_clip(source.parent / "MAIN.WLD"),
+        bubble_clip=_load_hero_clip(source.parent / "MAIN.WLD", "BUI2"),
+        bubble_boom_clip=_load_hero_clip(source.parent / "MAIN.WLD", "BOOM", per_keyframe=True),
         helm_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "HELM"),
         up_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "UP"),
         burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),

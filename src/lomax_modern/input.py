@@ -26,7 +26,8 @@ up together) still registers for one tick.  ``jump`` is the held button (the ori
 ``0x464434``, ``docs/file-formats.md`` §2.17).  A held jump key does not re-jump
 on landing because the engine's hold counter gates the launch, not the keymap —
 the ``Input.jump`` contract (``engine/entities.py``).  The engine likewise
-derives the throw's press edge itself.
+derives the throw's press edge itself, as it does the weapon key's (``weapon``, ``Q`` in both
+layouts, S0-20) from the raw previous tick.
 
 Two layouts exist (:func:`keymap_for`, ``play --keys``): ``default`` (arrows and
 A/D/W, Space jumps) and ``original`` (the retail defaults the engine has inputs
@@ -52,6 +53,7 @@ SDLK_a = 0x61  # 97
 SDLK_d = 0x64  # 100
 SDLK_e = 0x65  # 101
 SDLK_p = 0x70  # 112; music pause (FL57), no engine action
+SDLK_q = 0x71  # 113; the weapon key (S0-20, §2.45.b)
 SDLK_s = 0x73  # 115
 SDLK_w = 0x77  # 119
 SDLK_UP = 0x40000052  # 1073741906
@@ -94,6 +96,7 @@ __all__ = [
     "SDLK_d",
     "SDLK_e",
     "SDLK_p",
+    "SDLK_q",
     "SDLK_s",
     "SDLK_w",
     "SDL_SCANCODE_A",
@@ -129,9 +132,11 @@ class Keymap:
     spare: frozenset[int] = field(default_factory=frozenset)
     #: The original's ``Select`` (0x0100, §2.43): the weapon wheel; Tab in both layouts.
     select: frozenset[int] = field(default_factory=frozenset)
+    #: The original's ``Ability`` key (0x0080, DIK 16 = Q, §2.28.a): the selected weapon (S0-20).
+    weapon: frozenset[int] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        for name in ("left", "right", "jump", "down", "up", "run", "throw", "spare", "select"):
+        for name in ("left", "right", "jump", "down", "up", "run", "throw", "spare", "select", "weapon"):
             binding = getattr(self, name)
             if not isinstance(binding, frozenset):
                 object.__setattr__(self, name, frozenset(binding))
@@ -154,6 +159,7 @@ class Keymap:
             throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
             spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
             select=(SDLK_TAB, scancode_key(SDL_SCANCODE_TAB)),
+            weapon=(SDLK_q, scancode_key(SDL_SCANCODE_Q)),
         )
 
     @classmethod
@@ -169,6 +175,7 @@ class Keymap:
             throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
             spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
             select=(SDLK_TAB, scancode_key(SDL_SCANCODE_TAB)),
+            weapon=(SDLK_q, scancode_key(SDL_SCANCODE_Q)),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -194,6 +201,7 @@ class Keymap:
             throw=bool(self.throw & held_keys) or bool(self.throw & pressed_keys),
             spare=bool(self.spare & held_keys) or bool(self.spare & pressed_keys),
             select=bool(self.select & held_keys) or bool(self.select & pressed_keys),
+            weapon=bool(self.weapon & held_keys) or bool(self.weapon & pressed_keys),
         )
 
 
@@ -217,11 +225,11 @@ def controls_hint(keys: str) -> str:
     if keymap_for(keys) is ORIGINAL_KEYMAP:
         return (
             "controls (original layout): arrows move, W jump (again in air = SPIN), "
-            "E throw helmet, S drop spare helmet, Tab weapon wheel, Right Ctrl run, Down duck, Up climb rope, "
+            "E throw helmet, S drop spare helmet, Tab weapon wheel, Q use weapon, Right Ctrl run, Down duck, Up climb rope, "
             "F11 fullscreen, Esc quit"
         )
     return (
         "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
-        "S drop spare helmet, Tab weapon wheel, Right Ctrl run, Down duck, Up/W climb rope, "
+        "S drop spare helmet, Tab weapon wheel, Q use weapon, Right Ctrl run, Down duck, Up/W climb rope, "
         "F11 fullscreen, Esc quit"
     )

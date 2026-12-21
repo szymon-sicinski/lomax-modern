@@ -9445,6 +9445,7 @@ Known answers, spawn y = 472 (stub `F` constant), pop = the update number n:
 | the hop | `step_player`'s throw hop (`THROW_HOP_VY`, `state.py:1068`–`1078`): ground and not ducking, vy −4, `jump_hold` 0, lockout 0, `jump_straight` False | the same assignments for the weapon, **ducking allowed** |
 | the clip row 5 | `select_clip` (`state.py:480`): hurt first, then throw, rope, spin, air, ground; no `BUI1` | `BUI1` between the throw and everything else, and **above the hurt clip** (original order: rows 1–4, **5**, 7, …, 10, §2.9) |
 | `BUI2` platform | `platforms.py` has the families `Mega`, `Jumppad`, `Seesaw`, the falling tree; no bubble; `Platform`/`claim` accept a callback `cb` | a family `bubble` (§2.39 "how to add a family") |
+| *(implemented, S0-20 part B)* | `engine/bubble.py`: the family `bubble`, spawn, update, `cb`, pop (`Level.floor_probe(x, y, 4)`), debris via `boom.spawn_pieces(offsets, vy_mul)`, `water.py` flagged set, snapshot fields `bubbles`/`bubble_bursts`; [H]: first update the tick after the spawn, despawn phase `tick % 3 == 0`, debris uses the engine's own LCG (`boom_rand`), one pool slot per bubble and per burst | B4–B7 |
 | the pop | `boom.py` (pot debris, 7 pieces, scale 0x1400) | parameters: the clip's pieces and the scale (0xE00) |
 | sounds | `0x31` and `0x36` are in `SOUND_TABLE`; never requested for this | §2.45.c, §2.45.f |
 | water loop for `0x80000` entities | `water.py` handles the engine's coin/item/lemming classes | add the bubble to the same set (§2.41.e) |
