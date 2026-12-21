@@ -1475,7 +1475,9 @@ def load_lid_clip(main_world_path: str | Path) -> SpriteClip | None:
     return _sprite_clip(anim, sprites, per_keyframe=True, slot=True)
 
 
-def _load_krug_item_clip(main_world_path: str | Path, record: str, tag: str) -> SpriteClip | None:
+def _load_krug_item_clip(
+    main_world_path: str | Path, record: str, tag: str, *, per_keyframe: bool = True
+) -> SpriteClip | None:
     source = Path(main_world_path)
     if not source.is_file():
         return None
@@ -1485,7 +1487,7 @@ def _load_krug_item_clip(main_world_path: str | Path, record: str, tag: str) -> 
         return None
     sprites = anim_clip.sprite_map(world)
     anim = _clip_of(_records_by_name(world).get(record), tag)
-    return _sprite_clip(anim, sprites, per_keyframe=True, slot=True)
+    return _sprite_clip(anim, sprites, per_keyframe=per_keyframe, slot=True)
 
 
 def _load_hero_clip(
@@ -1516,8 +1518,12 @@ def load_boom_clip(main_world_path: str | Path) -> SpriteClip | None:
 
 
 def load_pot_item_clip(main_world_path: str | Path, tag: str) -> SpriteClip | None:
-    """``Items`` ``HELM`` / ``UP`` (the flying pot contents, §2.25.c; one pose per keyframe [H])."""
-    return _load_krug_item_clip(main_world_path, "Items", tag)
+    """``Items`` ``HELM`` / ``UP`` (the flying pot contents, §2.25.c).
+
+    ``HELM`` is one pose per keyframe (15 keyframes, each flagged ``0x80``); ``UP`` is 4 poses
+    of 2 layers (tail piece + bubble), a pose being a run closed by ``0x80`` (§2.52.c, FL112).
+    """
+    return _load_krug_item_clip(main_world_path, "Items", tag, per_keyframe=tag != "UP")
 
 
 def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
