@@ -154,13 +154,12 @@ class Launcher:
         self.volume_text = ttk.Label(box)
         self.volume_text.pack(side="left")
 
-        _, box = labelled("Level")
-        self.level = ttk.Combobox(
-            box, state="readonly", values=[row[0] for row in core.DEMO_LEVELS]
-        )
-        levels = [(row[1], row[2]) for row in core.DEMO_LEVELS]
-        self.level.current(levels.index(s.level) if s.level in levels else 0)
+        _, box = labelled("Start at")
+        self.level = ttk.Combobox(box, state="readonly", width=34)
         self.level.pack(side="left", padx=4)
+        self._levels_for: str | None = None
+        self._start_rows: tuple[core.StartLevel, ...] = ()
+        self.fill_levels(s.level)
 
         _, box = labelled("Text box style")
         ttk.Combobox(
@@ -244,7 +243,8 @@ class Launcher:
     # -- state -------------------------------------------------------------
 
     def read_widgets(self) -> core.LauncherSettings:
-        _, section, sublevel = core.DEMO_LEVELS[self.level.current()]
+        row = self._start_rows[max(self.level.current(), 0)]
+        section, sublevel = row.section, row.sublevel
         return replace(
             self.settings,
             game_dir=self.game_dir.get().strip() or None,
@@ -276,7 +276,23 @@ class Launcher:
         self.refresh()
         self.save()
 
+    def fill_levels(self, wanted: tuple[int, int]) -> None:
+        """Offer the levels of the chosen install's LOMAX.EXE; keep ``wanted`` if it is there."""
+        folder = self.game_dir.get().strip() or None
+        self._levels_for = folder
+        rows = core.read_start_levels(folder)
+        keys = [(row.section, row.sublevel) for row in rows]
+        if wanted not in keys and not folder:  # keep a saved choice while no folder is set
+            rows += (core.StartLevel(f"{wanted[0]}.{wanted[1]}", *wanted, False),)
+            keys.append(wanted)
+        self._start_rows = rows
+        self.level.configure(values=[row.label for row in rows])
+        self.level.current(keys.index(wanted) if wanted in keys else 0)
+
     def refresh(self) -> None:
+        if (self.game_dir.get().strip() or None) != self._levels_for:
+            row = self._start_rows[max(self.level.current(), 0)]
+            self.fill_levels((row.section, row.sublevel))
         self.settings = self.read_widgets()
         if self.settings.game_dir == self._startup_path:
             via = self._startup_via
