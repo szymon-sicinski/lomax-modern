@@ -74,6 +74,7 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Throw helmet | `E` (you need a helmet; the first level has one in a pot) |
 | Run | Right Ctrl |
 | Duck | Down arrow |
+| Weapon wheel (select a weapon) | `Tab` — on the ground; Left/Right turn it, `Tab` again closes |
 | Drop the spare helmet | `S` (you need a spare: pick up a second helmet while wearing one; walk into the helmet that falls to wear it, or keep it as the spare) |
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |

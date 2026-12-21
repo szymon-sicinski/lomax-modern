@@ -114,11 +114,16 @@ PLAYER_CLIMB_START_ANIM = "CLI2"
 PLAYER_CLIMB_HANG_ANIM = "CLI3"
 PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 
+#: The weapon wheel's hero clip (S0-18, §2.43.b row 2 / §2.43.e): 30 poses of 2-3 layers.  Like
+#: :data:`PLAYER_PUSH_ANIM` it is not in :data:`PLAYER_CLIP_TAGS`; :func:`load_level` loads it.
+PLAYER_WHEEL_ANIM = "WAHL"
+
 #: Clips looked up **per pose** (one entry per ``0x80``-closed keyframe run, in play order,
 #: FL94 §2.46.e) instead of one sprite per distinct ``step``: ``CLI3`` is 32 poses on 7 steps,
-#: ``CLI4`` plays 3, 2, 1.  The other flattened clips (``STA1``, ``STA2``, ``WAHL``, ``THR1``-
-#: ``THR3``, ``OHNO``) have no pose list in §2.46 and stay on the per-step table [H].
-RUN_POSE_CLIPS = (PLAYER_CLIMB_HANG_ANIM, PLAYER_CLIMB_SETTLE_ANIM)
+#: ``CLI4`` plays 3, 2, 1.  The other flattened clips (``STA1``, ``STA2``, ``THR1``-
+#: ``THR3``, ``OHNO``) have no pose list in §2.46 and stay on the per-step table [H].  ``WAHL``
+#: (S0-18, §2.43.e) is per pose too: 30 poses, body + helmet overlay (+ a type-49 layer).
+RUN_POSE_CLIPS = (PLAYER_CLIMB_HANG_ANIM, PLAYER_CLIMB_SETTLE_ANIM, PLAYER_WHEEL_ANIM)
 
 #: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
 PLAYER_PAD_RISE_ANIM = "JPAD"
@@ -1826,6 +1831,9 @@ class Level:
     #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
     #: without a sibling ``LOMAX.EXE``.  Never written or cached.
     sine_table: tuple[int, ...] | None = None
+    #: S0-18: the same table for the weapon wheel, read in every level (``sine_table`` stays
+    #: ``None`` unless the level has a Mega platform).  ``sine_table`` is the fallback.
+    wheel_sine: tuple[int, ...] | None = None
     #: FL81: per ``Revive`` ordinal (file order), ``{"EINS": layers, "ZWEI": layers}``.
     revive_poses: dict[int, dict[str, tuple[PlacedSprite, ...]]] = field(default_factory=dict)
     #: The HUD sprites decoded from ``MAIN.WLD`` (:mod:`lomax_modern.engine.hud`);
@@ -2275,7 +2283,7 @@ def load_level(
     clips = load_clip_table(source.parent / "MAIN.WLD")
     clips = {
         **clips,
-        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM,)),
+        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM, PLAYER_WHEEL_ANIM)),
     }
     if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
         clips = {
@@ -2310,6 +2318,7 @@ def load_level(
         ballon_art=ballon_art,
         parallax_layers=parallax_layers,
         sine_table=_load_sine_table(source) if mega_art else None,
+        wheel_sine=_load_sine_table(source),  # S0-18: the wheel needs it in every level
         revive_poses=revive_poses,
         hud=load_hud(source.parent / "MAIN.WLD"),
         enemy_clips=resolve_enemy_clips(world, gnmy),

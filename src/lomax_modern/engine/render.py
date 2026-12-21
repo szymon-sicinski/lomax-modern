@@ -59,7 +59,7 @@ from .entry import (
 from .finish import draw_finish_banner, draw_finish_lifts, hero_clip_top
 from .jumppad import pad_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
-from .level import CELL_PX, PLAYER_WATER_ANIM, Level
+from .level import CELL_PX, PLAYER_WATER_ANIM, PLAYER_WHEEL_ANIM, Level
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
@@ -71,6 +71,7 @@ from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
+from .wheel_draw import draw_wheel
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
 from .vissekop import draw_vissekops
@@ -1070,13 +1071,25 @@ def render_tiles(
         # facing -x, dy applied as-is on top of the physics y
         # (docs/file-formats.md 2.6.2 c [V]).  The origin itself is this
         # engine's chosen mapping -- see pose_origin.
-        pixels = pose.pixels
-        if state.player.facing < 0:
-            pixels = anim_clip.mirrored(pixels)
-        sx, sy = pose_top_left(state.player, pose)
-        sx -= cam_x
-        sy -= cam_y
-        blit_hero(pixels.indices, pixels.width, pixels.height, sx, sy)
+        wheel_open = tag == PLAYER_WHEEL_ANIM  # S0-18 (§2.43.e): keyframe order, body last
+
+        def draw_body() -> None:
+            pixels = pose.pixels
+            if state.player.facing < 0:
+                pixels = anim_clip.mirrored(pixels)
+            sx, sy = pose_top_left(state.player, pose)
+            slot = pose.palette_slot if wheel_open else None  # the body's own chunk's slot
+            blit_hero(
+                pixels.indices,
+                pixels.width,
+                pixels.height,
+                sx - cam_x,
+                sy - cam_y,
+                sprite_palette if slot is None else palettes(slot),
+            )
+
+        if not wheel_open:
+            draw_body()
         # FL94 (§2.46.e): the pose's other slot-0 layers (CLI3's blink), always drawn, each
         # through its own chunk's palette slot, on top of the body.  Draw order is [H].
         # §2.28.c: the worn helmet is the pose's slot-1 layer, on top of the body.
@@ -1095,6 +1108,8 @@ def render_tiles(
                 sy - cam_y,
                 palettes(layer.palette_slot),
             )
+        if wheel_open:
+            draw_body()
     elif (sprite := level.player_sprite) is not None:
         # The clip table has no pose for the chosen tag (a world whose MAIN.WLD
         # lacks the clip): reuse the standing sprite rather than inventing art.
@@ -1135,6 +1150,7 @@ def render_tiles(
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:
         level.hud.draw(fb, state, sprite_palette)
+    draw_wheel(fb, level, state, palettes, sprite_palette, cam_x, cam_y)  # S0-18: depth 249
     apply_exit_fade(fb, state)  # [H] S0-02: the dissolve out of an Exit (§2.38.b)
     apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
 
