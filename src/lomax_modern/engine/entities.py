@@ -405,6 +405,9 @@ class Player:
     #: clear) and the clip's 1/256-pose position (rate 64, 14 poses = 3584).
     push_shown: bool = False
     push_phase: int = 0
+    #: FL102 (§2.47.d): index into ``falling_trees`` of the sticky pushed object (the pointer
+    #: ``0x59F1FC``); -1 = clear.
+    push_tree: int = -1
     air_clip_tag: str = ""  # the air clip set last tick (actor+0x08's role in the air branch)
     air_frame: int = 0  # its pose index
     air_phase: int = 0  # its 1/256-pose position (rate 64/68 while it runs)
