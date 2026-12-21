@@ -1,6 +1,12 @@
 # 53. Milestone — "Section 0 fully finished"
 
-> **Status: proposed — planning only (card t_6160fe88, 2026-12-14).** Written
+> **Status (S0-14, 2026-12-21): the chain S0-01 … S0-20 is built and merged; the
+> verification slice is done and the milestone waits for the maintainer's hand-play.**
+> What the scripts proved and what they did not is [§13](#13-verification-s0-14);
+> the checklist is [`../section-0-playtest.md`](../section-0-playtest.md). No release,
+> tag or version bump was made. The rest of this page is the plan as written.
+>
+> **Original status: proposed — planning only (card t_6160fe88, 2026-12-14).** Written
 > against `main` = `8992b41` (0.5.0 plus FIX-S). No code. The maintainer asked
 > for "the continuation on the next levels; the next milestone will be a fully
 > finished section" and delegated the scoping. Grades as in
@@ -31,6 +37,7 @@
 10. [Pacing per weekly-limit window](#10-pacing-per-weekly-limit-window)
 11. [Risks](#11-risks)
 12. [Maintainer decisions and their defaults](#12-maintainer-decisions-and-their-defaults)
+13. [Verification (S0-14)](#13-verification-s0-14)
 
 ---
 
@@ -348,3 +355,60 @@ Asked once, on card t_6160fe88; work proceeds on the defaults below.
 | Q6 | Playtest cadence | One hand-play report per merged slice that the table in §9 marks playable |
 | Q7 | Lives and coins between sub-levels | Carry as the original does (§2.38 decides the details), reset on game over |
 | Q8 | Release | None until S0-14 is merged; the maintainer decides |
+
+## 13. Verification (S0-14)
+
+Run 2026-12-21 on `main` after PR #242 (S0-20), in the 1-CPU sandbox, against the maintainer's
+install, read-only. Nothing was observed in a running `LOMAX.EXE`; the maintainer's hand-play
+([`../section-0-playtest.md`](../section-0-playtest.md)) is the real proof. No release, tag or
+version bump.
+
+**What was run.** `compileall` ok; `pytest -m "not realgame"`: 3788 passed, 1 skipped (tkinter
+absent); `pytest -m realgame` (Xvfb, dummy audio): 169 passed, including the seven new tests of
+`tests/integration/test_section0_verify_real.py`; `slice --section 0 --sublevel {0,1,2} --ticks 900
+--skip-entry` ran to 900 ticks (exit 0) on all three. Two mutations of the new tests were caught
+(Up not held at the lift → chain test fails; `missing == 1` → census test fails).
+
+**Scripted witness.** `solve` (FL16/FL21, enemies on, 120 s limit) found **no route** on 0.0 (furthest
+grounded x 1444 of 3168 px), on 0.1 (furthest x 889 of 6352 px) and on 0.2 (no `Exit` placement; the
+level ends with the `Finish` lift, which the solver does not know). That is the roadmap 50 §5.2
+prediction. So **no input script walks any sub-level from `Start` to its end**; the chain test
+teleports the hero into each `Exit` zone and under the lift.
+
+**Frame time** (`scripts/bench_play.py`, 900 ticks, no pacing or audio, dummy SDL video, 1 CPU,
+ms per frame, mean / p99 / worst of the whole frame; the engine tick alone is 0.23–0.29 mean):
+
+| Level | mean | p99 | worst | fps equivalent |
+|---|---:|---:|---:|---:|
+| 0.0 | 5.62 | 8.82 | 9.99 | 177.9 |
+| 0.1 | 5.90 | 8.81 | 11.84 | 169.6 |
+| 0.2 | 5.78 | 8.14 | 10.68 | 173.0 |
+
+All three are far inside the 16.7 ms budget of 60 Hz on this machine; the maintainer's machine is
+not measured here.
+
+**Smoke detail.** The default script (walk right, jump every 45 ticks) is not a player: in 900
+ticks it ended 0.0 with 1 life left, 0.1 with 0 lives and no game over reported, and 0.2 with
+3 lives. The run is clean (no exception, 900 ticks, a frame produced), nothing more.
+
+| # | Item | Status | Evidence / what is left |
+|---|---|---|---|
+| A1\* | `play` 0.0 → 0.1 → 0.2 with the walk-in | **proven by test for the glue only**; not proven for playing through | `test_exit_chain_0_0_to_0_2`, `test_the_section_chain_by_teleport_ends_in_the_section_end` (hero teleported into each Exit zone); maintainer check |
+| A2 | Lives, coins, helmets, weapon carry; death rebuilds one level | not proven for a played run | carry-over unit and realgame tests (`test_sequence_real`); maintainer check |
+| A3\* | No placement missing in 0.1/0.2 | **proven by test** | `test_census_has_no_missing_placement[0.0/0.1/0.2]`, `test_census_counts_and_classes` |
+| A4 | Mega platform | not proven by script | per-family tests (`test_platform_real`); maintainer check |
+| A5 | Loose, falling, seesaw trees | not proven by script | `test_trees_real`, `test_seesaw_real`; maintainer check |
+| A6 | Vissekop, water | not proven by script | `test_water_real`, `test_vissekop_real`; maintainer check |
+| A7 | Ballon, Foreground, Parallax | not proven by script | `test_ballon_real`, `test_parallax_real`; no retail frame compared; maintainer check |
+| A8\* | `Finish` lift launches, banner kind 4, section end | **proven by test with the hero teleported under the lift**; the walk to it is not proven; the end dialog is not exercised by a test here | `test_finish_real`, the chain test; maintainer check |
+| A9 | Cue per level, no restart 0.1 → 0.2 | not proven in a running game | `test_music_levels`, `test_finish` (unit); maintainer check |
+| A10\* | All layers through their own palette slot | **proven by test** (existing; S0-14 re-ran them, did not re-audit them) | `test_census_real` (pose 0, own slot, per placement), the per-family synthetic tests |
+| A11\* | 0.0 at 320 byte-identical to 0.5.0, except where the original differs | **not re-measured by S0-14**; the full realgame suite (goldens included) passes | S0-13 called out the one intended change (the beanstalk strips); maintainer check |
+| A12\* | 900 ticks per level, exit clean, frame time per level | **proven by test and measurement** | the smoke tests, the three `slice` runs, the table above |
+| A13\* | Wheel opens, steps, closes, drawn at 320 and wide | **proven by test for behaviour**; look is a maintainer check | `test_wheel_real` and the wheel unit tests |
+| A14\* | 0.2's `p1` = 3 pot gives selection 4, count 5, sound, HUD | **proven by test** for the item and the count; the sound is requested, not heard | `test_weapon_pot_real`; maintainer check |
+| A15\* | Selection 4 behaves as §2.45 | **proven by test** on the engine's reading of §2.45; §2.45's `[H]` items stay open | `test_bubble_real`; maintainer check |
+| A16 | Counts and selection persist over death, `Exit`, game over | partly: death/respawn and `Exit` by test; game over starts clean by construction, not tested end to end | unit tests; maintainer check |
+| A17\* | Weapon clips draw all layers through their own slot | **proven by test** (existing; re-run, not re-audited by S0-14) | the synthetic asymmetric tests of S0-18…S0-20 |
+
+\* starred in §6 as provable by test where cheap.

@@ -18,6 +18,27 @@ only and ends with an "End of demo" screen.
 The demo has its limits: it is the first level only. The original's other
 levels, the map screen and saving are not part of it.
 
+## What plays on the main branch
+
+The released 0.5.0 above is the first level only. The main branch, after 0.5.0,
+plays all of **section 0** of the original, which is three sub-levels, in order:
+
+- **0.0**, **0.1** and **0.2**. `Exit` at the end of 0.0 and 0.1 hands over to the next
+  sub-level (the hero walks in; lives, coins, helmets and weapon counts carry over).
+- Every object placed in the three sub-levels is modelled: platforms, loose, falling and
+  seesaw trees, the water and the fish platforms, the balloon, signs and the foreground
+  strips, besides those of the first level. A realgame test counts each placement and
+  finds none missing.
+- The weapon wheel (`Tab`) and the one weapon section 0 can give (selection 4, from the
+  pot in 0.2, five charges, used with `Q`) work.
+- The lift at the end of 0.2 ends the section; the "End of demo" dialog follows.
+- Not there: the map screen, any section after 0, saving.
+
+Scripted runs show that each sub-level loads and runs, and that the chain
+0.0 → 0.1 → 0.2 → lift works when the hero is placed at each stage. Nobody has yet
+played a sub-level through against the original: the checklist is
+[`docs/section-0-playtest.md`](docs/section-0-playtest.md).
+
 ## What you need
 
 - **Your own copy of the original game**, as an install folder that contains

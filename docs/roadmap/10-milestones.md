@@ -31,7 +31,10 @@ level. Companion documents: [`00-research-plan.md`](00-research-plan.md),
 > object as in the original): see
 > [`53-section-0-milestone.md`](53-section-0-milestone.md) (acceptance list,
 > object inventory incl. the weapon select screen and the one weapon section 0
-> uses, card chain S0-01 … S0-20, pacing). The first-level plan is
+> uses, card chain S0-01 … S0-20, pacing). **Status 2026-12-21 (S0-14):** the chain is
+> built and merged; scripted verification is done and the milestone waits for the
+> maintainer's hand-play ([`53` §13](53-section-0-milestone.md#13-verification-s0-14),
+> [`../section-0-playtest.md`](../section-0-playtest.md)); nothing is released. The first-level plan is
 > [`47-first-level-plan.md`](47-first-level-plan.md) (done, shipped as 0.5.0);
 > the whole-world estimate is [`50-first-world-estimate.md`](50-first-world-estimate.md).
 

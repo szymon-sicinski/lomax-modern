@@ -5377,7 +5377,7 @@ and reset it to −1.
 | `Lorock` leaves (`lorock.py`) | `0x1B` `LOROKZIP` (rate 300) | `0x433D77` (`0x433D47`–`0x433DAA`, §2.18.d) | self | [V] |
 | `Revive` first touch (`state.py`) | `0x21` `OK` | `0x4278AF` (`0x427837`–`0x4278AF`) | self | [V] |
 | `Exit` / level complete (`state.py`) | none | no request in the `Exit` handler `0x427670`–`0x42775F` [V by scan]. `FANFARE` is the helmet pickup and `YIPPEE` the freed lemming, not level-end sounds. No effect; the jingles are separate (Q68 correction, §2.34.f): `LEVELEND` at banner kind 4 — the `Finish` lift only (§2.38.e); the engine requested it at the `Exit` until S0-02 (wrong: the `Exit` plays no jingle, §2.38.g, builder list item 7), `WORLDEND` at kind 6 (not modelled) | — | [V] |
-| Weapon wheel open / close / cycle (not modelled) | `0x17` `ICONIN` / `0x18` `ICONOUT` / `0x41` `ICONSLCT` | `0x430C4A` / `0x430D05` / `0x430E07` (§2.14.f) | E = the wheel / 0 / 0 | [V] |
+| Weapon wheel open / close / cycle (built by S0-18, §2.48) | `0x17` `ICONIN` / `0x18` `ICONOUT` / `0x41` `ICONSLCT` | `0x430C4A` / `0x430D05` / `0x430E07` (§2.14.f) | E = the wheel / 0 / 0 | [V] |
 | Run steps | **none** | `GRSTEP02` (`0x10`), `SNDSTEP1` (`0x29`) and `WOODSTP2` (`0x38`) are never requested; `SNDSTEP2` (`0x2A`) only by the handler `0x41F700`. The hero has no footstep sound [V by scan of all 132 call sites] | — | [V] |
 
 Other hero sounds the engine does not model yet [V call sites; triggers by clip tag]: `DIZZ` `0x07` lock 60 at pose 3 (`0x411E30`), `BRAK` skid `0x34`
@@ -9767,3 +9767,14 @@ out_c = (src_c * 138 + dst_c * 117) / 255        # 138 = 0x8A (+0xE8), 117 = 255
 #### §2.47.g What stays open (Q102)
 
 (a) **B was not observed in the original**: record the original (`Lomax+`), standing on the long log of 0.2 (or any 45° run), Left + Jump held (moving jump uphill), and the same from the flat foot at a run, 10 s each. (b) The inputs of `video_bd1b…` are unknown; a recording with the input keys visible would pin the exact case. (c) The alpha 138 vs 144 fit is within noise; a flat-colour water screenshot would give the integer. (d) `0x46AA48` (`TEXTUREMAPBLEND` COPY vs MODULATE) was not traced; with COPY the vertex alpha would not apply and the 54 % would come from the texture alpha — the screenshot says translucent, so the MODULATE path (or texel alpha) is what ran. (e) The object `+0x4C` of the trees (§2.47.d). (f) The pot burst draw order (§2.47.e item 4).
+
+### 2.48 Corrections after the section-0 chain was built (2026-12-21, S0-14)
+
+No new format claim. Statements written while a part of the chain was still a plan, now stale:
+
+- **§2.21.e / §2.43.l** ("Weapon wheel open / close / cycle (not modelled)"): built by S0-18 (`engine/wheel.py`, `engine/wheel_draw.py`); sounds `0x17`/`0x18`/`0x41` are requested.
+- **§2.44.l** ("What the engine has and lacks"): describes the engine before S0-19; the "Built (S0-19)" paragraph under it is current (weapon icon, pickup, count, persistence tests).
+- **§2.45.k** (the same table for the bubble): describes the engine before S0-20, which built selection 4 (`engine/bubble.py`, `engine/bui1.py`).
+- **Roadmap 53 §3** ("not modelled yet", 37 placements in 9 names): the plan-time inventory. As built, the census of 0.0/0.1/0.2 has `missing` = 0 (`first-world-census.csv`; `tests/integration/test_census_real.py` and `test_section0_verify_real.py`).
+- **Census `engine_status` rows of section 0** (`Exit`, `Music`, 0.2 `Pots`): the notes "sub-level advance NOT wired" and "transitions between levels not exercised" were stale since S0-02; corrected in the CSV. `tested` means the engine's own tests exercise the object, not that it was compared with a running original.
+- **What "verified" means for section 0**: every claim in §2.38–§2.47 is by reading `LOMAX.EXE` and/or emulation of its handlers; nothing was observed in a running game. The scripted runs of S0-14 prove loading, 900-tick smoke, `missing` = 0 and the Exit → Exit → `Finish` chain with the hero teleported; they prove no level can be won by an input script (the solver finds no route on 0.0 or 0.1 within its limits, 0.2 has no `Exit`).
