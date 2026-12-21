@@ -135,9 +135,17 @@ class RecordingFB:
 
     def __init__(self) -> None:
         self.calls: list[tuple] = []
+        self.alphas: list[int | None] = []  # parallel to ``calls``
 
     def blit_sprite(self, indices, width, height, palette, x, y, **_kw) -> None:
         self.calls.append((x, y, width, height, palette, tuple(indices)))
+        self.alphas.append(None)
+
+    def blit_sprite_alpha(
+        self, indices, width, height, palette, x, y, alpha, **_kw
+    ) -> None:
+        self.calls.append((x, y, width, height, palette, tuple(indices)))
+        self.alphas.append(alpha)
 
 
 def slot_palette(slot):

@@ -17,7 +17,6 @@ from lomax_modern.engine.water import (
     draw_water_back,
     draw_water_children,
     draw_water_front,
-    stipple,
 )
 from tests.fixtures.water import SURFACE as S
 from tests.fixtures.water import (
@@ -72,10 +71,10 @@ def test_back_layers_wav1_and_back(
     p = (ticks >> 2) % 12
     cols = columns(view_w)
     want = _expected_wave(
-        art["WAV1"], p, -(sx & 63), cols, lambda lay: S - CAM_Y + lay.dy
+        art["BACK"], 0, -(back_scroll(sx) & 63), cols, lambda lay: S - CAM_Y + 6
     )
     want += _expected_wave(
-        art["BACK"], 0, -(back_scroll(sx) & 63), cols, lambda lay: S - CAM_Y + 6
+        art["WAV1"], p, -(sx & 63), cols, lambda lay: S - CAM_Y + lay.dy
     )
     assert _head(fb.calls) == want
     assert cols == (6 if view_w == 320 else 9)  # never a fixed 320
@@ -89,10 +88,10 @@ def test_front_layers_wav2_and_wav3(tmp_path: Path, view_w: int, sx: int) -> Non
     fb = RecordingFB()
     draw_water_front(fb, state, slot_palette, sx, CAM_Y)
     cols = columns(view_w)
-    want = _expected_wave(
+    want = _expected_wave(art["WAV3"], 0, -(sx & 63), cols, lambda lay: S - CAM_Y + 6)
+    want += _expected_wave(
         art["WAV2"], 7, -(sx & 63), cols, lambda lay: S - CAM_Y + lay.dy
     )
-    want += _expected_wave(art["WAV3"], 0, -(sx & 63), cols, lambda lay: S - CAM_Y + 6)
     assert _head(fb.calls) == want
 
 
@@ -109,15 +108,17 @@ def test_every_pose_layer_goes_through_its_own_slot(tmp_path: Path) -> None:
     assert {c[4] for c in fb.calls if c[3] == 3 and c[2] == 4} == {("slot", 5)}
 
 
-def test_wav3_is_stippled_and_the_other_layers_are_not(tmp_path: Path) -> None:
+def test_wav3_is_the_alpha_layer_and_the_other_layers_are_plain(tmp_path: Path) -> None:
     state = _state(tmp_path, 0)
     fb = RecordingFB()
     draw_water_front(fb, state, slot_palette, 0, CAM_Y)
     wav3 = [c for c in fb.calls if c[3] == 3 and c[2] == 4]
-    assert wav3 and all(c[5] == stipple((7,) * 12, 4) for c in wav3)
-    kept = {(i % 4, i // 4) for i, v in enumerate(wav3[0][5]) if v}
-    assert kept and all((x + y) & 1 for x, y in kept)
-    assert all(set(c[5]) in ({3}, {4}) for c in fb.calls if c[3] == 2)  # WAV2 untouched
+    assert wav3 and all(c[5] == (7,) * 12 for c in wav3)  # no stipple
+    assert [a for c, a in zip(fb.calls, fb.alphas) if c in wav3] == [138] * len(wav3)
+    assert all(set(c[5]) in ({3}, {4}) for c in fb.calls if c[3] == 2)
+    assert [a for c, a in zip(fb.calls, fb.alphas) if c[3] == 2] == [None] * (
+        len(fb.calls) - len(wav3)
+    )
 
 
 def test_no_art_draws_nothing(tmp_path: Path) -> None:
