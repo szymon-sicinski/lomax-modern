@@ -46,6 +46,7 @@ from .engine.entities import Input
 #: data); letters are their ASCII values and the arrows are the scancode
 #: ``| 0x40000000`` encoding.  Pinned here as plain ints so the mapping stays
 #: free of any SDL import.
+SDLK_TAB = 0x09  # 9; the weapon wheel (S0-18, §2.43.n B1)
 SDLK_SPACE = 0x20  # 32
 SDLK_a = 0x61  # 97
 SDLK_d = 0x64  # 100
@@ -68,6 +69,7 @@ SDL_SCANCODE_D = 7
 SDL_SCANCODE_E = 8
 SDL_SCANCODE_Q = 20
 SDL_SCANCODE_S = 22
+SDL_SCANCODE_TAB = 43
 SDL_SCANCODE_W = 26
 
 
@@ -86,6 +88,7 @@ __all__ = [
     "SDLK_RCTRL",
     "SDLK_RIGHT",
     "SDLK_SPACE",
+    "SDLK_TAB",
     "SDLK_UP",
     "SDLK_a",
     "SDLK_d",
@@ -98,6 +101,7 @@ __all__ = [
     "SDL_SCANCODE_E",
     "SDL_SCANCODE_Q",
     "SDL_SCANCODE_S",
+    "SDL_SCANCODE_TAB",
     "SDL_SCANCODE_W",
     "controls_hint",
     "keymap_for",
@@ -123,9 +127,11 @@ class Keymap:
     run: frozenset[int] = field(default_factory=frozenset)
     throw: frozenset[int] = field(default_factory=frozenset)
     spare: frozenset[int] = field(default_factory=frozenset)
+    #: The original's ``Select`` (0x0100, §2.43): the weapon wheel; Tab in both layouts.
+    select: frozenset[int] = field(default_factory=frozenset)
 
     def __post_init__(self) -> None:
-        for name in ("left", "right", "jump", "down", "up", "run", "throw", "spare"):
+        for name in ("left", "right", "jump", "down", "up", "run", "throw", "spare", "select"):
             binding = getattr(self, name)
             if not isinstance(binding, frozenset):
                 object.__setattr__(self, name, frozenset(binding))
@@ -147,6 +153,7 @@ class Keymap:
             run=(SDLK_RCTRL,),
             throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
             spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
+            select=(SDLK_TAB, scancode_key(SDL_SCANCODE_TAB)),
         )
 
     @classmethod
@@ -161,6 +168,7 @@ class Keymap:
             run=(SDLK_RCTRL,),
             throw=(SDLK_e, scancode_key(SDL_SCANCODE_E)),
             spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
+            select=(SDLK_TAB, scancode_key(SDL_SCANCODE_TAB)),
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -185,6 +193,7 @@ class Keymap:
             run=bool(self.run & held_keys),
             throw=bool(self.throw & held_keys) or bool(self.throw & pressed_keys),
             spare=bool(self.spare & held_keys) or bool(self.spare & pressed_keys),
+            select=bool(self.select & held_keys) or bool(self.select & pressed_keys),
         )
 
 
@@ -208,11 +217,11 @@ def controls_hint(keys: str) -> str:
     if keymap_for(keys) is ORIGINAL_KEYMAP:
         return (
             "controls (original layout): arrows move, W jump (again in air = SPIN), "
-            "E throw helmet, S drop spare helmet, Right Ctrl run, Down duck, Up climb rope, "
+            "E throw helmet, S drop spare helmet, Tab weapon wheel, Right Ctrl run, Down duck, Up climb rope, "
             "F11 fullscreen, Esc quit"
         )
     return (
         "controls: arrows/AD move, Space jump (again in air = SPIN), E throw helmet, "
-        "S drop spare helmet, Right Ctrl run, Down duck, Up/W climb rope, "
+        "S drop spare helmet, Tab weapon wheel, Right Ctrl run, Down duck, Up/W climb rope, "
         "F11 fullscreen, Esc quit"
     )

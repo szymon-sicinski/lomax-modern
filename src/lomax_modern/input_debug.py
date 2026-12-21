@@ -16,7 +16,7 @@ from .sdl_window import SDL_KEYDOWN, SDL_KEYUP
 
 __all__ = ["InputDebugger", "throw_gate_reason"]
 
-_AXES = ("left", "right", "jump", "down", "up", "run", "throw")
+_AXES = ("left", "right", "jump", "down", "up", "run", "throw", "select")
 #: A longer gap between two ``before_tick`` calls is reported.
 _SLOW_POLL_MS = 40
 

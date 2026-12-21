@@ -139,6 +139,7 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Throw helmet | `E` — needs a worn helmet (in L1 from a `Pots` pot) |
 | Run | Right Ctrl |
 | Duck | ↓ |
+| Weapon wheel | `Tab` — opens the weapon-select ring on the ground (the game freezes); Left/Right turn it, `Tab` again closes; Space stays jump |
 | Drop the spare helmet | `S` — needs a spare (a second helmet picked up while one is worn); it falls from the middle of the HUD frame and you take it again by touching it |
 | Climb rope | ↑ or `W` |
 | Fullscreen | `F11` (or start with `play --fullscreen`) |
@@ -411,7 +412,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet, `Tab` for the weapon wheel; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |

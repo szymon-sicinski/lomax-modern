@@ -9000,18 +9000,18 @@ Hero at (1000, 500), selection 1, created in tick T (all values from the **real 
 
 | Part | Engine today | S0-15 spec |
 |---|---|---|
-| Selection and counts | `GameState.weapon_select` (default 1), `weapon_counts` (6), carried across sub-levels (`sequence.py`), snapshot/restore | the same global; the wheel steps it (Left +1, Right −1, wrap) |
-| HUD weapon icon + count | `engine/hud.py`: `Icons` clip by `weapon_select`, digits, "dimmed" at count 0 | follows the selection the tick it changes (the HUD runs while open) |
-| `Select` key (`0x0100`) | **none** (`input.py` `Keymap` has no select; Space is bound to *jump* — the original's jump is `W`, Space is its `Select`, §2.28.b) | needs an `Input.select` level + a new-press edge **computed from the true previous state** (§2.43.f) and a **key-binding decision** (§2.43.n 1) |
+| Selection and counts | `GameState.weapon_select` (default 1), `weapon_counts` (6), carried across sub-levels (`sequence.py`), snapshot/restore — **built by S0-18** | the same global; the wheel steps it (Left +1, Right −1, wrap) |
+| HUD weapon icon + count | `engine/hud.py`: `Icons` clip by `weapon_select`, digits, "dimmed" at count 0 — **built by S0-18** | follows the selection the tick it changes (the HUD runs while open) |
+| `Select` key (`0x0100`) | **none** (`input.py` `Keymap` has no select; Space is bound to *jump* — the original's jump is `W`, Space is its `Select`, §2.28.b) — **built by S0-18** | needs an `Input.select` level + a new-press edge **computed from the true previous state** (§2.43.f) and a **key-binding decision** (§2.43.n 1) |
 | Weapon key (`0x0080`) | none | out of scope here (§2.14.f); swallowed while open |
-| Opening test | none | §2.43.b |
-| The ring entity (radius, angle, turn, close, release) | none | §2.43.c–d |
-| The six icon clips drawn in a ring, front opaque / rest blend | none (`Icons` clips are loaded for the HUD only) | §2.43.e |
-| `WAHL` pose while open | the hero clip `WAHL` exists; flattened **per step** (level.py), not per pose (30 poses, 3-layer poses missing) | per `0x80`-closed run, all layers, palette slot 0 (§2.43.e) |
-| Freeze of entities, hero, camera while open | none | §2.43.g: only the HUD and the wheel update |
-| Sounds `0x17` / `0x41` / `0x18` | in `SOUND_TABLE` (`ICONIN`, `ICONSLCT`, `ICONOUT`); never requested | §2.43.h, through `emit_sound(id, 0, …)` |
-| Blend `0xA0` | the `Water`'s stipple (`engine/water.py`) and the HUD's dimmed icon exist | the same stipple for the five non-front icons; alpha path behind the existing flag (Q94 a) |
-| Camera hold | `CameraRig` follows every tick | not advanced while the wheel is open |
+| Opening test | none — **built by S0-18** | §2.43.b |
+| The ring entity (radius, angle, turn, close, release) | none — **built by S0-18** | §2.43.c–d |
+| The six icon clips drawn in a ring, front opaque / rest blend | none (`Icons` clips are loaded for the HUD only) — **built by S0-18** | §2.43.e |
+| `WAHL` pose while open | the hero clip `WAHL` exists; flattened **per step** (level.py), not per pose (30 poses, 3-layer poses missing) — **built by S0-18** | per `0x80`-closed run, all layers, palette slot 0 (§2.43.e) |
+| Freeze of entities, hero, camera while open | none — **built by S0-18** | §2.43.g: only the HUD and the wheel update |
+| Sounds `0x17` / `0x41` / `0x18` | in `SOUND_TABLE` (`ICONIN`, `ICONSLCT`, `ICONOUT`); never requested — **built by S0-18** | §2.43.h, through `emit_sound(id, 0, …)` |
+| Blend `0xA0` | the `Water`'s stipple (`engine/water.py`) and the HUD's dimmed icon exist — **built by S0-18** | the same stipple for the five non-front icons; alpha path behind the existing flag (Q94 a) |
+| Camera hold | `CameraRig` follows every tick — **built by S0-18** | not advanced while the wheel is open |
 
 #### §2.43.n Builder list (one card, S0-18)
 
@@ -9025,6 +9025,8 @@ B6. **Selection**: Left → `(s + 1) % 6`, Right → `(s − 1) % 6`, immediatel
 B7. **Sounds**: `0x17` in the creation tick, `0x41` per accepted step, `0x18` per accepted close; none otherwise. World-kind-5 music pause is out of scope (no kind-5 section in the milestone; note it in the code).
 B8. **Golden images** with the wheel open at T, T+15, T+30, T+31… (numbers of §2.43.j) at 320 and 426 (identical ring offsets); the world frozen under it (a regression test: an enemy's position is unchanged over a 60-tick open/close).
 B9. **Not in S0-18**: the weapon key (`0x0080`) and the six weapons' use (§2.14.f), the pot's weapon pickup (p1 = 3, **which grants selection 4 `BUI1`, not the glide**: §2.44), world-kind-5 music.
+
+S0-18 defaults chosen where the spec says [H]: rope / water / dying / hurt states refuse the opening (Q96 b); a `Select` press in the very tick the radius reaches 0 (T+1 or a close at radius 2) releases the ring and the hero's same-tick test reopens it (the press word is not consumed, as read in §2.43.b); the wheel needs the executable's sine table (no table, no wheel); the world-kind-5 music pause is not done; the app pause is `GameState.paused` (the engine has none of its own); the `WAHL` body is painted last (keyframe order).
 
 #### §2.43.o What stays open (Q96)
 

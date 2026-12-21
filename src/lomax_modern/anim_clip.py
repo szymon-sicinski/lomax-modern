@@ -144,6 +144,9 @@ class BodyPose:
     dx: int
     dy: int
     pixels: AnimPixels
+    #: The layer's own chunk's palette slot, set by :func:`resolve_run_poses` only (``None`` =
+    #: the caller's hero palette); the weapon wheel's ``WAHL`` body draws through it (S0-18).
+    palette_slot: int | None = None
 
 
 @dataclass(frozen=True)
@@ -491,7 +494,12 @@ def resolve_run_poses(
         if not slot0:
             return ()
         body_kf, (_chunk, sub, pixels) = max(slot0, key=lambda d: _content_area(d[1][2]))
-        body = BodyPose(body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels)
+        body_slot = _chunk.flags & 0x7FFF
+        if body_slot >= art.PALETTE_SLOT_COUNT:
+            body_slot = art.SPRITE_PALETTE_SLOT
+        body = BodyPose(
+            body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels, body_slot
+        )
         extras: list[OverlayLayer] = []
         for kf, (chunk, esub, epixels) in slot0:
             if kf is body_kf:

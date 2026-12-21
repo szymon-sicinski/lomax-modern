@@ -196,6 +196,7 @@ from .level import (
     PLAYER_THROW_DUCK_ANIM,
     PLAYER_TUMB_ANIM,
     PLAYER_WALK_ANIM,
+    PLAYER_WHEEL_ANIM,
     Level,
 )
 from .lorock import (
@@ -273,6 +274,13 @@ from .trees import (
 )
 from .vissekop import capture_vissekops, new_vissekops, restore_vissekops
 from .water import capture_water, new_water, restore_water, step_water
+from .wheel import (
+    HERO_CLIP_POSES,
+    HERO_CLIP_RATE,
+    SND_OPEN,
+    Wheel,
+    extend_sine,
+)
 
 #: ``emit(id, lock)``: how ``step_player`` requests a hero sound (``GameState.emit_sound``).
 EmitSound = Callable[[int, int], None]
@@ -488,6 +496,7 @@ def select_clip(player: Player) -> tuple[str, int]:
 
     Rules (``docs/file-formats.md`` §2.6.2 a; Q38 is answered [V]):
 
+    * the weapon wheel open (:attr:`Player.wheel_shown`) → ``WAHL`` (S0-18, §2.43.b row 2);
     * throw active (:attr:`Player.throw_active`) → ``THR1``/``THR2``/``THR3`` (FL15c);
     * held by a rope (:attr:`Player.on_rope`) → ``CLIM``/``CLI2``/``CLI3``/``CLI4``
       chosen by :func:`lomax_modern.engine.rope.step_hero_on_rope` (FL17; a throw on a
@@ -516,6 +525,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     Facing is not part of the choice (the sign of ``vx`` only sets
     ``player.facing``).
     """
+    if player.wheel_shown:  # WAHL while the weapon wheel is open (S0-18, §2.43.b row 2)
+        return PLAYER_WHEEL_ANIM, (player.wheel_phase >> 8) % HERO_CLIP_POSES
     if player.hurt_clip:  # OUCH / OHNO (FL15, §2.13.g): the hurt clip outranks the rest
         if player.hurt_clip == "OUCH":  # one-shot (§2.27.a): holds the last of 3 poses
             return player.hurt_clip, min(player.hurt_phase >> 8, 2)
@@ -1499,6 +1510,16 @@ class GameState:
     #: S0-10: the ``Finish`` lift's section end (§2.38.e): ``complete`` with no sub-level swap,
     #: even when the table has a next sub-level.
     section_end: bool = False
+    #: S0-18 (§2.43): the weapon wheel while it exists (``None`` = closed) and the **true**
+    #: previous raw ``Select`` level, so a held key never re-triggers (§2.43.f).  In
+    #: :class:`Snapshot` (an open wheel is game state).
+    wheel: Wheel | None = None
+    prev_select_raw: bool = False
+    #: The original's application pause ``0x52C5F8`` (§2.43.d 2).  The engine has no pause of
+    #: its own (a paused caller just stops ticking); this lets a caller or test freeze the
+    #: wheel's radius, angle and animation and refuse an opening.  Session setting, not in
+    #: :class:`Snapshot`.
+    paused: bool = False
 
     def __post_init__(self) -> None:
         if self.requested_view_w == 0:
@@ -1510,7 +1531,15 @@ class GameState:
 
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
+        raw = inp  # the wheel reads the raw words; the hero never sees them while it is open
+        select_new = raw.select and not self.prev_select_raw  # §2.43.f: from the TRUE previous
+        self.prev_select_raw = raw.select
         if not self.game_over:
+            if self.wheel is not None:
+                self._update_wheel(raw, select_new)  # entity phase: before the hero (§2.43.d)
+                if self.wheel is not None:
+                    self._frozen_tick()  # §2.43.g: only the wheel, the HUD and the hero's clip
+                    return
             self.spin_seen_by_targets = self.player.spin_active
             self.tumb_seen_by_targets = self.player.tumb_active
             self.player.edge_started = False
@@ -1540,6 +1569,10 @@ class GameState:
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
+            if self._wheel_opens(inp, select_new):
+                self._open_wheel()  # §2.43.b: the hero's tick creates it and ends at the tail
+                self._finish_frozen_tick()
+                return
             was_hurt = self.hurt_timer != 0 and self.death_timer == 0
             free = False  # set by the branch that runs step_player (not rope/hurt/dying)
             if self.entry is not None and self.entry.frozen:
@@ -1600,6 +1633,78 @@ class GameState:
         step_finish_end(self)  # S0-10: after the Exit's counter; the Finish has its own
         self._tick_sound_locks()
         track_spin_chain(self)
+        self.tick_count += 1
+
+    # -- the weapon wheel (S0-18, §2.43) ----------------------------------------------
+
+    def _wheel_sine(self):
+        return self.level.wheel_sine or self.level.sine_table
+
+    def _wheel_locked(self) -> bool:
+        """``0x52C52C`` (§2.43.d): the exit run, the walk-in, the entry freeze, the lift."""
+        entry = self.entry
+        return (
+            self.exit_run is not None
+            or finish_launched(self)
+            or (entry is not None and (entry.frozen or entry.walk_in or entry.holding))
+        )
+
+    def _wheel_opens(self, inp: Input, select_new: bool) -> bool:
+        """§2.43.b / B2: ``Select`` newly pressed on the ground, no run / look key, not locked."""
+        player = self.player
+        return (
+            select_new
+            and self.wheel is None
+            and self._wheel_sine() is not None  # the table comes from LOMAX.EXE; none = no wheel
+            and not self.paused
+            and not self._wheel_locked()
+            and player.on_ground  # state bit 0x1 clear
+            and not player.on_rope  # [H] rope states carry bit 0x1 (Q96 b)
+            and not player.in_water
+            and self.death_timer == 0
+            and self.hurt_timer == 0
+            and not (inp.run or inp.up or inp.down)  # held mask 0x000F
+        )
+
+    def _open_wheel(self) -> None:
+        """``0x430BA0``: sound ``ICONIN``, the ring at the hero's centre, hero clip ``WAHL``."""
+        x, y = _feet(self.player)
+        sine = self._wheel_sine()
+        assert sine is not None
+        self.wheel = Wheel.create(x, y, self.weapon_select, sine)
+        self.player.wheel_shown = True
+        self.player.wheel_phase = 0
+        self.emit_sound(SND_OPEN, 0)
+        # [H] §2.43.i: the original also pauses the CD music in a world-kind-5 section; none of the
+        # Section 0 levels is kind 5, so nothing is done here.
+
+    def _update_wheel(self, raw: Input, select_new: bool) -> None:
+        wheel = self.wheel
+        assert wheel is not None
+        for kind, value in wheel.update(
+            raw.left,
+            raw.right,
+            select_new,
+            self._wheel_locked(),
+            self.paused,
+            self.weapon_select,
+        ):
+            if kind == "sound":
+                self.emit_sound(value, 0)
+            elif kind == "select":
+                self.weapon_select = value  # immediately; the counts are never consulted
+            else:  # release: the hero's tick of this same tick runs normally
+                self.wheel = None
+                self.player.wheel_shown = False
+
+    def _frozen_tick(self) -> None:
+        """§2.43.g: the hero's clip advances (``WAHL``); everything else waits."""
+        player = self.player
+        player.wheel_phase = (player.wheel_phase + HERO_CLIP_RATE) % (HERO_CLIP_POSES << 8)
+        self._finish_frozen_tick()
+
+    def _finish_frozen_tick(self) -> None:
+        self._tick_sound_locks()
         self.tick_count += 1
 
     def _step_shake(self) -> None:
@@ -2219,6 +2324,11 @@ class Snapshot:
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
     section_end: bool = False
+    #: S0-18: the open wheel ``(cx, cy, radius, angle, turn, saved_pos)`` (``()`` = closed), the
+    #: hero's ``WAHL`` position and the previous raw ``Select``.  Defaults let old saves load.
+    wheel: tuple[int, ...] = ()
+    wheel_phase: int = 0
+    prev_select_raw: bool = False
     #: S0-10b: the ``Water`` entity and the hero's breath / lock (:func:`water.capture_water`).
     #: Default lets old saves load.
     water: dict = field(default_factory=dict)
@@ -2363,6 +2473,9 @@ class Snapshot:
             "seesaws": [list(t) for t in self.seesaws],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
+            "wheel": list(self.wheel),
+            "wheel_phase": self.wheel_phase,
+            "prev_select_raw": self.prev_select_raw,
             "water": self.water,
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
             "critters": self.critters,
@@ -2495,6 +2608,9 @@ class Snapshot:
             seesaws=tuple(tuple(t) for t in data.get("seesaws", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
+            wheel=tuple(data.get("wheel", ())),
+            wheel_phase=data.get("wheel_phase", 0),
+            prev_select_raw=data.get("prev_select_raw", False),
             water=data.get("water", {}),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
             critters=data.get("critters", {}),
@@ -2632,6 +2748,18 @@ def capture(state: GameState) -> Snapshot:
         **capture_pot_items(state),
         **capture_thieves(state),  # FL50
         sound_locks=tuple(sorted(state.sound_locks.items())),
+        wheel=()
+        if state.wheel is None
+        else (
+            state.wheel.cx,
+            state.wheel.cy,
+            state.wheel.radius,
+            state.wheel.angle,
+            state.wheel.turn,
+            state.wheel.saved_pos,
+        ),
+        wheel_phase=state.player.wheel_phase,
+        prev_select_raw=state.prev_select_raw,
     )
 
 
@@ -2742,3 +2870,14 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_pot_items(state, snapshot)
     restore_thieves(state, snapshot)  # FL50
     state.sound_locks = dict(snapshot.sound_locks)
+    state.prev_select_raw = snapshot.prev_select_raw
+    state.player.wheel_phase = snapshot.wheel_phase
+    state.player.wheel_shown = bool(snapshot.wheel)
+    if snapshot.wheel and state._wheel_sine() is not None:
+        cx, cy, radius, angle, turn, saved_pos = snapshot.wheel
+        state.wheel = Wheel(
+            cx, cy, extend_sine(state._wheel_sine()), radius, angle, turn, saved_pos
+        )
+    else:
+        state.wheel = None
+        state.player.wheel_shown = False

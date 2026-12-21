@@ -365,6 +365,9 @@ class Input:
     #: Level-triggered: the original's spare key mask ``0x46AB54`` drops the spare helmet
     #: (``docs/file-formats.md`` §2.14.f/§2.28).
     spare: bool = False
+    #: Level-triggered: the original's ``Select`` (0x0100, §2.43), the weapon wheel.  The
+    #: new-press edge is taken by ``GameState`` from the true previous raw tick.
+    select: bool = False
 
 
 @dataclass
@@ -482,6 +485,10 @@ class Player:
     #: a rope grab) and the index of the pad that was the hero's platform last tick (-1 none).
     on_pad: bool = False
     pad_platform: int = -1
+    #: S0-18 (§2.43.b row 2): the weapon wheel is open, so the selector shows ``WAHL`` at
+    #: ``wheel_phase`` (1/256-pose position, rate 47, 30 poses; reset at creation).
+    wheel_shown: bool = False
+    wheel_phase: int = 0
     throw_started: bool = False  # transient: this step_player call began a throw
     throw_release_now: bool = False  # transient: the event keyframe fired this call
 
