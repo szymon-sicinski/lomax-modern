@@ -6,11 +6,14 @@ import dataclasses
 import math
 from pathlib import Path
 
+import pytest
+
 from lomax_modern.engine import load_level, new_game_state, select_clip
 from lomax_modern.engine.hud import Hud, HudClip, HudSprite
 from lomax_modern.engine.render import camera, pose_origin, render_tiles
 from lomax_modern.engine.wheel import ICON_CLIPS, Wheel
-from lomax_modern.renderer import head_palette565
+from lomax_modern.engine.wheel_draw import draw_wheel
+from lomax_modern.renderer import Framebuffer, head_palette565, mix565
 from tests.fixtures.synth import (
     anim_frames_payload,
     backdrop_world,
@@ -61,25 +64,31 @@ def _changed(level, state, closed, opened):
     return out
 
 
-def test_ring_at_rest_draws_front_opaque_and_the_rest_stippled(tmp_path: Path) -> None:
+def test_ring_at_rest_draws_front_opaque_and_the_rest_blended(tmp_path: Path) -> None:
     level, state, closed, opened = _scene(tmp_path, 320)
     head = level.sections[level.playfield].head
     changed = _changed(level, state, closed, opened)
 
-    # one opaque 3x3 icon (the front FUNF) + five stippled ones keeping 4 of 9 pixels
-    assert len(changed) == 9 + 5 * 4
+    # one opaque 3x3 icon (the front FUNF) + five alpha-160 icons covering all 9 pixels (FL105)
+    assert len(changed) == 9 + 5 * 9
     funf = head_palette565(head, 0).word(5)
     assert sum(1 for w in changed.values() if w == funf) == 9
     ox, oy = pose_origin(state.player)
-    expected = set()
+    cam_x, cam_y = camera(level, state.player, state.view_w, 240, state.camera)
+    palette = head_palette565(head, 0)
+    expected = {}
     for icon in state.wheel.ring_positions():
         for ly in range(3):
             for lx in range(3):
-                if (
-                    icon.front or (lx + ly) & 1
-                ):  # kept iff the sprite-local x + y is odd
-                    expected.add((icon.x - 1 + lx - ox, icon.y - 1 + ly - oy))
-    assert set(changed) == expected  # at ring point + the layer's own (-1, -1)
+                x, y = icon.x - 1 + lx, icon.y - 1 + ly  # ring point + the layer's own (-1, -1)
+                word = palette.word(icon.index + 1) if icon.index != 1 else None
+                if icon.index == 1:  # ZWEI sits on its own palette slot
+                    word = head_palette565(head, ZWEI_SLOT).word(2)
+                under = closed.pixels[(y - cam_y) * closed.width + (x - cam_x)]
+                expected[(x - ox, y - oy)] = (
+                    word if icon.front else mix565(word, under, 160)
+                )
+    assert changed == expected
 
 
 def test_the_front_icon_is_drawn_at_its_animated_pose(tmp_path: Path) -> None:
@@ -103,14 +112,19 @@ def test_a_layer_uses_its_own_palette_slot(tmp_path: Path) -> None:
     changed = _changed(level, state, closed, opened)
 
     assert zwei != head_palette565(head, 0).word(2)
-    assert sum(1 for w in changed.values() if w == zwei) == 4
+    cam_x, cam_y = camera(level, state.player, state.view_w, 240, state.camera)
+    zwei_icon = state.wheel.ring_positions()[1]  # faded: its own slot, blended over the backdrop
+    under = closed.pixels[(zwei_icon.y - 1 - cam_y) * closed.width + zwei_icon.x - 1 - cam_x]
+    ox, oy = pose_origin(state.player)
+    assert changed[(zwei_icon.x - 1 - ox, zwei_icon.y - 1 - oy)] == mix565(zwei, under, 160)
+    assert mix565(zwei, under, 160) != mix565(head_palette565(head, 0).word(2), under, 160)
 
 
-def test_while_opening_all_six_are_stippled(tmp_path: Path) -> None:
+def test_while_opening_all_six_are_blended(tmp_path: Path) -> None:
     _level, state, closed, opened = _scene(tmp_path, 320, radius_ticks=25)
 
     assert state.wheel.radius == 50
-    assert len(_changed(_level, state, closed, opened)) == 6 * 4
+    assert len(_changed(_level, state, closed, opened)) == 6 * 9
 
 
 def test_320_and_426_differ_only_by_the_window(tmp_path: Path) -> None:
@@ -306,3 +320,35 @@ def test_wahl_mirrors_with_facing(tmp_path: Path) -> None:
     state.player.facing = -1
 
     assert render_tiles(level, state).pixels != right.pixels
+
+
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_faded_icons_blend_over_an_asymmetric_backdrop_no_checker(tmp_path: Path, view_w: int) -> None:
+    """FL105: out = (src*160 + dst*95) // 255 per pixel; the backdrop shows through everywhere."""
+    level, state, _closed, _opened = _scene(tmp_path, view_w)
+    head = level.sections[level.playfield].head
+    palette = head_palette565(head, 0)
+    fb = Framebuffer(view_w, 240, fill=0)
+    for i in range(view_w * 240):
+        fb.pixels[i] = (i * 2654435761 >> 7) & 0xFFFF  # every pixel its own word
+    before = list(fb.pixels)
+    cam_x, cam_y = camera(level, state.player, state.view_w, 240, state.camera)
+    draw_wheel(fb, level, state, lambda slot: head_palette565(head, slot), palette, cam_x, cam_y)
+
+    for icon in state.wheel.ring_positions():
+        slot = ZWEI_SLOT if icon.index == 1 else 0
+        src = head_palette565(head, slot).word(icon.index + 1)
+        for ly in range(3):
+            for lx in range(3):
+                at = (icon.y - 1 + ly - cam_y) * view_w + icon.x - 1 + lx - cam_x
+                want = src if icon.front else mix565(src, before[at], 160)
+                assert fb.pixels[at] == want, (icon.index, lx, ly)
+    # an odd and an even sprite-local pixel are both blended: no checker holes
+    faded = next(i for i in state.wheel.ring_positions() if not i.front)
+    holes = [
+        fb.pixels[(faded.y - 1 + ly - cam_y) * view_w + faded.x - 1 + lx - cam_x]
+        == before[(faded.y - 1 + ly - cam_y) * view_w + faded.x - 1 + lx - cam_x]
+        for ly in range(3)
+        for lx in range(3)
+    ]
+    assert not any(holes)
