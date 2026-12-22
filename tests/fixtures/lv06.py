@@ -1,10 +1,11 @@
-"""Synthetic fixtures for the Blowfish / Boot tests (docs/file-formats.md §2.55, LV-06).  No game
-bytes: the boxes of §2.55.b and the placements of §2.55.b are test constants.
+"""Synthetic fixtures for the Blowfish / Boot / Tonnetje tests (docs/file-formats.md §2.55, LV-06).
+No game bytes: the boxes of §2.55.b and the placements of §2.55.b are test constants.
 """
 
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import ClassVar
 
 from lomax_modern.engine.blowfish import Blowfish, init_blowfish
 from lomax_modern.engine.boot import (
@@ -15,7 +16,9 @@ from lomax_modern.engine.boot import (
     update_boot,
 )
 from lomax_modern.engine.confetti import MsvcRand
+from lomax_modern.engine.entities import Input
 from lomax_modern.engine.platforms import ObjectSupport, begin_pass
+from lomax_modern.engine.tonnetje import Tonnetje, init_tonnetje, update_tonnetje
 from lomax_modern.engine.vissekop import _update_children
 from tests.fixtures.trees import make_state
 
@@ -120,6 +123,120 @@ class FishSim:
             self.tick()
 
 
+# --- the barrel --------------------------------------------------------------------------------
+
+TONN_BOX = (-21, -17, 19, 33)  # record 36
+TONN_X, TONN_Y = 1000, 373  # §2.55.g: flat floor y = 400
+FLOOR = 400
+#: the quarter-wave table of §2.39.h at the indices the known answers name
+TABLE = tuple({10: 1000, 19: 1883, 21: 2081}.get(i, 100 * i) for i in range(32))
+
+
+class FlatLevel:
+    """A floor that is ``kind`` / ``rising`` everywhere left of ``ledge`` (no floor from there),
+    no walls; ``wheel_sine`` is :data:`TABLE`."""
+
+    sine_table = None
+    wheel_sine = TABLE
+    water_art: ClassVar[dict] = {}
+
+    def __init__(self, floor=FLOOR, kind=0, rising=False, ledge=None):
+        self.floor, self.kind, self.rising, self.ledge = floor, kind, rising, ledge
+
+    def floor_probe(self, x, y, rows=4):
+        if self.ledge is not None and x >= self.ledge:
+            return None
+        return (self.floor, self.kind, self.rising)
+
+    def collision_at(self, cx, cy):
+        return 0
+
+
+def tonn_water(surface: int = WATER_S):
+    return SimpleNamespace(
+        y=surface, rng=MsvcRand(1), bubbles=[], splashes=[], n_splashes=0
+    )
+
+
+def tonn(x: int = TONN_X, y: int = TONN_Y, *, flags: int = 0) -> Tonnetje:
+    t = Tonnetje(
+        place_x=x,
+        place_y=y,
+        flags=flags,
+        window=(flags >> 8) & 3,
+        depth=(flags >> 10) & 7,
+        box=TONN_BOX,
+    )
+    init_tonnetje(t)
+    t.spawned = True
+    return t
+
+
+class TonnSim:
+    """One barrel and the synthetic hero of §2.55.g: ``relx`` = feet x minus the barrel's x
+    (``None`` = away), ``vx`` fixed px/tick, the feet on the surface the claim chose the tick
+    before.  ``integrate`` adds the hero's own ``+vx`` after the barrel's update (the harness of
+    Q108 a); otherwise the hero is re-placed every tick."""
+
+    def __init__(self, t: Tonnetje, level=None, *, surface: int | None = WATER_S):
+        from lomax_modern.engine.render import Framebuffer  # noqa: F401  (import check)
+
+        self.t = t
+        self.level = level or FlatLevel()
+        self.state = make_state()
+        self.state.level = self.level
+        self.state.entities = SimpleNamespace(
+            water=tonn_water(surface) if surface is not None else None, tonnetjes=[t]
+        )
+        self.support = self.state.support = ObjectSupport()
+        self.state.pad = Input()
+        self.state.player.prev_jump = False
+        self.n = 0
+        self.surface: int | None = None
+        self.hero_x: float | None = None
+        self.log: list[
+            tuple[int, int, int, int]
+        ] = []  # (x16, y16, vx16, vy16) per tick
+
+    def tick(
+        self, relx=None, *, vx=0.0, pad=None, integrate=False, on_ground=True
+    ) -> None:
+        pl, t, state = self.state.player, self.t, self.state
+        state.tick_count = self.n
+        state.pad = pad or Input()
+        pl.vx, pl.on_ground = vx, on_ground
+        if relx is None:
+            pl.x, self.support.rider, self.surface = float(FAR), None, None
+        else:
+            if not integrate or self.hero_x is None:
+                self.hero_x = float(t.x + relx - 1)
+            pl.x = self.hero_x
+            feet = self.surface
+            if feet is None:
+                feet = t.y + t.box[1] + _cb(t, relx)
+            pl.y = float(feet - pl.height)
+        _update_children(t)
+        begin_pass(self.support, state)
+        update_tonnetje(state, self.support, t)
+        self.surface = self.support.best if relx is not None else None
+        if relx is not None:
+            self.hero_x = pl.x
+            if integrate:
+                self.hero_x = pl.x = pl.x + pl.vx  # the hero's own tick
+        self.log.append((t.x16, t.y16, t.vx16, t.vy16))
+        self.n += 1
+
+    def run(self, ticks: int, relx=None, **kw) -> None:
+        for _ in range(ticks):
+            self.tick(relx, **kw)
+
+
+def _cb(t: Tonnetje, relx: int) -> int:
+    from lomax_modern.engine.tonnetje import tonn_cb
+
+    return tonn_cb(t, relx, TABLE)
+
+
 # --- a synthetic world with resolved art -------------------------------------------------------
 
 #: Per clip, the pose layers: (sprite, dx, dy, width, height, palette slot, pixels, keyframe
@@ -134,12 +251,13 @@ FISH_LAYERS = (
     (5, -34, -29, 4, 3, 3, bytes([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), 0x08),
     (6, -6, 2, 2, 2, 7, bytes([0, 5, 6, 7]), 0),
 )
+TONN_LAYERS = ((7, -28, -30, 3, 2, 6, bytes([1, 2, 3, 4, 5, 6]), 0x08),)
 END = 0x80
 W, H = 40, 20
 
 
 def lv06_level(tmp_path, placements):
-    """A level whose ``Boot`` (record 1) and ``Blowfish`` (record 2) resolve;
+    """A level whose ``Boot`` (record 1), ``Blowfish`` (2) and ``Tonnetje`` (3) resolve;
     ``placements`` are ``(type_index, x, y, flags, (0,), None)`` (one parameter pads the entry)."""
     from lomax_modern.engine import load_level
     from tests.fixtures.synth import (
@@ -178,6 +296,7 @@ def lv06_level(tmp_path, placements):
             [("BOOT", boot_kfs, BOOT_BOX), ("KURK", keyframes(KURK_LAYERS), KURK_BOX)],
         ),
         ("Blowfish", 0x10, [("FISH", keyframes(FISH_LAYERS), FISH_BOX)]),
+        ("Tonnetje", 0x10, [("TON ", keyframes(TONN_LAYERS), TONN_BOX)]),
     ]
     anims = [
         (
@@ -190,6 +309,7 @@ def lv06_level(tmp_path, placements):
             *BOOT_LAYERS,
             *KURK_LAYERS,
             *FISH_LAYERS,
+            *TONN_LAYERS,
         )
     ]
     cells = [(0, 0xC0 if row == 15 else 0) for row in range(H) for _ in range(W)]

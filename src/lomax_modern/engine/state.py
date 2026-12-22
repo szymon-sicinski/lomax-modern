@@ -198,6 +198,7 @@ from .jumppad import (
     step_jumppads,
 )
 from .boot import capture_boots, new_boots, restore_boots
+from .tonnetje import capture_tonnetjes, new_tonnetjes, restore_tonnetjes
 from .kippfelsen import capture_kippfelsen, new_kippfelsen, restore_kippfelsen
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
@@ -1630,6 +1631,9 @@ class GameState:
     #: S0-20 (§2.45.b row 1): the true previous raw weapon key, for its new-press edge.  In
     #: :class:`Snapshot`.
     prev_weapon_raw: bool = False
+    #: LV-06: this tick's input after the locks (what the object pass reads: ``Tonnetje``).
+    #: Set by :meth:`tick` before the object pass; not in :class:`Snapshot`.
+    pad: Input = field(default_factory=Input)
     #: The original's application pause ``0x52C5F8`` (§2.43.d 2).  The engine has no pause of
     #: its own (a paused caller just stops ticking); this lets a caller or test freeze the
     #: wheel's radius, angle and animation and refuse an opening.  Session setting, not in
@@ -1685,6 +1689,7 @@ class GameState:
             inp = step_water(self, inp)  # S0-10b: the Water's update, after the entities (§2.41)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
+            self.pad = inp  # LV-06: the barrel reads the held keys (the input after the locks)
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
             if self._wheel_opens(inp, select_new):
@@ -2184,6 +2189,7 @@ class GameState:
                 ents.tumbles,
                 ents.blowfish,
                 ents.boots,
+                ents.tonnetjes,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -2282,6 +2288,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "tumbles": new_tumbles(level),
         "blowfish": new_blowfish(level),
         "boots": new_boots(level),
+        "tonnetjes": new_tonnetjes(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
         "moneybags": new_moneybags(level),
@@ -2541,6 +2548,8 @@ class Snapshot:
     #: fields and children (:func:`boot.capture_boots`).  Defaults let old saves load.
     blowfish: tuple[tuple[int, ...], ...] = ()
     boots: tuple[tuple, ...] = ()
+    #: LV-06: per ``Tonnetje`` its fields and droplets (:func:`tonnetje.capture_tonnetjes`).
+    tonnetjes: tuple[tuple, ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
@@ -2711,6 +2720,7 @@ class Snapshot:
                 [*b[:12], [list(c) for c in b[12]], [list(c) for c in b[13]]]
                 for b in self.boots
             ],
+            "tonnetjes": [[*b[:14], [list(c) for c in b[14]]] for b in self.tonnetjes],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
             "wheel": list(self.wheel),
@@ -2868,6 +2878,9 @@ class Snapshot:
                 )
                 for b in data.get("boots", ())
             ),
+            tonnetjes=tuple(
+                (*b[:14], tuple(tuple(c) for c in b[14])) for b in data.get("tonnetjes", ())
+            ),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
             wheel=tuple(data.get("wheel", ())),
@@ -3010,6 +3023,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_towers(state),
         **capture_blowfish(state),
         **capture_boots(state),
+        **capture_tonnetjes(state),
         **capture_finishes(state),
         **capture_water(state),
         **capture_moneybags(state),
@@ -3143,6 +3157,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_towers(state, snapshot)
     restore_blowfish(state, snapshot)
     restore_boots(state, snapshot)
+    restore_tonnetjes(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)
     restore_support(state, snapshot.support)

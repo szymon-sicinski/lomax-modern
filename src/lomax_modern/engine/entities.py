@@ -655,6 +655,8 @@ class Entities:
     #: resolved art.
     blowfish: list = field(default_factory=list)
     boots: list = field(default_factory=list)
+    #: LV-06: one per ``Tonnetje`` placement with resolved art (:mod:`tonnetje`).
+    tonnetjes: list = field(default_factory=list)
     tumbles: list = field(default_factory=list)
     #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
     finishes: list = field(default_factory=list)

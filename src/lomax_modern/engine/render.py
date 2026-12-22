@@ -89,6 +89,7 @@ from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
+from .tonnetje import draw_tonnetje_children, tonnetje_draw_sprites
 from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
@@ -1110,10 +1111,15 @@ def render_tiles(
                                         mega_draw_sprites(
                                             level,
                                             state,
-                                            boot_draw_sprites(  # LV-06
+                                            tonnetje_draw_sprites(  # LV-06
                                                 level,
                                                 state,
-                                                pad_draw_sprites(level, state),
+                                                boot_draw_sprites(
+                                                    level,
+                                                    state,
+                                                    pad_draw_sprites(level, state),
+                                                    cam_y,
+                                                ),
                                                 cam_y,
                                             ),
                                             cam_y,
@@ -1155,6 +1161,7 @@ def render_tiles(
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
     draw_blowfish(fb, state, palettes, cam_x, cam_y)  # LV-06: the follower, scaled [H depth]
     draw_boot_children(fb, state, palettes, cam_x, cam_y)  # LV-06: cork + SPL4, depth 1 [H]
+    draw_tonnetje_children(fb, state, palettes, cam_x, cam_y)  # LV-06: SPL4; clears the cap
     draw_ballons(fb, state, palettes, cam_x, cam_y, BEHIND)  # S0-13: balloon 146-148, the bomb 148
     draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.

@@ -559,6 +559,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Kipp": "the tilting rock is drawn by engine.kippfelsen (LV-04, §2.54.c) [V]",
     "Blow": "the hazard is drawn by engine.blowfish (LV-06, §2.55.e) [V]",
     "Boot": "the sinking platform is drawn by engine.boot (LV-06, §2.55.c) [V]",
+    "Tonn": "the rolling barrel is drawn by engine.tonnetje (LV-06, §2.55.d) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
@@ -1026,6 +1027,39 @@ def resolve_boot_art(
             kurk.box if kurk is not None else (-4, -6, 4, 2),
             _resolved_layers(kurk, sprites),
         )
+    return out
+
+
+@dataclass(frozen=True)
+class TonnArt:
+    """What a ``Tonnetje`` placement claims and draws with (§2.55.b, LV-06): the ``TON `` clip's
+    box and its one layer (own palette slot, the keyframe's mirror bit baked in)."""
+
+    box: tuple[int, int, int, int]
+    layers: tuple[MegaLayer, ...]
+
+
+def resolve_tonn_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, TonnArt]:
+    """Per ``Tonnetje`` placement index: the :class:`TonnArt` (LV-06); a placement whose record,
+    clip ``TON `` or layer does not resolve is left out."""
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, TonnArt] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "tonnetje":
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+        anim = next(
+            (a for a in record.anims if anim_tag_name(a.tag).strip() == "TON"), None
+        )
+        layers = _mega_layers(anim, sprites)
+        if anim is None or not layers:
+            continue
+        out[index] = TonnArt(anim.box, layers)
     return out
 
 
@@ -2001,6 +2035,8 @@ class Level:
     #: LV-06: ``Boot`` / ``Blowfish`` placement index -> :class:`BootArt` / :class:`FishArt`.
     boot_art: dict[int, BootArt] = field(default_factory=dict)
     fish_art: dict[int, FishArt] = field(default_factory=dict)
+    #: LV-06: ``Tonnetje`` placement index -> :class:`TonnArt`.
+    tonn_art: dict[int, TonnArt] = field(default_factory=dict)
     #: S0-10b: the ``Water`` record's clips by tag (``WAV1``, ``WAV2``, ``WAV3``, ``BACK``,
     #: ``SPL2``, ``SPLA``, ``BUBL``), each pose layer with its own chunk's palette slot;
     #: empty when the level has no ``Water`` placement or the record does not resolve.
@@ -2465,6 +2501,7 @@ def load_level(
     kipp_art = resolve_kippfelsen_art(world, gnmy)
     boot_art = resolve_boot_art(world, gnmy)
     fish_art = resolve_fish_art(world, gnmy)
+    tonn_art = resolve_tonn_art(world, gnmy)
     water_art = resolve_water_art(world, gnmy)
     vissekop_art = resolve_vissekop_art(world, gnmy)
     ballon_art = resolve_ballon_art(world, gnmy, source.parent / "MAIN.WLD")
@@ -2505,6 +2542,7 @@ def load_level(
         kipp_art=kipp_art,
         boot_art=boot_art,
         fish_art=fish_art,
+        tonn_art=tonn_art,
         water_art=water_art,
         vissekop_art=vissekop_art,
         ballon_art=ballon_art,

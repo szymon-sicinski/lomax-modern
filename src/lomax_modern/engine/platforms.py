@@ -94,6 +94,9 @@ class ObjectSupport:
     push_offset: int = 0
     push_flag: bool = False
     prev_pushed: Platform | None = None
+    #: LV-06: the hero's speed cap ``0x49C4B4`` (px/tick, 0 = none) a ``Tonnetje`` wrote this
+    #: tick; cleared by its draw every frame.  Not in the snapshot (it never outlives a frame).
+    speed_cap: float = 0.0
 
 
 def _hero_feet(state: GameState) -> tuple[int, int]:

@@ -86,8 +86,7 @@ def test_120_ticks_run_without_an_exception(levels, level_id) -> None:
         assert boot_report(state).startswith(f"boot: {len(BOOTS[level_id])} placements")
 
 
-def test_the_census_lists_only_tonnetje_as_missing_in_1_0(levels) -> None:
+def test_the_census_lists_nothing_as_missing_in_1_0(levels) -> None:
     report = levels["1.0"].placement_report
     assert report is not None
-    assert {e.name for e in report.missing} == {"Tonnetje"}
-    assert len(report.missing) == 3
+    assert len(report.missing) == 0
