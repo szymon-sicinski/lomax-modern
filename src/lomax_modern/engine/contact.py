@@ -69,6 +69,7 @@ DEATH_DISSOLVE_AT = 150  # 0x410272: 100 ticks after the burst, the -64 dissolve
 WATER_PIT_BELOW_VIEW = 240 + 30  # 0x410121: the water state's own threshold (strict), §2.50.a
 PIT_BELOW_VIEW = 240 + 60  # 0x4101CD: feet - camera top above this (strict), §2.10.d
 HURT_BY_EXPLOSION = 1 << 16  # S0-13: ``hurt_by`` of a death by the balloon's bomb (never an enemy index)
+HURT_BY_BLOWFISH = 1 << 17  # LV-06: ``hurt_by`` of a death by the Blowfish (§2.55.e)
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0
 KNOCKBACK_VX = 2.5  # sign by side; persistence while airborne is [H]
@@ -287,6 +288,8 @@ def step_dying(state: GameState) -> None:
         # a pit death (FIX-T) has hurt_by -1: the event carries no contact note
         if state.hurt_by == HURT_BY_EXPLOSION:  # S0-13: the balloon's bomb
             state._take_life(" (bomb explosion)")
+        elif state.hurt_by == HURT_BY_BLOWFISH:  # LV-06
+            state._take_life(" (blowfish contact)")
         else:
             state._take_life(
                 f" (henchlemming {state.hurt_by} contact)" if state.hurt_by >= 0 else ""

@@ -42,6 +42,7 @@ S0_MISSING = {
     "0.0": set(),
     "0.1": set(),  # S0-13 built Foreground, the playfield Parallax and the Ballon
     "0.2": set(),
+    "1.0": set(),  # LV-06: Boot, Tonnetje and Blowfish built; nothing of 1.0 is missing
 }
 
 
@@ -69,7 +70,7 @@ def _is_hidden(entry) -> bool:
     return spawned or prefix in PLACEMENT_HIDDEN
 
 
-@pytest.mark.parametrize("level_id", ["0.0", "0.1", "0.2"])
+@pytest.mark.parametrize("level_id", ["0.0", "0.1", "0.2", "1.0"])
 def test_census_counts_and_classes(level_id: str) -> None:
     rows, level = _load(level_id)
     report = level.placement_report
@@ -172,8 +173,8 @@ def test_the_finish_rows_are_modelled() -> None:
 #: any of the three (Turm and Tumble are modelled, not drawn, §2.54.e).
 LV04_NAMES = {"Kippfelsen", "Turm", "Tumble"}
 LV04_STILL_MISSING = {
-    "1.0": {"Blowfish", "Boot", "Tonnetje"},
-    "1.1": {"Blowfish", "Swing", "Tonnetje"},
+    "1.0": set(),  # LV-06 built Blowfish, Boot and Tonnetje
+    "1.1": {"Swing"},
 }
 
 

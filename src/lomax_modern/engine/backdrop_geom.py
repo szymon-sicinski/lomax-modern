@@ -31,14 +31,42 @@ def _params(entry, count: int = 7) -> tuple[int, ...]:
     return tuple(values + [0] * (count - len(values)))
 
 
-def scroll_map_params(plane) -> tuple[int, ...] | None:
-    """The default ``ScrollMap`` placement's params, or ``None`` (fixed plane).
+def variant_key(section: int, sublevel: int) -> int:
+    """The original's ``ScrollMap`` variant key: sub-level + 10 * section + 11 (§2.11.b [V])."""
+    return sublevel + 10 * section + 11
 
-    [H] The variant-key rule (§2.11.b: sub-level + 10 * section + 11 against
-    p6) is NOT implemented.  Placements with flags bit 0 are the keyed
-    variants (L1's planes 11/12 carry three each), so the first placement
-    *without* bit 0 is used (the default, which L1 uses); a plane whose
-    placements all carry bit 0 falls back to the first one.
+
+def select_scroll_variants(entries, key: int | None) -> tuple:
+    """One backdrop plane's scroll placements after the keyed-variant rule (§2.11.b, §2.59.f).
+
+    When ``key`` is given and at least one ``ScrollMap`` placement has flags bit 0 *and*
+    p6 == ``key``, every ``ScrollMap`` placement without bit 0 (the default) and every bit-0
+    one whose p6 differs is dropped.  Otherwise the placements are returned unchanged, so a
+    level whose key matches nothing (0.x, 2.x) keeps the default.  Other names (``Parallax``)
+    are never touched.
+    """
+    entries = tuple(entries)
+    if key is None:
+        return entries
+    matched = [
+        e
+        for e in entries
+        if e.name == "ScrollMap" and e.flags & 1 and _params(e)[6] == key
+    ]
+    if not matched:
+        return entries
+    return tuple(e for e in entries if e.name != "ScrollMap" or e in matched)
+
+
+def scroll_map_params(plane) -> tuple[int, ...] | None:
+    """The ``ScrollMap`` placement's params, or ``None`` (fixed plane).
+
+    The key rule (§2.11.b) is applied at load by :func:`select_scroll_variants` when a
+    key is given (``load_level(variant_key=...)``); this function then sees only the
+    selected placement.  [H] The record's ``W_A & 0xF >= 1`` condition is NOT checked.
+    Without a key (or when none matches) the first placement *without* bit 0 is used
+    (the default, which L1 uses); a plane whose placements all carry bit 0 falls back to
+    the first one.
     """
     found = [e for e in plane.scroll if e.name == "ScrollMap"]
     if not found:

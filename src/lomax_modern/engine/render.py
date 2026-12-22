@@ -87,6 +87,9 @@ from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
+from .blowfish import draw_blowfish
+from .boot import boot_draw_sprites, draw_boot_children
+from .tonnetje import draw_tonnetje_children, tonnetje_draw_sprites
 from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
@@ -959,7 +962,7 @@ def backdrop_report(level: Level) -> str:
     if not level.backdrops:
         return ""
     lines: list[str] = []
-    fixed = variants = False
+    fixed = variants = keyed = False
     for plane in reversed(level.backdrops):
         n = plane.plane
         slots = backdrop_tile_slots(level, n)
@@ -979,6 +982,11 @@ def backdrop_report(level: Level) -> str:
                 )
         if sum(1 for e in plane.scroll if e.name == "ScrollMap") > 1:
             variants = True
+        if level.variant_key is not None and any(
+            e.name == "ScrollMap" and e.flags & 1 and _params(e)[6] == level.variant_key
+            for e in plane.scroll
+        ):
+            keyed = True
         lines.append(f"backdrop plane {n}: {tiles}")
         for sprite in plane.parallax:
             q = _params(sprite.entry, 6)
@@ -995,6 +1003,11 @@ def backdrop_report(level: Level) -> str:
             )
     if fixed:
         lines.append("backdrop: plane without ScrollMap stays fixed at (0, 0) [H]")
+    if keyed:
+        lines.append(
+            f"backdrop: keyed ScrollMap variant (key {level.variant_key}) selected "
+            "(sub-level + 10 * section + 11) [V]; W_A & 0xF condition not checked [H]"
+        )
     if variants:
         lines.append(
             "backdrop: several ScrollMap placements -> default (flags bit 0 "
@@ -1108,7 +1121,17 @@ def render_tiles(
                                         mega_draw_sprites(
                                             level,
                                             state,
-                                            pad_draw_sprites(level, state),
+                                            tonnetje_draw_sprites(  # LV-06
+                                                level,
+                                                state,
+                                                boot_draw_sprites(
+                                                    level,
+                                                    state,
+                                                    pad_draw_sprites(level, state),
+                                                    cam_y,
+                                                ),
+                                                cam_y,
+                                            ),
                                             cam_y,
                                         ),
                                         cam_y,
@@ -1146,6 +1169,9 @@ def render_tiles(
     draw_finish_sparkles(fb, state, palettes, cam_x, cam_y)  # FL108: STE1-4, depth 1 [H: here]
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
+    draw_blowfish(fb, state, palettes, cam_x, cam_y)  # LV-06: the follower, scaled [H depth]
+    draw_boot_children(fb, state, palettes, cam_x, cam_y)  # LV-06: cork + SPL4, depth 1 [H]
+    draw_tonnetje_children(fb, state, palettes, cam_x, cam_y)  # LV-06: SPL4; clears the cap
     draw_ballons(fb, state, palettes, cam_x, cam_y, BEHIND)  # S0-13: balloon 146-148, the bomb 148
     draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.

@@ -19,6 +19,7 @@ from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
 from ..perf import PerfClock
 from .attack import attack_report
+from .backdrop_geom import variant_key as _scroll_variant_key
 from .confetti import death_report
 from .contact import contact_report
 from .critters import critters_report
@@ -49,6 +50,9 @@ from .pot_hop import pots_report
 from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
+from .blowfish import blowfish_report
+from .boot import boot_report
+from .tonnetje import tonnetje_report
 from .kippfelsen import kippfelsen_report
 from .seesaw import seesaw_report
 from .tower import tower_report
@@ -281,6 +285,10 @@ class SliceReport:
     #: The ``kippfelsen:`` and ``tower:`` blocks (LV-04; Turm / Tumble are modelled, not drawn).
     kippfelsen: str = ""
     tower: str = ""
+    #: The ``blowfish:`` and ``boot:`` blocks (LV-06).
+    blowfish: str = ""
+    boot: str = ""
+    tonnetje: str = ""
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
     #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
@@ -457,6 +465,12 @@ class SliceReport:
             lines.append(self.kippfelsen)
         if self.tower:
             lines.append(self.tower)
+        if self.blowfish:
+            lines.append(self.blowfish)
+        if self.boot:
+            lines.append(self.boot)
+        if self.tonnetje:
+            lines.append(self.tonnetje)
         if self.finish:
             lines.append(self.finish)
         if self.water:
@@ -559,7 +573,10 @@ def _note_edge(level, player, tick: int, lines: list[str]) -> None:
 def _load_resolved(path: Path, resolved: ResolvedLevel) -> Level:
     """Load a sub-level of the section table (a seam: tests replace it)."""
     return load_level(
-        path, playfield=resolved.playfield, backdrop_planes=resolved.backdrop
+        path,
+        playfield=resolved.playfield,
+        backdrop_planes=resolved.backdrop,
+        variant_key=_scroll_variant_key(resolved.section, resolved.sublevel),
     )
 
 
@@ -592,6 +609,7 @@ def run_slice(
     walk_in: bool | None = None,
     sprite_scale: int = 1,
     catch_up: CatchUp | None = None,
+    variant_key: int | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -668,7 +686,14 @@ def run_slice(
     if not resolved.is_file():
         raise FileNotFoundError(f"no world file at {resolved}")
 
-    level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
+    if variant_key is None and cursor is not None:
+        variant_key = _scroll_variant_key(cursor.section, cursor.sublevel)
+    level = load_level(
+        resolved,
+        playfield=playfield,
+        backdrop_planes=backdrop_planes,
+        variant_key=variant_key,
+    )
     prepare_scaled_art(level, sprite_scale)  # one stderr line at k > 1; nothing at k == 1
     if music is not None:
         music.build(level)
@@ -914,6 +939,9 @@ def run_slice(
         seesaws=seesaw_report(state),
         kippfelsen=kippfelsen_report(state),
         tower=tower_report(state),
+        blowfish=blowfish_report(state),
+        boot=boot_report(state),
+        tonnetje=tonnetje_report(state),
         finish=finish_report(state),
         water=water_report(state),
         critters=critters_report(state),
