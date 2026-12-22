@@ -419,6 +419,27 @@ def _tile_stamp(
     return _make_stamp(width, height, rows)
 
 
+def tile_stamp(
+    record: TileRecord,
+    cells: Sequence[Cell],
+    palette: Palette565,
+    layout: str = "strip",
+    transparent_index: int = TRANSPARENT_INDEX,
+) -> Stamp:
+    """The :class:`Stamp` :meth:`Framebuffer.blit_tile` draws for ``record`` (cached when safe)."""
+    if layout not in TILE_LAYOUTS:
+        raise ArtError(f"layout must be {TILE_LAYOUTS}, got {layout!r}")
+    # A list bank (or a duck-typed palette) could change in place: not cached.
+    if type(cells) is tuple and isinstance(palette, Palette565):
+        ids = (id(record), id(cells), id(palette))
+        return STAMPS.get(
+            ("tile", *ids, layout, transparent_index),
+            (record, cells, palette),
+            lambda: _tile_stamp(record, cells, palette, layout, transparent_index),
+        )
+    return _tile_stamp(record, cells, palette, layout, transparent_index)
+
+
 def _sprite_stamp(
     indices: Sequence[int],
     width: int,
@@ -559,19 +580,9 @@ class Framebuffer:
         Each cell honours its flag word's flip; a cell index outside the bank
         is left empty (background), never repaired.
         """
-        if layout not in TILE_LAYOUTS:
-            raise ArtError(f"layout must be {TILE_LAYOUTS}, got {layout!r}")
-        # A list bank (or a duck-typed palette) could change in place: not cached.
-        if type(cells) is tuple and isinstance(palette, Palette565):
-            ids = (id(record), id(cells), id(palette))
-            stamp = STAMPS.get(
-                ("tile", *ids, layout, transparent_index),
-                (record, cells, palette),
-                lambda: _tile_stamp(record, cells, palette, layout, transparent_index),
-            )
-        else:
-            stamp = _tile_stamp(record, cells, palette, layout, transparent_index)
-        self._draw_stamp(stamp, x0, y0)
+        self._draw_stamp(
+            tile_stamp(record, cells, palette, layout, transparent_index), x0, y0
+        )
 
     def blit_sprite(
         self,

@@ -47,6 +47,7 @@ from ..renderer import (
     new_framebuffer,
 )
 from ..upscale import epx_passes
+from . import bake
 from .backdrop_geom import (
     DRIFT_16_16,
     _params,
@@ -870,6 +871,8 @@ class BackdropCache:
         k = fb.scale
         pix, vw, vh = fb.pixels, fb.width * k, fb.height * k
         layers = self.layers
+        # UPS-7: at k > 1 the window-indexed copy; the picture is the same as _composite's.
+        composite = bake.composite_window if k > 1 and bake.ENABLED else _composite
         for i, layer in enumerate(layers):
             plane = layer[1]
             px, py = backdrop_plane_origin(plane, cam_x, cam_y, ticks)
@@ -877,11 +880,11 @@ class BackdropCache:
             if k > 1:
                 bm = self._scaled(i, bm, k)
             if layer[0] == "tiles":
-                _composite(pix, vw, vh, bm, px * k, py * k, True, True)
+                composite(pix, vw, vh, bm, px * k, py * k, True, True)
             else:
                 sprite = layer[2]
                 ox, oy = _sky_offsets(sprite, px, py, ticks)
-                _composite(
+                composite(
                     pix, vw, vh, bm, ox * k, oy * k, _periodic(sprite, 0), _periodic(sprite, 1)
                 )
             if birds is not None and (
@@ -1057,22 +1060,27 @@ def render_tiles(
         backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
     draw_water_back(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV1 + BACK, depth 134
     draw_ballons(fb, state, palettes, cam_x, cam_y, BELOW)  # S0-13: a young balloon, depth 136
-    cx0 = max(0, cam_x // CELL_PX)
-    cy0 = max(0, cam_y // CELL_PX)
-    cx1 = min(plane.width_cells - 1, (cam_x + vw - 1) // CELL_PX)
-    cy1 = min(plane.height_cells - 1, (cam_y + vh - 1) // CELL_PX)
-    for cell_y in range(cy0, cy1 + 1):
-        for cell_x in range(cx0, cx1 + 1):
-            tile_word = plane.at(cell_x, cell_y).tile_word
-            if 0 <= tile_word < len(tiles):
-                fb.blit_tile(
-                    tiles[tile_word],
-                    cells,
-                    tile_palette,
-                    cell_x * CELL_PX - cam_x,
-                    cell_y * CELL_PX - cam_y,
-                    layout="2x2",
-                )
+    if fb.scale > 1 and bake.ENABLED:
+        # UPS-7: the tile plane never changes in a level, so at k > 1 it is baked once (in
+        # bands) and only the camera window is copied; every moving thing is drawn below.
+        bake.tile_bake(level, fb.scale, CELL_PX).draw(fb, cam_x, cam_y)
+    else:
+        cx0 = max(0, cam_x // CELL_PX)
+        cy0 = max(0, cam_y // CELL_PX)
+        cx1 = min(plane.width_cells - 1, (cam_x + vw - 1) // CELL_PX)
+        cy1 = min(plane.height_cells - 1, (cam_y + vh - 1) // CELL_PX)
+        for cell_y in range(cy0, cy1 + 1):
+            for cell_x in range(cx0, cx1 + 1):
+                tile_word = plane.at(cell_x, cell_y).tile_word
+                if 0 <= tile_word < len(tiles):
+                    fb.blit_tile(
+                        tiles[tile_word],
+                        cells,
+                        tile_palette,
+                        cell_x * CELL_PX - cam_x,
+                        cell_y * CELL_PX - cam_y,
+                        layout="2x2",
+                    )
 
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
