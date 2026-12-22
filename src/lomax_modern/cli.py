@@ -38,6 +38,7 @@ from .config import (
 )
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
+from .engine.backdrop_geom import variant_key
 from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
@@ -544,6 +545,11 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             max_ticks=max_ticks,
             playfield=playfield,
             backdrop_planes=backdrop,
+            variant_key=(
+                variant_key(resolved.section, resolved.sublevel)
+                if resolved is not None
+                else None
+            ),
             on_frame=(
                 _frame_sink(out_dir, SLICE_CAPTURE_SETTINGS)
                 if out_dir is not None
@@ -650,7 +656,16 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         world_path = root / "WORLDS" / f"{world_name}.WLD"
         print(_world_level_line(root, world_name, playfield))
     try:
-        level = load_level(world_path, playfield=playfield, backdrop_planes=backdrop)
+        level = load_level(
+            world_path,
+            playfield=playfield,
+            backdrop_planes=backdrop,
+            variant_key=(
+                variant_key(resolved.section, resolved.sublevel)
+                if resolved is not None
+                else None
+            ),
+        )
     except WLDError as exc:
         print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
         return 1
