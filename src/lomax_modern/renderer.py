@@ -10,6 +10,9 @@ and it interprets nothing beyond the measured layout in
 Two halves, one rule set
 ------------------------
 
+Blits go through cached :class:`Stamp` objects (palette words resolved once,
+opaque runs copied by slice assignment); see :class:`StampCache`.
+
 The hot path belongs in C (``native/``, built in CI only — see
 ``docs/architecture.md`` §5); this module is the **reference implementation and
 test oracle**.  ``native/renderer.c`` reproduces these functions bit-for-bit and
@@ -49,8 +52,7 @@ Confidence, per claim (see ``docs/file-formats.md``):
   G1 answered — see ``art``).
 * *Flip pairing.*  Bits 13-14 are the flip pair ``[V]`` (three combinations
   occur, Q21); that ``0x2000`` is the *horizontal* one and ``0x4000`` the
-  vertical is this decoder's convention ``[H]`` — no render has been compared
-  against the game (Q33).  A flipped cell occupies the same 8x8 destination box
+  vertical is ``[V]`` (Q33 answered, ``docs/file-formats.md`` §2.8).  A flipped cell occupies the same 8x8 destination box
   as its unflipped form.
 
 **Kept explicit so a test can pin it**
@@ -78,13 +80,15 @@ authentic frame matches the original allocation.
 from __future__ import annotations
 
 import struct
+import sys
+import weakref
+from array import array
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
-from typing import Sequence
 
 from . import art
 from .art import (
     FLIP_H,
-    FLIP_MASK,
     FLIP_V,
     PALETTE_BLOCK_OFFSET,
     PALETTE_BLOCK_SIZE,
@@ -96,6 +100,7 @@ from .art import (
     TileRecord,
 )
 from .scaler import Image, Mode
+from .upscale import epx_flat, epx_passes
 
 #: Index into a palette slot that is the transparent key (never painted).
 TRANSPARENT_INDEX = 0
@@ -161,6 +166,27 @@ def rgb565_to_rgb8(word: int) -> tuple[int, int, int]:
     green = (word >> 5) & 0x3F
     blue = word & 0x1F
     return ((red << 3) | (red >> 2), (green << 2) | (green >> 4), (blue << 3) | (blue >> 2))
+
+
+def blend_rgb8(
+    src: tuple[int, int, int], dst: tuple[int, int, int], alpha: int
+) -> tuple[int, int, int]:
+    """``SRCALPHA``/``INVSRCALPHA`` per channel: ``(src*a + dst*(255-a)) // 255``.
+
+    ``docs/file-formats.md`` §2.47.a (alpha 138 -> 117): truncating division.
+    """
+    inv = 255 - alpha
+    return (
+        (src[0] * alpha + dst[0] * inv) // 255,
+        (src[1] * alpha + dst[1] * inv) // 255,
+        (src[2] * alpha + dst[2] * inv) // 255,
+    )
+
+
+def mix565(src: int, dst: int, alpha: int = 138) -> int:
+    """Blend two ``B5G6R5`` words: expand to 8 bits, :func:`blend_rgb8`, repack (``>> 3/2/3``)."""
+    r, g, b = blend_rgb8(rgb565_to_rgb8(src), rgb565_to_rgb8(dst), alpha)
+    return (r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)
 
 
 def fade_surface_width(width: int) -> int:
@@ -232,6 +258,186 @@ def head_palette565(head_chunk, slot: int = art.DEFAULT_PALETTE_SLOT) -> Palette
     return Palette565(slot=slot, words=tuple(rgb15_to_rgb565(w) for w in raw))
 
 
+_PALETTES: dict[tuple[int, int], tuple[weakref.ref, Palette565]] = {}
+
+
+def cached_head_palette565(head_chunk, slot: int = art.DEFAULT_PALETTE_SLOT) -> Palette565:
+    """:func:`head_palette565`, built once per ``(chunk object, slot)``.
+
+    Keyed by identity and dropped when the chunk (that is, its level) is freed.
+    """
+    key = (id(head_chunk), slot)
+    hit = _PALETTES.get(key)
+    if hit is not None and hit[0]() is head_chunk:
+        return hit[1]
+    palette = head_palette565(head_chunk, slot)
+    ref = weakref.ref(head_chunk, lambda _r, k=key: _PALETTES.pop(k, None))
+    _PALETTES[key] = (ref, palette)
+    return palette
+
+
+# -- stamps -------------------------------------------------------------------
+
+#: Entry bound of each cache below; the oldest entry is evicted beyond it.
+CACHE_LIMIT = 4096
+
+#: Only these are cached by identity: they cannot change under the cache.
+_IMMUTABLE = (bytes, tuple)
+
+
+@dataclass(frozen=True)
+class Stamp:
+    """A pre-resolved blit: opaque runs ``(dy, dx, end, words)`` of palette words."""
+
+    width: int
+    height: int
+    runs: tuple[tuple[int, int, int, tuple[int, ...]], ...]
+
+
+class StampCache:
+    """Identity-keyed cache whose entries keep the key objects alive.
+
+    Because an entry holds a strong reference to every object whose ``id()`` is
+    in its key, that ``id()`` cannot be reused while the entry lives.
+    """
+
+    def __init__(self, limit: int = CACHE_LIMIT) -> None:
+        self.limit = limit
+        self.entries: dict[Hashable, tuple[object, tuple]] = {}
+        self.hits = 0
+        self.builds = 0
+
+    def get(self, key: Hashable, refs: tuple, build: Callable[[], object]):
+        entry = self.entries.get(key)
+        if entry is not None:
+            self.hits += 1
+            return entry[0]
+        value = build()
+        self.builds += 1
+        if len(self.entries) >= self.limit:
+            del self.entries[next(iter(self.entries))]
+        self.entries[key] = (value, refs)
+        return value
+
+    def clear(self) -> None:
+        self.entries.clear()
+        self.hits = self.builds = 0
+
+
+#: Stamps of cells, tiles and sprites.
+STAMPS = StampCache()
+#: Objects derived from a source (mirrored, cropped), one per source.
+DERIVED = StampCache()
+
+
+def derived(source, tag: Hashable, build: Callable[[], object]):
+    """``build()`` once per ``(source object, tag)``, so its stamp is reused too.
+
+    A mutable ``source`` is rebuilt every time.
+    """
+    if isinstance(source, (list, bytearray)):
+        return build()
+    return DERIVED.get((id(source), tag), (source,), build)
+
+
+def _make_stamp(width: int, height: int, rows: Sequence[list]) -> Stamp:
+    """Cut ``rows`` (``None`` = transparent) into opaque runs."""
+    runs = []
+    for dy, row in enumerate(rows):
+        start = -1
+        for x, word in enumerate(row):
+            if word is None:
+                if start >= 0:
+                    runs.append((dy, start, x, tuple(row[start:x])))
+                    start = -1
+            elif start < 0:
+                start = x
+        if start >= 0:
+            runs.append((dy, start, len(row), tuple(row[start:])))
+    return Stamp(width, height, tuple(runs))
+
+
+def _resolve(palette: Palette565, index: int) -> int:
+    if isinstance(palette, Palette565) and 0 <= index < len(palette.words):
+        return palette.words[index]
+    return palette.word(index)  # raises the ArtError; or a duck-typed palette
+
+
+def _paint_cell(
+    rows: list[list],
+    cell: Cell,
+    palette: Palette565,
+    x0: int,
+    y0: int,
+    flip: int,
+    transparent_index: int,
+) -> None:
+    pixels = cell.pixels
+    for dy in range(CELL_PIXELS):
+        sy = (CELL_PIXELS - 1 - dy) if flip & FLIP_V else dy
+        row = rows[y0 + dy]
+        for dx in range(CELL_PIXELS):
+            sx = (CELL_PIXELS - 1 - dx) if flip & FLIP_H else dx
+            index = pixels[sy * CELL_PIXELS + sx]
+            if index != transparent_index:
+                row[x0 + dx] = _resolve(palette, index)
+
+
+def _cell_stamp(
+    cell: Cell, palette: Palette565, flip: int, transparent_index: int
+) -> Stamp:
+    rows = [[None] * CELL_PIXELS for _ in range(CELL_PIXELS)]
+    _paint_cell(rows, cell, palette, 0, 0, flip, transparent_index)
+    return _make_stamp(CELL_PIXELS, CELL_PIXELS, rows)
+
+
+def _tile_stamp(
+    record: TileRecord,
+    cells: Sequence[Cell],
+    palette: Palette565,
+    layout: str,
+    transparent_index: int,
+) -> Stamp:
+    placed = []
+    for slot, cell_slot in enumerate(record.slots):
+        if not 0 <= cell_slot.index < len(cells):
+            continue
+        if layout == "strip":
+            dx, dy = slot * CELL_PIXELS, 0
+        else:
+            # Column-major: slot 0/1 fill the left column, 2/3 the right.
+            # Verified against a retail render -- row-major produces visible
+            # vertical striping because cells from different columns meet.
+            dx = (slot // 2) * CELL_PIXELS
+            dy = (slot % 2) * CELL_PIXELS
+        placed.append((cells[cell_slot.index], dx, dy, cell_slot.flip))
+    width = max((p[1] + CELL_PIXELS for p in placed), default=0)
+    height = max((p[2] + CELL_PIXELS for p in placed), default=0)
+    rows = [[None] * width for _ in range(height)]
+    for cell, dx, dy, flip in placed:
+        _paint_cell(rows, cell, palette, dx, dy, flip, transparent_index)
+    return _make_stamp(width, height, rows)
+
+
+def _sprite_stamp(
+    indices: Sequence[int],
+    width: int,
+    height: int,
+    palette: Palette565,
+    transparent_index: int,
+) -> Stamp:
+    rows = []
+    for y in range(height):
+        base = y * width
+        row = []
+        for x in range(width):
+            index = indices[base + x]
+            clear = index == transparent_index
+            row.append(None if clear else _resolve(palette, index))
+        rows.append(row)
+    return _make_stamp(width, height, rows)
+
+
 class Framebuffer:
     """A mutable 16-bit ``B5G6R5`` framebuffer with the blit primitives.
 
@@ -240,6 +446,9 @@ class Framebuffer:
     scaler/presenter unchanged.  ``set`` clips silently, so a tile blitted
     partly off-screen is clipped rather than rejected.
     """
+
+    #: Sprite-scale factor k; ``width`` / ``height`` are always LOGICAL.
+    scale = 1
 
     def __init__(self, width: int, height: int, fill: int = 0) -> None:
         if width <= 0 or height <= 0:
@@ -255,10 +464,56 @@ class Framebuffer:
     def pixel(self, x: int, y: int) -> int:
         return self.pixels[y * self.width + x]
 
+    def row_words(self, y: int, x: int, n: int) -> list[int]:
+        """The ``n`` logical words of logical row ``y`` from ``x`` (a new list)."""
+        at = y * self.width + x
+        return self.pixels[at : at + n]
+
+    def write_row(self, y: int, x: int, words: Sequence[int]) -> None:
+        """Store ``words`` at logical ``(x, y)``; the caller has clipped."""
+        at = y * self.width + x
+        self.pixels[at : at + len(words)] = words
+
+    def remap(self, mapping: Sequence[int]) -> None:
+        """Replace every word ``w`` by ``mapping[w]`` (fade tables)."""
+        self.pixels[:] = map(mapping.__getitem__, self.pixels)
+
+    def fill_all(self, value: int) -> None:
+        """Set every pixel to ``value``."""
+        self.pixels[:] = [value] * len(self.pixels)
+
     def fill_rect(self, x0: int, y0: int, w: int, h: int, value: int) -> None:
-        for y in range(y0, y0 + h):
-            for x in range(x0, x0 + w):
-                self.set(x, y, value)
+        a, b = max(x0, 0), min(x0 + w, self.width)
+        if a >= b:
+            return
+        pixels, width = self.pixels, self.width
+        row = [value] * (b - a)
+        for y in range(max(y0, 0), min(y0 + h, self.height)):
+            pixels[y * width + a : y * width + b] = row
+
+    def _draw_stamp(self, stamp: Stamp, x0: int, y0: int) -> None:
+        """Copy a stamp's opaque runs to ``(x0, y0)``, clipped at the edges."""
+        pixels, width, height = self.pixels, self.width, self.height
+        if 0 <= x0 <= width - stamp.width and 0 <= y0 <= height - stamp.height:
+            origin = y0 * width + x0
+            for dy, dx, end, words in stamp.runs:
+                row = origin + dy * width
+                pixels[row + dx : row + end] = words
+            return
+        if x0 >= width or y0 >= height:
+            return
+        if x0 + stamp.width <= 0 or y0 + stamp.height <= 0:
+            return
+        for dy, dx, end, words in stamp.runs:
+            y = y0 + dy
+            if not 0 <= y < height:
+                continue
+            a, b = x0 + dx, x0 + end
+            lo = a if a > 0 else 0  # noqa: FURB136 (hot loop)
+            hi = b if b < width else width  # noqa: FURB136
+            if lo < hi:
+                row = y * width
+                pixels[row + lo : row + hi] = words[lo - a : hi - a]
 
     def blit_cell(
         self,
@@ -276,14 +531,15 @@ class Framebuffer:
         cell is mirrored about its own axis so it still occupies the same 8x8
         destination box.
         """
-        for dy in range(CELL_PIXELS):
-            for dx in range(CELL_PIXELS):
-                sx = (CELL_PIXELS - 1 - dx) if flip & FLIP_H else dx
-                sy = (CELL_PIXELS - 1 - dy) if flip & FLIP_V else dy
-                index = cell.pixels[sy * CELL_PIXELS + sx]
-                if index == transparent_index:
-                    continue
-                self.set(x0 + dx, y0 + dy, palette.word(index))
+        if type(cell.pixels) in _IMMUTABLE and isinstance(palette, Palette565):
+            stamp = STAMPS.get(
+                ("cell", id(cell), id(palette), flip, transparent_index),
+                (cell, palette),
+                lambda: _cell_stamp(cell, palette, flip, transparent_index),
+            )
+        else:
+            stamp = _cell_stamp(cell, palette, flip, transparent_index)
+        self._draw_stamp(stamp, x0, y0)
 
     def blit_tile(
         self,
@@ -305,25 +561,17 @@ class Framebuffer:
         """
         if layout not in TILE_LAYOUTS:
             raise ArtError(f"layout must be {TILE_LAYOUTS}, got {layout!r}")
-        for slot, cell_slot in enumerate(record.slots):
-            if not 0 <= cell_slot.index < len(cells):
-                continue
-            if layout == "strip":
-                dx, dy = slot * CELL_PIXELS, 0
-            else:
-                # Column-major: slot 0/1 fill the left column, 2/3 the right.
-                # Verified against a retail render -- row-major produces visible
-                # vertical striping because cells from different columns meet.
-                dx = (slot // 2) * CELL_PIXELS
-                dy = (slot % 2) * CELL_PIXELS
-            self.blit_cell(
-                cells[cell_slot.index],
-                palette,
-                x0 + dx,
-                y0 + dy,
-                flip=cell_slot.flip,
-                transparent_index=transparent_index,
+        # A list bank (or a duck-typed palette) could change in place: not cached.
+        if type(cells) is tuple and isinstance(palette, Palette565):
+            ids = (id(record), id(cells), id(palette))
+            stamp = STAMPS.get(
+                ("tile", *ids, layout, transparent_index),
+                (record, cells, palette),
+                lambda: _tile_stamp(record, cells, palette, layout, transparent_index),
             )
+        else:
+            stamp = _tile_stamp(record, cells, palette, layout, transparent_index)
+        self._draw_stamp(stamp, x0, y0)
 
     def blit_sprite(
         self,
@@ -340,17 +588,49 @@ class Framebuffer:
 
         This is the ANIM-sprite counterpart of :meth:`blit_cell`: each index is
         looked up in ``palette`` and index ``transparent_index`` is skipped, so
-        the sprite's transparent border never paints.  ``set`` clips at the
+        the sprite's transparent border never paints.  The blit clips at the
         buffer edge, so a sprite partly off-screen is clipped rather than
         rejected.
         """
-        for y in range(height):
-            base = y * width
-            for x in range(width):
-                index = indices[base + x]
+        if type(indices) in _IMMUTABLE and isinstance(palette, Palette565):
+            ident = (id(indices), width, height, id(palette), transparent_index)
+            stamp = STAMPS.get(
+                ("sprite", *ident),
+                (indices, palette),
+                lambda: _sprite_stamp(
+                    indices, width, height, palette, transparent_index
+                ),
+            )
+        else:
+            stamp = _sprite_stamp(indices, width, height, palette, transparent_index)
+        self._draw_stamp(stamp, x0, y0)
+
+    def blit_sprite_alpha(
+        self,
+        indices: Sequence[int],
+        width: int,
+        height: int,
+        palette: Palette565,
+        x0: int,
+        y0: int,
+        alpha: int,
+        *,
+        transparent_index: int = TRANSPARENT_INDEX,
+    ) -> None:
+        """Draw an indexed sprite blended over what is already in the buffer.
+
+        Every opaque pixel becomes :func:`mix565` ``(sprite, backdrop, alpha)``;
+        ``transparent_index`` pixels and everything off-buffer are left alone.
+        """
+        pixels, fw, fh = self.pixels, self.width, self.height
+        for y in range(max(0, -y0), min(height, fh - y0)):
+            row = (y0 + y) * fw
+            for x in range(max(0, -x0), min(width, fw - x0)):
+                index = indices[y * width + x]
                 if index == transparent_index:
                     continue
-                self.set(x0 + x, y0 + y, palette.word(index))
+                at = row + x0 + x
+                pixels[at] = mix565(_resolve(palette, index), pixels[at], alpha)
 
     def blit_map_field(
         self,
@@ -406,3 +686,270 @@ class Framebuffer:
         for word in self.pixels:
             out += bytes((*rgb565_to_rgb8(word), 255))
         return bytes(out)
+
+
+# --- the k x framebuffer (UPS-1) ------------------------------------------------------------
+
+
+def _scale_stamp(stamp: Stamp, k: int) -> Stamp:
+    """``stamp`` made ``k`` times bigger: runs become PHYSICAL ``array('H')`` runs.
+
+    This is the one place that grows a stamp.  ``k == 2`` smooths it with EPX in WORD space
+    (the words are already resolved through the layer's own palette slot and flip, and EPX
+    commutes with an injective palette permutation); other ``k`` replicate.  Every physical
+    row of each logical row is present.
+    """
+    if k in (2, 4):
+        return _epx_stamp(stamp, 1 if k == 2 else 2)
+    runs = []
+    for dy, dx, end, words in stamp.runs:
+        wide = array("H", bytes(2 * k * len(words)))
+        for j in range(k):
+            wide[j::k] = array("H", words)
+        for j in range(k):
+            runs.append((dy * k + j, dx * k, end * k, wide))
+    return Stamp(stamp.width * k, stamp.height * k, tuple(runs))
+
+
+def _epx_stamp(stamp: Stamp, passes: int = 1) -> Stamp:
+    w, h = stamp.width, stamp.height
+    grid: list[list] = [[None] * w for _ in range(h)]
+    for dy, dx, end, words in stamp.runs:
+        grid[dy][dx:end] = words
+    big = epx_passes(grid, w, h, None, passes)
+    runs = []
+    for y, row in enumerate(big):
+        start = -1
+        for x, word in enumerate(row):
+            if word is None:
+                if start >= 0:
+                    runs.append((y, start, x, array("H", row[start:x])))
+                    start = -1
+            elif start < 0:
+                start = x
+        if start >= 0:
+            runs.append((y, start, len(row), array("H", row[start:])))
+    return Stamp(w << passes, h << passes, tuple(runs))
+
+
+def _scale_bitmap(rows: Sequence[Sequence[int]], k: int) -> list[array]:
+    """Logical rows of words made ``k`` times bigger (physical rows of ``array('H')``)."""
+    out = []
+    for row in rows:
+        wide = array("H", bytes(2 * k * len(row)))
+        for j in range(k):
+            wide[j::k] = array("H", row)
+        out.extend(wide[:] for _ in range(k))
+    return out
+
+
+def _scale_indices(
+    indices: Sequence[int], width: int, height: int, k: int
+) -> tuple[list[int], int, int]:
+    """A row-major index bitmap made ``k`` times bigger; returns ``(indices, w*k, h*k)``."""
+    out: list[int] = []
+    for y in range(height):
+        row = indices[y * width : (y + 1) * width]
+        wide = [0] * (width * k)
+        for j in range(k):
+            wide[j::k] = row
+        for _ in range(k):
+            out.extend(wide)
+    return out, width * k, height * k
+
+
+class ScaledFramebuffer(Framebuffer):
+    """A framebuffer composed at ``k`` x resolution; the draw API stays LOGICAL.
+
+    ``width`` / ``height`` are the logical size; :attr:`pixels` is an ``array('H')`` of the
+    PHYSICAL size ``(width * k) * (height * k)``.  Every primitive takes logical
+    coordinates and writes ``k`` x ``k`` blocks.
+    """
+
+    def __init__(self, width: int, height: int, fill: int = 0, scale: int = 2) -> None:
+        super().__init__(1, 1)
+        if width <= 0 or height <= 0:
+            raise ValueError(f"framebuffer must be positive, got {width}x{height}")
+        self.width = width
+        self.height = height
+        self.scale = scale
+        self.pw = width * scale
+        self.ph = height * scale
+        self.pixels = array("H", [fill]) * (self.pw * self.ph)
+
+    def set(self, x: int, y: int, value: int) -> None:
+        if 0 <= x < self.width and 0 <= y < self.height:
+            k, pw = self.scale, self.pw
+            block = array("H", [value]) * k
+            for j in range(k):
+                at = (y * k + j) * pw + x * k
+                self.pixels[at : at + k] = block
+
+    def pixel(self, x: int, y: int) -> int:
+        return self.pixels[y * self.scale * self.pw + x * self.scale]
+
+    def row_words(self, y: int, x: int, n: int) -> array:
+        """``n`` logical words of logical row ``y`` from ``x`` (an ``array('H')``)."""
+        k = self.scale
+        at = y * k * self.pw + x * k
+        return self.pixels[at : at + n * k : k]
+
+    def write_row(self, y: int, x: int, words: Sequence[int]) -> None:
+        k, pw = self.scale, self.pw
+        n = len(words)
+        if n == 0:
+            return
+        src = words if isinstance(words, array) else array("H", words)
+        wide = array("H", bytes(2 * k * n))
+        for j in range(k):
+            wide[j::k] = src
+        for j in range(k):
+            at = (y * k + j) * pw + x * k
+            self.pixels[at : at + k * n] = wide
+
+    def remap(self, mapping: Sequence[int]) -> None:
+        self.pixels = array("H", map(mapping.__getitem__, self.pixels))
+
+    def fade_rgb(
+        self, red: Sequence[int], green: Sequence[int], blue: Sequence[int]
+    ) -> None:
+        """Replace every word by ``red[r] | green[g] | blue[b]`` (RGB565 fields, UPS-3).
+
+        Same result as :meth:`remap` with the table built from those three, but computed on the
+        byte planes with ``bytes.translate`` and big-int ``|`` (all C), about 4x faster over
+        the k x buffer.  ``red`` values must lie in the high byte (``r << 11``) and ``blue``
+        in the low byte; ``green`` may span both (``g << 5``).
+        """
+        n = len(self.pixels)
+        if n == 0:
+            return
+        swap = sys.byteorder == "big"
+        if swap:
+            self.pixels.byteswap()  # little-endian words from here on
+        raw = self.pixels.tobytes()
+        lo, hi = raw[0::2], raw[1::2]
+        t_r = bytes(red[h >> 3] >> 8 for h in range(256))
+        t_hg = bytes((h & 7) << 3 for h in range(256))  # high byte's low 3 green bits
+        t_lg = bytes(v >> 5 for v in range(256))  # low byte's top 3 green bits
+        t_b = bytes(blue[v & 31] for v in range(256))
+        t_gh = bytes(green[g] >> 8 for g in range(64)) + bytes(192)
+        t_gl = bytes(green[g] & 255 for g in range(64)) + bytes(192)
+        fi = int.from_bytes
+        gcode = (fi(hi.translate(t_hg), "little") | fi(lo.translate(t_lg), "little")).to_bytes(
+            n, "little"
+        )
+        out_hi = fi(hi.translate(t_r), "little") | fi(gcode.translate(t_gh), "little")
+        out_lo = fi(gcode.translate(t_gl), "little") | fi(lo.translate(t_b), "little")
+        res = bytearray(2 * n)
+        res[0::2] = out_lo.to_bytes(n, "little")
+        res[1::2] = out_hi.to_bytes(n, "little")
+        out = array("H")
+        out.frombytes(bytes(res))
+        if swap:
+            out.byteswap()
+        self.pixels = out
+
+    def fill_all(self, value: int) -> None:
+        self.pixels = array("H", [value]) * len(self.pixels)
+
+    def fill_rect(self, x0: int, y0: int, w: int, h: int, value: int) -> None:
+        a, b = max(x0, 0), min(x0 + w, self.width)
+        if a >= b:
+            return
+        k, pw = self.scale, self.pw
+        row = array("H", [value]) * ((b - a) * k)
+        for y in range(max(y0, 0) * k, min(y0 + h, self.height) * k):
+            self.pixels[y * pw + a * k : y * pw + b * k] = row
+
+    def _scaled_stamp(self, stamp: Stamp) -> Stamp:
+        k = self.scale
+        return STAMPS.get(
+            ("scaled", k, id(stamp)), (stamp,), lambda: _scale_stamp(stamp, k)
+        )
+
+    def _draw_stamp(self, stamp: Stamp, x0: int, y0: int) -> None:
+        """Copy a stamp's opaque runs to logical ``(x0, y0)``; clipped in PHYSICAL space."""
+        big = self._scaled_stamp(stamp)
+        k, pw, ph = self.scale, self.pw, self.ph
+        px0, py0 = x0 * k, y0 * k
+        if px0 >= pw or py0 >= ph or px0 + big.width <= 0 or py0 + big.height <= 0:
+            return
+        pixels = self.pixels
+        for dy, dx, end, words in big.runs:
+            y = py0 + dy
+            if not 0 <= y < ph:
+                continue
+            a, b = px0 + dx, px0 + end
+            lo = a if a > 0 else 0  # noqa: FURB136 (hot loop)
+            hi = b if b < pw else pw  # noqa: FURB136
+            if lo < hi:
+                row = y * pw
+                pixels[row + lo : row + hi] = (
+                    words if (lo == a and hi == b) else words[lo - a : hi - a]
+                )
+
+    def blit_sprite_alpha(
+        self,
+        indices: Sequence[int],
+        width: int,
+        height: int,
+        palette: Palette565,
+        x0: int,
+        y0: int,
+        alpha: int,
+        *,
+        transparent_index: int = TRANSPARENT_INDEX,
+    ) -> None:
+        """As the base method: the opaque sprite is scaled first, then blended per PHYSICAL pixel."""
+        k, pw, ph = self.scale, self.pw, self.ph
+        if k in (2, 4):
+            passes = 1 if k == 2 else 2
+            if type(indices) in _IMMUTABLE:
+                key = ("alpha-art", k, id(indices), width, height, transparent_index)
+                big, bw, bh = STAMPS.get(
+                    key,
+                    (indices,),
+                    lambda: epx_flat(indices, width, height, transparent_index, passes),
+                )
+            else:
+                big, bw, bh = epx_flat(indices, width, height, transparent_index, passes)
+        else:
+            big, bw, bh = _scale_indices(indices, width, height, k)
+        px0, py0 = x0 * k, y0 * k
+        pixels = self.pixels
+        memo: dict[tuple[int, int], int] = {}
+        for y in range(max(0, -py0), min(bh, ph - py0)):
+            row = (py0 + y) * pw
+            for x in range(max(0, -px0), min(bw, pw - px0)):
+                index = big[y * bw + x]
+                if index == transparent_index:
+                    continue
+                at = row + px0 + x
+                under = pixels[at]
+                key = (index, under)
+                word = memo.get(key)
+                if word is None:
+                    word = memo[key] = mix565(_resolve(palette, index), under, alpha)
+                pixels[at] = word
+
+    def to_bytes(self) -> bytes:
+        """The buffer as little-endian ``u16`` words (physical size)."""
+        if sys.byteorder == "big":
+            swapped = array("H", self.pixels)
+            swapped.byteswap()
+            return swapped.tobytes()
+        return self.pixels.tobytes()
+
+    def to_image(self) -> Image:
+        return Image(Mode.RGB565, self.pw, self.ph, tuple(self.pixels))
+
+
+def new_framebuffer(
+    width: int, height: int, fill: int = 0, scale: int = 1
+) -> Framebuffer:
+    """A framebuffer for a ``width`` x ``height`` LOGICAL view at sprite scale ``scale``."""
+    if scale == 1:
+        return Framebuffer(width, height, fill)
+    if scale in (2, 4):
+        return ScaledFramebuffer(width, height, fill, scale)
+    raise ValueError(f"sprite scale must be 1, 2 or 4, got {scale}")

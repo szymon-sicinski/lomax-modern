@@ -19,7 +19,7 @@ import pytest
 from lomax_modern import cli, sdl_window
 from lomax_modern.cli import _cmd_play, build_parser, main
 from lomax_modern.engine.entities import Input
-from lomax_modern.input import SDLK_RIGHT, SDLK_SPACE
+from lomax_modern.input import SDLK_RIGHT, SDLK_SPACE, SDLK_e, SDLK_w, controls_hint
 from lomax_modern.sdl_window import MISSING_SDL2_MESSAGE, SDL2MissingError
 from tests.fixtures.install import build_install
 
@@ -31,7 +31,7 @@ needs_sdl2 = pytest.mark.skipif(not _SDL2_AVAILABLE, reason="SDL2 not installed"
 class _FakeWindow:
     """Records presented frames and polls a scripted keyboard, no real SDL2."""
 
-    def __init__(self, source_size, surface_size):
+    def __init__(self, source_size, surface_size, **_window_kwargs):
         self.source_size = source_size
         self.surface_size = surface_size
         self.layout = sdl_window.plan_layout(source_size, surface_size)
@@ -61,7 +61,7 @@ class _FakeWindow:
 class _MissingSDL2Window:
     """A Window that fails at construction exactly like a missing system lib."""
 
-    def __init__(self, source_size, surface_size):
+    def __init__(self, source_size, surface_size, **_window_kwargs):
         raise SDL2MissingError(MISSING_SDL2_MESSAGE)
 
 
@@ -87,7 +87,7 @@ def test_play_is_registered() -> None:
     assert args.command == "play"
     assert args.game_dir == "/tmp/game"
     assert args.world == "VILLAGE"
-    assert args.seconds == 60
+    assert args.seconds is None
     assert args.modern is None  # no toggle flag -> modern default in _cmd_play
     assert args.func is _cmd_play
 
@@ -115,8 +115,8 @@ def test_play_presents_exactly_seconds_times_60_frames(tmp_path, monkeypatch, ca
     created: list = []
 
     class RecordingWindow(_FakeWindow):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             created.append(self)
 
     monkeypatch.setattr(cli, "Window", RecordingWindow)
@@ -150,7 +150,7 @@ def test_play_script_maps_keyboard_to_input(tmp_path, monkeypatch) -> None:
 
     class PlayWindow(_FakeWindow):
         def poll_input(self):
-            return frozenset({SDLK_RIGHT}), frozenset({SDLK_SPACE}), False
+            return frozenset({SDLK_RIGHT, SDLK_SPACE}), frozenset({SDLK_SPACE}), False
 
     monkeypatch.setattr(cli, "Window", PlayWindow)
 
@@ -195,8 +195,8 @@ def test_play_quits_on_esc_signal(tmp_path, monkeypatch) -> None:
     created: list = []
 
     class QuitWindow(_FakeWindow):
-        def __init__(self, *args):
-            super().__init__(*args)
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
             created.append(self)
 
         def poll_input(self):
@@ -281,3 +281,39 @@ def test_play_command_runs_headless(tmp_path, monkeypatch, capsys) -> None:
     assert "120 frames" in out  # 2 seconds * 60 Hz, no early exit on the synthetic world
     assert "fps=" in out  # at least one HUD line within the 2 s run
     assert _install_snapshot(root) == before
+
+
+def test_play_help_lists_keys(capsys) -> None:
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["play", "--help"])
+    assert "--keys {default,original}" in capsys.readouterr().out
+    assert build_parser().parse_args(["play", "/tmp/game"]).keys == "default"
+
+
+@pytest.mark.parametrize(
+    ("argv", "keys", "expected"),
+    [
+        ([], "default", Input(up=True, throw=True)),
+        (["--keys", "original"], "original", Input(jump=True, throw=True)),
+    ],
+)
+def test_play_keys_selects_layout_and_prints_it(
+    tmp_path, monkeypatch, capsys, argv, keys, expected
+) -> None:
+    root = build_install(tmp_path / "game")
+    captured = {}
+
+    class PlayWindow(_FakeWindow):
+        def poll_input(self):
+            return frozenset({SDLK_w, SDLK_e}), frozenset(), False
+
+    def stub_run_slice(*args, **kwargs):
+        captured["script"] = kwargs["script"]
+        return (None, None)
+
+    monkeypatch.setattr(cli, "Window", PlayWindow)
+    monkeypatch.setattr(cli, "run_slice", stub_run_slice)
+
+    assert main(["play", str(root), "--seconds", "1", *argv]) == 0
+    assert capsys.readouterr().out.splitlines().count(controls_hint(keys)) == 1
+    assert captured["script"](0, None) == expected

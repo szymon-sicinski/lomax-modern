@@ -32,9 +32,10 @@ repository commits only this decoding code, never game content.
 from __future__ import annotations
 
 import struct
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # ANIM
@@ -214,6 +215,12 @@ class NmyAnim:
     size_field: int  # the u32 after the tag; measured to equal 20 + 8*frames
     frame_count: int
     frames: tuple[tuple[int, int, int, int, int], ...] = ()
+    #: The clip's rate: the first of the nine ``u16`` words after the frame
+    #: count (``clip+0x0C``, ``docs/file-formats.md`` §2.6.2 [M]).
+    rate: int = 0
+    #: The four ``s16`` words after the rate word: left, top, right, bottom of the clip box
+    #: relative to the entity origin (§2.39.b).
+    box: tuple[int, int, int, int] = (0, 0, 0, 0)
 
 
 def anim_tag_name(tag: int) -> str:
@@ -302,6 +309,8 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
             pos += 4
             count2 = struct.unpack_from("<H", payload, pos)[0]
             pos += 2
+            rate = struct.unpack_from("<H", payload, pos)[0]  # first of 9 x u16 fields
+            box = struct.unpack_from("<4h", payload, pos + 2)  # words 1..4 (§2.39.b)
             pos += 18  # 9 x u16 fields
             if pos + 8 * count2 > len(payload):
                 return None
@@ -310,7 +319,7 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
                 for i in range(count2)
             )
             pos += 8 * count2
-            anims.append(NmyAnim(tag, size_field, count2, frames))
+            anims.append(NmyAnim(tag, size_field, count2, frames, rate, box))
         records.append(NmyRecord(name, w_a, w_b, tuple(anims)))
         if pos + 2 > len(payload):
             return None
@@ -319,28 +328,135 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
     return records, pos
 
 
-#: ``NMY`` name prefixes whose ``GNMY`` placement role Q32 evidenced **[V]**.
+#: ``NMY`` name prefixes and the ``GNMY`` placement role of each (the 15 names
+#: of level 1; see ``docs/file-formats.md`` §2.12.b for roles and grades).
 #: The loader matches a record's name on its first four bytes against the
 #: 89-entry name table, so ``Start``/``Moneybag`` match as ``Star``/``Mone``.
 PLACEMENT_ROLES: dict[str, str] = {
-    "Star": "start",
-    "Exit": "exit",
+    "Bees": "critter",
+    "Henc": "enemy",
+    "Rope": "rope",
+    "Gene": "generator",
+    "Mega": "mega",
+    "Loos": "loose_tree",
+    "Fall": "falling_tree",
+    "Sees": "seesaw_tree",
+    "Jump": "jumppad",
+    "Pots": "pots",
     "Mone": "moneybag",
+    "Exit": "exit",
+    "Fini": "finish",
+    "Wate": "water",
+    "Viss": "vissekop",
+    "Ball": "ballon",
+    "Loro": "npc",
+    "Musi": "music",
+    "Para": "parallax",
+    "Revi": "revive",
+    "Star": "start",
+    "Thie": "thief",
+    "Ufos": "ufos",
 }
+
+#: Name prefix -> (human label, grade string) for the ``objects:`` report; see
+#: ``docs/file-formats.md`` §2.12.b.  A label starting with "—" is printed
+#: after the role without parentheses.
+ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
+    "Bees": ("ambient critter", "[V] (a bug is [H])"),
+    "Henc": ("— behaviour: AC16–AC18", "[V]"),
+    "Rope": ("climbable rope", "[V]"),
+    "Gene": ("invisible spawn trigger", "[V]"),
+    "Mega": ("hero-carrying platform", "[V]; wake phase, no pause gate [H] (§2.39.l)"),
+    "Loos": ("hinged bough that sags under the hero", "[V]; wake phase, rotation pivot [H] (§2.40.l)"),
+    "Fall": ("trunk that topples when pushed", "[V]; wake phase, shake effect, rotation pivot [H] (§2.40.l)"),
+    "Sees": ("tilting plank that rocks under the hero", "[V]; wake phase, rotation pivot and sign [H] (§2.40.f)"),
+    "Jump": ("springboard platform", "[V]"),
+    "Pots": ("breakable container", "[V]"),
+    "Mone": ("hanging coin bag", "[V]; burst count [H]"),
+    "Exit": ("level end", "[V]"),
+    "Fini": ("trapdoor lift that ends the section", "[V]; wake window, bob, pose phase [H]; sparkles, bonus look, BONUS not modelled (§2.38.e)"),
+    "Wate": ("the water level: wave layers, the hero's breath", "[V]; blend path, bubble and splash details [H] (§2.41)"),
+    "Viss": ("swimming platform: sinks when stepped on, swims, dives", "[V]; wake phase, draw depth, wall-probe argument, child rands [H] (§2.41.i)"),
+    "Ball": ("invisible spawner of a bombing balloon", "[V]; scale pivot, entity order, debris motion [H] (§2.42)"),
+    "Loro": ("talking NPC", "[V]"),
+    "Musi": ("music cue", "[V]"),
+    "Para": ("foreground backdrop layer", "[V]"),
+    "Revi": ("checkpoint", "[V]"),
+    "Star": ("hero entry point", "[V]"),
+    "Thie": ("coin thief", "[V]"),
+    "Ufos": ("ambient spawner", "[V] ('UFOs/bubbles' [H])"),
+}
+
+_UNMAPPED_GRADE = "[H] unmapped"
 
 
 def placement_role(name: str | None) -> str:
-    """The evidenced role of a ``GNMY`` placement from its ``NMY`` name.
+    """The role of a ``GNMY`` placement from its ``NMY`` name.
 
-    Returns ``"start"``, ``"exit"`` or ``"moneybag"`` for the three roles Q32
-    resolved, and ``"other"`` for everything else — a missing/unknown name, a
-    name whose handler is unmapped, or a documented sibling this overlay does
-    not distinguish.  Matching is on the four-byte table prefix
+    Returns one of the :data:`PLACEMENT_ROLES` values, and ``"other"`` for a
+    missing or unknown name.  Matching is on the four-byte table prefix
     (:data:`PLACEMENT_ROLES`), never on the whole string.
     """
     if not name:
         return "other"
     return PLACEMENT_ROLES.get(name[:4], "other")
+
+
+@dataclass(frozen=True)
+class ObjectRoleRow:
+    """One distinct ``NMY`` name in an :class:`ObjectRolesReport`."""
+
+    name: str
+    count: int
+    role: str
+    grade: str
+    label: str
+
+
+@dataclass(frozen=True)
+class ObjectRolesReport:
+    """Placement counts per distinct name with role and grade."""
+
+    placements: int
+    unresolved: int
+    rows: tuple[ObjectRoleRow, ...]
+
+    def format(self) -> str:
+        lines = [
+            (
+                f"objects: {self.placements} placements, {len(self.rows)} names, "
+                f"{self.unresolved} unresolved"
+            ),
+            "name -> role -> grade",
+        ]
+        for row in self.rows:
+            if row.label.startswith("—"):
+                role = f"{row.role} {row.label}"
+            else:
+                role = f"{row.role} ({row.label})"
+            lines.append(f"{row.name} ({row.count}) -> {role} -> {row.grade}")
+        return "\n".join(lines)
+
+
+def object_roles_report(entries: Iterable[Any]) -> ObjectRolesReport:
+    """Summarise placements (anything with ``.name``) by name, role and grade."""
+    counts: dict[str, int] = {}
+    total = 0
+    for entry in entries:
+        total += 1
+        name = entry.name or ""
+        counts[name] = counts.get(name, 0) + 1
+    rows = []
+    unresolved = 0
+    for name in sorted(counts):
+        role = placement_role(name)
+        if role == "other":
+            unresolved += 1
+            label, grade = "unmapped", _UNMAPPED_GRADE
+        else:
+            label, grade = ROLE_DESCRIPTIONS[name[:4]]
+        rows.append(ObjectRoleRow(name, counts[name], role, grade, label))
+    return ObjectRolesReport(total, unresolved, tuple(rows))
 
 
 # ---------------------------------------------------------------------------
@@ -520,8 +636,8 @@ def format_anim_nmy_report(report: AnimNmyReport) -> str:
     for w in report.worlds:
         lines.append(
             f"{w['name']:<12}{w['anim_chunks']:>8}{w['anim_clean']:>8}"
-            f"{str(w['nmy_records'] or '-'):>10}"
-            f"{str(int(w['nmy_clean'])):>8}"
+            f"{w['nmy_records'] or '-'!s:>10}"
+            f"{int(w['nmy_clean'])!s:>8}"
         )
     return "\n".join(lines)
 

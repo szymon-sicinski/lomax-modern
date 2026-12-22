@@ -21,12 +21,14 @@ per-frame flag word ``flags``.  A stride pose is the keyframes that share one
 ``step`` value — for ``Hero.WALK`` a **base** layer (sprite 33 → ``type_index``
 32, 36×46, the whole character) and a smaller **overlay** layer (sprite 34 →
 ``type_index`` 33, 18×23) — and :func:`resolve_poses` composites them at their
-recorded offsets, painting the base first and the overlay on top.  The game's
-vertical axis points up (the sprite decompressor at VA ``0x415E30`` negates the
-frame height), so a layer draws at screen position ``(dx, -dy)``, which is what
-puts the head above the body.  Evidence: ``docs/file-formats.md`` §2.6.1, and a
-``Hero.WALK`` render whose 20 resolvable keyframes all show one coherent
-walking character.
+recorded offsets, painting the base first and the overlay on top.  A layer's
+top-left is ``origin + (dx, dy)`` with screen y pointing down, and facing -x
+mirrors about the origin column (``dx' = 1 - w - dx``, VA ``0x40C696``;
+``docs/file-formats.md`` §2.6.2 c [V]).  Evidence: the blit's vertical clip at VA
+``0x40C6F0``–``0x40C71E`` (bottom row ``y + dy + height - 1``), the body layer's
+bottom row measuring exactly 0 in every pose of 16 clips, and the overlay
+overlap re-measured under this placement in
+``docs/research/08-player-animation-selector.md`` (``overlap``).
 
 Nothing here reads game bytes into the repository: every decode happens at run
 time against the caller's own ``.WLD``.
@@ -46,6 +48,7 @@ from .anim_nmy import (
     decode_anim_pixels,
     decode_nmy,
 )
+from .renderer import derived
 
 
 def _signed(word: int) -> int:
@@ -141,6 +144,25 @@ class BodyPose:
     dx: int
     dy: int
     pixels: AnimPixels
+    #: The layer's own chunk's palette slot, set by :func:`resolve_run_poses` only (``None`` =
+    #: the caller's hero palette); the weapon wheel's ``WAHL`` body draws through it (S0-18).
+    palette_slot: int | None = None
+
+
+@dataclass(frozen=True)
+class OverlayLayer:
+    """One slot-1 keyframe: the hero's worn helmet at one ``step`` (§2.28.c).
+
+    ``palette_slot`` is the layer's own ``ANIM`` chunk's ``flags & 0x7FFF``.
+    """
+
+    step: int
+    sprite_index: int
+    sub_frame: int
+    dx: int
+    dy: int
+    pixels: AnimPixels
+    palette_slot: int
 
 
 def sprite_map(world: wld.World) -> dict[int, AnimDecode]:
@@ -268,12 +290,12 @@ def resolve_poses(
 
     Keyframes are grouped by their second byte (``step``); each group is one
     pose and every keyframe in the group is one sprite layer drawn at its
-    recorded signed offsets.  The game stores its vertical axis pointing **up**
-    (the sprite decompressor at VA ``0x415E30`` negates the frame height before
-    storing it), so a layer's screen position is ``(dx, -dy)`` — which is what
-    makes the head sit *above* the body.  Layers are painted base-first: the
-    largest layer (by content area) is the whole character and any smaller
-    layer paints on top of it, so the smaller sprite's detail is never buried.
+    recorded signed offsets.  A layer's top-left is ``origin + (dx, dy)`` with
+    screen y pointing down; facing -x mirrors about the origin column
+    (``dx' = 1 - w - dx``, VA ``0x40C696``; ``docs/file-formats.md`` §2.6.2 c).
+    Layers are painted base-first: the largest layer (by content area) is the
+    whole character and any smaller layer paints on top of it, so the smaller
+    sprite's detail is never buried.
 
     Every pose is painted into the *same* canvas, sized to the clip's union
     content bounding box, so the whole clip can be blitted pose to pose with a
@@ -315,9 +337,9 @@ def resolve_poses(
                 continue
             x0, y0, x1, y1 = box
             ux0 = dx + x0 if ux0 is None else min(ux0, dx + x0)
-            uy0 = -dy + y0 if uy0 is None else min(uy0, -dy + y0)
+            uy0 = dy + y0 if uy0 is None else min(uy0, dy + y0)
             ux1 = dx + x1 if ux1 is None else max(ux1, dx + x1)
-            uy1 = -dy + y1 if uy1 is None else max(uy1, -dy + y1)
+            uy1 = dy + y1 if uy1 is None else max(uy1, dy + y1)
     if ux0 is None:
         return ()
     width = ux1 - ux0 + 1
@@ -342,7 +364,7 @@ def resolve_poses(
                     if index == 0:
                         continue
                     cx = dx - ux0 + x
-                    cy = -dy - uy0 + y
+                    cy = dy - uy0 + y
                     canvas[cy * width + cx] = index
         poses.append(PoseFrame(step, AnimPixels(width, height, tuple(canvas))))
     return tuple(poses)
@@ -363,8 +385,10 @@ def resolve_body_poses(
     measurement (:func:`_content_area`), not a hard-coded id.
 
     The companion layer is **not** painted here.  Measured over RUN's 12 steps
-    at the recorded ``(dx, -dy)``, its opaque pixels land on the body layer's
-    pixels **39–97 %** of the time — it is a genuine overlay on the character
+    at the recorded ``(dx, dy)`` (y down, ``docs/file-formats.md`` §2.6.2 c), its
+    opaque pixels land on the body layer's pixels **21–65 %** of the time (the
+    retracted placement, which negated ``dy``, scored 39–97 %, so it cannot distinguish
+    the two) — it is a genuine overlay on the character
     (a cape or a limb), not a detached fragment, which is what the 0-based read
     of the byte made it look like.  This function exists for the engine's
     "whole-body sprite per step" path; :func:`resolve_poses` paints the layers,
@@ -377,10 +401,14 @@ def resolve_body_poses(
     anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
     if anim is None:
         return ()
-    sprites = sprite_map(world)
-    layers: dict[int, list[tuple[int, int, int, int, AnimPixels]]] = {}
+    return tuple(pose for _, pose in _body_selection(sprite_map(world), anim.frames))
+
+
+def _body_selection(sprites, frames) -> list[tuple[int, BodyPose]]:
+    """:func:`resolve_body_poses`' poses, each with its keyframe's index in ``frames``."""
+    layers: dict[int, list[tuple[int, int, int, int, int, AnimPixels]]] = {}
     dropped: set[int] = set()
-    for sprite, step, w2, w3, _w4 in anim.frames:
+    for index, (sprite, step, w2, w3, _w4) in enumerate(frames):
         dx, dy = _signed(w2), _signed(w3)
         chunk = sprite_for(sprites, sprite)
         if chunk is None:
@@ -394,21 +422,208 @@ def resolve_body_poses(
         if pixels is None:
             dropped.add(step)
             continue
-        layers.setdefault(step, []).append((sprite, sub, dx, dy, pixels))
+        layers.setdefault(step, []).append((index, sprite, sub, dx, dy, pixels))
 
-    poses: list[BodyPose] = []
+    poses: list[tuple[int, BodyPose]] = []
     for step in sorted(layers):
         if step in dropped:
             continue
-        sprite, sub, dx, dy, pixels = max(
-            layers[step], key=lambda layer: _content_area(layer[4])
+        index, sprite, sub, dx, dy, pixels = max(
+            layers[step], key=lambda layer: _content_area(layer[5])
         )
-        poses.append(BodyPose(step, sprite, sub, dx, dy, pixels))
+        poses.append((index, BodyPose(step, sprite, sub, dx, dy, pixels)))
+    return poses
+
+
+def pose_runs(frames) -> list[list]:
+    """Keyframes split into poses: each run ends at a ``0x80``-flagged keyframe
+    (§2.6.2 d [V]); trailing unflagged keyframes form a final run."""
+    runs: list[list] = []
+    run: list = []
+    for kf in frames:
+        run.append(kf)
+        if kf[4] & 0x80:
+            runs.append(run)
+            run = []
+    if run:
+        runs.append(run)
+    return runs
+
+
+@dataclass(frozen=True)
+class RunPose:
+    """One pose of a clip looked up **per ``0x80``-closed run** (§2.46.e), not per step.
+
+    ``body`` is the run's whole-body sprite, ``extras`` its other slot-0 layers (``CLI3``'s
+    blink, drawn without a helmet), ``helmet`` its slot-1 layers (the worn helmet, §2.28.c).
+    """
+
+    body: BodyPose
+    extras: tuple[OverlayLayer, ...]
+    helmet: tuple[OverlayLayer, ...]
+
+
+def _decoded_layer(sprites, kf):
+    """``(chunk, sub_frame, pixels)`` of keyframe ``kf``, or ``None`` if it draws nothing."""
+    chunk = sprite_for(sprites, kf[0])
+    sub = frame_for_step(kf[1], chunk.frame_count) if chunk is not None else None
+    pixels = decode_anim_pixels(chunk, sub) if sub is not None else None
+    return None if pixels is None else (chunk, sub, pixels)
+
+
+def resolve_run_poses(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> tuple[RunPose, ...]:
+    """A clip's true pose list: one :class:`RunPose` per keyframe run, in play order.
+
+    Unlike :func:`resolve_body_poses` (one sprite per distinct ``step``, sorted) a step that
+    repeats stays a pose of its own and the order is the file's.  ``()`` if the clip is
+    absent or any run has no resolvable body, so the caller keeps the per-step lookup.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return ()
+    sprites = sprite_map(world)
+    poses: list[RunPose] = []
+    for run in pose_runs(anim.frames):
+        slot0 = [
+            (kf, layer)
+            for kf in run
+            if kf[4] & 7 != 1 and (layer := _decoded_layer(sprites, kf)) is not None
+        ]
+        if not slot0:
+            return ()
+        body_kf, (_chunk, sub, pixels) = max(slot0, key=lambda d: _content_area(d[1][2]))
+        body_slot = _chunk.flags & 0x7FFF
+        if body_slot >= art.PALETTE_SLOT_COUNT:
+            body_slot = art.SPRITE_PALETTE_SLOT
+        body = BodyPose(
+            body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels, body_slot
+        )
+        extras: list[OverlayLayer] = []
+        for kf, (chunk, esub, epixels) in slot0:
+            if kf is body_kf:
+                continue
+            slot = chunk.flags & 0x7FFF
+            if slot >= art.PALETTE_SLOT_COUNT:
+                slot = art.SPRITE_PALETTE_SLOT
+            extras.append(
+                OverlayLayer(kf[1], kf[0], esub, _signed(kf[2]), _signed(kf[3]), epixels, slot)
+            )
+        poses.append(RunPose(body, tuple(extras), _overlay_layers(sprites, run)))
     return tuple(poses)
 
 
+def _overlay_layers(sprites, frames) -> tuple[OverlayLayer, ...]:
+    """The slot-1 layers (``flags & 7 == 1``) of ``frames``, in file order.
+
+    Identical repeats are listed once; step 0 and keyframes that do not resolve
+    are skipped.
+    """
+    found: list[OverlayLayer] = []
+    for sprite, step, w2, w3, flags in frames:
+        if flags & 7 != 1:
+            continue
+        chunk = sprite_for(sprites, sprite)
+        sub = frame_for_step(step, chunk.frame_count) if chunk is not None else None
+        if chunk is None or sub is None:
+            continue
+        pixels = decode_anim_pixels(chunk, sub)
+        if pixels is None:
+            continue
+        slot = chunk.flags & 0x7FFF
+        if slot >= art.PALETTE_SLOT_COUNT:
+            slot = art.SPRITE_PALETTE_SLOT
+        layer = OverlayLayer(step, sprite, sub, _signed(w2), _signed(w3), pixels, slot)
+        if layer not in found:
+            found.append(layer)
+    return tuple(found)
+
+
+def resolve_overlay_layers(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> dict[int, tuple[OverlayLayer, ...]]:
+    """Each body pose's slot-1 layers, keyed by the **body pose's** ``step``.
+
+    The original skips a keyframe whose slot bit is set in the actor's mask, and
+    the hero's bit 1 is set while no helmet is worn (§2.28.c [V]).  The layers of
+    a pose of :func:`resolve_body_poses` are those of the run (:func:`pose_runs`)
+    holding its chosen body keyframe: several runs can share a ``step``, and an
+    overlay's own ``step`` (which selects its sub-frame) can differ from the
+    body's (§2.28.d).  Layers keep file order, identical repeats within the run
+    are listed once, step 0 and keyframes that do not resolve are skipped, and a
+    pose with no layer is absent.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return {}
+    sprites = sprite_map(world)
+    run_of = [run for run in pose_runs(anim.frames) for _ in run]
+    layers: dict[int, tuple[OverlayLayer, ...]] = {}
+    for index, pose in _body_selection(sprites, anim.frames):
+        found = _overlay_layers(sprites, run_of[index])
+        if found:
+            layers[pose.step] = found
+    return layers
+
+
+def resolve_overlay_layers_by_step(
+    world: wld.World, *, record_name: str, clip_tag: str
+) -> dict[int, tuple[OverlayLayer, ...]]:
+    """The superseded grouping: the clip's slot-1 keyframes keyed by their own ``step``.
+
+    Wrong whenever several runs share a ``step`` (§2.28.d); kept only so the
+    ``slice`` report can state the ``was K`` figure.  Do not draw from it.
+    """
+    anim = find_animation(world, record_name=record_name, clip_tag=clip_tag)
+    if anim is None:
+        return {}
+    sprites = sprite_map(world)
+    layers: dict[int, tuple[OverlayLayer, ...]] = {}
+    for step in dict.fromkeys(kf[1] for kf in anim.frames):
+        found = _overlay_layers(sprites, [kf for kf in anim.frames if kf[1] == step])
+        if found:
+            layers[step] = found
+    return layers
+
+
+@dataclass(frozen=True)
+class BodyAnchor:
+    """Summary of where a clip's whole-body poses sit vertically (``dy``, y down)."""
+
+    top_min: int  # min dy over the returned body poses
+    top_max: int  # max dy
+    bottom_min: int  # min (dy + h - 1)
+    bottom_max: int  # max (dy + h - 1)
+    offset_spread: int  # top_max - top_min
+    bottom_pinned_spread: int  # max(h) - min(h): the top spread when bottom-pinned
+    pose_count: int
+
+
+def body_anchor(poses: tuple[BodyPose, ...]) -> BodyAnchor | None:
+    """Summarise ``poses``' vertical placement; ``None`` for an empty tuple."""
+    if not poses:
+        return None
+    tops = [p.dy for p in poses]
+    bottoms = [p.dy + p.pixels.height - 1 for p in poses]
+    heights = [p.pixels.height for p in poses]
+    return BodyAnchor(
+        top_min=min(tops),
+        top_max=max(tops),
+        bottom_min=min(bottoms),
+        bottom_max=max(bottoms),
+        offset_spread=max(tops) - min(tops),
+        bottom_pinned_spread=max(heights) - min(heights),
+        pose_count=len(poses),
+    )
+
+
 def mirrored(pixels: AnimPixels) -> AnimPixels:
-    """A horizontally mirrored copy of one decoded frame."""
+    """A horizontally mirrored copy of one decoded frame, built once per frame."""
+    return derived(pixels, "mirrored", lambda: _mirror(pixels))
+
+
+def _mirror(pixels: AnimPixels) -> AnimPixels:
     mirrored_indices = tuple(
         pixels.at(pixels.width - 1 - x, y)
         for y in range(pixels.height)

@@ -13,8 +13,14 @@ Research + read-only tooling for **The Adventures of Lomax** (Psygnosis,
 
 1. **No game bytes, ever.** No `LOMAX.EXE`, `*.WLD`, `*.WAV`, sprites, disc
    images, extracted art, or full hashes of copyrighted binaries in the
-   repository, tests, issues or CI logs. `.gitignore` covers the common cases;
-   do not work around it.
+   repository, tests, issues or CI logs. That includes sprite sheets, tile
+   sets, atlas dumps, isolated sprite exports, standalone backdrops, frame
+   sequences, videos, the upscaled-art cache and per-asset packs. The
+   maintainer allowed (2026-12-22) a few ordinary gameplay screenshots (hero in
+   a level, HUD visible) in README, docs and the launcher, produced only by
+   `scripts/make_upscale_examples.py` under the budget in
+   `tests/unit/test_upscale_examples_budget.py`, and never used as test input.
+   `.gitignore` covers the common cases; do not work around it.
 2. **No code from unlicensed projects.** `Lomax+` has no licence (all rights
    reserved). Cite its *facts* with `[S#]`; never copy code, comments or prose.
    See [`docs/architecture.md`](docs/architecture.md) §2.
@@ -36,8 +42,10 @@ Research + read-only tooling for **The Adventures of Lomax** (Psygnosis,
 - Conventional Commits; one topic per PR.
 - Before pushing: `python -m compileall -q src tests`,
   `python -m pytest tests -m "not realgame" -q`, `git diff --stat`, `git status`.
-- Update `CHANGELOG.md` (`## [Unreleased]`) for user-visible changes, and the
-  relevant `docs/` page when behaviour or a format claim changes.
+- For user-visible changes, add a fragment under `changelog.d/` (see
+  `changelog.d/README.md`); do not edit `CHANGELOG.md`; the release step runs
+  `scripts/changelog_assemble.py`. Update the relevant `docs/` page when
+  behaviour or a format claim changes.
 
 ## Where things live
 

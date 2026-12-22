@@ -22,7 +22,9 @@ from lomax_modern.engine import (
     render,
     render_tiles,
     run_slice,
+    select_clip,
 )
+from lomax_modern.engine.entities import STA1_POSES, STA2_POSES, Player
 from lomax_modern.engine.render import COLOUR_PLAYER
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
@@ -52,9 +54,9 @@ def test_slice_first_world_reports_ticks_and_clean_exit() -> None:
     assert frame.width == 320 and frame.height == 240
     # The collision byte is preserved and its semantics flagged, not guessed.
     assert report.collision_histogram  # non-empty: 0x00 and at least one solid
-    assert "retracted" in report.format()
+    assert "collision: FL2 classes [V]" in report.format()
     assert "resolved (Q20)" in report.format()
-    assert "Q31" in report.format()
+    assert "still [H]:" in report.format()
 
 
 def test_render_tiles_composes_real_tile_art() -> None:
@@ -90,13 +92,17 @@ def test_render_tiles_scrolls_the_village_playfield() -> None:
     report, final = run_slice(
         GAME_DIR or "",
         worlds=("VILLAGE",),
-        max_ticks=300,
+        # 100 ticks: at the PR #115 (FL27) 3 px/tick speed the hero passes x~416
+        # by tick 120, before the first life is lost at tick 135 (respawn at
+        # x=99 would otherwise mask the end position).
+        max_ticks=100,
         on_frame=lambda i, frame: first.append(frame.pixels),
     )
 
     # Scrolling means later frames differ from the first (the camera advances
     # and the composed art moves), and the walk-right passes one 320 px screen.
     assert report.frames >= 1
+    assert report.lives == 3
     assert report.final_position[0] > 320
     assert any(pixels != first[0] for pixels in first[1:])
 
@@ -173,7 +179,8 @@ def test_render_tiles_overlays_gnmy_markers() -> None:
     py = int(state.player.y) - cam_y
     in_view = 0
     painted = 0
-    for entry in level.gnmy:
+    # (FL10: placements resolved to sprites are drawn as sprites, not markers.)
+    for entry in level.marker_entries():
         sx, sy = entry.x - cam_x, entry.y - cam_y
         if not (0 <= sx < frame.width and 0 <= sy < frame.height):
             continue
@@ -187,5 +194,60 @@ def test_render_tiles_overlays_gnmy_markers() -> None:
         f"GNMY: {len(level.gnmy)} placements, {in_view} in view at spawn, "
         f"{painted} markers painted"
     )
-    assert in_view > 0
     assert painted == in_view
+    assert level.placed_sprites or in_view > 0
+
+
+def test_sta2_idle_clip_resolves_from_the_retail_clip_table() -> None:
+    """AN6: ``STA2`` has 10 poses, bottom-anchored, and is selectable as idle."""
+    path = Path(GAME_DIR or "") / "WORLDS" / "VILLAGE.WLD"
+    if not path.is_file():
+        pytest.skip("VILLAGE.WLD not present in this install")
+
+    level = load_level(path)
+    poses = level.clips.get("STA2", ())
+    offsets = [(p.dx, p.dy, p.pixels.height) for p in poses]
+    print(f"STA2: {len(poses)} poses; (dx, dy, height) per pose: {offsets}")
+    print(f"STA1: {len(level.clips['STA1'])} poses")
+    assert len(poses) == STA2_POSES
+    assert len(level.clips["STA1"]) == STA1_POSES
+    assert all(p.dy + p.pixels.height - 1 == 0 for p in poses)
+
+    player = Player(x=0.0, y=0.0, on_ground=True, idle_clip_tag="STA2", idle_frame=9)
+    assert select_clip(player) == ("STA2", 9)
+    assert level.clip_pose("STA2", 9) is not None
+
+
+def test_hud_spare_helmet_draws_both_layers_at_every_phase() -> None:
+    """Each of the 8 HELM poses is two stacked layers, so the drawn box is tall."""
+    from lomax_modern.engine import load_level, new_game_state
+    from lomax_modern.engine.hud import load_hud
+    from lomax_modern.renderer import Framebuffer
+
+    worlds = Path(GAME_DIR or "") / "WORLDS"
+    main = worlds / "MAIN.WLD"
+    level_path = worlds / "VILLAGE.WLD"
+    if not main.is_file() or not level_path.is_file():
+        pytest.skip("MAIN.WLD / VILLAGE.WLD not present in this install")
+    hud = load_hud(main)
+    assert hud is not None and "Display.HELM" in hud.clips
+    assert len(hud.clips["Display.HELM"].poses) == 8
+
+    class _Pal:
+        @staticmethod
+        def word(i: int) -> int:
+            return 0x1000 + i + 1  # every index maps to a nonzero word
+
+    state = new_game_state(load_level(level_path))
+    for phase in range(8):
+        state.tick_count = phase * 4
+        drawn = []
+        for flag in (True, False):
+            state.spare_helmet = flag
+            fb = Framebuffer(320, 240, fill=0)
+            hud.draw(fb, state, _Pal())
+            drawn.append(fb.pixels)
+        on, off = drawn
+        rows = [i // 320 for i, (a, b) in enumerate(zip(on, off)) if a != b]
+        assert rows, f"phase {phase}: nothing drawn"
+        assert max(rows) - min(rows) + 1 >= 20, f"phase {phase}: height too small"

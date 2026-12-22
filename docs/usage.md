@@ -1,0 +1,467 @@
+# Usage reference
+
+Command-line material for people who run the tools from a checkout or a wheel. The short end-user guide is the [README](../README.md); the long walkthrough of `present` is [`runbook.md`](runbook.md); development setup is in [`development.md`](development.md).
+
+## Requirements for the command line
+
+- **Python 3.10 or newer** — the package has no Python dependencies.
+- **Your own copy of the game, already unpacked** into a folder. The engine reads
+  that folder and writes nothing into it. It never executes `LOMAX.EXE`.
+- A C compiler only if you want to build the native renderer
+  (`make -C native`); the Python package does not need one.
+
+This project ships **no game data** and contains no ISO handling. The only disc
+image it reads is your own cue/bin, for the CD-audio tracks (see **Music** below).
+
+## Install
+
+Three ways, in increasing order of commitment.
+
+**1. Editable install (recommended while testing):**
+
+```bash
+git clone https://github.com/szymon-sicinski/lomax-modern.git
+cd lomax-modern
+python3 -m venv .venv
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -e .
+lomax-modern --version          # -> lomax-modern 0.6.0
+```
+
+**2. Build and install the wheel:**
+
+```bash
+pip wheel . -w dist/
+pip install dist/lomax_modern-0.6.0-py3-none-any.whl
+```
+
+The wheel filename carries the plain version `0.6.0`; `lomax-modern --version`
+prints the same string.
+
+**3. No install at all** — run it from the checkout:
+
+```bash
+PYTHONPATH=src python3 -m lomax_modern --version
+```
+
+`lomax-modern` and `python -m lomax_modern` are the same program; the examples
+below use the short form.
+
+## What you must supply
+
+The engine takes **one path: an unpacked game directory** in the retail layout.
+It refuses anything else with a file-by-file manifest instead of a traceback.
+
+| Entry | Required | Read by the engine? |
+|---|---|---|
+| `LOMAX.EXE` | **yes** — presence only | **never** (a layout marker, never executed) |
+| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only folder the simulation and graphics need** |
+| `SFX/` (67 WAVs) | expected | `play`: sound effects |
+| `AMBIENT/` (12 loops) | expected | not yet (M6) |
+| `JINGLES/` (3 stingers) | expected | `play`: `LEVELEND`, `GAMEOVER` |
+| `DEMOS/` (14 recordings) | expected | no |
+| `GAME.TXT` | expected | no (`measure` reads it as a diagnostic) |
+
+"Expected" means the run reports an incomplete copy and continues; "required"
+means the run refuses the path.
+
+**Leniency differs per command, and it is the usual source of confusion.**
+`present` matches names case-insensitively and resolves a retail root nested one
+level down (`slot/LOMAX/WORLDS/...`). `doctor` matches the retail names exactly
+and prints `MISSING` rows for anything else. `measure` finds `*.WLD` in either
+case at any depth, but its folder probes (`SFX/`, `AMBIENT/`, `JINGLES/`,
+`DEMOS/`, `GAME.TXT`) are root-exact — a lowercased `sfx/` reports `SFX: 0
+files` while the worlds are still listed. `slice` expects `WORLDS/VILLAGE.WLD`
+literally and stops with `error: no world file at …`. If `doctor` disagrees with
+`present`, believe `present`.
+
+## Launch it (command line)
+
+**Step 1 — check the folder before running anything.** `doctor` is read-only and
+prints presence, counts, sizes and a hash; never file contents:
+
+```bash
+lomax-modern doctor "/path/to/Lomax"
+```
+
+Expect `verdict: looks like a complete PC install`. If entries are missing, it
+names them. (`present` is stricter about what it will accept, and prints its own manifest —
+`verdict: complete unpacked install (retail layout)` — before it renders.)
+
+**Step 2 — present a frame.**
+
+```bash
+# Modern defaults: 1920x1080 surface, epx-aa filter, largest integer scale
+lomax-modern present "/path/to/Lomax" --frame /tmp/lomax-modern.png
+
+# Authentic: native 320x240, nearest-neighbour, no invented smoothing
+lomax-modern present "/path/to/Lomax" --authentic --frame /tmp/lomax-native.png
+
+# One PNG per 60 Hz tick: frame_0000.png ... (the numbering
+# `ffmpeg -i frame_%04d.png` expects); --out is created and must be outside
+# the game folder
+lomax-modern present "/path/to/Lomax" --authentic --surface 640x480 \
+    --frames 300 --out /tmp/lomax-frames
+
+# Fold that directory into one looping animated GIF (standard library only;
+# --fps sets the delay, --max-frames samples evenly)
+lomax-modern gif /tmp/lomax-frames --out /tmp/lomax-demo.gif --fps 30
+```
+
+You get a summary on stdout — excerpted below; `present` first prints the install
+manifest, the config path and the world it picked — and a PNG where you asked for it:
+
+```
+engine: 300 ticks at 60 Hz (fixed by the engine core), 300 frames, exit reached: no
+profile: modern (authentic toggle: off)
+filter: epx-aa (runtime switch: --filter nearest|epx-aa)
+source: 320x240 (engine frame)
+surface: 1920x1080
+scale: 4x (auto: largest integer fit)
+content: 1280x960 at +320+60; pads left 320, right 320, top 60, bottom 60
+frame: /tmp/lomax-modern.png (1920x1080)
+```
+
+The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
+
+**Choosing a world.** `--world WEST` selects a world stem from `WORLDS/`;
+`--playfield N` picks which map plane is treated as the playable grid;
+`--ticks N` sets how long the headless engine runs (300 = 5 s at 60 Hz).
+
+**Controls.** `lomax-modern play "<install>"` opens the same window as `window`
+and reads the keyboard every tick (it prints the active controls at start):
+
+| Action | Keys |
+|---|---|
+| Move | ← / → or `A` / `D` |
+| Jump | Space (original layout: `W`) |
+| Spin | jump again in the air |
+| Throw helmet | `E` — needs a worn helmet (in L1 from a `Pots` pot) |
+| Run | Right Ctrl |
+| Duck | ↓ |
+| Weapon wheel | `Tab` — opens the weapon-select ring on the ground (the game freezes); Left/Right turn it, `Tab` again closes; Space stays jump |
+| Drop the spare helmet | `S` — needs a spare (a second helmet picked up while one is worn); it falls from the middle of the HUD frame and you take it again by touching it |
+| Climb rope | ↑ or `W` |
+| Fullscreen | `F11` (or start with `play --fullscreen`) |
+| Quit | Esc |
+
+The `play` window is resizable. `--scale auto|N|fit` sets its size: `auto`
+(default) opens at the profile surface and re-fits on resize; `N` opens at N times
+the source size, which then caps the size when you resize; `fit` opens at the
+integer-fit content size with no bars. `F11` or `--fullscreen` uses the desktop
+fullscreen.
+
+`play --filter sharp` smooths non-integer window fits (sharp-bilinear: integer
+prescale, then a linear pass) and keeps the dither; it cannot be combined with
+`--authentic`. Default is `nearest`.
+
+`play --scanlines` adds a scanline overlay: the last of each source pixel's output
+rows is darkened. It only draws at an integer window scale of 3x or more; at any
+other size (for example `--filter sharp` at 4.5x) it prints one `play:` note on
+stderr and leaves the picture alone. Off by default; not with `--authentic`.
+
+`play --widescreen [16:9|16:10|N]` widens the view to 426, 384 or N pixels (320..512, a
+multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
+with `--authentic`.
+
+`play --sprite-scale none|2|4` composes the frame at 2x or 4x the resolution: the simulation is
+unchanged, the art is smoothed with EPX (`4` applies EPX twice) and the window source becomes
+640x480 (`2`) or 1280x960 (`4`), or that times the widescreen width. Default `none`; not with
+`--authentic`. `4` costs about 2.5x the draw time of `2` in pure Python and may not reach 60 fps
+on a given machine: it prints `sprite scale 4 may not reach 60 fps on this machine` on stderr;
+check with `--perf`. When a frame takes longer than 1/60 s the game itself slows down (every tick
+is drawn and none is skipped, so 30 ms per frame plays at 55 % speed; measured with
+`--sprite-scale 4 --widescreen`, whose first two seconds, the level-entry fade, ran at 27 to 29
+ticks per second). At `4` the source is 1280x960, so on a 1920x1080 display the window is 1x
+letterboxed (`--filter sharp` stretches it to 1.125x), and `--scanlines` needs a window of 3x the
+source (3840x2880), so it is refused there with a note.
+
+**Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all
+are off by default and none is part of the faithful game: `--debug-lives` (a death still
+plays and respawns but the lives count never drops, so there is no game over),
+`--debug-helmet` (every level start, the first load, each respawn and each sub-level entry, begins with the
+helmet worn), `--debug-spare` (the same with a spare helmet; `S` drops it) and `--debug-weapons`
+(every weapon the engine models is in the inventory, the first one selected; today that is the
+six counts the HUD can show, each set to 99 — the weapons themselves arrive with their own
+cards). A run with any of them says so: the window title ends in `[DEBUG: lives helmet ...]`,
+`play` prints one `debug:` line on stderr, and `slice` prints a `debug:` line in its report.
+They are refused with `--authentic`, and `slice --input` (a witness replay) refuses them. The
+launcher has the same four as checkboxes under **Debug (for testing)** (modern profile only);
+the saved keys `debug_lives`, `debug_helmet`, `debug_spare` and `debug_weapons` are written only
+when on, and `launcher --report` has a `Debug:` line.
+
+`--keys original` switches to the retail layout: arrows only to move, climb and
+duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run. It runs until you press Esc or close the window (it stays
+open after game over or level complete, printing `press Esc to quit`);
+`--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
+`window` stay scripted — they run the engine's built-in walk-right input and
+never read the keyboard. Gamepad support and rebinding remain M5.
+
+If a key does nothing, run `play ... --debug-input` and send the lines it prints
+(key names, scancodes, `input:` and `throw:` lines).
+
+**An unpacked install has no music.** The PC soundtrack was CD audio on the disc.
+Nothing is bundled, downloaded or extracted. `play` plays the sound effects (see
+**Sound** below) and, with your disc image, the level's CD track (see **Music**);
+every other command is silent.
+
+### Sound
+
+`play` plays the game's **sound effects** from *your* install's `SFX/*.WAV`
+through SDL2_mixer (a system library loaded with ctypes, like SDL2; no Python
+dependency). Each file is opened read-only the first time its sound is needed,
+then kept in memory. No WAV is bundled, copied or written anywhere.
+
+- **What plays:** the effects the engine models (jump, landing, duck, tumble,
+  spin, helmet throw/catch and its hum, hurt, death, stomp, enemy hops and
+  defeat, pots, coins, extra life, helmet pickup, moneybag, jumppad, rope climb,
+  the level entry, the wizard, checkpoints), with the original's volume, distance
+  falloff and pan rules ([`file-formats.md`](file-formats.md) §2.21).
+- **Jingles:** `JINGLES/LEVELEND.WAV` at the `Finish` banner (not yet built; an `Exit` plays no jingle, S0-02 §2.38) and `GAMEOVER.WAV` on game
+  over (the Q68 correction, [`file-formats.md`](file-formats.md) §2.34.f). `WORLDEND` is not played:
+  the engine has no world-end event.
+- **What does not:** no ambience (music is separate, below). There are no
+  footsteps: the original requests none.
+- `--no-sound` plays silently. `--4channels` mixes at most 4 voices instead of 8
+  (the original's `4Channels` option).
+- `--no-end-dialog` skips the end-of-demo dialog (shown 2 s after the level is completed; any key closes it) and keeps the old behaviour of running on until Esc.
+- Unverified parts, marked `[H]` in `play --help`: the pan law and the volume
+  curve (both linear), and what happens to voices beyond the 8/4 limit (here
+  they play muted).
+- If SDL2_mixer is missing, the audio device cannot open or there is no `SFX`
+  folder, `play` prints one `sound: disabled (...)` line and carries on silently.
+  A file that is not mono 22,050 Hz 16-bit PCM is skipped with one warning.
+- Headless/CI: `SDL_AUDIODRIVER=dummy` (with `SDL_VIDEODRIVER=dummy`).
+
+### Music
+
+Music comes from **your own** `Lomax.cue`/`.bin` disc image (the CD-audio tracks,
+02–26). It is never distributed or bundled, and the image is only read.
+
+```bash
+lomax-modern cdinfo --cd-image /path/to/Lomax.cue          # list the tracks
+lomax-modern cdinfo --levels --game-dir "/path/to/Lomax"   # level -> track table
+lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/Lomax.cue
+```
+
+- **Default: on** when a disc image is found. `play` loops the track named by the
+  level's own `Music` placement; dying does not restart it.
+- `--no-music` turns it off (no disc lookup). `--music-track N` forces one track
+  instead of the level's. `--music-volume 0..128` (default 128).
+- The music ducks under the jingles. `P` and losing window focus pause the **music
+  only** (the game keeps running) and resume from the same position.
+- Not implemented: the title screen's music, the credits, the attract demo's cue,
+  the continue screen, the bonus-tally pause.
+- Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
+  folder, its parent or a sibling folder `Game files`.
+- The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once
+  when first loaded ([`docs/music.md`](music.md)).
+- A problem (no image, missing `.bin`, not an audio track, no SDL2_mixer) prints
+  one `music: disabled (...)` line and the game carries on.
+
+**The three-minute demo.** [`docs/demo.md`](demo.md) is the alpha's whole
+capability in seven commands with the output they really printed, and
+[`examples/demo.sh`](../examples/demo.sh) runs the same seven in order against
+*your* copy — `bash examples/demo.sh "<install>"` — stopping at the first
+failure and writing only to `./demo-out`.
+
+## Performance
+
+If `play` is slow or stutters, measure it. The `fps=` in the window title covers
+the last interval only; the mean of the whole run is in the final `play:` line.
+
+```sh
+lomax-modern play "$LOMAX_GAME_DIR" --section 0 --sublevel 0 --perf
+lomax-modern play "$LOMAX_GAME_DIR" --section 0 --sublevel 0 --perf-out /tmp/play.prof --perf-seconds 20
+python3 scripts/bench_play.py "$LOMAX_GAME_DIR" --ticks 600   # headless, from a checkout
+```
+
+- `--perf` prints one `perf:` line per second on stderr: mean ms per frame for each
+  phase, then p99 and max. `pace` is the sleep and is not part of `frame`. SDL
+  scales inside `flip`, so there is no separate scale time.
+- `--perf-out FILE` also profiles the first `--perf-seconds` (default 20) into `FILE`
+  and `FILE.txt`. The profiler slows the game, so compare timings from a run
+  without it. Neither file may be inside the game folder.
+- `bench_play.py` prints a per-phase table and the cost of the first 120 frames
+  (`--json FILE` saves it). It runs without audio or pacing. `--sprite-scale none|2|4` and
+  `--widescreen W` (16:9, 16:10 or a width) set the frame size as in `play`.
+
+For a report, send the `perf:` lines, `FILE` and `FILE.txt`. They hold timings and
+Python function names, no game data.
+
+## Configure it
+
+Configuration is a **versioned JSON file**, created on first run, kept **outside
+your game folder**.
+
+### Where the file lives
+
+| Platform | Path |
+|---|---|
+| Linux / BSD | `$XDG_CONFIG_HOME/lomax-modern/config.json` (default `~/.config/lomax-modern/config.json`) |
+| macOS | `~/Library/Application Support/lomax-modern/config.json` (path implemented, untested) |
+| Windows | `%APPDATA%\lomax-modern\config.json` |
+| Any | `$LOMAX_CONFIG=/path/to/file.json` wins outright |
+| Any | `--config /path/to/file.json` for one run |
+
+### What is in it
+
+```json
+{
+  "version": 1,
+  "modern": true,
+  "filter": "epx-aa",
+  "surface": [1920, 1080],
+  "scale": null
+}
+```
+
+| Key | Values | Meaning |
+|---|---|---|
+| `version` | `1` | Schema version. A file written by a newer build is **refused**, not silently misinterpreted. |
+| `modern` | `true` / `false` | Profile. `true` = modern defaults; `false` = authentic 320×240 + nearest. |
+| `filter` | `"nearest"` / `"epx-aa"` | Pixel-art filter used when scaling. |
+| `surface` | `[width, height]` | Presentation surface; content is centred with integer padding. |
+| `scale` | `null` or a positive integer | `null` = the largest integer that fits (the CLI spells this `--scale auto`); a number pins that factor. |
+| `launcher` | object, optional | The launcher's own settings (below). `present --save` keeps it. |
+
+An unknown key (at the top level or inside `launcher`), a corrupt file, or a
+`version` from the future is an error — never a silent fallback — and invalid
+JSON is reported with its line and column. A build older than the launcher
+rejects a file that has the `launcher` key.
+
+### Launcher
+
+A demo-only front end for `play`; you need your own copy of the game.
+
+```bash
+lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` opens it too
+lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
+```
+
+It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
+they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--sprite-scale`. Widescreen,
+filter and sprite scaling are not passed with the authentic profile (the Sprite scaling control is greyed out there, with the reason shown). `--game-dir`,
+`--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
+`sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
+`textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
+`filter` (`nearest` or `sharp`), `sprite_scale` (`none`, `2` or `4`; default `none`, written only when not `none`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
+`debug_weapons` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
+config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
+beside the config file — never inside the game folder. The launcher's `modern`
+is separate from the top-level one used by `present`.
+
+#### Sprite scaling
+
+Pick **None**, **x2** or **x4** (hint in the window: smooths sprite edges, no new colours). It passes `play --sprite-scale 2` or `4`; with **None** nothing is passed and the output is the same as before. x2 and x4 draw the art with EPX smoothing at twice or four times the size; the simulation does not change. **x4 may not reach 60 fps on slower machines.** The choice is saved as `sprite_scale` and is not passed with the authentic profile, which keeps the art untouched. The window's *what will run* summary lists it (for example `sprite scaling x2`).
+
+**Example images.** The launcher's *Examples* area shows the same scene of level 0.0 at None, x2 and x4 (shipped as `src/lomax_modern/assets/upscale-examples/none.png`, `x2.png`, `x4.png`, 640 × 480 each; the README shows all three). They are ordinary gameplay screenshots made from the maintainer's own copy. If an image is missing the launcher says "No example image available."
+
+**Regenerate (maintainers).**
+
+```sh
+LOMAX_GAME_DIR=<folder> python scripts/make_upscale_examples.py
+```
+
+It runs level 0.0 idle (no input, level entry kept) three times, at None, x2 and x4, and keeps the frame of tick 420 (0-based: the trapdoor entry holds the hero 240 ticks, then he drops and stands on the floor). From each frame it cuts the same window in source pixels (x 20, y 48, 160 × 120; the camera keeps the hero's feet at two thirds of the 240-pixel view) and enlarges it by a whole number to 640 × 480. It writes only the three PNGs into the package folder above and prints their names and sizes. It exits with 2 and writes nothing when there is no valid game folder, when `--out` is anything but that folder, or when `--out` is inside the game folder. The budget (at most those three files, each at most 400 KiB, 1 MiB in all, at most 1280 × 960) is checked by `tests/unit/test_upscale_examples_budget.py`, which reads only file names, sizes and the PNG header. No test reads the pixels or the game.
+
+#### Start at
+
+The **Start at** list shows every level of the chosen game folder, read from its
+`LOMAX.EXE`, as section.level and world (for example `0.1  MEDIEVAL`). Levels of the
+first world (sections 0 to 5) are the ones the game models; the others are listed too
+and marked "not modelled yet". Until a usable game folder is set the list offers only
+`0.0`. The choice is saved as `level` (`[section, level]`, default `[0, 0]`)
+and passed to `play --section N --sublevel M` in both the modern and the authentic
+profile; the game then carries on from that level to the next as usual. Starting at 0.1
+or 0.2 enters the level the same way as arriving from the previous one, and the debug
+options still apply. `lomax-modern launcher --report` prints a `Start:` line.
+
+#### Where it looks for the game folder
+
+It takes the first of these that exists and has `WORLDS/` (and `SFX/` for sound):
+
+1. the folder saved in the config;
+2. `$LOMAX_GAME_DIR`;
+3. `~/Games/`, then your home folder `~/`, each with the names `LOMAX`, `Lomax` and `The Adventures of Lomax`;
+4. on Windows only: the Steam library `C:/Program Files (x86)/Steam/steamapps/common`, `C:/GOG Games` and `C:/Program Files (x86)/GOG Galaxy/Games`, each with those three names.
+
+`--game-dir` overrides all of them. The detection report and the folder line in the
+window say which one matched ("found via ..."); `launcher --report` prints the same on
+its `Install:` line. To change it, choose another folder in the window, or unset or
+clear `LOMAX_GAME_DIR`. The launcher never writes into the game folder.
+
+### Precedence
+
+```
+command-line flags   >   the config file   >   built-in defaults
+```
+
+Flags apply to **one run**. Add `--save` to persist the effective settings:
+
+```bash
+# Try the filter, keep it if you like it
+lomax-modern present "/path/to/Lomax" --filter nearest
+lomax-modern present "/path/to/Lomax" --filter nearest --save
+
+# A bigger surface with an explicit 5x scale
+lomax-modern present "/path/to/Lomax" --surface 2560x1440 --scale 5 --save
+
+# Back to the shipped defaults
+lomax-modern present "/path/to/Lomax" --modern --filter epx-aa --surface 1920x1080 --scale auto --save
+```
+
+`--authentic` and `--modern` are mutually exclusive; the rest combine freely.
+Deleting the config file is a safe reset — `present` writes a fresh one on the
+next run.
+
+Full runbook — config-file reference, example output, exit codes, the
+missing-data paths and the platform/packaging status:
+[`runbook.md`](runbook.md).
+
+`--textbox {original,readable,shadow,spaced,plain,large}` (on `play`, `window`, `slice`, `present`) picks the wizard's text box: `shadow` by default, `original` with `--authentic`; `readable`, `spaced`, `plain` and `large` stay selectable. `shadow` keeps the game's glyph pixels with a 1 px drop shadow and a little more spacing, `spaced` adds more letter and line spacing and re-wraps the message, `plain` sets the game's text in this project's own 5x7 font (2x if it fits, else 1x), `large` doubles the game's glyphs (it falls back to `shadow` when the message does not fit the view under the HUD; widescreen gives it room).
+
+## Command reference
+
+Every command is read-only with respect to your game folder, with one exception:
+the `--json` report written by `measure` and `probe-anim-nmy` goes to whatever
+path you give it, with no install-folder guard. Point it outside the install —
+the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
+`--config`) refuse a path inside it.
+
+| Command | What it does |
+|---|---|
+| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. |
+| `measure <dir>` | Chunk sequence per world, plane widths, audio formats; `--json` for a report. |
+| `wldscan <file.wld>` | List chunk tags and offsets; ranks header hypotheses. |
+| `wld roundtrip --check` | Prove the reader/writer reproduces every world file byte-for-byte. |
+| `export <file.wld> --out DIR` | Decode `CELL`/`TTAB`/`MAP` into PNG sheets. |
+| `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
+| `present <dir>` | Present the frame at an integer scale; writes a PNG. |
+| `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet, `Tab` for the weapon wheel; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
+| `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
+| `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |
+| `anim-nmy <dir>` | Decode the recovered `ANIM`/`NMY` framings; report per-world counts. |
+
+Exit codes: `0` success · `1` a run failed (for example the PNG could not be
+written) · `2` usage error or a refused install.
+
+## Troubleshooting (command-line tools)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `error: not a directory: /path` | Typo, or a relative path from another shell | Use the absolute path to the folder that contains `WORLDS/` |
+| `present`: `verdict: not an unpacked Lomax game directory -- missing: …` | Not an unpacked retail copy; the list names what is absent | Point at the folder holding `LOMAX.EXE` and `WORLDS/`; an ISO or mounted disc image is not accepted |
+| `doctor`: `verdict: incomplete install, missing: …` | `doctor` matches retail names exactly; `present` and `measure` are more forgiving | `doctor` still inventories the folder; if `present` accepts the same folder, the `MISSING` rows are the naming difference, not missing files |
+| `error: no *.WLD found under …` (from `wld roundtrip` / `anim-nmy`) | No `.WLD`/`.wld` exists anywhere under the path — the search is recursive and case-insensitive, so an oddly named folder is *not* the cause | Point at the install root — both search it recursively; `wld roundtrip` also takes a single world file |
+| `unsupported config version N` | The config was written by a newer build | Delete the config file (it is recreated) or point `--config` elsewhere |
+| `surface must be WIDTHxHEIGHT` | Malformed `--surface` | `1920x1080`, `1920*1080` and `1920,1080` are accepted |
+| `frame: none written` | No `--frame` given | Pass `--frame PATH` for a PNG; for a live view use `lomax-modern window` or `play` |
+| Colours look brighter than the original | A build before `0.4.0-alpha.1` | The 6→8-bit green expansion was wrong in three places; fixed in `0.4.0-alpha.1` |
+| `lomax-modern: command not found` | The venv is not active | `. .venv/bin/activate`, or use `python -m lomax_modern` |
+
+Only `window` and `play` need a display — they open it through SDL2 (a system
+library) or run headless under `SDL_VIDEODRIVER=dummy`; every other command runs
+headless, in CI, and over SSH.

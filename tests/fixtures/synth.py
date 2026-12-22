@@ -195,15 +195,17 @@ def anim_frames_payload(
     *,
     width: int = 4,
     height: int = 4,
+    flags: int = 0,
 ) -> bytes:
     """An ``ANIM`` payload whose frames carry *different* pixels, in order.
 
     :func:`anim_payload` repeats one pixel buffer across ``frame_count`` frames,
     which cannot show which frame a selector picked.  Here each entry of
     ``frames`` is one raw (unpacked) frame's pixel run, so a test can assert
-    "step 2 selected frame 1" by the pixel values themselves.
+    "step 2 selected frame 1" by the pixel values themselves.  ``flags`` is the
+    header flag word (low 15 bits = the palette slot, §2.11.e).
     """
-    out = bytearray(struct.pack("<6H", 1, 2, len(frames), 0, type_index, 0))
+    out = bytearray(struct.pack("<6H", 1, 2, len(frames), flags, type_index, 0))
     pixel_bytes = (width * height + 3) & ~3
     for pixels in frames:
         out += struct.pack("<hhHH", width, height, 0, 0)
@@ -278,3 +280,166 @@ def synthetic_world(
         ("END", b""),
     ]
     return build_container(chunks, order=order, endian=endian)
+
+
+MULTI_PLANE_NAMES = ("ScrollMap", "Parallax", "scrollmap", "Other")
+
+
+def multi_plane_world(per_plane: Sequence[Sequence[int]]) -> bytes:
+    """A world with one small (2x2-cell) plane per list.
+
+    Each list holds the ``NMY`` type indexes (into :data:`MULTI_PLANE_NAMES`)
+    that plane's ``GNMY`` places, one per 16 px along the top row.
+    """
+    chunks: list[tuple[str, bytes]] = [
+        ("WRLD", b"PS-X" + b"\0" * 4),
+        ("NMY", nmy_payload([(n, 0) for n in MULTI_PLANE_NAMES], trailer=2)),
+        ("PARA", b"\0" * 8),
+    ]
+    for types in per_plane:
+        chunks += [
+            ("HEAD", head_payload(4, 4, endian=">")),
+            ("TTAB", ttab_payload([[0] * 8])),
+            ("MAP", map_payload(4, 4)),
+            (
+                "GNMY",
+                gnmy_entries_payload(
+                    [(t, 16 * i, 0, 0, (0,), None) for i, t in enumerate(types)]
+                ),
+            ),
+        ]
+    chunks += [
+        ("MACR", b"\0" * 8),
+        ("PAGE", b"\0" * 8),
+        ("CELL", cell_payload([[0] * 64])),
+        ("ANIM", b"\0" * 20),
+        ("END", b""),
+    ]
+    return build_container(chunks, endian=">")
+
+
+def hero_nmy_payload(
+    clips: Sequence[tuple[str, Sequence[tuple[int, int, int, int, int]]]],
+) -> bytes:
+    """An ``NMY`` payload with one ``Hero`` record carrying ``clips``.
+
+    ``clips`` entries are ``(tag, keyframes)``; tags are stored byte-swapped
+    exactly as the game writes them, so ``"RUN"`` reaches the decoder as ``RUN``
+    after ``anim_tag_name`` reverses the dword.  A keyframe is
+    ``(sprite byte, step, dx, dy, flags)`` and the sprite byte is **1-based**.
+    """
+    name = b"Hero\x00"
+    name_size = len(name) + (-len(name) % 4)
+    nmy = bytearray()
+    nmy += struct.pack("<H", name_size)
+    nmy += name + b"\x00" * (name_size - len(name))
+    nmy += struct.pack("<H", 0x0000)  # W_A
+    nmy += struct.pack("<H", len(clips))  # W_B = animation count
+    nmy += b"\x00" * 2  # gap1
+    for tag, keyframes in clips:
+        tag_bytes = tag.encode("ascii").ljust(4, b" ")
+        nmy += struct.pack("<I", struct.unpack("<I", tag_bytes[::-1])[0])
+        nmy += struct.pack("<I", 20 + 8 * len(keyframes))  # size field
+        nmy += struct.pack("<H", len(keyframes))  # count2
+        nmy += b"\x00" * 18  # 9 x u16 params
+        for sprite, step, dx, dy, flags in keyframes:
+            nmy += struct.pack("<BBHHH", sprite, step, dx & 0xFFFF, dy & 0xFFFF, flags)
+    nmy += b"\x00" * 2  # u16 terminator
+    nmy += b"\x00" * 2  # pad
+    return bytes(nmy)
+
+
+def main_world_with_clips(
+    clips: Sequence[tuple[str, Sequence[tuple[int, int, int, int, int]]]],
+    sprites: Sequence[bytes],
+) -> bytes:
+    """A synthetic ``MAIN.WLD``: one ``Hero`` record with ``clips`` + its sprites."""
+    chunks: list[tuple[str, bytes]] = [
+        ("WRLD", b"PS-X" + b"\x00" * 4),
+        ("NMY", hero_nmy_payload(clips)),
+    ]
+    chunks += [("ANIM", payload) for payload in sprites]
+    chunks.append(("END", b""))
+    return build_container(chunks, endian=">")
+
+
+def nmy_records_payload(
+    records: Sequence[
+        tuple[str, int, Sequence[tuple[str, Sequence[tuple[int, int, int, int, int]]]]]
+    ],
+) -> bytes:
+    """An ``NMY`` payload of named records: ``(name, W_A, clips)`` each.
+
+    ``W_A >> 4`` is the placement's parameter count K; ``clips`` entries are
+    ``(tag, keyframes)`` as in :func:`hero_nmy_payload`.
+    """
+    nmy = bytearray()
+    for name, w_a, clips in records:
+        raw = name.encode("ascii") + b"\x00"
+        name_size = len(raw) + (-len(raw) % 4)
+        nmy += struct.pack("<H", name_size) + raw + b"\x00" * (name_size - len(raw))
+        nmy += struct.pack("<HH", w_a, len(clips)) + b"\x00" * 2
+        for clip in clips:
+            tag, keyframes = clip[0], clip[1]
+            box = clip[2] if len(clip) > 2 else (0, 0, 0, 0)  # optional clip box (§2.39.b)
+            tag_bytes = tag.encode("ascii").ljust(4, b" ")
+            nmy += struct.pack("<I", struct.unpack("<I", tag_bytes[::-1])[0])
+            nmy += struct.pack("<I", 20 + 8 * len(keyframes))
+            nmy += struct.pack("<H", len(keyframes)) + b"\x00" * 2  # count, rate
+            nmy += struct.pack("<4h", *box) + b"\x00" * 8
+            for sprite, step, dx, dy, flags in keyframes:
+                nmy += struct.pack("<BBHHH", sprite, step, dx & 0xFFFF, dy & 0xFFFF, flags)
+    nmy += b"\x00" * 4  # u16 terminator + pad
+    return bytes(nmy)
+
+
+def backdrop_palettes() -> list[list[int]]:
+    """Ten distinct-per-(slot, index) 15-bit palettes (index 0 stays 0)."""
+    return [
+        [0] + [((slot * 29 + index * 7 + 1) & 0x7FFF) for index in range(1, 256)]
+        for slot in range(10)
+    ]
+
+
+def backdrop_world(
+    planes: Sequence[dict],
+    *,
+    records: Sequence[tuple[str, int, Sequence]] = (),
+    sprites: Sequence[bytes] = (),
+    tile_slots: dict[int, int] | None = None,
+) -> bytes:
+    """A world of 16-px-tile planes for the backdrop renderer.
+
+    ``planes`` are dicts ``{"w": cells, "h": cells, "tiles": {(cx, cy): word},
+    "gnmy": [(type, x, y, flags, params, None), ...]}``.  Tile record ``0`` is
+    empty; record ``i >= 1`` is four copies of CELL ``i`` (one solid colour,
+    palette index ``i``) whose flag word carries the palette nibble
+    ``tile_slots.get(i, 1)``.  ``records`` is the ``NMY`` table (see
+    :func:`nmy_records_payload`); ``sprites`` are extra ``ANIM`` payloads.
+    """
+    tile_slots = tile_slots or {}
+    count = 8
+    cells = [[0] * 64] + [[i] * 64 for i in range(1, count)]
+    ttab = [[0] * 8] + [[i, tile_slots.get(i, 1) << 8] * 4 for i in range(1, count)]
+    chunks: list[tuple[str, bytes]] = [
+        ("WRLD", b"PS-X" + b"\0" * 4),
+        ("NMY", nmy_records_payload(records)),
+        ("PARA", b"\0" * 8),
+    ]
+    for plane in planes:
+        w, h = plane["w"], plane["h"]
+        tiles = plane.get("tiles", {})
+        map_cells = [(tiles.get((x, y), 0), 0) for y in range(h) for x in range(w)]
+        chunks += [
+            ("HEAD", head_payload(w * 2, h * 2, endian=">", palettes=backdrop_palettes())),
+            ("TTAB", ttab_payload(ttab)),
+            ("MAP", map_payload(w * 2, h * 2, cells=map_cells)),
+            (
+                "GNMY",
+                gnmy_entries_payload(plane.get("gnmy", ()), trailer=plane.get("gnmy_trailer", 2)),
+            ),
+        ]
+    chunks += [("MACR", b"\0" * 8), ("PAGE", b"\0" * 8), ("CELL", cell_payload(cells))]
+    chunks += [("ANIM", payload) for payload in sprites]
+    chunks.append(("END", b""))
+    return build_container(chunks, endian=">")

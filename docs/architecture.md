@@ -70,7 +70,8 @@ src/lomax_modern/
   conformance.py  headless harness: depth 16 vs 24, transparency, integer scale
   engine/         engine core (M3): map/collision, 60 Hz tick, entities, frame
     level.py      Level + CollisionModel + load_level
-    entities.py   Player, Input, Collectible, Exit, physics constants
+    entities.py   Player, Input, Exit, physics constants
+    moneybag.py   Moneybag swing, hit-started fall, coin bursts and coin entities (FL19)
     state.py      GameState, tick, save-state Snapshot, capture/restore
     render.py     16-bit B5G6R5 Frame, camera, collision-layer frame
     run.py        headless vertical-slice runner + report
@@ -223,8 +224,9 @@ tick (input, gravity, axis-separated collision, collect, exit) to a 16-bit
   fade rule ship in `renderer.py` (oracle) + `native/` (C99); scaling and
   filters stay in `scaler.py`. The tile cell order is the 2x2 **column-major**
   assembly (`[V]`, G1 — verified against a retail render) and the flip-axis
-  pairing is this decoder's convention (`[H]`, Q33) — the first is measured,
-  the second is flagged, neither is invented.
+  pairing is read from the original's copy loops (`[V]`, Q33 answered,
+  `file-formats.md` §2.8: `0x2000` horizontal, `0x4000` vertical, `0x6000` both)
+  — both are measured, neither is invented.
 - **GNMY markers by NMY name.** `engine.render_tiles` also overlays the
   playfield's `GNMY` placements as markers at their pixel `(x, y)`
   (`engine.overlay_gnmy`), styled by the placement's `NMY` name: `Start`
@@ -238,17 +240,20 @@ tick (input, gravity, axis-separated collision, collect, exit) to a 16-bit
   (Q32) — and `new_game_state` turns them into the live spawn, exit and
   collectables. A plane without a `Start` placement falls back to the first
   passable cell; the remaining names are unmapped and yield no entity.
-- **Player as a decoded ANIM sprite.** `render_tiles` draws the player as its
-  standing `ANIM` frame, not a marker: `decode_anim_pixels` expands the frame's
+- **Player as a decoded ANIM sprite.** `render_tiles` draws the player as a
+  whole-body `ANIM` frame, not a marker: `decode_anim_pixels` expands the frame's
   packed 4-bit (low nibble first, `[V]` from the sprite decompressor at VA
-  `0x415E30`) or raw 8-bit pixels to palette indices, and `load_player_sprite`
-  resolves that frame from `MAIN.WLD`'s `Hero` → `STA1` animation (the
-  keyframe's first byte is a **1-based** `ANIM` sprite slot, `type_index =
-  byte - 1`; the standing pose is that step's whole-body layer). The indexed
-  sprite is blitted through the level's `HEAD` palette; a synthetic world
-  without `MAIN.WLD` falls back to the marker. The moving player cycles the
-  `RUN` clip's 12 whole-body poses (`anim_clip.resolve_body_poses`); the
-  keyframe's remaining fields are mapped in `file-formats.md` §2.6.1 (Q34).
+  `0x415E30`) or raw 8-bit pixels to palette indices, and the level's **clip
+  table** (`engine.level.load_clip_table`) resolves a clip **tag** to its poses
+  from `MAIN.WLD`'s `Hero` record (`STA1` and `RUN` today; the keyframe's first
+  byte is a **1-based** `ANIM` sprite slot, `type_index = byte - 1`, and each
+  pose is that step's whole-body layer — `load_player_sprite` is the `STA1`
+  case). Which clip is drawn is data, not a sprite id: the pure
+  `engine.state.select_clip(player)` returns `(tag, pose index)` — `vx != 0` →
+  `RUN`, else `STA1` — and `Level.clip_pose` resolves it. The indexed sprite is
+  blitted through the level's `HEAD` palette; a synthetic world without
+  `MAIN.WLD` falls back to the marker. The keyframe's remaining fields are
+  mapped in `file-formats.md` §2.6.1 (Q34).
 
 ## 5. Future components and where they sit
 

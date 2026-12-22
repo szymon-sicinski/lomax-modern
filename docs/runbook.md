@@ -1,6 +1,6 @@
 # Runbook — from your own copy to a running presenter
 
-This is the long form of the README's **Runbook** section: how to install the
+This is the long form of the README and [`usage.md`](usage.md): how to install the
 project, what to put where, how to run `lomax-modern present`, what the modern
 defaults and the authentic toggle actually do, and what happens when files are
 missing. It assumes one thing you supply yourself: **an unpacked game directory**.
@@ -10,8 +10,8 @@ Two statements up front, because they shape everything below:
 - **This project ships no game data.** No world files, no audio, no sprites, no
   executable, no disc images. It reads *your* copy in place and writes nothing
   into it.
-- **There is no music track.** It is not missing by accident and it cannot be
-  downloaded here — see [§7](#7-audio-ambience-jingles-and-sfx--and-no-music).
+- **An unpacked install has no music.** It cannot be downloaded here; `play`
+  loops the level's CD track from your own disc image — see [§7](#7-audio-sfx-and-optional-cd-music).
 
 ## 1. What you need
 
@@ -71,10 +71,10 @@ on the CD only, which is the whole reason for [§7](#7-audio-ambience-jingles-an
 | Entry | Required | Read by the engine today? | What it is |
 |---|---|---|---|
 | `LOMAX.EXE` | **yes** (presence only) | **never opened or executed by the engine**; only the read-only `doctor` inventory reports a 16-character digest prefix of it | the retail Win32 binary |
-| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only game bytes the engine reads** | 9 world containers: levels, tiles, sprites |
-| `SFX/` | expected | not yet — the audio layer (M6, v0.7) will read it | 67 WAVs, mono 22,050 Hz 16-bit |
+| `WORLDS/` with ≥ 1 `*.WLD` | **yes** | **yes — the only folder the simulation and graphics need** | 9 world containers: levels, tiles, sprites |
+| `SFX/` | expected | `play`: sound effects | 67 WAVs, mono 22,050 Hz 16-bit |
 | `AMBIENT/` | expected | not yet — M6 | 12 loops, 6 worlds × stereo `_L`/`_R` |
-| `JINGLES/` | expected | not yet — M6 | 3 stingers |
+| `JINGLES/` | expected | `play`: `LEVELEND`, `GAMEOVER` | 3 stingers |
 | `DEMOS/` | expected | no | recorded input for the original's demo mode |
 | `GAME.TXT` | expected | no (`measure` inspects it as a diagnostic) | localised text, marker-delimited |
 
@@ -176,17 +176,31 @@ the same SDL2 window as `window` but reads the keyboard every tick, so you move
 and jump live at the engine's 60 Hz. `present`, `slice` and `window` remain
 scripted (walk right, jump periodically) — they never read the keyboard.
 
-The default mapping (arrow keys and WASD):
+The default mapping (arrow keys and WASD; `play` prints it at start):
 
 | Action | Keys |
 |---|---|
 | Move left | ← or `A` |
 | Move right | → or `D` |
-| Jump | Space, ↑ or `W` |
+| Jump | Space (original layout: `W`) |
+| Spin | jump again in the air |
+| Throw helmet | `E` |
+| Run | Right Ctrl |
+| Duck (crouch) | ↓ |
+| Drop the spare helmet | `S` |
+| Climb rope | ↑ or `W` |
+
+The throw needs a worn helmet (in L1 from a `Pots` pot). `--keys original`
+switches to the retail layout: arrows only to move, climb and duck, `W` to jump,
+`E` to throw, Right Ctrl to run.
 
 - **Left/right are level-triggered** — hold to move, and holding both sides at
-  once is neutral. **Jump is edge-triggered** — a fresh press jumps once; a
-  held jump key does not re-jump on landing.
+  once is neutral. **Jump is level-triggered** — it is the held button: the
+  longer it is held the higher the jump (up to the apex cap), and a held key does
+  not re-jump on landing; release and press again to jump again. **Down is level-triggered** too:
+  a grounded player holding it draws `DUCK` (a one-shot 6-pose clip that holds
+  its last pose, §2.6.2 a row 23) and releasing it stands back up; in the air
+  the down key has no effect.
 - **Esc** (or closing the window) quits.
 - `--seconds N` (default 60) bounds the run so the headless
   `SDL_VIDEODRIVER=dummy` check exits cleanly; without the bound a real session
@@ -246,26 +260,25 @@ the install gate:
 - The config is **refused inside the game folder** (`--config` elsewhere), and it
   is written atomically — a half-written config would break the next run.
 
-## 7. Audio: ambience, jingles and SFX — and no music
+## 7. Audio: SFX and optional CD music
 
-**There is no music track, and this project will not ship one.** The retail PC
-build's soundtrack was CD audio (MCI `cdaudio`); the installed data contains no
-CD-DA, MP3, OGG or MOD file of any kind. A disc-less copy therefore has
-**ambience, jingles and sound effects — and no music**. That is a property of the
-data you own, not a feature that is "coming later".
+**This project ships no audio.** The retail PC build's soundtrack was CD audio
+(MCI `cdaudio`); the installed data contains no CD-DA, MP3, OGG or MOD file of
+any kind.
 
 What *is* on disk (measured, 82 RIFF/WAVE files, mono 22,050 Hz 16-bit):
 
-| Folder | Files | Role in the plan |
+| Folder | Files | In this build |
 |---|---|---|
-| `SFX/` | 67 | sound effects, played as-is |
-| `AMBIENT/` | 12 | 6 worlds × a stereo `_L`/`_R` pair — the per-world bed that replaces music |
-| `JINGLES/` | 3 | `LEVELEND`, `GAMEOVER`, `WORLDEND` on transitions |
+| `SFX/` | 67 | sound effects, played by `play` (`--no-sound` to mute) |
+| `AMBIENT/` | 12 | 6 worlds × a stereo `_L`/`_R` pair — not played yet |
+| `JINGLES/` | 3 | `play`: `LEVELEND` at the `Finish` banner (not built yet; an `Exit` plays none, §2.38), `GAMEOVER` on game over (§2.34.f); `WORLDEND` — not played yet |
 
-The audio layer is **M6** (release v0.7); this build's presenter is silent. No
-audio is bundled, downloaded or extracted — the files are read from your folder
-when that layer lands. An optional *user-supplied* music folder is a possible
-later feature, not part of v0.1, and it would still never ship audio.
+Music is on by default: `play` loops the level's CD-audio track read from your own
+cue/bin disc image (`--cd-image /path/to/Lomax.cue`, `$LOMAX_CD_IMAGE` or a nearby
+`*.cue`); `--no-music` turns it off, `--music-track N` forces a track, `cdinfo`
+lists the tracks and `cdinfo --levels` the level table. See [`music.md`](music.md).
+`present`, `window` and `slice` are silent (`slice` prints the cue it would request).
 
 ## 8. When data is missing or wrong
 

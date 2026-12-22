@@ -11,6 +11,21 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   `GAME.TXT` and `DEMOS` structure. Thin wrapper over
   `lomax_modern.measure`; read-only and prints no asset bytes.
 
+- `geometric_reachability.py <game_dir> [--world MEDIEVAL]` — plan 47 R1: a
+  breadth-first search of the engine's own `step_player` on the collision grid
+  only (no objects, no enemies); says whether `Start` reaches `Exit` on geometry
+  alone. Read-only; prints counts and coordinates only.
+
+- `changelog_assemble.py [--check | --dry-run | --write --version X --date YYYY-MM-DD]`
+  — validates the `changelog.d/` fragments and, at release, folds them into
+  `CHANGELOG.md`. See [`changelog.d/README.md`](../changelog.d/README.md).
+
+- `make_upscale_examples.py [game_dir]` — UPS-5: renders level 0.0 idle at sprite
+  scale None / x2 / x4 and writes the three example screenshots into
+  `src/lomax_modern/assets/upscale-examples/` (the only folder it accepts). Takes
+  the game folder from the argument or `$LOMAX_GAME_DIR`; never writes in it.
+  See [`docs/usage.md`](../docs/usage.md#sprite-scaling).
+
 Planned:
 
 - `check_no_game_data.sh` — fail if a staged file looks like game data

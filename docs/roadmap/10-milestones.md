@@ -25,6 +25,22 @@ level. Companion documents: [`00-research-plan.md`](00-research-plan.md),
 > renumbered behind it. Milestones that were removed or renumbered are named
 > under [Dependency graph](#dependency-graph).
 
+> **Current milestone (2026-12-14, after 0.5.0).** The M0–M11 spine above is
+> the original plan; the work in flight is **"Section 0 fully finished"**
+> (all three sub-levels of section 0 playable start to finish, every placed
+> object as in the original): see
+> [`53-section-0-milestone.md`](53-section-0-milestone.md) (acceptance list,
+> object inventory incl. the weapon select screen and the one weapon section 0
+> uses, card chain S0-01 … S0-20, pacing). **Status 2026-12-21 (S0-14):** the chain is
+> built and merged; scripted verification is done and the milestone waits for the
+> maintainer's hand-play ([`53` §13](53-section-0-milestone.md#13-verification-s0-14),
+> [`../section-0-playtest.md`](../section-0-playtest.md)); nothing is released.
+> **Next milestone (planned 2026-12-22):** model every level from **1.0 to 5.1** (the `MEDIEVAL` and
+> `VILLAGE` worlds; there is no 0.3; the level-selection map is skipped), 33 serial cards:
+> [`56-levels-0.3-to-5.1-milestone.md`](56-levels-0.3-to-5.1-milestone.md). The first-level plan is
+> [`47-first-level-plan.md`](47-first-level-plan.md) (done, shipped as 0.5.0);
+> the whole-world estimate is [`50-first-world-estimate.md`](50-first-world-estimate.md).
+
 Confidence legend: **high** (the work is data/prose and the path is known),
 **medium** (real build work with a known fallback), **low** (spike; may be
 abandoned).
@@ -126,8 +142,8 @@ abandoned).
   - The audio reader loads the 82 RIFF/WAVE files (22,050 Hz 16-bit mono, Q7):
     67 SFX, 12 ambient loops (6 worlds × a stereo `_L`/`_R` pair), 3 jingles.
   - `file-formats.md` grades the flip **bit pair** `H → V` (bits 13–14, Q21) for
-    the confirmed layouts, keeps the **axis pairing** at `H` (Q33 — no render
-    compared against the game), and marks the falsified `D` claims `retracted`.
+    the confirmed layouts, kept the **axis pairing** at `H` (Q33 — no render
+    compared against the game; *superseded: Q33 answered `[V]`, `file-formats.md` §2.8*), and marks the falsified `D` claims `retracted`.
 - **Dependencies.** M1. **Out of scope.** The engine itself (M3); 2× art (M8);
   redistributing exported art (never).
 - **Effort.** 6–10 agent-days (the chunk container and `TTAB` are confirmed; the
@@ -198,6 +214,7 @@ abandoned).
 
 ## M6 — Audio (ambience + jingles + SFX)
 
+- **Update 2026-12-07.** the maintainer's own disc image carries the CD-DA tracks and `file-formats.md` §2.34 (FL53) records which track the original plays when; music from the user's disc is a later optional layer, the no-music statement below still holds for a user without a disc.
 - **Goal.** Play the on-disk audio: the ambient L/R pair as the per-world bed,
   jingles on transitions, SFX as-is. There is **no music track** (the soundtrack
   was CD-DA on the disc) — no ripping, no bundled audio.
@@ -249,6 +266,11 @@ abandoned).
 - **Dependencies.** M3 (engine) and M8 (art). **Out of scope.** Shipping it.
 - **Effort.** 10–20 agent-days. **Confidence:** low (a spike with a kill
   criterion: "more than viewport + tile + sprite + fade" means stop and publish).
+
+> **Update 2026-12-22.** The per-asset 2×/4× render that the M9 spike asked about is now
+> planned as the *sprite upscaling* milestone, with EPX art generated on the player's
+> machine (no art pack shipped): see
+> [55-sprite-upscaling-milestone.md](55-sprite-upscaling-milestone.md).
 
 ## M10 — Password tool
 

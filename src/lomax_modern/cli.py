@@ -10,9 +10,14 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__
-from . import anim_clip
-from . import gif, png
+from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png
+from . import art as _art_mod
+from . import scaler as _scaler_mod
+from . import sdl_window as _sdl_window_mod
+from . import wld as _wld_mod
+from ._console import ensure_std_streams
+from .anim_nmy import format_anim_nmy_report, format_gnmy_report, probe_gnmy
+from .anim_nmy import probe_anim_nmy as probe_recovered_framings
 from .art import (
     SPRITE_PALETTE_SLOT,
     ArtError,
@@ -30,31 +35,42 @@ from .config import (
     resolve_settings,
     write_config,
 )
-from .anim_nmy import format_anim_nmy_report
-from .anim_nmy import format_gnmy_report
-from .anim_nmy import probe_anim_nmy as probe_recovered_framings
-from .anim_nmy import probe_gnmy
 from .doctor import find_world_files, format_report, inventory
+from .end_dialog import EndDialogGate, draw_end_dialog
+from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
+from .engine.level import MusicCue, disc_track, plane_music_cues
+from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
-from .engine.run import default_script, run_slice
-from .input import DEFAULT_KEYMAP
-from .install import check_install, is_inside_tree, resolve_world
+from .engine.run import (
+    default_script,
+    parse_input_script,
+    parse_input_ticks,
+    parse_witness,
+    run_slice,
+)
+from .engine.sections import ResolvedLevel, find_level, resolve_level
+from .engine.sequence import LevelCursor
+from .exe_tables import ExeLayoutError, SectionTable, read_section_table
+from .input import SDLK_p, controls_hint, keymap_for
+from .input_debug import InputDebugger
+from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
-from .probe_anim_nmy import format_report as format_probe_report
-from .probe_anim_nmy import probe_anim_nmy
-from .probe_tiles import format_report as format_tiles_report
-from .probe_tiles import probe_tiles
-
+from .pacing import FramePacer
+from .perf import PerfClock, ProfileCapture
 from .presenter import (
     PresentationError,
     plan_presentation,
     present_frame,
-    write_presented_png,
     write_presentation_png,
+    write_presented_png,
 )
+from .probe_anim_nmy import format_report as format_probe_report
+from .probe_anim_nmy import probe_anim_nmy
+from .probe_tiles import format_report as format_tiles_report
+from .probe_tiles import probe_tiles
 from .scaler import Filter
-from .sdl_window import SDL2Error, SDL2MissingError, Window
+from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
 from .wld import WLDError, parse_file
 from .wldscan import format_report as format_wld_report
 from .wldscan import scan_file
@@ -265,9 +281,150 @@ def _check_capture_args(args: argparse.Namespace) -> int | None:
     return None
 
 
+_SECTION_EXE_ERROR = (
+    "error: LOMAX.EXE does not have the expected section table ({check}); "
+    "a different build or language is not supported here — use "
+    "--world/--playfield, or the supported install"
+)
+
+
+def _read_exe_table(root: Path) -> SectionTable:
+    """Read the section table from ``<root>/LOMAX.EXE`` (case-insensitive name)."""
+    exe = _child(root, "LOMAX.EXE")
+    if exe is None or not exe.is_file():
+        raise FileNotFoundError("LOMAX.EXE not found")
+    return read_section_table(exe)
+
+
+def _exe_reason(exc: Exception) -> str:
+    if isinstance(exc, (ExeLayoutError, FileNotFoundError, LookupError)):
+        return str(exc.args[0]) if isinstance(exc, LookupError) else str(exc)
+    return f"cannot read LOMAX.EXE: {exc.__class__.__name__}"
+
+
+def _check_selection_args(args: argparse.Namespace) -> int | None:
+    """Usage rules for ``--section``/``--sublevel`` (exit 2 on violation)."""
+    if args.section is None:
+        if args.sublevel is not None:
+            print("error: --sublevel needs --section", file=sys.stderr)
+            return 2
+        return None
+    if getattr(args, "world_given", False) or getattr(args, "playfield_given", False):
+        print(
+            "error: --section cannot be combined with --world or --playfield",
+            file=sys.stderr,
+        )
+        return 2
+    return None
+
+
+def _resolve_section_arg(root: Path, args: argparse.Namespace) -> ResolvedLevel | None:
+    """Resolve ``--section/--sublevel`` from the exe; print the error and return
+    ``None`` on any failure.  Opens no world file."""
+    try:
+        table = _read_exe_table(root)
+        return resolve_level(table, args.section, args.sublevel or 0)
+    except IndexError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+    except (ExeLayoutError, OSError) as exc:
+        print(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)), file=sys.stderr)
+    return None
+
+
+def _section_level_line(resolved: ResolvedLevel) -> str:
+    backdrop = " ".join(map(str, resolved.backdrop)) or "none"
+    return (
+        f"level: section {resolved.section} sub-level {resolved.sublevel} = "
+        f"{resolved.world}, playfield plane {resolved.playfield}, "
+        f"backdrop planes {backdrop}"
+    )
+
+
+def _world_level_line(root: Path, world: str, playfield: int) -> str:
+    """Best-effort ``level:`` line for ``--world``; never raises."""
+    try:
+        table = _read_exe_table(root)
+        section, sublevel = find_level(table, world, playfield)
+        resolved = resolve_level(table, section, sublevel)
+    except (LookupError, ValueError, OSError) as exc:
+        return (
+            f"level: world {world}, playfield plane {playfield} "
+            f"(section unknown: {_exe_reason(exc)})"
+        )
+    active = " ".join(map(str, (resolved.playfield, *resolved.backdrop)))
+    return (
+        f"level: section {resolved.section} sub-level {resolved.sublevel} = "
+        f"{resolved.world}, playfield plane {resolved.playfield}, "
+        f"active planes {active}"
+    )
+
+
+def _planes_present(world_path: Path, resolved: ResolvedLevel) -> bool:
+    """Every plane the resolved level names must exist in the world file.
+
+    An unreadable world is not judged here; the run reports it.
+    """
+    try:
+        count = len(_art_mod.planes(_wld_mod.parse_file(world_path)))
+    except (OSError, ValueError):
+        return True
+    for plane in (resolved.playfield, *resolved.backdrop):
+        if plane >= count:
+            print(
+                _SECTION_EXE_ERROR.format(
+                    check=f"plane {plane} is missing from {resolved.world_file}"
+                ),
+                file=sys.stderr,
+            )
+            return False
+    return True
+
+
+def _section_world_path(root: Path, resolved: ResolvedLevel) -> Path:
+    worlds = _child(root, "WORLDS") or root / "WORLDS"
+    return _child(worlds, resolved.world_file) or worlds / resolved.world_file
+
+
+def _play_cursor(
+    manifest, args: argparse.Namespace
+) -> tuple[LevelCursor | None, ResolvedLevel | None]:
+    """S0-02: the sub-level cursor for ``play`` and, with no level arguments, the start level.
+
+    ``--section``/``--world``+``--playfield`` that the exe table resolves give a cursor; any failure
+    gives ``None`` (the old single-level behaviour).  With no selection argument at all the start is
+    section 0 sub-level 0 from the table, ``None`` for the level when the table cannot be read
+    (a synthetic install) so the old ``VILLAGE`` / plane 0 default stays.
+    """
+
+    def world_path(resolved: ResolvedLevel) -> Path:
+        try:
+            return resolve_world(manifest, resolved.world)
+        except LookupError as exc:
+            raise FileNotFoundError(str(exc)) from exc
+
+    by_world = getattr(args, "world_given", False) or getattr(args, "playfield_given", False)
+    try:
+        table = _read_exe_table(manifest.root)
+        if args.section is not None:
+            section, sublevel = args.section, args.sublevel or 0
+        elif by_world:
+            section, sublevel = find_level(table, args.world, args.playfield)
+        else:
+            section, sublevel = 0, 0
+        resolved = resolve_level(table, section, sublevel)
+        start = None
+        if args.section is None and not by_world:
+            if not _planes_present(world_path(resolved), resolved):
+                return None, None
+            start = resolved
+        return LevelCursor(table, section, sublevel, world_path), start
+    except (LookupError, ValueError, OSError):
+        return None, None
+
+
 def _cmd_slice(args: argparse.Namespace) -> int:
     """Run the headless vertical slice of the first world (read-only)."""
-    usage = _check_capture_args(args)
+    usage = _check_capture_args(args) or _check_selection_args(args)
     if usage is not None:
         return usage
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
@@ -289,28 +446,93 @@ def _cmd_slice(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             return 2
+    script = None
+    script_len: int | None = None
+    script_mode: str | None = None
+    input_file = getattr(args, "input", None)
+    debug = _debug_options(args)
+    if input_file and debug.any():
+        print(
+            f"error: --input replays a witness of the faithful game and cannot be combined "
+            f"with {_debug_flag_names(debug)}",
+            file=sys.stderr,
+        )
+        return 2
+    if input_file:
+        try:
+            text = Path(input_file).read_text(encoding="utf-8")
+            witness_mode, witness_ticks = parse_witness(text)
+            script_len = len(witness_ticks)
+            script = parse_input_script(text)
+            script_mode = "legacy" if witness_mode is None else witness_mode
+        except (OSError, ValueError) as exc:
+            print(f"error: --input {input_file}: {exc}", file=sys.stderr)
+            return 2
+    # --input replays the whole script unless --ticks/--frames says otherwise.
+    max_ticks = args.frames
+    if max_ticks is None:
+        max_ticks = args.ticks
+    from_script = max_ticks is None and script_len is not None
+    if max_ticks is None:
+        max_ticks = script_len if script_len is not None else 300
+    resolved: ResolvedLevel | None = None
+    world_name = args.world
+    playfield = args.playfield
+    world_path: Path | None = None
+    backdrop: tuple[int, ...] = ()
+    if args.section is not None:
+        resolved = _resolve_section_arg(Path(game_dir), args)
+        if resolved is None:
+            return 2
+        world_name = resolved.world
+        playfield = resolved.playfield
+        backdrop = resolved.backdrop
+        world_path = _section_world_path(Path(game_dir), resolved)
     out_dir: Path | None = None
     if args.out is not None:
         out_dir = Path(args.out).expanduser()
         try:
-            check_output_dir(out_dir, Path(game_dir) / "WORLDS" / f"{args.world}.WLD")
+            check_output_dir(
+                out_dir,
+                world_path or Path(game_dir) / "WORLDS" / f"{world_name}.WLD",
+            )
         except ArtError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+    if resolved is not None:
+        assert world_path is not None
+        if not _planes_present(world_path, resolved):
+            return 2
+        print(_section_level_line(resolved))
+    else:
+        print(_world_level_line(Path(game_dir), world_name, playfield))
     try:
         report, frame = run_slice(
             game_dir,
-            worlds=(args.world,),
-            max_ticks=args.frames if args.frames is not None else args.ticks,
-            playfield=args.playfield,
+            worlds=(world_name,),
+            world_path=world_path,
+            max_ticks=max_ticks,
+            playfield=playfield,
+            backdrop_planes=backdrop,
             on_frame=(
                 _frame_sink(out_dir, SLICE_CAPTURE_SETTINGS)
                 if out_dir is not None
                 else None
             ),
+            start_helmet=bool(getattr(args, "helmet", False)),
+            start_spare=bool(getattr(args, "spare", False)),
+            script=script,
+            stop_on_life_lost=script is not None,
+            entry=True,
+            skip_entry=bool(getattr(args, "skip_entry", False)),
+            script_mode=script_mode,
+            max_ticks_from_script=from_script,
+            text_box=resolve_text_box_style(None, args.textbox),
+            debug=debug,
+            walk_in=resolved is not None and resolved.sublevel > 0,  # FIX-Y
         )
     except WLDError as exc:
-        print(f"error: cannot read {args.world}.WLD: {exc}", file=sys.stderr)
+        print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -325,6 +547,136 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     except (OSError, png.PNGError) as exc:
         print(f"error: cannot write frame: {exc}", file=sys.stderr)
         return 1
+    return 0
+
+
+def _repo_checkout() -> Path | None:
+    """The source checkout this package runs from (a parent with ``pyproject.toml`` and
+    ``.git``), or ``None`` for an installed copy."""
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").is_file() and (parent / ".git").exists():
+            return parent
+    return None
+
+
+def _cmd_solve(args: argparse.Namespace) -> int:
+    """Search for an input witness from Start to Exit (read-only on the game folder)."""
+    import json
+
+    from .engine.level import load_level
+    from .engine.solve import REFERENCE_TICKS, solve
+
+    usage = _check_selection_args(args)
+    if usage is not None:
+        return usage
+    game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
+    if not game_dir:
+        print(
+            "error: pass GAME_DIR or set LOMAX_GAME_DIR to a Lomax installation",
+            file=sys.stderr,
+        )
+        return 2
+    root = Path(game_dir)
+    if not root.is_dir():
+        print(f"error: not a directory: {game_dir}", file=sys.stderr)
+        return 2
+    out = Path(args.out).expanduser()
+    if is_inside_tree(out, root):
+        print("error: --out must not be written inside the game folder", file=sys.stderr)
+        return 2
+    checkout = _repo_checkout()
+    if checkout is not None and is_inside_tree(out, checkout):
+        print(
+            "error: --out must not be written inside the repository checkout "
+            f"({checkout}); witnesses are derived from the game and stay outside it",
+            file=sys.stderr,
+        )
+        return 2
+    prefix = None
+    if args.prefix:
+        try:
+            text = Path(args.prefix).read_text(encoding="utf-8")
+            parse_input_ticks(text)  # validates the format (ValueError)
+            loaded = json.loads(text)
+            prefix = loaded["ticks"] if isinstance(loaded, dict) else loaded
+        except (OSError, ValueError) as exc:
+            print(f"error: --prefix {args.prefix}: {exc}", file=sys.stderr)
+            return 2
+    world_name, playfield, backdrop = args.world, args.playfield, ()
+    world_path: Path | None = None
+    resolved: ResolvedLevel | None = None
+    if args.section is not None:
+        resolved = _resolve_section_arg(root, args)
+        if resolved is None:
+            return 2
+        world_name, playfield, backdrop = resolved.world, resolved.playfield, resolved.backdrop
+        world_path = _section_world_path(root, resolved)
+        if not _planes_present(world_path, resolved):
+            return 2
+        print(_section_level_line(resolved))
+    else:
+        world_path = root / "WORLDS" / f"{world_name}.WLD"
+        print(_world_level_line(root, world_name, playfield))
+    try:
+        level = load_level(world_path, playfield=playfield, backdrop_planes=backdrop)
+    except WLDError as exc:
+        print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
+        return 1
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    enemies = args.enemies == "on"
+    collect = args.collect
+    collect_text = f"on (coins >= {args.coins})" if collect else "off"
+    skip_entry = bool(args.skip_entry)
+    print(
+        f"mode: enemies {'on' if enemies else 'off'}, collect {collect_text}, "
+        f"node limit {args.node_limit}, time limit {args.time_limit:g} s"
+    )
+    if skip_entry:
+        print("entry: skipped (witness tick 0 = control; replay with `slice --input`)")
+    else:
+        print(
+            "entry: run in full; the witness is prefixed with the idle entry ticks "
+            "(mode entry; replay with `slice --input`)"
+        )
+    result = solve(
+        level,
+        enemies=enemies,
+        collect=collect,
+        coins=args.coins,
+        node_limit=args.node_limit,
+        time_limit=args.time_limit,
+        prefix=prefix,
+        entry=True,
+        skip_entry=skip_entry,
+    )
+    if not result.found:
+        print(f"no route: {result.cause} (nodes expanded {result.nodes}, {result.seconds:.1f} s)")
+        if result.landing_states:
+            print(
+                f"reachable landing states: {result.landing_states}, "
+                f"exhausted: {'yes' if result.exhausted else 'no'}"
+            )
+        return 1
+    print(
+        f"route found: {result.ticks} ticks (nodes expanded {result.nodes}, "
+        f"{result.seconds:.1f} s)"
+    )
+    print(f"coins: {result.coins} reached")
+    if result.ticks < REFERENCE_TICKS:
+        print(
+            f"note: the route is shorter than {REFERENCE_TICKS} ticks; it is the engine's "
+            "own and is not padded"
+        )
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        witness = {"mode": "skip-entry" if skip_entry else "entry", "ticks": result.inputs}
+        out.write_text(json.dumps(witness, separators=(",", ":")) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"error: cannot write witness: {exc}", file=sys.stderr)
+        return 1
+    print(f"witness written: {out}")
     return 0
 
 
@@ -461,6 +813,123 @@ def _parse_scale(text: str) -> int | str:
     return value
 
 
+def _parse_play_scale(text: str) -> int | str:
+    """Parse ``play --scale``: ``auto``, ``fit`` or a positive integer."""
+    if text.casefold() in ("auto", "fit"):
+        return text.casefold()
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"scale must be a positive int, 'auto' or 'fit', got {text!r}"
+        ) from None
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"scale must be >= 1, got {value}")
+    return value
+
+
+#: ``play --widescreen`` presets (source width at 240 rows) and the free-form range.
+_WIDESCREEN_PRESETS = {"16:9": 426, "16:10": 384}
+_WIDESCREEN_MIN, _WIDESCREEN_MAX = 320, 512
+
+
+def parse_widescreen(text: str) -> int:
+    """Parse ``play --widescreen``: ``16:9`` (426), ``16:10`` (384) or N (320..512, step 16)."""
+    if text in _WIDESCREEN_PRESETS:
+        return _WIDESCREEN_PRESETS[text]
+    accepted = (
+        f"16:9, 16:10 or a width {_WIDESCREEN_MIN}..{_WIDESCREEN_MAX} that is a multiple of 16"
+    )
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid widescreen {text!r}: use {accepted}") from None
+    if not _WIDESCREEN_MIN <= value <= _WIDESCREEN_MAX or value % 16:
+        raise argparse.ArgumentTypeError(f"invalid widescreen {text!r}: use {accepted}")
+    return value
+
+
+class _Given(argparse._StoreAction):
+    """Store the value and record that the option was given explicitly."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        super().__call__(parser, namespace, values, option_string)
+        setattr(namespace, f"{self.dest}_given", True)
+
+
+def _add_section_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--section",
+        type=_non_negative_int,
+        default=None,
+        metavar="N",
+        help="select the level by section number from LOMAX.EXE's table "
+        "(conflicts with --world/--playfield)",
+    )
+    parser.add_argument(
+        "--sublevel",
+        type=_non_negative_int,
+        default=None,
+        metavar="M",
+        help="sub-level within --section (default: 0)",
+    )
+
+
+#: DBG-1: the QA flags, in :class:`DebugOptions` field order.  The launcher's ``play_argv`` names
+#: the same flags (``tests/unit/test_launcher_debug.py`` compares them with ``play --help``).
+DEBUG_FLAGS = ("--debug-lives", "--debug-helmet", "--debug-spare", "--debug-weapons")
+
+
+def _add_debug_args(parser: argparse.ArgumentParser) -> None:
+    group = parser.add_argument_group(
+        "debug (for testing, off by default; never a faithful run)",
+        "QA options for hand-testing.  The window title, a stderr line and the report say so; "
+        "refused with --authentic (and, on slice, with --input).",
+    )
+    group.add_argument(
+        "--debug-lives",
+        action="store_true",
+        help="infinite lives: a death still plays and respawns, the count stays",
+    )
+    group.add_argument(
+        "--debug-helmet",
+        action="store_true",
+        help="start every level load with the helmet worn",
+    )
+    group.add_argument(
+        "--debug-spare",
+        action="store_true",
+        help="start every level load with a spare helmet (the S key drops it)",
+    )
+    group.add_argument(
+        "--debug-weapons",
+        action="store_true",
+        help="start every level load with every weapon the engine models, the first selected",
+    )
+
+
+def _debug_options(args: argparse.Namespace) -> DebugOptions:
+    return DebugOptions(
+        lives=bool(getattr(args, "debug_lives", False)),
+        helmet=bool(getattr(args, "debug_helmet", False)),
+        spare=bool(getattr(args, "debug_spare", False)),
+        weapons=bool(getattr(args, "debug_weapons", False)),
+    )
+
+
+def _debug_flag_names(options: DebugOptions) -> str:
+    return " ".join(f"--debug-{name}" for name in options.names())
+
+
+def _add_textbox_arg(parser: argparse.ArgumentParser, default_help: str) -> None:
+    parser.add_argument(
+        "--textbox",
+        choices=TEXT_BOX_STYLES,
+        default=None,
+        help=f"wizard text box style (default: {default_help})",
+    )
+
+
 def _non_negative_int(text: str) -> int:
     try:
         value = int(text)
@@ -571,6 +1040,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
             on_frame=(
                 _frame_sink(out_dir, settings) if out_dir is not None else None
             ),
+            text_box=resolve_text_box_style(settings.modern, args.textbox),
         )
         plan = plan_presentation(settings, frame.width, frame.height)
         presentation = present_frame(frame, plan)
@@ -651,6 +1121,17 @@ def _hud_line(
     )
 
 
+def _cmd_window_selftest(args: argparse.Namespace) -> int:
+    """FIX-S: every SDL call ``play`` makes, on synthetic frames; exit 0 = all fine."""
+    try:
+        steps = _sdl_window_mod.run_selftest()
+    except (SDL2MissingError, SDL2Error) as exc:
+        print(f"window-selftest: {exc}", file=sys.stderr)
+        return 1
+    print("window-selftest: ok (" + ", ".join(steps) + ")")
+    return 0
+
+
 def _cmd_window(args: argparse.Namespace) -> int:
     """Drive the engine's 60 Hz slice into a live SDL2 window with a HUD.
 
@@ -693,6 +1174,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
     state_cell: list = [None]
     frame_count = 0
     started: float | None = None
+    pacer = FramePacer()
     last_hud: float | None = None
 
     def recording_script(tick: int, state) -> object:
@@ -721,15 +1203,15 @@ def _cmd_window(args: argparse.Namespace) -> int:
             state = state_cell[0]
             if state is not None:
                 cam_x, cam_y = camera(
-                    state.level, state.player, frame.width, frame.height
+                    state.level, state.player, frame.width, frame.height, state.camera
                 )
                 tiles = (
                     state.level.plane.width_cells
                     * state.level.plane.height_cells
                 )
                 fps = frame_count / (now - started)
-                collected = len(state.entities.collected)
-                total = len(state.entities.collectibles)
+                collected = sum(b.hit_tick >= 0 for b in state.entities.moneybags)
+                total = len(state.entities.moneybags)
                 line = _hud_line(
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )
@@ -737,10 +1219,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
                 window.set_title(line)
             last_hud = now
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
-        deadline = started + frame_count * _WINDOW_TICK_SECONDS
-        remaining = deadline - time.monotonic()
-        if remaining > 0:
-            time.sleep(remaining)
+        pacer.wait()
 
     try:
         window = Window(source_size, surface_size)
@@ -760,6 +1239,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
             playfield=args.playfield,
             script=recording_script,
             on_frame=on_frame,
+            text_box=resolve_text_box_style(args.modern, args.textbox),
         )
     except _WindowQuit:
         pass
@@ -788,6 +1268,135 @@ def _cmd_window(args: argparse.Namespace) -> int:
     return 0
 
 
+def _open_play_audio(args: argparse.Namespace, root: Path) -> tuple:
+    """``play``'s audio: ``(sound mixer, music director, close function)``.
+
+    FL34 sound and FL54 music share one device when both are on; it is closed once.
+    Music is on by default (FL57) and silent without a disc image.
+    """
+    with_sound = not getattr(args, "no_sound", False)
+    with_music = not getattr(args, "no_music", False)
+    shared = None
+    if with_sound and with_music:
+        try:
+            shared = audio.new_backend()
+        except (audio.AudioError, OSError, AttributeError):
+            shared = None  # each opener then prints its own "disabled" line
+    sound = None
+    if with_sound:
+        sound = audio.open_sound(
+            root,
+            mixed_limit=audio.MIX_LIMIT_4CHANNELS
+            if getattr(args, "four_channels", False)
+            else audio.MIX_LIMIT_DEFAULT,
+            backend=shared,
+        )
+        if sound is not None:
+            sound.preload()  # no first-play file read or resample mid-game
+    director = None
+    if with_music:
+        director = music.open_director(
+            root,
+            cd_image=args.cd_image,
+            forced_track=args.music_track,
+            volume=args.music_volume,
+            backend=shared,
+        )
+
+    def close() -> None:
+        for part in (director, sound, shared):  # the shared device last, once
+            if part is not None:
+                part.close()
+
+    return sound, director, close
+
+
+def section_music(root: Path) -> list[tuple[ResolvedLevel, MusicCue | None]]:
+    """Every sub-level of the section table with its playfield's ``Music`` placement."""
+    table = _read_exe_table(root)
+    planes: dict[str, tuple[MusicCue | None, ...]] = {}
+    rows = []
+    for section, entry in enumerate(table.entries):
+        for sublevel in range(len(entry.sublevels)):
+            level = resolve_level(table, section, sublevel)
+            if level.world_file not in planes:
+                path = _section_world_path(root, level)
+                planes[level.world_file] = plane_music_cues(path)
+            rows.append((level, planes[level.world_file][level.playfield]))
+    return rows
+
+
+def _cmd_cdinfo_levels(args: argparse.Namespace) -> int:
+    """The section -> cue -> disc track table, decoded from the user's WLDs (§2.34)."""
+    game_dir = args.game_dir_option or args.game_dir or os.environ.get("LOMAX_GAME_DIR")
+    if not game_dir:
+        print("cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR", file=sys.stderr)
+        return 2
+    try:
+        rows = section_music(Path(game_dir).expanduser())
+    except (OSError, ValueError, LookupError) as exc:
+        print(f"cdinfo: {exc}", file=sys.stderr)
+        return 1
+    print("world section sublevel -> plane p1 track [fade]")
+    for level, cue in rows:
+        head = (
+            f"{level.world} {level.section} {level.sublevel} -> plane {level.playfield}"
+        )
+        if cue is None or cue.p1 <= 0:
+            print(f"{head} no cue")
+        else:
+            fade = " fade" if cue.fade_on_exit else ""
+            print(f"{head} p1 {cue.p1} track {disc_track(cue.p1)}{fade}")
+    return 0
+
+
+def _cmd_cdinfo(args: argparse.Namespace) -> int:
+    """Print the track table of the user's disc image (cue text and file size only)."""
+    if args.levels:
+        return _cmd_cdinfo_levels(args)
+    cue = cdaudio.find_cd_image(args.game_dir, args.cd_image)
+    if cue is None:
+        print(
+            "cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)",
+            file=sys.stderr,
+        )
+        return 1
+    try:
+        disc = cdaudio.load_disc(cue)
+        ranges = [
+            cdaudio.track_range(disc.tracks, t.number, disc.file_size)
+            for t in disc.tracks
+        ]
+    except cdaudio.CdAudioError as exc:
+        print(f"cdinfo: {exc}", file=sys.stderr)
+        return 1
+    print("track  type        start(sector)  start(mm:ss:ff)  length(mm:ss)")
+    for track, (start, end) in zip(disc.tracks, ranges):
+        print(
+            f"{track.number:02d}     {track.mode:<10}  {start:>13}  "
+            f"{cdaudio.format_msff(start):>15}  {cdaudio.format_msf(end - start):>13}"
+        )
+    sectors = -(-disc.file_size // cdaudio.SECTOR)
+    unaccounted = sectors - sum(end - start for start, end in ranges)
+    at_end = ranges[-1][1] * cdaudio.SECTOR == disc.file_size
+    print(
+        f"total: {len(disc.tracks)} tracks, {sum(t.is_audio for t in disc.tracks)} "
+        f"audio, {disc.file_size} bytes; ends at file end: "
+        f"{'yes' if at_end else 'no'} ({unaccounted} sectors unaccounted)"
+    )
+    return 0
+
+
+def _mixer_volume(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        value = -1
+    if not 0 <= value <= 128:
+        raise argparse.ArgumentTypeError(f"expected 0..128, got {text!r}")
+    return value
+
+
 def _cmd_play(args: argparse.Namespace) -> int:
     """Play a level live: the keyboard drives the engine's 60 Hz tick (P4).
 
@@ -796,9 +1405,40 @@ def _cmd_play(args: argparse.Namespace) -> int:
     :class:`lomax_modern.input.Keymap` over ``Window.poll_input`` instead of
     ``default_script``: once per tick it polls the keyboard (held keys plus the
     press edge) and folds them into one ``Input`` fed to the tick, so a human
-    moves and jumps live.  Esc or window-close quits; ``--seconds N`` bounds
-    the run so ``SDL_VIDEODRIVER=dummy`` exits cleanly headless.
+    moves and jumps live.  The run is uncapped: it ends only on Esc, window-close or
+    Ctrl-C (exit 0), and keeps the window open past game over / level complete
+    (one ``press Esc to quit`` line each).  ``--seconds N`` is an optional cap so
+    ``SDL_VIDEODRIVER=dummy`` exits cleanly headless.
+
+    The HUD ``fps`` covers the last HUD interval only; the final ``play:`` line has the
+    mean of the whole run.  ``--perf`` / ``--perf-out`` add timings on stderr.
     """
+    usage = _check_selection_args(args)
+    if usage is not None:
+        return usage
+    if args.modern is False and getattr(args, "filter", None) == "sharp":
+        print("error: --authentic cannot be combined with --filter sharp", file=sys.stderr)
+        return 2
+    if args.modern is False and getattr(args, "scanlines", False):
+        print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
+        return 2
+    sprite_choice = getattr(args, "sprite_scale", "none")
+    if args.modern is False and sprite_choice != "none":
+        print("error: --authentic cannot be combined with --sprite-scale", file=sys.stderr)
+        return 2
+    sprite_scale = 1 if sprite_choice == "none" else int(sprite_choice)
+    widescreen = getattr(args, "widescreen", None)
+    if args.modern is False and widescreen is not None:
+        print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
+        return 2
+    qa = _debug_options(args)
+    if args.modern is False and qa.any():
+        print(
+            f"error: --authentic cannot be combined with {_debug_flag_names(qa)} "
+            "(debug options are never a faithful run)",
+            file=sys.stderr,
+        )
+        return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
@@ -806,76 +1446,216 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: not an unpacked Lomax game directory: {requested}", file=sys.stderr)
         print(
             "hint: play expects the retail layout (WORLDS/ with *.WLD, SFX/, "
-            "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). It never reads a disc image.",
+            "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). A disc image is not an install "
+            "(play reads one only for the music).",
             file=sys.stderr,
         )
         return 2
     print(manifest.format())
+    if qa.any():
+        print(
+            f"debug: {' '.join(qa.names())} (QA options, not a faithful run)",
+            file=sys.stderr,
+            flush=True,
+        )
 
-    try:
-        world_path = resolve_world(manifest, args.world)
-    except LookupError as exc:
-        print(f"error: {exc}", file=sys.stderr)
-        return 2
+    perf_out = getattr(args, "perf_out", None)
+    if perf_out is not None:
+        perf_out = Path(perf_out).expanduser()
+        targets = (perf_out, Path(f"{perf_out}.txt"))
+        if any(is_inside_tree(target, manifest.root) for target in targets):
+            print(
+                f"error: --perf-out must not be written inside the game folder "
+                f"({manifest.root}); choose a path outside it",
+                file=sys.stderr,
+            )
+            return 2
+        if not perf_out.parent.is_dir() or perf_out.is_dir():
+            print(f"error: --perf-out cannot write {perf_out}", file=sys.stderr)
+            return 2
+
+    playfield = args.playfield
+    backdrop: tuple[int, ...] = ()
+    cursor, default_start = _play_cursor(manifest, args)
+    if args.section is not None:
+        resolved = _resolve_section_arg(manifest.root, args)
+        if resolved is None:
+            return 2
+        playfield = resolved.playfield
+        backdrop = resolved.backdrop
+        try:
+            world_path = resolve_world(manifest, resolved.world)
+        except LookupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not _planes_present(world_path, resolved):
+            return 2
+        print(_section_level_line(resolved))
+    elif default_start is not None:  # S0-02: no level arguments = section 0 sub-level 0
+        playfield = default_start.playfield
+        backdrop = default_start.backdrop
+        world_path = resolve_world(manifest, default_start.world)
+        print(_section_level_line(default_start))
+    else:
+        try:
+            world_path = resolve_world(manifest, args.world)
+        except LookupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(_world_level_line(manifest.root, world_path.stem, playfield))
 
     modern = True if args.modern is None else args.modern
     settings = PresentSettings().with_profile(modern)
-    source_size = (VIEWPORT_WIDTH, VIEWPORT_HEIGHT)
+    view_w = widescreen if widescreen is not None else VIEWPORT_WIDTH
+    source_size = (view_w * sprite_scale, VIEWPORT_HEIGHT * sprite_scale)
     surface_size = settings.surface
 
-    keymap = DEFAULT_KEYMAP
+    if sprite_scale > 1:
+        print(f"sprite scale: {sprite_scale} (EPX)")
+    if sprite_scale == 4:  # measured gate not met in the sandbox (UPS-3): say so, never silently
+        print("sprite scale 4 may not reach 60 fps on this machine", file=sys.stderr)
+    print(controls_hint(args.keys))
+    keymap = keymap_for(args.keys)
     # The per-tick poll result and live state reference, shared between the
     # pre-tick script and the post-tick sink without copying the window's key
     # state or the whole game state every frame.
-    poll_cell: dict = {"quit": False}
+    poll_cell: dict = {"quit": False, "pressed": frozenset()}
     state_cell: list = [None]
+    end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
+    end_cell: list = [None]  # the cached dialog frame (frozen backdrop)
     frame_count = 0
     started: float | None = None
+    pacer = FramePacer()
     last_hud: float | None = None
+    hud_frames = 0  # frames already counted by the last HUD interval
+    announced: set[str] = set()
+    profile = None
+    if perf_out is not None:
+        profile = ProfileCapture(perf_out, getattr(args, "perf_seconds", 20))
+    perf = None
+    if profile is not None or getattr(args, "perf", False):
+        perf = PerfClock(lambda line: print(line, file=sys.stderr, flush=True))
+    debug: InputDebugger | None = None
+
+    director = None
 
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
+        if director is not None:  # music only: the simulation is not paused
+            for focused in getattr(window, "focus_events", ()):
+                director.set_focus(focused)
+            if SDLK_p in pressed:
+                director.toggle_pause()
         poll_cell["quit"] = quit_
+        poll_cell["pressed"] = pressed
         state_cell[0] = state
-        return keymap.update(held, pressed)
+        inp = keymap.update(held, pressed)
+        if debug is not None:
+            debug.before_tick(window.last_key_events, inp, state)
+        return inp
 
     def on_frame(tick_index: int, frame) -> None:
-        nonlocal frame_count, started, last_hud
+        nonlocal frame_count, started, last_hud, hud_frames
+        if debug is not None:
+            debug.after_tick(state_cell[0])
         now = time.monotonic()
         if started is None:
             started = now
             last_hud = now
+            hud_frames = 1  # the interval starts at this frame
+        if perf is not None:
+            perf.lap("other")
+        if end_gate is not None and state_cell[0] is not None:
+            verdict = end_gate.step(
+                state_cell[0].level_over,  # S0-02: the last level; S0-10: or a Finish
+                poll_cell["pressed"],
+                poll_cell["quit"],
+                tick_index,
+            )
+            if "demo end" not in announced and end_gate.start_tick is not None:
+                announced.add("demo end")
+                print(f"demo end: level complete at tick {end_gate.start_tick}")
+            if verdict == "dismiss":
+                raise _WindowQuit()
+            if verdict == "show":
+                if end_cell[0] is None:
+                    end_cell[0] = draw_end_dialog(frame)
+                frame = end_cell[0]
+        if frame.width != window.source_size[0]:
+            window.set_source_size((frame.width, frame.height))
         window.present(frame)
         if poll_cell["quit"]:
             raise _WindowQuit()
         frame_count += 1
+        live = state_cell[0]
+        if live is not None:
+            if live.game_over and "game over" not in announced:
+                announced.add("game over")
+                print("game over: press Esc to quit")
+            if (
+                end_gate is None
+                and live.level_over
+                and "level complete" not in announced
+            ):
+                announced.add("level complete")
+                print("level complete: press Esc to quit")
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
             state = state_cell[0]
             if state is not None:
+                frame_k = getattr(frame, "scale", 1)  # the camera works in LOGICAL pixels
                 cam_x, cam_y = camera(
-                    state.level, state.player, frame.width, frame.height
+                    state.level,
+                    state.player,
+                    frame.width // frame_k,
+                    frame.height // frame_k,
+                    state.camera,
                 )
                 tiles = (
                     state.level.plane.width_cells
                     * state.level.plane.height_cells
                 )
-                fps = frame_count / (now - started)
-                collected = len(state.entities.collected)
-                total = len(state.entities.collectibles)
+                fps = (frame_count - hud_frames) / (now - last_hud)
+                collected = sum(b.hit_tick >= 0 for b in state.entities.moneybags)
+                total = len(state.entities.moneybags)
                 line = _hud_line(
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )
                 print(line)
-                window.set_title(line)
+                window.set_title(line + title_suffix(qa))
             last_hud = now
+            hud_frames = frame_count
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
-        deadline = started + frame_count * _WINDOW_TICK_SECONDS
-        remaining = deadline - time.monotonic()
-        if remaining > 0:
-            time.sleep(remaining)
+        if perf is not None:
+            perf.lap("other")
+        pacer.wait()
+        if perf is not None:
+            perf.lap("pace")
+            perf.end_frame()
+            if profile is not None:
+                profile.poll()
+                perf.lap("profile")  # writing the .prof is not a frame cost
 
+    scale_mode = getattr(args, "scale", "auto")
+    open_size = surface_size
+    if isinstance(scale_mode, int):
+        open_size = (source_size[0] * scale_mode, source_size[1] * scale_mode)
+    elif scale_mode == "fit":
+        try:
+            fitted = _scaler_mod.fit_scale(*source_size, *surface_size)
+            open_size = (fitted.content_width, fitted.content_height)
+        except ValueError:
+            pass
     try:
-        window = Window(source_size, surface_size)
+        window = Window(
+            source_size,
+            open_size,
+            resizable=True,
+            scale_mode=scale_mode,
+            fullscreen=bool(getattr(args, "fullscreen", False)),
+            filter_mode=getattr(args, "filter", None) or "nearest",
+            scanlines=bool(getattr(args, "scanlines", False)),
+            **({"title": DEFAULT_TITLE + title_suffix(qa)} if qa.any() else {}),
+        )
     except SDL2MissingError as exc:
         print(str(exc))
         return 1
@@ -883,17 +1663,38 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
+    if perf is not None:
+        window.perf = perf
+    if getattr(args, "debug_input", False):
+        debug = InputDebugger(window.key_name)
+        print("debug-input: on (stderr)", file=sys.stderr, flush=True)
+
+    sound, director, close_audio = _open_play_audio(args, manifest.root)
+
     try:
         _report, _frame = run_slice(
             manifest.root,
             worlds=(world_path.stem,),
             world_path=world_path,
-            max_ticks=args.seconds * 60,
-            playfield=args.playfield,
+            max_ticks=None if args.seconds is None else args.seconds * 60,
+            stop_on_end=False,
+            playfield=playfield,
+            backdrop_planes=backdrop,
             script=keyboard_script,
             on_frame=on_frame,
+            entry=True,
+            skip_entry=bool(getattr(args, "skip_entry", False)),
+            sound=sound,
+            music=director,
+            perf=perf,
+            warm_up=True,
+            text_box=resolve_text_box_style(args.modern, args.textbox),
+            view_w=view_w,
+            debug=qa,
+            cursor=cursor,
+            sprite_scale=sprite_scale,
         )
-    except _WindowQuit:
+    except (_WindowQuit, KeyboardInterrupt):
         pass
     except WLDError as exc:
         print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
@@ -902,6 +1703,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
+        if profile is not None:
+            profile.finish()
+        if perf is not None:
+            perf.flush()
+        close_audio()
         window.close()
 
     if started is not None:
@@ -981,7 +1787,7 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
     game folder (:func:`lomax_modern.art.refuse_into_game_folder`).
 
     Each output frame is a *composited stride pose* — every sprite layer of one
-    ``step`` painted at its recorded ``(dx, -dy)`` offset — not a single
+    ``step`` painted at its recorded ``(dx, dy)`` offset (y down) — not a single
     keyframe layer, so the strip/GIF show a whole character walking.
     """
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
@@ -1060,12 +1866,28 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
         return 1
 
     unresolved = sorted({f.sprite_index for f in keyframes if not f.resolved})
+    body = anim_clip.body_anchor(
+        anim_clip.resolve_body_poses(
+            world, record_name=args.record, clip_tag=args.name
+        )
+    )
+    if body is None:
+        anchor_line = "anchor: none (clip has no whole-body pose)"
+    else:
+        anchor_line = (
+            f"anchor: body top row dy {body.top_min}..{body.top_max} "
+            f"(offset-placed spread {body.offset_spread} px); bottom-pinned top "
+            f"spread {body.bottom_pinned_spread} px; body bottom row "
+            f"{body.bottom_min}..{body.bottom_max} -- placement [V] "
+            f"docs/file-formats.md 2.6.2 c"
+        )
     lines = [
         f"world: {world_path.name}",
         f"clip: {args.record}.{args.name} ({len(keyframes)} keyframes -> "
         f"{len(poses)} composited poses)",
+        anchor_line,
         f"poses: {len(poses)} frames, each a base sprite (the whole character) "
-        f"with its smaller overlay painted on top at (dx, -dy)",
+        f"with its smaller overlay painted on top at (dx, dy), y down",
     ]
     if unresolved:
         lines.append(
@@ -1079,9 +1901,9 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
     lines.append(f"strip: {stem}_strip.png")
     lines.append(f"gif: {stem}.gif ({args.fps} fps)")
     lines.append(
-        "alignment: dx/dy are signed draw offsets with the game's y-up axis; "
-        "each pose composites its layers at (dx, -dy) -- docs/file-formats.md "
-        "2.6.1 (anchor [H])"
+        "alignment: top-left = origin + (dx, dy), y down, mirrored about the "
+        "origin column for facing -x; each pose composites its layers there "
+        "-- docs/file-formats.md 2.6.2 c [V]"
     )
     print("\n".join(lines))
     return 0
@@ -1186,17 +2008,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_slice.add_argument(
         "--world",
+        action=_Given,
         default="VILLAGE",
         help="world file stem to play (default: VILLAGE)",
     )
+    _add_section_args(p_slice)
     p_slice.add_argument(
         "--ticks",
         type=int,
-        default=300,
-        help="maximum ticks to run (default: 300 = 5 s at 60 Hz; --frames wins)",
+        default=None,
+        help="maximum ticks to run (default: 300 = 5 s at 60 Hz, or the length of "
+        "--input; --frames wins)",
+    )
+    p_slice.add_argument(
+        "--input",
+        metavar="FILE",
+        default=None,
+        help=(
+            "replay an input script (as written by `solve --out`): a JSON list, element "
+            "i = the list of key names held on tick i (left, right, jump, down, throw, up, run, spare, select, weapon); "
+            "after the list ends no input is held.  Runs until the script ends or the "
+            "level completes, and stops with `result: life lost at tick N: henchlemming "
+            "i` when a Henchlemming costs a life (default: the built-in walk-and-jump)"
+        ),
     )
     p_slice.add_argument(
         "--playfield",
+        action=_Given,
         type=int,
         default=0,
         help="plane index used as the playable grid (default: 0)",
@@ -1221,7 +2059,105 @@ def build_parser() -> argparse.ArgumentParser:
         help="directory for the --frames sequence (frame_0000.png ...; "
         "created if absent, refused inside the game folder)",
     )
+    p_slice.add_argument(
+        "--helmet",
+        action="store_true",
+        help="give the hero the helmet at the start (QA hook until FL15d's Pots)",
+    )
+    p_slice.add_argument(
+        "--spare",
+        action="store_true",
+        help="give the hero a spare helmet at the start (QA hook for the `spare` key, FL79)",
+    )
+    _add_debug_args(p_slice)
+    p_slice.add_argument(
+        "--skip-entry",
+        action="store_true",
+        help="start at the first controlled tick instead of running the level entry "
+        "(trapdoor hold + drop, ~260 ticks, file-formats §2.20); a witness replays unchanged",
+    )
+    _add_textbox_arg(p_slice, "shadow")
     p_slice.set_defaults(func=_cmd_slice)
+
+    p_solve = sub.add_parser(
+        "solve",
+        help="search the engine for an input witness from Start to Exit (read-only)",
+    )
+    p_solve.add_argument(
+        "game_dir",
+        nargs="?",
+        default=None,
+        help="folder containing WORLDS/*.WLD (default: $LOMAX_GAME_DIR)",
+    )
+    p_solve.add_argument(
+        "--world", action=_Given, default="VILLAGE", help="world file stem (default: VILLAGE)"
+    )
+    _add_section_args(p_solve)
+    p_solve.add_argument(
+        "--playfield",
+        action=_Given,
+        type=int,
+        default=0,
+        help="plane index used as the playable grid (default: 0)",
+    )
+    p_solve.add_argument(
+        "--out",
+        metavar="FILE",
+        required=True,
+        help="where to write the witness ({\"mode\": ..., \"ticks\": a JSON list of key-name "
+        "lists, one per tick}, read by `slice --input`); refused inside the game folder or "
+        "the repository",
+    )
+    p_solve.add_argument(
+        "--skip-entry",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="search from the first controlled tick (default); --no-skip-entry runs the "
+        "level entry and prefixes the witness with its idle ticks",
+    )
+    p_solve.add_argument(
+        "--enemies",
+        choices=("on", "off"),
+        default="on",
+        help="search with the Henchlemmings (on, default) or without them (off: a "
+        "fallback route that a replay with enemies may fail on)",
+    )
+    p_solve.add_argument(
+        "--node-limit",
+        type=_positive_int,
+        default=200_000,
+        metavar="N",
+        help="maximum search nodes expanded (default: 200000)",
+    )
+    p_solve.add_argument(
+        "--time-limit",
+        type=float,
+        default=300.0,
+        metavar="SECONDS",
+        help="wall-clock limit of the search (default: 300)",
+    )
+    p_solve.add_argument(
+        "--collect",
+        action="store_true",
+        help="require the engine's coin counter to reach --coins before the Exit counts "
+        "(default: off, Start -> Exit)",
+    )
+    p_solve.add_argument(
+        "--coins",
+        type=_positive_int,
+        default=5,
+        metavar="N",
+        help="coin goal of --collect: counter + 100 per life gained (default: 5, the Pots at "
+        "(1238, 464)); accepted always, ignored unless --collect",
+    )
+    p_solve.add_argument(
+        "--prefix",
+        metavar="FILE",
+        default=None,
+        help="a scripted input segment (same format) played first; the search starts after "
+        "it and the witness includes it",
+    )
+    p_solve.set_defaults(func=_cmd_solve)
 
     p_gif = sub.add_parser(
         "gif",
@@ -1379,6 +2315,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="directory for the --frames sequence (frame_0000.png ...; "
         "created if absent, refused inside the game folder)",
     )
+    _add_textbox_arg(p_pres, "shadow; original when authentic")
     p_pres.set_defaults(func=_cmd_present)
 
     p_win = sub.add_parser(
@@ -1422,7 +2359,14 @@ def build_parser() -> argparse.ArgumentParser:
         const=False,
         help="authentic profile: native 320x240 at 1x",
     )
+    _add_textbox_arg(p_win, "shadow; original when authentic")
     p_win.set_defaults(func=_cmd_window)
+
+    p_self = sub.add_parser(
+        "window-selftest",
+        help="open SDL2 windows and present synthetic frames (no game data; for CI)",
+    )
+    p_self.set_defaults(func=_cmd_window_selftest)
 
     p_play = sub.add_parser(
         "play",
@@ -1434,22 +2378,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_play.add_argument(
         "--world",
         metavar="NAME",
+        action=_Given,
         default="VILLAGE",
         help="world stem to play (default: VILLAGE)",
     )
     p_play.add_argument(
         "--seconds",
         type=_positive_int,
-        default=60,
+        default=None,
         metavar="N",
-        help="wall-clock seconds to run before auto-exit (default: 60 = 3600 ticks at 60 Hz)",
+        help=(
+            "optional cap: stop after N wall-clock seconds (N*60 ticks at 60 Hz); "
+            "default: run until the window is closed or Esc is pressed "
+            "(the cap is for headless/fps measurement)"
+        ),
     )
     p_play.add_argument(
         "--playfield",
         type=_non_negative_int,
+        action=_Given,
         default=0,
         help="plane index used as the playable grid (default: 0)",
     )
+    _add_section_args(p_play)
     play_profile = p_play.add_mutually_exclusive_group()
     play_profile.add_argument(
         "--modern",
@@ -1465,7 +2416,193 @@ def build_parser() -> argparse.ArgumentParser:
         const=False,
         help="authentic profile: native 320x240 at 1x",
     )
+    p_play.add_argument(
+        "--scale",
+        type=_parse_play_scale,
+        default="auto",
+        metavar="auto|N|fit",
+        help=(
+            "window size / integer scale: auto (profile surface, re-fit on resize), "
+            "N (open at N x source; a cap when resizing), fit (open at the integer-fit "
+            "content size, no bars). The window is resizable (default: auto)"
+        ),
+    )
+    p_play.add_argument(
+        "--fullscreen",
+        action="store_true",
+        help="start in desktop fullscreen; F11 toggles",
+    )
+    p_play.add_argument(
+        "--filter",
+        choices=("nearest", "sharp"),
+        default=None,
+        help=(
+            "window scaling filter: nearest (default) or sharp (sharp-bilinear: smooths "
+            "non-integer window fits and keeps the dither; not with --authentic). "
+            "epx-aa stays present-only"
+        ),
+    )
+    p_play.add_argument(
+        "--sprite-scale",
+        choices=("none", "2", "4"),
+        default="none",
+        metavar="{none,2,4}",
+        help=(
+            "compose the frame at 2x or 4x the resolution, art smoothed with EPX; "
+            "4 applies EPX twice (1280x960 for a 320x240 view); "
+            "not with --authentic (default: none)"
+        ),
+    )
+    p_play.add_argument(
+        "--scanlines",
+        action="store_true",
+        help=(
+            "darken one output row per source row; integer window scale of 3x or more "
+            "only (refused with a note otherwise); off by default; not with --authentic"
+        ),
+    )
+    p_play.add_argument(
+        "--widescreen",
+        nargs="?",
+        const=parse_widescreen("16:9"),
+        default=None,
+        type=parse_widescreen,
+        metavar="16:9|16:10|N",
+        help=(
+            "widen the view: 16:9 (426 px, default when bare), 16:10 (384) or a width "
+            "320..512 in steps of 16. A wider window pillarboxes, it never shows more "
+            "world; off by default; not with --authentic"
+        ),
+    )
+    p_play.add_argument(
+        "--keys",
+        choices=("default", "original"),
+        default="default",
+        help=(
+            "key layout: default (arrows/AD, Space jump) or original (arrows, W jump). "
+            "E throws in both; the throw needs a worn helmet (from a Pots pot)"
+        ),
+    )
+    p_play.add_argument(
+        "--perf",
+        action="store_true",
+        help=(
+            "once per second print mean ms per frame to stderr: tick, draw, present "
+            "(convert, upload, flip; SDL scales inside flip, so scale reads 'sdl'), "
+            "audio, other, frame (their sum), pace (the sleep, not in frame), p99, max"
+        ),
+    )
+    p_play.add_argument(
+        "--perf-out",
+        metavar="FILE",
+        help=(
+            "also write a cProfile .prof to FILE and its top 40 to FILE.txt (implies "
+            "--perf; refused inside the game folder)"
+        ),
+    )
+    p_play.add_argument(
+        "--perf-seconds",
+        type=_positive_int,
+        default=20,
+        metavar="N",
+        help="seconds profiled by --perf-out after the first frame (default: 20)",
+    )
+    p_play.add_argument(
+        "--debug-input",
+        action="store_true",
+        help="print key events, input changes and throw results to stderr",
+    )
+    p_play.add_argument(
+        "--skip-entry",
+        action="store_true",
+        help="QA: skip the level entry (trapdoor hold + drop, fade, banner) and start in control",
+    )
+    p_play.add_argument(
+        "--no-sound",
+        action="store_true",
+        help=(
+            "play silently (default: sound effects from the install's SFX/*.WAV through "
+            "SDL2_mixer, read-only; missing library or device = one line, then silent)"
+        ),
+    )
+    p_play.add_argument(
+        "--no-end-dialog",
+        action="store_true",
+        help=(
+            "do not show the end-of-demo dialog when the level is complete "
+            "(keep running until Esc)"
+        ),
+    )
+    p_play.add_argument(
+        "--4channels",
+        dest="four_channels",
+        action="store_true",
+        help=(
+            "mix at most 4 voices instead of 8 (the original's 4Channels option). "
+            "[H]: voices beyond the limit play muted; the pan law (linear) and the "
+            "volume curve (linear 0..255 -> 0..128)"
+        ),
+    )
+    play_music = p_play.add_mutually_exclusive_group()
+    play_music.add_argument(
+        "--music-track",
+        type=_positive_int,
+        metavar="N",
+        help=(
+            "loop CD-audio track N from your own disc image (cue/bin, read-only); "
+            "default: each level's own track (its Music placement) when a disc image "
+            "is found"
+        ),
+    )
+    play_music.add_argument(
+        "--no-music", action="store_true", help="no music and no disc-image lookup"
+    )
+    p_play.add_argument(
+        "--cd-image",
+        metavar="PATH",
+        help=(
+            "the disc image's .cue (default: $LOMAX_CD_IMAGE, then "
+            "*.cue in the game folder, its parent or a sibling 'Game files')"
+        ),
+    )
+    p_play.add_argument(
+        "--music-volume",
+        type=_mixer_volume,
+        default=128,
+        metavar="0..128",
+        help="music volume (default: 128)",
+    )
+    _add_textbox_arg(p_play, "shadow; original when authentic")
+    _add_debug_args(p_play)
     p_play.set_defaults(func=_cmd_play)
+
+    p_cd = sub.add_parser(
+        "cdinfo",
+        help="list the tracks of your own cue/bin disc image (reads no audio; read-only)",
+    )
+    p_cd.add_argument(
+        "game_dir",
+        nargs="?",
+        default=None,
+        help="game folder to search for a .cue (also its parent and sibling 'Game files')",
+    )
+    p_cd.add_argument(
+        "--cd-image",
+        metavar="PATH",
+        help="the .cue file (default: $LOMAX_CD_IMAGE, then a search from game_dir)",
+    )
+    p_cd.add_argument(
+        "--levels",
+        action="store_true",
+        help="print each sub-level's music track from the game's WLDs (no disc needed)",
+    )
+    p_cd.add_argument(
+        "--game-dir",
+        dest="game_dir_option",
+        metavar="PATH",
+        help="game folder for --levels (default: game_dir, then $LOMAX_GAME_DIR)",
+    )
+    p_cd.set_defaults(func=_cmd_cdinfo)
 
     p_anm = sub.add_parser(
         "anim-nmy",
@@ -1535,10 +2672,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_clip.set_defaults(func=_cmd_anim_clip)
 
+    # hotspot: cli.py — launcher subcommand and no-arg dispatch
+    p_launch = sub.add_parser(
+        "launcher", help="open the GUI launcher, or print its report (--report)"
+    )
+    launcher.add_arguments(p_launch)
+    p_launch.set_defaults(func=launcher.run)
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    ensure_std_streams()
+    argv = sys.argv[1:] if argv is None else list(argv)
+    # hotspot: cli.py — launcher subcommand and no-arg dispatch
+    if not argv and (getattr(sys, "frozen", False) or launcher.gui_available()):
+        return launcher.main([])
     parser = build_parser()
     args = parser.parse_args(argv)
     return int(args.func(args))
