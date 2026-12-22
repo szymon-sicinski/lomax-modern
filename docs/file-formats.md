@@ -1035,7 +1035,7 @@ not yet reproduce, recorded here so they are not silently dropped:
 - **A speed override depends on the slope kind `[V]`.** `0x426DEC`–`0x426E28`
   lie in the `Tonn` state function `0x426D20` (installed by the `Tonn` handler,
   name index 50, `0x426A10`: `mov [esi+0x18], 0x426D20` at `0x426A1B`), an
-  object's code, not the hero's tick; riding a barrel is `[H]`. It branches on
+  object's code, not the hero's tick; riding a barrel is read in §2.55.d (the net effect on a walking hero is Q108 a). It branches on
   `0x52C4C8 == 1`, the floor probe's **slope kind** (1 for both shallow shapes,
   §2.9.a), and replaces 2.0 with a directional **1.5** / **2.5**
   (`0x426DEC`–`0x426E26`). Slope kind 2 (steep) forces that object's `vx` to
@@ -8681,7 +8681,7 @@ W4. **The hero hooks**: the `DROW` clip (selector row 6), the bubbles every 8th 
 W5. **The draw** of §2.41.g: 6 + 6 + 6 + 6 queued layers at the two depths; **tile count from `state.view_w`**; the `BACK` parallax `sx · 75 / 100`; the blend: **default = the stipple of the software path** (keeps the 8-bit pipeline), the alpha factor 138/255 behind a documented flag (Q94 a); default and `--authentic` output at 320 byte-identical except where the original differs.
 W6. **The children** of §2.41.h (`SPL2`, `SPLA`, `BUBL`) with their lifetimes and the sound `0x2C`; `SPL4` and `BUB ` belong to S0-11.
 W7. **Tests (synthetic)**: the tables of §2.41.e/f (entity loop, the three blocks, capture edges, jump-out, drowning, breath bookkeeping), the draw positions of §2.41.g at three scrolls, the stub-hero trace (capture tick 32, death tick 204). Mutation checks, each must fail a test: `≥` for `>` in block 1, drop the cooldown, drop block 3's breath reset, capture at `S + 31`, keep the hurt timer positive, forget the lock re-derivation, drop the landing's breath reset, `+ 14` for `− 10` in the depth. A `realgame` test: the 0.2 and 0.3 placements decode to §2.41.c's table and a frame of 0.2 at the bottom shows the crest and body.
-W8. **Not in S0-10**: `Vissekop` (S0-11); the `+0x11C` pair (unplaced); the other readers of `0x59F1C4` (`0x41ACB2`, `0x41CE60`, `0x421F9F`, `0x42275A`–`0x422963`, `0x4246EF`, `0x4261B8`–`0x426D75`, `0x431636`, `0x43168F`, `0x4322C6`, `0x4323E6`: handlers of other names, e.g. 3.2's `Blowfish`/`Bubble`, not placed in section 0 [H]).
+W8. **Not in S0-10**: `Vissekop` (S0-11); the `+0x11C` pair (unplaced); the other readers of `0x59F1C4` (`0x41ACB2`, `0x41CE60`, `0x421F9F`, `0x42275A`–`0x422963`, `0x4246EF`, `0x4261B8`–`0x426D75`, `0x431636`, `0x43168F`, `0x4322C6`, `0x4323E6`: handlers of other names, e.g. 3.2's `Blowfish`/`Bubble`, not placed in section 0 [H] — **corrected by §2.55.h: `0x426AA5`–`0x426D75` are `Tonnetje`'s water state, `0x4322C6` is `Boot`'s splash test and `0x4323E6` its cork; `Blowfish` reads no water level**).
 
 **Built by S0-10b (W1–W7, `Water`).** `engine/water.py` (`Water`, `new_water`, `step_water` = entity pass, then counters, then the hero part, `entity_rule`, the draws, `water_report`, snapshot), hooked in `state.py` (`step_water` after the entity updates and before the ropes and the hero; `Player.in_water` / `breath` / `water_lock` / `water_age`; the landing refills the breath; `rebuild_level` resets breath and lock and keeps the bubble stream; a pit death clears `in_water`), `render.py` (`WAV1`+`BACK` before the tiles, `SPLA` behind the hero, bubbles + `SPL2` + `WAV2`+`WAV3` after it; `DROW` when the clip resolves), `platforms.py` (step 13), `contact.py` (hurt exceptions), `level.py` (`water_art`: the clips of the `Water` record, each layer with its chunk's slot). Known answers of §2.41.e/f and the stub traces (splash 25, capture 32, breath 0 at 151, bounce 32; death 204 and 112 with the stub's own 270 threshold and the lockout) are pinned by `tests/unit/test_water.py`, the draw by `tests/unit/test_water_draw.py`, the real install by `tests/integration/test_water_real.py` (the hero is teleported over 0.2's water; the real clips have 12 / 12 / 1 / 1 poses, `dx` 0, slots 5 / 5 / 5 / 6 and the `dy` list of §2.41.b). **Discrepancy:** the engine's pit rule (`PIT_BELOW_VIEW` = 300, §2.10.d) is not the water branch's 270 (§2.41.f, §2.22.d "Water" row: the life is taken at once, no death hop, no burst); the drowned hero dies through the pit rule (the doc's "do not add a new death path"), so the death comes ≈ 48 ticks later than "capture + 172" and with the pit hop and burst — kept, reported, not changed. **FL103 (§2.50.a) corrects this note: the engine is wrong, not "kept" — the original has no hop, burst or `OHNO` after a drowning, and its level restarts at capture + 235 against the engine's capture + 432; builder card DROWN-BRANCH.** **FL107 built it (`GameState._check_drown`, `contact.WATER_PIT_BELOW_VIEW` = 270, `sequence._step_pit_dissolve`): life lost at capture + 172 and rebuild at capture + 235, no hop, burst, `OHNO` or hidden hero; pinned by `tests/unit/test_water.py` and, on the real 0.2 water, `tests/integration/test_water_real.py`.** **[H] or not built:** every item of `water.RULES_LINE` (the stipple default and no alpha flag, the wake, same-depth order, `WAV3`/`BACK` `y` for every layer, child timing, one rand per bubble and its seed, no pool limit, the `DROW` pose step and its fallback, the skip of the hero part in the exit run / Finish rise / entry freeze, no hurt immunity under the lock), the hero's own press in state `0x200` (§2.17.f; Water's branch covers every reachable case), the `+0x11C` pair, the splash pool limit; `Vissekop`, `SPL4` and `BUB ` belong to S0-11.
 
@@ -10394,6 +10394,194 @@ K7. **Not in LV-04:** the Direct3D camera, any look of `Turm`/`Tumble` beyond K5
 #### §2.54.j What stays open (Q107)
 
 (a) **The Direct3D camera and the quad's blend** (`0x404FF0` onward, the D3D set-up): projection, viewport, whether the texture is filtered, the vertex order and winding, the alpha; without it `Turm`/`Tumble` cannot be drawn as the original did. (b) The **rotation sign and pivot** of the `Kippfelsen` draw (shares Q93 b; a recording of 1.0's first rock settles both). (c) The **child's first update** (the spawn tick or the next: ±1 tick of the droplet cadence), whether `SPL3` wraps or holds its last pose, and `0x59F1C4` in a level without a `Water` placement (all seven ROT2 placements are in 1.0, which has one). (d) The **depth buckets** of §2.54.f are derived with `W = 0` and an unrotated first quad; the real ordering of the front tower against the hero is [H]. (e) The hero's own tick on a **tilted** surface and on a falling rock (the ground follow is [V by reading]; the slope term `0x410C97`, Q92 d, applies to a rider with a slope kind that is 0 on a platform). (f) What `Tumble` looks like once its rotation words pass ±4096 (a full turn); the real column is released with words below ±2600, so this is not reached by the 1.0/1.1 placements. (g) The census' "1.0 #39 triggers only at the end of the scroll" assumes the camera clamp of §2.11.f. (h) No recording of 1.0 / 1.1 was available: nothing here was seen in the running game.
+
+### 2.55 `Boot`, `Tonnetje` and `Blowfish`: a boot that sinks, a barrel that rolls, a fish that follows (2026-12-22, LV-05)
+
+Written for the levels 1.0–5.1 milestone ([`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md), card LV-05) by a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository; line reader over `0x432180`–`0x43244F` (`Boot`: init, update, surface callback, draw, the cork spawn and the cork's update), `0x426A10`–`0x42702F` (`Tonnetje`: init, surface callback, the water state `0x426A80`, the ground state `0x426D20`, draw `0x427030`), `0x425FB0`–`0x426175` (`Blowfish`), plus the shared helpers `0x412800`, `0x4129B0`, `0x413AB0`, `0x4320E0`, `0x431700`–`0x4317ED`, `0x414130`) and a Unicorn run of that real code against synthetic globals. Nothing of the game is stored: numbers, names and addresses only.
+
+**Reproduce** (scratch scripts outside the repository, kept in `artifacts/levels-0.3-5.1/lv05/`, not committed; they read the EXE and the `.WLD` only at run time and write none of their bytes):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/lv05/dis.txt
+python3 -I names.py "$LOMAX_GAME_DIR/LOMAX.EXE"     # name index -> 0x4647B8[index]: Blow 47 -> 0x425FB0, Tonn 50 -> 0x426A10, Boot 80 -> 0x432180
+python3 -I r.py 432180 432450                       # address-range reader over dis.txt (also 426a10 427030, 425fb0 426190, 4317a0 4317f0)
+python3 -I m1.py                                    # NMY records 12 / 36 / 44 (clips, boxes, art) and the placements of 1.0, 1.1, 3.1, 3.2
+python3 -I emu05.py all ; BOOT_W=314 python3 -I emu05.py boot   # the real handlers under Unicorn: boot.txt, tonn.txt, blow.txt, summary.txt
+```
+
+Contents: [a Verdict](#255a-verdict) · [b Records, art and placements](#255b-records-art-and-placements) · [c Boot](#255c-boot) · [d Tonnetje](#255d-tonnetje) · [e Blowfish](#255e-blowfish) · [f Tick order, wake windows, sounds](#255f-tick-order-wake-windows-sounds) · [g Known answers](#255g-known-answers) · [h Corrections](#255h-corrections-to-earlier-sections) · [i Builder list for LV-06](#255i-builder-list-for-lv-06) · [j What stays open](#255j-what-stays-open-q108).
+
+Tags: **[V]** read in the instructions; **[M]** measured by running the real code under Unicorn with **synthetic** globals (the hero tick of the harness is a stand-in: `x16 += vx`, `vy = 0`, the feet snapped to the claimed surface; the tile probes `0x414450` / `0x412F50` are reimplemented from §2.13.c / §2.9.c; spawn helpers leave a zeroed child, the child's clone fields were checked by reading `0x412800`); **[derived]** arithmetic on those; **[H]** not read.
+
+#### §2.55.a Verdict
+
+1. **`Boot` (name index 80, record 12) is a platform: a floating boot that tilts and sinks.** The hero's whole interaction is the §2.39 claim `0x413510(boot, 0x4321E0)` with a **tilting top surface** (callback `0x4321E0`) — it stands, it is carried by the boot's own dx (always 0: the boot never moves in x), it is never pushed, bumped, hurt or killed (no call to `0x4131C0`/`0x414390`, no `+0x58` flag set by init) [V by scan of `0x432180`–`0x43244F`]. A phase `0…128…0` (period 256 ticks) tilts the surface by `(phase/2 − 32)/128` px per px and turns the sprite by `32 − phase/2` (1/1024 turn); an idle boot also **bobs ±0.125 px/tick** (a 64-tick square wave of vy, amplitude 4 px). **The first tick on which the hero is claimed is a one-way trigger** (bit `0x2` of `+0x70`): the boot gets a **base sink of +0.25 px/tick** that it never loses (it keeps sinking after the hero walks off [M]), spits **one cork** (`KURK`, a ballistic child) and, **every second tick while its y ≤ `0x59F1C4` + 19**, one `SPL4` droplet fountain. No sound. It cannot be hit (no `0x10000`, so the projectile marker `0x414130` skips it, `0x41418C`).
+2. **`Tonnetje` (index 50, record 36) is a rolling barrel the hero stands on.** It is the only one of the three with a state machine: the **ground state** (`+0x18` = `0x426D20`, installed by the init) probes the floor 27 px below its origin (`0x414450`), rolls under a walking rider, is pushed by a hero who walks into its side, accelerates down shallow slopes and falls off ledges; the first tick it has no floor under it **and** its probe point is below the water surface it switches to the **water state** `0x426A80` (it floats, bobs, makes splashes and bubbles) and **never leaves it** [V: no store to `+0x18` in `0x426A80`–`0x426D1F`]. The hero's interaction is the §2.39 claim with an **arched top** (callback `0x426A50`: `T[|relx|]/200 − 6`, `T` the sine table of §2.39.h), the solid box `0x4131C0(barrel, 0, 3)` for the side push and the underside bump (ground state only), and a **speed cap written to `0x49C4B4`** (1.5 / 2.0 / 2.5, below). It is harmless (no `0x20`) and cannot be hit. The only sound is `0x2C`, played by the water-entry splash helper `0x4320E0`.
+3. **`Blowfish` (index 47, record 44) is a swimming hazard, not a platform.** `+0x58 |= 0x20` (`0x425FDA`): **touching it hurts the hero** by the shared contact loop (§2.10.d) unless his clip is `SPIN`/`TUMB`; it has **no `0x10000`**, so it cannot be stomped (the hurt branch always runs) and cannot be killed by anything — the weapon marker `0x414130` and the spin test `0x413E40` both need `0x10000` [V]. It never calls the claim or the solid box. It **follows the hero horizontally** (chase `0x413AB0` with a 1.5 / 4.5 speed limit that depends on |Δx| ≤ 440), **bobs vertically** (±0.125, 64-tick square wave), **pulses its scale** 925 … 1000 … 925 (period 32), blows a bubble every 8th own tick, and has wake class **3** (never despawned once spawned). It reads no water level.
+4. **Engine module to extend:** `engine/platforms.py` (`Platform`, `claim(…, cb)`, `solid_box`, `register_family`) for `Boot` and `Tonnetje`, with `engine/vissekop.py` / `engine/water.py` as the template for the water level, the droplets and the bubbles; `Blowfish` needs the harmful-contact path of `engine/contact.py` (§2.13.g), generalised to "hurts, cannot be stomped, cannot be killed" [H: that this is a small change, the LV-04 contact work was not read]. §2.55.i is the builder list.
+5. **Quirks that a port would otherwise lose** (all [V], most [M]): (a) `Boot`'s init lowers `+0x40` by 15 but not the 16.16 word `+0x4A`, so **the −15 is overwritten by the first claim** (`0x413510` step 4 re-reads y from `+0x4A`): the boot is at its placement y from the first update on; (b) `Blowfish` integrates **twice per tick** (once inside the chase, once in its own update), so its x and y move at 2 × the velocity the code stores; (c) the `Tonnetje` draw `0x427030` **clears the hero's speed cap `0x49C4B4`** every frame, so the cap holds only on ticks on which a barrel claimed the hero; (d) with a direction key held the barrel's vx becomes **−(the hero's vx)** and the hero's x16 gets **−vx** added as well (§2.55.d: the net effect on the hero is Q108 a).
+
+#### §2.55.b Records, art and placements
+
+Records of `MEDIEVAL.WLD`'s `NMY` [M by `m1.py`; `W_A` flags word, `K` = `(W_A >> 4) & 0xF`; `W_A & 0xF` flag bits]:
+
+| NMY record | Name | `W_A` | `K` | Clips and art [M] | Handler: init / update / draw / callback |
+|---|---|---|---|---|---|
+| 12 | `Boot` | `0x0` | 0 | `BOOT` (rate 64, **3 keyframes**, box **(−45, 1, 44, 10)**): kf 0 sprite 106 sub-frame 0 (flags `0x101`; **no layer resolves** — Q108 b), kf 1 sprite 11 sub-frame 2, 12 × 8 at (−5, −3) (flags `0x101`), kf 2 sprite 10 sub-frame 1, **154 × 39 at (−67, −15)** (flags `0x180`, the pose end); slot 1 — `KURK` (the cork; 1 keyframe, box (−4, −6, 4, 2)): sprite 11 sub-frame 1, 12 × 12 at (−5, −7), flags `0x180`, slot 1 — `EINS` (rate 60, 4), `ZWEI` (53, 4), `DREI` (63, 4): small sprites 13/12/14, slot 5, **never selected by the handler** (Q108 b) | `0x432180` / `0x432210` / `0x432330` / `0x4321E0`; cork update `0x4323C0` |
+| 36 | `Tonnetje` | `0x0` | 0 | `TON ` (rate 64, 1 keyframe, box **(−21, −17, 19, 33)**): sprite 60 sub-frame 1, **60 × 57 at (−28, −30)**, flags `0x680` (slot 6) | `0x426A10` / ground `0x426D20`, water `0x426A80` / `0x427030` / `0x426A50` |
+| 44 | `Blowfish` | `0x4000` | 0 | `FISH` (rate 64, 1 keyframe, box **(−15, −21, 15, 12)**): sprite 68 sub-frame 1, **60 × 52 at (−34, −29)**, flags `0x688` (slot 6; **bit `0x08` = the keyframe is mirrored**) | `0x425FB0` / `0x426000` / `0x426140` |
+
+(Clip tags are the byte-swapped immediates `0x424F4F54` `BOOT`, `0x4B55524B` `KURK`, `0x544F4E20` `TON `, `0x46495348` `FISH`.) The children of `Boot` and `Tonnetje` are made from the **`Water` record** (`0x4669C8`, record 32, §2.41.b) — `SPL4` (§2.41.h), `SPL2`, `SPLA` — except the cork, which is a clone of `Boot`'s own record.
+
+**Parameters.** None: the three handlers read no `+0x1A…` word, no `+0x1C`/`+0x1D` and no placement extra [V by scan]. What a placement carries is only its position, its flag word and its plane: `flags & 0xFF00` is copied to `+0x58` (so `Blowfish`'s `0x4000`/`0x4400` end up in `+0x58`; **no instruction tests those high bits against an immediate** [V by regex scan of the listing; indirect tests unscanned]), bits 8–9 become the wake class `+0x62`, bits 10–12 the depth index `+0x60` (§2.12.a). **Placement flag `0x4000` = "spawned at level build, whatever the camera"** (§2.12.a) — the three real `Blowfish` placements. The only per-instance state a `Boot` derives from its placement is **its start phase `+0x80 := x & 0x7F`** (`0x4321A2`), which de-synchronises neighbouring boots.
+
+**The real placements** [M, `load_level` of `MEDIEVAL.WLD`, playfield plane 3 for 1.0, 4 for 1.1, 7 for 3.1, 8 for 3.2; `#` = position in the placement list]. The water surface `0x59F1C4` (§2.41.b: the `Water` placement's y − 20) is 314 in 1.0 (`Water` at (6, 334)), 394 in 1.1 ((6, 414)), 598 in 3.2 ((6, 618)); **3.1 has no `Water`**, so `0x59F1C4` keeps its "no water" value 20000.
+
+| Level | # | Name | (x, y) | flags | Reads as |
+|---|---|---|---|---|---|
+| 1.0 | 7, 8 | `Boot` | (272, 304), (425, 303) | `0x0` | start phase 16 / 41; 10 / 11 px above the surface |
+| 1.0 | 33, 34, 35 | `Boot` | (5160, 302), (5318, 300), (5488, 301) | `0x0` | start phase 40 / 70 / 112; 12 / 14 / 13 px above the surface |
+| 1.0 | 21, 22, 37 | `Tonnetje` | (2960, 307), (3233, 195), (5972, 318) | `0x0` | class 0, depth 0 |
+| 1.1 | 21, 28 | `Tonnetje` | (2336, 339), (3910, 293) | `0x0` | class 0, depth 0 |
+| 3.1 | 56 | `Tonnetje` | (726, 736) | `0x400` | class 0, **depth 1**, no water in the level |
+| 1.0 | 6 | `Blowfish` | (498, 341) | `0x4000` | at build; 27 px below the surface |
+| 1.1 | 7 | `Blowfish` | (400, 420) | `0x4400` | at build; **depth 1**; 26 px below the surface |
+| 3.2 | 83 | `Blowfish` | (423, 639) | `0x4000` | at build; 41 px below the surface |
+
+(Census 5 + 6 + 3 = 14 placements, as the plan's gap table.)
+
+#### §2.55.c Boot
+
+**Init `0x432180`** [V]: `+0x18` := `0x432210`, `+0x1C` := `0x432330`; `+0x84` (phase direction) := +1; `+0x80` (phase) := `x & 0x7F`; `+0x88` (tick counter), `+0x8C` (extra vy), `+0x90` (post-trigger counter) := 0; `+0x40` −= 15 (**not `+0x4A`**: undone by the first claim, §2.55.a item 5a); clip `BOOT`. `+0x58` is untouched (harmless), `+0x62` is the placement's class (0), `+0x70` = 0.
+
+**Update `0x432210`, every tick, in this order** [V; M]:
+
+1. Phase: `+0x80 += +0x84`; at 128 the direction becomes −1, at 0 it becomes +1 (`0x43222D`–`0x43224B`). So the phase runs `p0+1 … 128 … 0 … 128`, a triangle of period 256 ticks, never stopping.
+2. Bob: `+0x88 += 1`; **`vy := +0x8C + 0.125` if bit 5 of `+0x88` is set, else `+0x8C − 0.125`** (`0x43224E`–`0x432278`; `0x2000`). `+0x8C` is 0 until the trigger, so the idle boot moves −0.125 for counter 1…31, +0.125 for 32…63, −0.125 for 64…95 and so on.
+3. The claim `0x413510(boot, 0x4321E0)` (§2.39.d; the boot's x never changes, its y moves by `vy`).
+4. **The trigger**: claimed **and** bit `0x2` of `+0x70` clear → set it, `+0x8C := 0x4000` (+0.25), and `0x432360(boot, 'KURK', 0x2000)` (the cork). The bit is never cleared in the handler.
+5. **While bit `0x2` is set** (`0x4322AF`): `+0x90 += 1`; on every **even** value (`test al,1`) compute `s := ((0x59F1C4 − y) · 5 + 160) · 32` (`0x4322C6`–`0x4322DB`); if `s > 2048` (i.e. `y ≤ 0x59F1C4 + 19`) call `0x431700(boot)` (an `SPL4` droplet, §2.41.h) and then **override the child**: x, y := the boot's integers (and the 16.16 words), `vy := −(32 + (r & 31)) · s` (16.16, `r` = `0x43AAD0()`), depth `+0x60` := the boot's + 1. The droplet's `vx` stays the helper's `(r & 31) · 1/16 − 1.0` (§2.41.h). Because `s` grows with the boot's height above the water, the fountain is strongest when the boot is high (at y = 302, surface 314: `s = 7040`, vy = −3.4 … −6.8 px/tick).
+
+**Surface callback `0x4321E0(boot, relx)`** [V; M: 35 of 35 values equal the closed form]: `trunc0( (trunc0(phase / 2) − 32) · relx / 128 )` with C truncation toward zero at both divisions (`0x4321E0`–`0x432203`). The claim's surface is `y + 1 + cb` (box top T = 1): at phase 0 the right side is 0.25 px/px **higher**, at phase 128 the left side is. The x window is `x − 45 < hero_x < x + 44` (strict, §2.39.d step 9).
+
+**Draw `0x432330`**: `0x40C270(boot, 1000, 32 − trunc0(phase / 2), 0)` — the rotation is in 1/1024 of a turn (§2.16.b: the argument is `and 0x3FF` at `0x40C2D1`), i.e. +32 … −32 (±11.25°) over a half period. **The sign and the pivot are Q108 b** (shared with Q93 b / Q107 b). The three `BOOT` keyframes are drawn in file order, depth index `+0x60`.
+
+**The cork `0x432360(parent, tag, k = 0x2000)`** [V; M for the call, derived for the numbers]: `0x412800(parent, 0)` (a child of the 29-slot pool, §2.16.e: record, x, y, plane, depth and class copied; `+0x58` := 0, `+0x70` := 0; the 16.16 words := the integers; **a full pool returns 0 and nothing is made**), clip `KURK`, update `0x4323C0`, depth +1, **`vx := ((r1 & 31) << 12) − 1.0`** (−1.0 … +0.969, step 1/16), **`vy := −(32 + (r2 & 31)) · k`** = −4.0 … −7.875 px/tick (step 0.125). **Cork update `0x4323C0`, every tick:** `vy += 0.1875` (`0x3000`); **if `vy > 0` and `y > 0x59F1C4`: `vy := 1.0` and `vx := vx >> 2` (arithmetic)** (`0x4323DA`–`0x4323FA`); then `x16 += vx`, `y16 += vy`. It is never released by its own update (its clip never wraps; the check at `0x432421` is for another tag): only the despawn window (class 0 = the boot's) removes it. It has no flag (harmless, cannot be hit). A cork of vy −6 flies ≈ 64 ticks and 96 px up before it falls [derived].
+
+**What `Boot` does not do** [V]: no sound, no claim refusal of its own, no rise after the trigger, no x motion, no release.
+
+#### §2.55.d Tonnetje
+
+**Init `0x426A10`** [V]: `+0x18` := `0x426D20` (ground state), `+0x1C` := `0x427030`; clip `TON `; `+0x80` (spin angle), `+0x84` (water speed), `+0x88` (rider-walking flag), `+0x8C` (first-claim latch) := 0. `+0x58` untouched (harmless), `+0x62` the placement's class (0).
+
+**Surface callback `0x426A50(barrel, relx)`**: `(T[|relx|] / 200) − 6` with C `idiv` on the 16-bit table word (`0x426A50`–`0x426A71`), `T` the quarter-wave sine table of §2.39.h [M: 7 of 7 values equal the formula]. With the box top T = −17 the claim surface is `y − 23` at the middle and `y − 13` at relx −21 / `y − 14` at relx +19: an **arch**.
+
+**Ground state `0x426D20`, every tick** [V; M], `pad_held` = `0x464434` and `pad_new` = `0x464438` (both read as 0 while the helicopter flag `0x52C52C` is set; `Right` = `0x2000`, `Left` = `0x8000`, §2.14.b; the handler tests the pair `0xA000` of the held word as one — **left and right are treated alike**):
+
+1. `y += 27`, `0x414450(barrel)` (the landing probe, §2.13.c: the floor under a point 27 px below the origin; it sets y and `vy := 0` on a landing and, on a steep cell, reverses vx and returns 2), `y −= 27` (`+0x4A` := y). **No floor** (returns 0): `vy += 0.125` and, if the probe point is **below the water surface** (`y + 27 > 0x59F1C4`): `+0x18 := 0x426A80`, `+0x84 := vx`, `vx := trunc0(vx / 4)`, and the rest of this tick still runs as below (so the first water-state tick's vx is `trunc0(vx/4)` minus the 1/64 decay of step 8) [M: 68608 → 17152 → 16128].
+2. **The hero's speed cap `cap`** (stored to `0x49C4B4` when the hero is claimed) and the barrel's own slope speed, from the floor probe's slope kind `0x52C4C8`: **flat (0): cap 2.0**; **steep (2): `vx := ±1.5`** (`0x52C5A4` = 1 → −1.5, else +1.5) and cap 2.0; **shallow (1)**: the cap depends on the **barrel's own vx sign** and `0x52C5A4` (1 = the surface rises to the right): vx > 0 → **2.5 if `0x52C5A4` = 0 (downhill) else 1.5**; vx ≤ 0 → **1.5 if `0x52C5A4` = 0 else 2.5** (`0x426DEC`–`0x426E28`). On a non-steep floor a **wall probe** `0x412F50(barrel, 1)` that hits sets `vx := 0` (`0x426DB1`–`0x426DC0`).
+3. Spin: `+0x80 −= vx >> 13` with C truncation (`0x426E2D`–`0x426E46`): **8 units (of 1024) per px/tick**, so a barrel moving +1 px/tick turns −8/1024 per tick (≈ 128 px per turn, a radius of ≈ 20 px; sign Q108 b).
+4. If the hero pushed it last tick (`0x59E940 = barrel`): `vx := 0` for the claim only (restored from the saved value after it, `0x426E4C`–`0x426E6D`).
+5. The claim `0x413510(barrel, 0x426A50)`; **claimed (the hero stands on it)**:
+   - `0x49C4B4 := cap`. If `+0x88 = 0`: the hero's vx is clamped to ±cap.
+   - `edx := −hero_vx`. Then **one of three** (`0x426E84`–`0x426F5B`): **[A] the barrel is rolling and the hero is not moving with it** — `+0x88 = 0` and (vx > 0 and (hero vx > 0 or −hero_vx > vx), or vx < 0 and the mirror; `0x426EB3`–`0x426EDC`): `hero.x16 += trunc0(2·vx / 3)` and nothing else; **[B] a direction key is held** (`0xA000` of the held word; the walk): `+0x88 := 1`, **`vx := −hero_vx`**, `hero.x16 += −hero_vx`, and every 8th global tick (`0x52C564 & 7 = 0`) the hero's integer x is nudged **1 px toward the barrel's x** (`0x426EF7`–`0x426F3F`: a centring creep so the hero does not drift off the top); **[C] otherwise** (no key): `hero.x16 += trunc0(2·vx / 3)`. In all three the integer `0x59F23C` is re-read from the high word.
+   - **If the jump key was newly pressed** (`0x464438 & 0x4777CC`): `hero_vx := 0` (`0x426F60`–`0x426F79`): the hero leaves the barrel straight up.
+6. **Not claimed**: `0x4131C0(barrel, 0, 3)` (§2.40.c; the side push, and the underside bump `vy := max(vy, +1.0)` for a rising head within 8 px of the box bottom, y + 33): if it returns 1 (a **grounded** hero touching the side) and `|hero_vx| > |vx|` then **`vx := hero_vx`** (`0x426F7B`–`0x426FB1`); the hero's side of it is §2.40.c (row 8, the `PUSH` clip, `+0x59F1FC`). And `+0x88 := 0` whenever the claim failed (`0x426FBA`–`0x426FC6`).
+7. **Rolling friction / slope** (`0x426FC6`–`0x426FFD`): on a **shallow** slope (kind 1) `vx += 1/64` (`0x400`) if `0x52C5A4 = 0` (descends to the right) else `−1/64` — **uncapped** (the cap only limits the hero's speed); on any other floor `vx := approach(vx, 0, 1/64)` (`0x413A80`).
+8. If the hero pushed it last tick, **the barrel is moved here** by `x16 += vx`, x := `+0x46` (`0x427000`–`0x42701B`).
+
+**Water state `0x426A80`, every tick** [V; M for the vy sequence]: held/new pad as above; `y > 0x59F1C4` (below the surface) **and** the previous y ≤ it (the surface was just crossed): **if `vy > 2.0` first the splash helper `0x4320E0(barrel)`** (sound `0x2C`, children `SPL2` depth 3 and `SPLA` depth 0 at x, y = `0x59F1C4 + 5`, §2.41.h), and on that crossing tick `vy := max(trunc0(vy / 2), 1.0)`; then `vy −= 0.25` (**buoyancy**) on every tick below the surface; at or above it `vy += 0.125` (gravity) (`0x426A9A`–`0x426B02`). `0x412F50(barrel, 0)` hit → `vx := 0`. The claim, then the same three-way rider logic as the ground state **with `+0x84` (3 × vx) as the speed** (case [A] needs |speed| > 1.0 here; carry `2·speed/3`; a held key sets `+0x84 := −hero_vx`; the jump key zeroes the hero's vx), plus: **on the first claim (`+0x8C = 0`): if `0x59F1C4 + 10 > y` then `vy := +3.0`** (the hero's landing dunks it; `+0x8C := 1`; cleared when the claim fails). Then `+0x84 := approach(+0x84, 0, 0x200)` (drag 1/128 per tick), `vx := +0x84 / 3`, `+0x80 −= +0x84 >> 13`; **if |+0x84| > 1.0 and `+0x80 & 3 = 0`: an `SPL4` droplet** (`0x431700`) at x + 18 (barrel moving left) or x − 24 (moving right); **every 8th global tick: a bubble `0x428430` at y + 24**. The water state has **no floor probe, no side push and no bump**: it cannot be pushed from the side and it does not land.
+
+**Draw `0x427030`**: `0x49C4B4 := 0` (every frame, every barrel) then `0x40C270(barrel, 1000, +0x80 & 0x3FF, 0)`.
+
+**Hero interaction, summarised.** Stand: yes (arched top, one-way, §2.39.d). Carry: yes — the claim carries the hero by the barrel's dx, **plus** the handler's own `hero.x16` terms above (**what the sum does to a walking hero is Q108 a**: in the harness, whose hero integrates `+vx` once per tick and is claimed every tick, a hero walking at +2.0 on the barrel has a net world dx of **−2.0 px/tick** and the barrel −1.984; whether the real hero tick does the same was not emulated). Hurt/kill: none. Bump: the underside (`0x4131C0` with a2 ≠ 0), ground state only. Push: the side, grounded hero only. Weapon: none (no `0x10000`).
+
+#### §2.55.e Blowfish
+
+**Init `0x425FB0`** [V; M]: `+0x18` := `0x426000`, `+0x1C` := `0x426140`; clip `FISH`; **`+0x62 := 3`** (`0x425FD4`: never despawned); **`+0x58 |= 0x20`**; `+0x80`, `+0x84`, `+0x88` := 0. (`+0x58` therefore ends as `0x4020` / `0x4420` for the real placements.)
+
+**Update `0x426000`, every tick** [V; M]:
+
+1. `+0x80 += 1` (own counter); `0x4161B0` (advance; one pose, so nothing visible).
+2. **Target x.** If the hero's `vx` (`0x59F24C`) ≠ 0: `tx := hero_x + trunc0(hero_vx / 2048)` (**a lead of 32 ticks of his speed**: +64 px at 2.0). Else: every 64th own tick (`+0x80 & 0x3F = 0`) draw a new offset `+0x88 := ((a XOR hero_y XOR hero_x XOR g) & 0x7F) − 40` (−40 … +87) from the private state `0x498F24` (`a := |(0x498F24 + g)| & 0xFF`, `g := 0x52C564`, written back), and `tx := hero_x + +0x88` (`0x426022`–`0x426092`).
+3. **Chase** `0x413AB0(fish, tx, y, vmax, 0x600)` (§2.42.d): the y target is the fish's own y, so vy is pulled to 0; **`vmax = 1.5` if `|x − hero_x| ≤ 440` else `4.5`** (`0x4260A4`–`0x4260B5`). The chase **integrates** (`x16 += vx`, `y16 += vy`).
+4. `+0x84 += 1`; **`vy := +0.125` if bit 5 of `+0x84` is set else −0.125** (`0x4260C9`–`0x4260E5`); then the handler **integrates again** (`x16 += vx`, `y16 += vy`): **x moves 2 × vx and y moves `±(0.125 + (0.125 − 0.0234))` ≈ ±0.227 per tick** [V; M: 7 px of bob over 32 ticks]. There is **no collision with the map**.
+5. `+0x58` bit `0x8` (facing left) := (`vx < 0`) (`0x426111`–`0x42611D`).
+6. **Every 8th own tick** (`+0x80 & 7 = 0`, i.e. the 8th, 16th, … update): the bubble `0x428430(fish)` (§2.41.h, `BUBL`).
+
+**Draw `0x426140`**: `k := |min(+0x80 & 31, 30) − 15|` (0 … 15), `0x40C270(fish, 1000 − 5k, 0, 0)` — scale 925 at `& 31` = 0, 30 and 31, **1000 at 15**, period 32 [M: 64 of 64]. The keyframe carries the mirror bit `0x08` and the entity bit `0x8` is set when the fish moves left; the draw mirrors on their XOR (§2.30.i: the stored art faces −x, so the keyframe bit makes it face +x unless the actor is mirrored): **the fish faces its direction of motion** [derived; at vx = 0 the bit is clear, so it faces +x]. Not compared with a frame (Q108 e).
+
+**Hero interaction.** Hurt: yes — the fish's box (−15, −21, 15, 12), mirrored when bit `0x8` is set (§2.10.d), against the hero's box; the hurt routine `0x412E30` (a death without the helmet, helmet loss with it; no knock-back in water, state `0x200`). `SPIN`/`TUMB` pass through it (§2.10.d). Stomp: no. Kill: no. Block, carry, bump: none.
+
+#### §2.55.f Tick order, wake windows, sounds
+
+- **Tick order** (§2.13.f): spawn `0x412450` → entity updates `0x40EE50` (the handlers above, each with its own claim) → hero `0x40FB70` (the contact loop; `Blowfish`) → … The cap `0x49C4B4` is written by a barrel's update and read by the hero tick the **same tick**, then cleared by the barrel's draw.
+- **Wake.** `Boot`, `Tonnetje`: class 0 (bits 8–9 = 0 on every real placement) → spawn when inside the camera ± (80, 80) and **despawned outside the same margin**, losing all state (a boot that has sunk is a fresh boot at its placement when the camera returns) [derived, §2.13.f]. `Blowfish`: **class 3, never despawned**, and spawned at level build (flag `0x4000`) — it exists from the first tick of the level, wherever the camera is, and keeps following the hero for the whole level.
+- **Depth index** `+0x60 := (flags >> 10) & 7`: 0 for all but `Tonnetje` 3.1 and `Blowfish` 1.1 (1); the cork and the droplets use the parent's + 1.
+- **Sounds.** `Boot`: none. `Tonnetje`: `0x2C` (the water-entry splash of the water state only). `Blowfish`: none. (Hero sounds on landing, hurt and push are the hero's own, §2.21.)
+- **Snapshot** (a builder's checklist, not a read): boot `+0x70` bit 1, `+0x80`, `+0x84`, `+0x88`, `+0x8C`, `+0x90`, y16; barrel state pointer, `+0x80`, `+0x84`, `+0x88`, `+0x8C`, x16, y16, vx, vy; fish `+0x80`, `+0x84`, `+0x88`, x16, y16, vx, vy, facing; the private random state `0x498F24`.
+
+#### §2.55.g Known answers
+
+**Boot** [M with water 314, plane 3 placements; `y` is the integer]:
+
+| Case | Answer |
+|---|---|
+| start phases of the five placements (x = 272, 425, 5160, 5318, 5488) | **16, 41, 40, 70, 112**; direction +1 |
+| first update of (272, 304) | phase 17, vy −0.125, **y = 303** (the −15 of the init is gone) |
+| idle y of (272, 304), ticks 0 / 8 / 30 / 31 / 62 / 63 / 94 / 95 / 126 | **303 / 302 / 300 / 300 / 304 / 304 / 300 / 300 / 304**; vy flips at ticks 31, 63, 95, … |
+| phase of (272, 304) at ticks 0, 111, 112, 127, 255, 256 | 17, **128** (tick 111), 127, 112, 16, 17 (the turn at 128 on tick 111, at 0 on tick 239) |
+| callback `cb(phase, relx)` | (0, −44) **11**; (0, −30) **7**; (0, 30) **−7**; (0, 43) **−10**; (32, −44) **5**; (32, −30) **3**; any phase with relx −1 … 1: **0**; closed form `trunc0((trunc0(phase/2) − 32)·relx/128)` |
+| hero (relx +10) lands, claimed at tick 8 | surface `y + 1 + cb`; **the same tick**: `+0x70` bit 1, `+0x8C = 0x4000`, the cork; vy at the claim tick −0.125, afterwards `+0.125` / `+0.375` (`+0x8C ± 0.125`) |
+| droplets after that stand (ticks) | **every second tick from tick 9** (`+0x90` even); with the surface at 314 the last one is tick **127** at y = 333 (60 droplets), none after (y 334: `s = 60 ≤ 64`) |
+| the boot after the hero walks off at tick 12 | keeps sinking: y 303 (tick 10), 309 (40), 313 (50), 316 (60); with the hero staying, 333 at tick 127 and 345 at tick 178; **never rises** |
+| droplet vy at `y = 302`, surface 314 | `s = 7040`; vy = −(32 + r)·7040/65536 = **−3.44 … −6.77 px/tick** [derived] |
+| cork | vx ∈ {−1.0 + n/16, n = 0…31}, vy ∈ {−4.0 − m/8, m = 0…31}; vy += 0.1875/tick; at y > surface with vy > 0: vy = 1.0, vx >> 2 [derived from the code, the harness spawn stub made the emulated arcs unusable] |
+
+**Tonnetje** [M with the synthetic hero; flat floor y = 400, barrel origin y = 373, x = 1000]:
+
+| Case | Answer |
+|---|---|
+| callback, relx −21 / −10 / −1 / 0 / 1 / 10 / 19 | **4 / −1 / −6 / −6 / −6 / −1 / 3** (`T[10] = 1000`, `T[19] = 1883`, `T[21] = 2081`, `T[0] = 0`) |
+| barrel alone, flat floor | stays at (1000, 373), vx 0, state `0x426D20` |
+| hero standing still on it, flat floor | claimed every tick, surface **350** (= y − 23), no motion, `+0x88 = 0` |
+| a direction key held, hero vx fixed +2.0, flat floor | `+0x88 = 1`; barrel **vx = −2.0 + 1/64 = −1.984375** (steady), `0x49C4B4` = `0x20000` |
+| shallow slope, hero idle, `0x52C5A4` = 0 / 1 | vx = **+n/64 / −n/64** after n ticks (1.875 at 120); cap 2.5/1.5 by the rule above |
+| steep slope, barrel alone | vx = **±(1.5 − 1/64) = ±1.484375**, cap 2.0 |
+| a grounded hero pushes at +2.0 (relx −30, −24) / −2.0 | `0x4131C0` returns 1, `0x59F1FC = barrel`, barrel vx = **±1.984375** after the tick (hero vx 2.0 − the 1/64 decay); at relx ±40 it returns 0 for the first 2–3 ticks |
+| rolling off a ledge at vx 1.5 (water 10 below the floor) | gravity +0.125/tick; the water state is entered on tick **29** with `+0.84` = the old vx (68608 = 1.0469), vx 16128 (0.246) after the same tick's decay, vy 1.75 |
+| the water state, hero lands (barrel y = surface − 5) | vy by tick: **3.0, 3.125, 3.25, 1.375, 1.125, 0.875, 0.625, 0.375, 0.125, −0.125, … −1.625, −1.5, −1.375, …** (the −0.25 buoyancy below the surface, +0.125 above; the splash helper fires on the crossing tick, `vy` 3.25 → 1.625 → 1.375) |
+
+**Blowfish** [M; synthetic hero, the private random state seeded 1 — see Q108 g]:
+
+| Case | Answer |
+|---|---|
+| init (498, 341, flags `0x4000`) | `+0x58 = 0x4020`, `+0x62 = 3`, clip `FISH`, counters 0; (400, 420, `0x4400`): `+0x58 = 0x4420` |
+| hero at x = 500 walking +2.0, fish (498, 341) | x after 40 / 100 ticks **533 / 624**, y 336 / 335; max vx 0.949 (the chase limit 1.5 is never reached by the follower) |
+| hero at 1200, fish at 498 (|Δx| > 440) | vx up to 3.35 (limit 4.5) while far, 3.01 within 440 |
+| bubbles | on the 8th, 16th, … update (loop ticks 7, 15, 23, …) |
+| draw scale per `+0x80` | 0 → 925, 15 → 1000, 16 → 995, 30 / 31 / 32 → 925, 47 → 1000 (period 32) |
+| y over 32 ticks | −7 px then +7 px (341 → 334 in the first half-period) |
+
+#### §2.55.h Corrections to earlier sections
+
+1. **§2.9 (the speed override, "riding a barrel is [H]")**: the override is now read: `Tonn`'s ground state writes **1.5 / 2.0 / 2.5** to `0x49C4B4` on a claimed tick by slope kind and direction, forces its own vx to ±1.5 on a steep floor, and **the barrel draw `0x427030` clears the override every frame**; the hero reads it only as a non-zero override. The "slope kind 2 forces ±1.5" of §2.9 / §2.17 is the barrel's own vx, as stated there (consistent).
+2. **§2.41 W8** attributed the readers of `0x59F1C4` at `0x4261B8`–`0x426D75`, `0x4322C6` and `0x4323E6` to "handlers of other names, e.g. `Blowfish`/`Bubble` [H]": they are **`Tonnetje`'s water state** (`0x426AA5`–`0x426D75`), **`Boot`'s splash test** (`0x4322C6`) and **the cork** (`0x4323E6`); `Blowfish` reads no water level.
+3. **§2.39.b table** (callers of `0x413510` / `0x4131C0`): `Tonn` calls the claim at two sites (the ground state `0x426E61` and the water state `0x426B21`) and `0x4131C0` once (`0x426F80`, ground state); `Boot` calls the claim once with the callback `0x4321E0`.
+4. **Plan 56 §3** gap table: `Boot` (S) is a small platform plus a one-shot trigger; `Tonnetje` is **M** (two states, the hero's cap, the side push and the unresolved rider arithmetic, Q108 a); `Blowfish` is **S** (a harmful follower; no new primitive).
+
+#### §2.55.i Builder list for LV-06
+
+One slice, safest first; each step ends with its known answers.
+
+1. **BLOW — `Blowfish`** (`engine/blowfish.py`, new; hurts through the contact path of `engine/contact.py`, §2.13.g): class 3, spawned at build, `+0x58` 0x20 + facing; the update of §2.55.e steps 1–6 with the chase of §2.42.d **integrated twice**; the draw scale; the bubble every 8th own tick; contact = hurt, no stomp, no kill, `SPIN`/`TUMB` pass. *Answers:* init rows, the scale column (0 → 925, 15 → 1000, 31 → 925), x 533 / 624 at ticks 40 / 100 for the synthetic walker, bubbles on updates 8, 16, 24.
+2. **BOOT — `Boot`** (`engine/boot.py`, new, registered with `platforms.register_family` like `vissekop.py`): the init (`phase = x & 0x7F`, **no −15**), the update of §2.55.c steps 1–5, the callback `trunc0((trunc0(phase/2) − 32)·relx/128)`, the trigger (`+0x8C = 0x4000`, cork, droplets every second tick while `y ≤ surface + 19`), the cork update, the draw rotation `32 − phase/2` (the pivot/sign as Kippfelsen's, Q93 b / Q107 b: draw unrotated if undecided, say so). *Answers:* phases 16 / 41 / 40 / 70 / 112; y at ticks 0 / 8 / 30 / 31 / 62 / 63 of the idle boot; the callback rows; stand at tick 8 → droplets at 9, 11, …, 127 (60) and then none; sinking continues after the hero leaves.
+3. **TONN — `Tonnetje`** (`engine/tonnetje.py`, new; `claim(…, cb)`, `solid_box(…)`, `0x59E940`/`0x59F1FC` push bookkeeping from `platforms.py`): the callback, the ground state (steps 1–8, including the speed cap and its clearing in the draw), the water state, the splash helper (sound `0x2C`). **Do the key-held rider arithmetic last and test it against a hand recording or the original's hero tick**: until Q108 a is closed implement the three terms literally (claim carry, `hero.x16 += −hero_vx`, the hero's own integration) and add a regression test that records the resulting hero dx. *Answers:* the callback row, standing still (surface 350 for origin 373), steep ±1.484375, shallow `n/64`, the push 1.984375, the water-entry vy sequence, the water-state entry on tick 29 for the stated ledge.
+4. Placements for the tests: the real ones of §2.55.b (1.0: five `Boot`, three `Tonnetje`, one `Blowfish`; 1.1: two `Tonnetje`, one `Blowfish`; 3.1: one `Tonnetje`; 3.2: one `Blowfish`), and **no hand-made level for anything that §2.55.g gives as a table**.
+
+#### §2.55.j What stays open (Q108)
+
+(a) **The hero's net motion on a walking `Tonnetje`**: the claim carries him by the barrel's dx, the handler adds `−hero_vx` to his x16, and his own tick integrates `+vx` (if it does while he is a rider) — in the harness the sum is −vx, which looks wrong for a game in which you walk forward on a barrel; the original's hero tick was not emulated (the engine's Python hero is the place to test it), and no recording of a barrel exists in the repository. Also: the exact condition of the "carried by 2·vx/3" branch when the hero is still. (b) **Art**: `BOOT` kf 0 (sprite 106 sub-frame 0 resolves to no layer — whether it is an empty marker or a bank the loader does not map), the unused `EINS`/`ZWEI`/`DREI` clips in `Boot`'s record, the rotation sign and pivot of the `Boot` and `Tonnetje` draws (Q93 b, Q107 b). (c) **Children's life and pools**: the cork is released only by the despawn window (never by its own update); a full pool (29 + 32 slots) silently skips the cork and the droplets; the exact count the real game can reach when several boots splash at once. (d) **`0x4131C0(barrel, 0, 3)`'s hero-side resolution** (§2.40.c rows) on a barrel with a non-zero vx was read, not emulated: the interplay of the `vx := hero_vx` push with the hero kept at the box edge. (e) **The `Blowfish` facing** was derived from §2.30.i (the XOR of the keyframe bit `0x08` with the entity's bit `0x8`), not compared with a frame of the original. (f) **`Blowfish` out of water**: the code never reads a water level, so a placement above the surface would swim in the air; all three real placements are 26–41 px below it. (g) **The private random state `0x498F24`** that picks the idle offset of the `Blowfish` (its value at level start, its other writers) — the offsets in §2.55.e are a range, not a sequence. (h) **The jump-off**: `hero_vx := 0` on the newly-pressed jump while claimed (`0x426F6F`) was read in both states but not run with the hero's real jump launch (§2.9: the lockout ticks carry him by the barrel's dx). (i) That the `Tonnetje` of 3.1 (no `Water`, `0x59F1C4` = 20000) never enters the water state: derived from the comparison `y + 27 > 20000`, not run on the level.
 
 ### 2.56 `Swing`, `Flower` and `Spikes`: a swinging log on a V of vines, a bending stalk with a head to stand on, and a spike strip that hurts (2026-12-22, LV-07)
 
