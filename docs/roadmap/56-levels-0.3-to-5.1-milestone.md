@@ -167,8 +167,8 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Clock | 1 (2.0) | `0x4337E0`, 464 | S | LV-15 → §2.58 / Q111 | LV-16 |
 | Zoom Colors | 3 (2.0, 2.1, 4.0) | `0x427640`, 48 | S | LV-15 → §2.58 | LV-16 |
 | ScrollMap (variants) | 3 + backdrop line of most levels | `0x42B670`, 2,160 (§2.11.b documented) | S-M | LV-15 → §2.58 | LV-16 |
-| Pole | 10 (3.0, 3.1) | `0x434020`, not measured | S | LV-18 → §2.59 / Q112 | LV-19 |
-| Tall-level camera, pit and backdrop rules | 3.0, 3.1, 4.0, 5.0 | §2.11.f, §2.10.d | M | LV-18 → §2.59 | LV-19 |
+| Pole | 10 (3.0, 3.1) | `0x434020`, 39 bytes (read by LV-18: **scenery**, a clip and a no-op update; no hero interaction) | S (a static draw) | LV-18 → §2.59 / Q112 | LV-19 |
+| Tall-level camera, pit and backdrop rules | 3.0, 3.1, 4.0, 5.0 | §2.11.f, §2.10.d | S (read by LV-18: the camera and the pit need **no code** at any height; the one change is the **keyed `ScrollMap`** of 3.0, 3.1, 5.0, §2.59.f) | LV-18 → §2.59 | LV-19 |
 | Weapon selection 0 (`p1` = 5 pots) | 14 pots (3.0 ×8, 3.1 ×5, 4.0 ×1) | wheel/use side unread | M | LV-20 → §2.60 / Q113 | LV-21 |
 | Magic box | 32 (3.2 ×8, 5.0 ×24) | `0x4221C0`, 1,408 | M | LV-22 → §2.61 / Q114 | LV-23 |
 | Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
