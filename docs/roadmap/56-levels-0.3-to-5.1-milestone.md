@@ -1,0 +1,423 @@
+# 56. Milestone — "Every level of the MEDIEVAL and VILLAGE worlds, 1.0 to 5.1"
+
+> **Level map (the answer to "0.3 … 5.1").** Section 0 has **three** sub-levels (0.0, 0.1, 0.2), so
+> **there is no level 0.3**: "from 0.3" means *the first level after 0.2*, which is **1.0**. The target
+> is **11 levels in 5 sections**: **1.0, 1.1, 1.2** (`MEDIEVAL.WLD`), **2.0, 2.1** (`VILLAGE.WLD`),
+> **3.0, 3.1, 3.2** (`MEDIEVAL.WLD`), **4.0** (`VILLAGE.WLD`), **5.0, 5.1** (`MEDIEVAL.WLD`); **5.1 is the
+> last sub-level of section 5 and of the whole target** (the `EOL2` level, where the first group of
+> sections ends). All eleven are playable levels (no map, hub or bonus screen among them); the level
+> selection map (`MAP.WLD`, section 22) is skipped. Full table in [§2](#2-the-level-map).
+
+> **Status: proposed — planning only** (card t_638dc4bd, 2026-12-22). Written against `main` =
+> `726a83c` (0.6.0 plus the sprite-upscaling steps UPS-1..4; UPS-5, PR #261, is open and independent).
+> No code. Maintainer instruction (2026-12-22): *"Ask lead to plan work for finishing modelling all
+> medieval and village levels, so up to 5.1 included. For now we skip the level selection map."*
+> Grades as in [`50-first-world-estimate.md`](50-first-world-estimate.md): **[V]** an instruction in
+> `LOMAX.EXE` carries it (cited in [`../file-formats.md`](../file-formats.md)), **[M]** measured by a
+> command on the maintainer's install (names and integers only; commands in [§14](#14-reproduce-every-number)),
+> **[derived]** arithmetic, **[H]** a judgement. Card counts and window counts are **[H]** built on [M]
+> inputs. No game bytes, frames or hashes are in this page.
+
+## Contents
+
+1. [What the milestone is](#1-what-the-milestone-is)
+2. [The level map](#2-the-level-map)
+3. [Gap analysis: what is not modelled yet (measured)](#3-gap-analysis-what-is-not-modelled-yet-measured)
+4. [Transitions: what ends a level, what ends a section](#4-transitions-what-ends-a-level-what-ends-a-section)
+5. [Flow without the map, music, entry, widescreen](#5-flow-without-the-map-music-entry-widescreen)
+6. [Acceptance list](#6-acceptance-list)
+7. [How the maintainer verifies](#7-how-the-maintainer-verifies)
+8. [The chain](#8-the-chain)
+9. [Card rules and verification slices](#9-card-rules-and-verification-slices)
+10. [Pacing per weekly-limit window](#10-pacing-per-weekly-limit-window)
+11. [Risks and the largest uncertainties](#11-risks-and-the-largest-uncertainties)
+12. [Not in the milestone](#12-not-in-the-milestone)
+13. [Maintainer decisions and their defaults](#13-maintainer-decisions-and-their-defaults)
+14. [Reproduce every number](#14-reproduce-every-number)
+
+---
+
+## 1. What the milestone is
+
+0.6.0 plays **0.0, 0.1, 0.2** and ends with an *End of demo* dialog after the lift of 0.2
+([`53`](53-section-0-milestone.md), [`../section-0-playtest.md`](../section-0-playtest.md)).
+**This milestone models every remaining level of the first two world files up to and including 5.1.**
+"Modelling a level" means the same as in the section 0 milestone:
+
+1. **Census `missing == 0`**: every placement of the level is drawn or deliberately hidden, as
+   `tests/integration/test_census_real.py` checks for 0.0-0.2 (the S0-14 approach).
+2. **Every object and mechanic behaves as in the original** (read from `LOMAX.EXE`, `[H]` for anything
+   unread), including the weapons, pickups and enemies that level uses.
+3. **The level plays end to end**: entry, the exit or lift (or the boss fight for 5.1), the hand-over to
+   the next level or section, the level's music cue.
+4. **A hand-play checklist for it exists** (`docs/levels-playtest.md`, one line per item, no game text).
+
+The standing choices of the previous milestone stay: weapon wheel on `Tab`, weapon key `Q`, spare
+helmet `S`; **minimalise guessing** (read the original; `[H]` for the unread; a note and an open
+question beat a guess); widescreen awareness (`state.view_w`); default and `--authentic` output of
+finished levels byte-identical unless the original differs. The sprite-upscaling milestone
+([`55`](55-sprite-upscaling-milestone.md)) is independent and untouched.
+
+**In scope by world file** ([M], `ls WORLDS/` names only, and `cdinfo --levels`):
+
+| World file | Sections | In? | Why |
+|---|---|---|---|
+| `MEDIEVAL.WLD` | 0, 1, 3, 5 (11 sub-levels; section 0 done) | **in** | the target |
+| `VILLAGE.WLD` | 2, 4 (3 sub-levels) | **in** | the target (interleaved with MEDIEVAL in the story order) |
+| `HAUNTED.WLD` | 6-12 (12 sub-levels) | out | the next group of sections, after `EOL2` |
+| `WEST.WLD` | 13-17 (8) | out | later group |
+| `ED.WLD` | 18-20 (5) | out | last group (`SHOWDOWN`) |
+| `BONUS.WLD` | 21 (5) | out | reached only from the map when the 50-lemming flag is set (§2.10.a (2)); see decision Q-L4 |
+| `MAP.WLD` | 22 (1) | **out, skipped** | the level-selection map: skipped by instruction |
+| `TITLE.WLD` | 23 (2) | out | title screen: skipped by instruction |
+| `MAIN.WLD` | (not in the section table) | out | continue/password screen and attract overlays (§2.34.e) |
+
+## 2. The level map
+
+From the executable's own section table (`python3 -m lomax_modern cdinfo --levels`, run for this plan
+**[M]**; numbers and names only) joined with the committed census
+([`../research/data/first-world-census.csv`](../research/data/first-world-census.csv), rows `1.0` … `5.1`).
+`play --section N --sublevel M` takes exactly these numbers. The cue is the section table's `Music`
+placement: `p1` → disc track → stem ([`../file-formats.md`](../file-formats.md) §2.34); "fade" = flags
+`0x4001` (fade on exit).
+
+| Level | World | Plane (+backdrop) | Size px (w × h) | Placements | Cue (stem, track) | Kind | Ends with |
+|---|---|---|---|---:|---|---|---|
+| 0.0, 0.1, 0.2 | MEDIEVAL | 0, 1, 2 (+3) | done in 0.6.0 | 52 / 74 / 105 | MEDI1 / MEDI3 / MEDI3 | normal | `Exit`, `Exit`, `Finish` |
+| **1.0** | MEDIEVAL | 3 (+3) | 6400 × 368 | 43 | MEDI2, 3 | normal | `Exit` |
+| **1.1** | MEDIEVAL | 4 (+3) | 4768 × 448 | 34 | MEDI2, 3 (fade) | normal | `Exit` |
+| **1.2** | MEDIEVAL | 5 (+3) | 3728 × 800 | 108 | MEDI3, 4 | normal | `Finish` lift (section end) |
+| **2.0** | VILLAGE | 0 (+3) | 4880 × 384 | 32 | MEDI1, 2 (fade) | normal (sunset look [H]) | `Exit` |
+| **2.1** | VILLAGE | 2 (+10) | 960 × 352 | 10 | MEDI2, 3 | small room, `Pots`+`Generator` only [M] | **neither `Exit` nor `Finish`** (Q86; LV-01) |
+| **3.0** | MEDIEVAL | 6 (+3) | **704 × 2112 (tall)** | 112 | AMAZON2, 17 | normal, a column | `Exit` |
+| **3.1** | MEDIEVAL | 7 (+3) | **800 × 1360 (tall)** | 112 | AMAZON2, 17 (fade) | normal, a column | `Exit` |
+| **3.2** | MEDIEVAL | 8 (+3) | 3840 × 640 | 96 | MEDI3, 4 | normal | `Finish` lift |
+| **4.0** | VILLAGE | 11 (+3) | **1200 × 2928 (tall)** | 74 | MEDI2, 3 | normal, a column | `Finish` lift |
+| **5.0** | MEDIEVAL | 9 (+3) | **832 × 2720 (tall)** | 58 | MEDI3, 4 (fade) | normal, a column | `Exit` (into 5.1) |
+| **5.1** | MEDIEVAL | 10 (+2) | 896 × 384 | 10 | **EOL2, 14** | **boss / end of the first group** (cue [V], "boss" [H]) | none found (Q86 half; LV-29) |
+
+Counts: sections 1-5 hold **11 sub-levels**: 3 + 2 + 3 + 1 + 2 [M]. Six end with `Exit`, three with a
+`Finish` lift, two (2.1, 5.1) with neither; no level of the target is a map, hub or bonus screen
+(those are sections 21-23). Four are tall (3.0, 3.1, 4.0, 5.0: 1,360-2,928 px high and 704-1,200 px wide, so wider than the
+426-px widescreen view too), which makes the vertical camera carry them [derived]. 5.1 is the last sub-level
+of the whole target and the only one with the `EOL2` cue, one of the four end-of-group cues
+(`EOL1`..`EOL3`, `SHOWDOWN`, §2.34.d).
+
+## 3. Gap analysis: what is not modelled yet (measured)
+
+**Method [M].** The repo's own loader and placement report run on the maintainer's install on
+`main` = `726a83c`: for every target level, `load_level(...).placement_report` (the census of
+`tests/integration/test_census_real.py`), plus
+`python3 -m lomax_modern slice --section N --sublevel M --ticks 900 --skip-entry` with the built-in
+input script (the previous milestone's smoke), and the `Pots` contents by `p1`. Raw output:
+[§14](#14-reproduce-every-number). **Nothing was seen in a running `LOMAX.EXE` or on screen.**
+
+### 3.1 Per level
+
+"drawn" = the engine draws the placement; "hidden" = deliberately not drawn (`Start`, `Music`, `Pots`,
+spawned things, `Foreground` handled by its own layer, …); "missing" = no handler, nothing drawn
+(the S0 census numbers: 0.0-0.2 are now at 0 missing).
+
+| Level | Placements | drawn | hidden | **missing** | Missing names (placements) | 900-tick smoke |
+|---|---:|---:|---:|---:|---|---|
+| 1.0 | 43 | 12 | 8 | **23** | Kippfelsen 9, Boot 5, Tonnetje 3, Turm 3, Tumble 2, Blowfish 1 | clean; `game over` at tick 807 |
+| 1.1 | 34 | 16 | 9 | **9** | Swing 3, Kippfelsen 2, Tonnetje 2, Blowfish 1, Tumble 1 | clean; `game over` at 897 |
+| 1.2 | 108 | 56 | 15 | **37** | Flower 16, Spikes 15, Swing 6 | clean |
+| 2.0 | 32 | 1 | 10 | **21** | Bridge 10, Barrel 6, Boulders 2, Clock 1, ScrollMap 1, Zoom Colors 1 | clean |
+| 2.1 | 10 | 1 | 4 | **5** | Flower 2, Bridge 1, ScrollMap 1, Zoom Colors 1 (+ end rule unknown) | clean |
+| 3.0 | 112 | 42 | 45 | **25** | Barrel 13, Spikes 8, Pole 4 | clean |
+| 3.1 | 112 | 33 | 25 | **54** | Spikes 43, Pole 6, Barrel 4, Tonnetje 1 | clean |
+| 3.2 | 96 | 50 | 20 | **26** | Barrel 9, Magic box 8, Spikes 4, Bubble 4, Blowfish 1 | clean; `game over` at 878 |
+| 4.0 | 74 | 25 | 20 | **29** | Bridge 12, Flower 10, Swing 5, ScrollMap 1, Zoom Colors 1 | clean |
+| 5.0 | 58 | 5 | 17 | **36** | Magic box 24, Barrel 12 | clean |
+| 5.1 | 10 | 0 | 4 | **6** | Airship, Lock, Pinball, ForceScrolling, EndSpikes, Obstacle (1 each) | clean |
+| **Total** | **689** | **241** | **177** | **271 (39 %)** | **24 names** | 11 / 11 run 900 ticks, exit 0 |
+
+[M]; `drawn + hidden + missing = total` holds for every row. (Roadmap 50's 2026-12-08 table said 350 of
+920 placements for the fourteen levels; the section 0 milestone has since modelled the platform and
+tree families, `Water`, `Vissekop`, `Finish`, `Ballon`, `Foreground` and the playfield `Parallax`, so
+the engine now models `Water`, the three trees and `Mega platform` in these levels already.) Two
+more gaps show in the `slice` output [M]: (a) **`VILLAGE` levels draw 1 of 32 (2.0) and 1 of 10 (2.1)
+placements** although their `Start`/`Pots`/`Generator` roles are modelled; whether the *existing* roles
+look right with the VILLAGE art bank is unmeasured (roadmap 50 U5) → LV-11; (b) most levels print
+`backdrop: several ScrollMap placements -> default (flags bit 0 clear) used; variant-key rule not
+implemented [H]` → LV-15/LV-16.
+
+### 3.2 Per name: what each new object needs
+
+24 names, none with a section of its own in `file-formats.md` yet (roadmap 50 §4.2 span column; spans are
+upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a note and a builder slice with a
+2 KB handler or a cross-cutting dependency, **L** = a subsystem. `Written by` = the reserved §2.N / Q.
+
+| Name | Placements (levels) | Handler VA, span ≤ | Class | Docs card → section | Builder card |
+|---|---|---|:-:|---|---|
+| Kippfelsen | 11 (1.0 ×9, 1.1 ×2) | `0x431470`, 896 | S | LV-03 → §2.54 / Q107 | LV-04 |
+| Tumble | 3 (1.0, 1.1) | `0x432950`, 720 | S | LV-03 → §2.54 | LV-04 |
+| Turm | 3 (1.0) | `0x432620`, 816 | S | LV-03 → §2.54 | LV-04 |
+| Boot | 5 (1.0) | `0x432180`, 720 | S | LV-05 → §2.55 / Q108 | LV-06 |
+| Tonnetje | 6 (1.0, 1.1, 3.1) | `0x426A10`, 1,616 | S-M | LV-05 → §2.55 | LV-06 |
+| Blowfish | 3 (1.0, 1.1, 3.2) | `0x425FB0`, 464 | S | LV-05 → §2.55 | LV-06 |
+| Swing | 14 (1.1, 1.2, 4.0) | `0x425780`, 2,096 | M | LV-07 → §2.56 / Q109 | LV-08 |
+| Spikes | 70 (1.2, 3.0, 3.1, 3.2) | `0x427060`, 64 | S | LV-07 → §2.56 | LV-08 |
+| Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M | LV-07 → §2.56 | LV-09 |
+| Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | M | LV-12 → §2.57 / Q110 | LV-13 |
+| Barrel | 44 (2.0, 3.0, 3.1, 3.2, 5.0) | `0x42DFE0`, 464 | S | LV-12 → §2.57 | LV-14 |
+| Boulders | 2 (2.0) | `0x428AB0`, 1,568 | S-M | LV-12 → §2.57 | LV-14 |
+| Clock | 1 (2.0) | `0x4337E0`, 464 | S | LV-15 → §2.58 / Q111 | LV-16 |
+| Zoom Colors | 3 (2.0, 2.1, 4.0) | `0x427640`, 48 | S | LV-15 → §2.58 | LV-16 |
+| ScrollMap (variants) | 3 + backdrop line of most levels | `0x42B670`, 2,160 (§2.11.b documented) | S-M | LV-15 → §2.58 | LV-16 |
+| Pole | 10 (3.0, 3.1) | `0x434020`, not measured | S | LV-18 → §2.59 / Q112 | LV-19 |
+| Tall-level camera, pit and backdrop rules | 3.0, 3.1, 4.0, 5.0 | §2.11.f, §2.10.d | M | LV-18 → §2.59 | LV-19 |
+| Weapon selection 0 (`p1` = 5 pots) | 14 pots (3.0 ×8, 3.1 ×5, 4.0 ×1) | wheel/use side unread | M | LV-20 → §2.60 / Q113 | LV-21 |
+| Magic box | 32 (3.2 ×8, 5.0 ×24) | `0x4221C0`, 1,408 | M | LV-22 → §2.61 / Q114 | LV-23 |
+| Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
+| Lock | 1 (5.1) | `0x41A3D0`, 128 | S | LV-27 → §2.62 / Q115 | LV-30 |
+| ForceScrolling | 1 (5.1) | `0x41C270`, 448 (§2.11.f) | S | LV-27 → §2.62 | LV-30 |
+| Pinball | 1 (5.1) | `0x41E190`, 1,440 | S-M | LV-27 → §2.62 | LV-30 |
+| EndSpikes, Obstacle | 1 + 1 (5.1) | none: unknown-name fallback `0x434060` (§2.8) | S (read) | LV-27 → §2.62 | LV-30 |
+| **Airship** | 1 (5.1) | `0x41A450`, **7,712** | **L** | LV-28, LV-29 → §2.63 / Q116, §2.64 / Q117 | LV-31, LV-32 |
+| Level sequencing across sections, world switch, 2.1 end | — | §2.10.a-b, §2.38 | M | LV-01 → §2.53 / Q106 | LV-02 |
+| VILLAGE loaders (existing roles with the second bank) | 2.0, 2.1, 4.0 | — | M | — (measured) | LV-11 |
+
+**Weapons [M].** `Pots` contents by `p1` in the target: `p1` = 0 (helmet) in every level except 1.1 and 5.1;
+coins (negative) in 1.1, 2.0, 3.2, 4.0, 5.0; `UP` (`p1` = 1) in 3.1, 3.2, 5.0; **`p1` = 3** (selection 4,
+`BUI1`, **already built**) in 1.1, 1.2, 3.0 (3 pots); **`p1` = 5** (selection 0, helicopter, pickup and
+HUD already work, **use unread**) in 3.0 (8), 3.1 (5), 4.0 (1) = **14 pots**. No other weapon `p1` occurs
+in 1.0-5.1. So the milestone needs **one** new weapon (LV-20/LV-21), not four.
+
+**Already modelled and now exercised by new levels (no card, only verification):** `Water` (1.0, 1.1,
+3.2), `Loose tree` (1.0, 5.0), `Seesaw tree` (1.0, 1.1), `Mega platform` (3.0 ×15, 3.1 ×3, 4.0 ×5),
+`Vissekop` (3.2 ×2), `Finish` (1.2, 3.2, 4.0), `Exit` (1.0, 1.1, 2.0, 3.0, 3.1, 5.0), `Ballon` (4.0),
+`Foreground`, playfield `Parallax` (5.0, 5.1), `Henchlemming`, `Thief`, `Ufos`, `Beestjes`,
+`Generator`, `Pots`, `Moneybag`, `Revive`, `Jumppad`, `Rope`, `Lorock`. Their behaviour in the new
+levels has **not** been pinned by a test (roadmap 50 U5), which is why each section ends with a
+verification slice.
+
+**Probably playable already [H on "probably"]:** all 11 levels *run* (900 ticks, exit 0); with 39 % of
+their placements missing none is *modelled*. The nearest to done after the unmodelled names are
+**1.1** (9 missing, 5 names, all shared with 1.0/1.2) and **2.1** (5 missing, 4 names, tiny), the
+cheapest by count; the cheapest by *chain position* is 1.0 (LV-06), see [§13](#13-maintainer-decisions-and-their-defaults) Q-L2.
+
+## 4. Transitions: what ends a level, what ends a section
+
+| Level | Ends with | Hands over to | Engine today |
+|---|---|---|---|
+| 1.0, 1.1 | `Exit` (§2.10.b, walk-in §2.38) | next sub-level | wired within a section since S0-02 |
+| 1.2, 3.2, 4.0 | `Finish` lift (banner kind 4: +1 to the story section, return to `MAP`) | **next section's sub-level 0** | `Finish` modelled; **crossing a section is not** (`LevelCursor` stays in one section) → LV-02 |
+| 2.0, 3.0, 3.1, 5.0 | `Exit` | next sub-level (2.0 → 2.1, 3.0 → 3.1, 3.1 → 3.2, 5.0 → 5.1) | as above |
+| 2.1 | **neither** | section 3 (3.0) [H] | unknown: Q86, read by LV-01 (§2.53) |
+| 5.1 | **neither** | story section 6 (HAUNTED, out of scope) | unknown: Q86's other half, read by LV-29 (§2.64) |
+
+Without the map the lift of 1.2, 3.2 and 4.0 hands over to the next section directly (decision Q-L7);
+the original goes through the map every time. After 5.1 the session ends with the existing *End of
+demo* dialog. Until the milestone is finished, a single constant (`MODELLED_THROUGH`, LV-02) decides
+where that dialog appears, so the **default `play` stays what 0.6.0 is** and each section's
+verification slice moves it forward; a hidden `play --modelled-through S.M` lets the maintainer play
+work-in-progress levels continuously.
+
+## 5. Flow without the map, music, entry, widescreen
+
+| Item | Today | Milestone |
+|---|---|---|
+| Section hand-over | not built | LV-01 reads what the MAP round trip preserves (lives, coins, helmets, weapon counts, music/jingle), the entry of the next section's first level (trapdoor like 0.0, or the walk-in of §2.38.c) and what the loader switches (MEDIEVAL ↔ VILLAGE: 1.2 → 2.0, 2.1 → 3.0, 3.2 → 4.0, 4.0 → 5.0); LV-02 builds it |
+| Music | `play --section` already plays each level's cue; transitions exercised only 0.1 → 0.2 | per level: 1.0/1.1/4.0/2.1 `MEDI2`, 1.2/3.2/5.0 `MEDI3`, 2.0 `MEDI1`, 3.0/3.1 `AMAZON2` (the first non-`MEDI` cue), 5.1 `EOL2`; same-cue no-restart (1.0 → 1.1, 3.0 → 3.1); jingles at section ends per §2.34.f; **no new tracks are built, nothing is composed**; each verification slice lists the cue per level in the checklist (decision Q-L6) |
+| HUD | L1's HUD with the weapon icon/count | unchanged; VILLAGE HUD per §2.53 |
+| Entry | trapdoor on 0.0, walk-in after an `Exit` | per §2.53 for a new section's first level |
+| Widescreen (`state.view_w` = 426) | levels 0.0-0.2 | every new level is run at 320 and 426; tall levels have a vertical camera (LV-19); `ForceScrolling` of 5.1 must work at both widths (LV-30) [H on feasibility] |
+| Other | — | the `Lorock` text box and the pickups are as in section 0; no save, no password |
+
+## 6. Acceptance list
+
+The maintainer can check each line by hand. Lines marked `*` are proven by a test where that is cheap;
+the verification slices ([§9](#9-card-rules-and-verification-slices)) say "not proven" for the rest. The
+numbering continues the style of roadmap 53 §6 (A1…A17) with a **B** prefix.
+
+- **B1\*** `play --modelled-through 5.1` starts at 0.0 and flows 0.0 → 0.1 → 0.2 → **1.0** → 1.1 → 1.2 → 2.0 → 2.1 → 3.0 → 3.1 → 3.2 → 4.0 → 5.0 → 5.1 → the End-of-demo dialog; the default `play` flows as far as `MODELLED_THROUGH` and ends in the same dialog.
+- **B2** Lives, coins, helmet/spare helmet and weapon charges carry over `Exit`s *and* section hand-overs as §2.53 says; a lost life rebuilds only the current level.
+- **B3\*** Census `missing == 0` for **all 14 levels 0.0-5.1** (realgame census test, expected counts from the committed CSV).
+- **B4\*** Every level runs 900 ticks headless, exit clean, frame time per level reported (`scripts/bench_play.py`), inside the 16.7 ms budget on the sandbox.
+- **B5** Section 1: Kippfelsen, Tumble, Turm, Boot, Tonnetje, Blowfish, Swing, Flower, Spikes behave as §2.54-§2.56 (stand/carry/hurt/kill, motion, sounds); 1.0, 1.1, 1.2 can be finished by hand.
+- **B6** Section 2: Bridge, Barrel, Boulders, Clock, Zoom Colors and the ScrollMap variants behave as §2.57-§2.58; 2.0 and 2.1 can be finished by hand and 2.1 ends the way §2.53 says.
+- **B7** Tall levels 3.0, 3.1, 4.0, 5.0: the camera follows up and down, the bottom/pit rule and the backdrop scroll are as §2.59 says, **Pole** works; 3.0 and 3.1 can be climbed to their `Exit`s.
+- **B8\*** The weapon of the `p1` = 5 pots (selection 0) is granted, shown in the wheel and HUD, used and ended as §2.60 says; the hero is unchanged without it (golden).
+- **B9** Magic box and Bubble behave as §2.61; 3.2 can be finished by hand with its `Finish` lift.
+- **B10** 4.0 and 5.0 play end to end with every placement behaving as in the earlier sections; 4.0's lift hands over to section 5.
+- **B11** 5.1: Lock, ForceScrolling, Pinball, EndSpikes, Obstacle and the **Airship** behave as §2.62-§2.64; the fight can be won by hand; the end of 5.1 shows the End-of-demo dialog (the stand-in).
+- **B12** Each level plays its cue; no restart where the cue repeats; the jingles at section ends as §2.34.f.
+- **B13\*** Every new object family draws all layers of every pose through its own chunk's palette slot, mirrored copies correct (asymmetric synthetic tests).
+- **B14\*** Default and `--authentic` output of 0.0-0.2 at 320 byte-identical to 0.6.0, except where §2.58 shows the original differs (called out in that PR).
+- **B15** Widescreen: each new level runs at `view_w` = 426 without a seam, a wrong camera or a broken forced scroll.
+- **B16** `docs/levels-playtest.md` exists with one line per item per level (no game text); `README.md` states exactly what plays and never plans.
+
+## 7. How the maintainer verifies
+
+- **One hand-play report per section verification slice** (decision Q-L8): LV-10, LV-17, LV-25, LV-26,
+  LV-33, plus an optional first look at **1.0 after LV-06** (the first fully modelled new level) and at
+  the work-in-progress flow after LV-02. Per level he walks start → end and ticks the lines of B1-B16
+  that the slice touched.
+- **The solver is not promised.** The section 0 verification found no route for any of 0.0, 0.1, 0.2
+  ([`53` §13](53-section-0-milestone.md#13-verification-s0-14)); the verification slices run it and
+  report "not proven" where it finds nothing; the chain tests *teleport* the hero to each exit
+  ("glue only") and say so.
+- **Defects** he reports are debug-first fix cards, one per report, never pre-created (process rule).
+
+## 8. The chain
+
+Strictly serial: every card has the previous one as its parent, every card but the first is created
+`blocked` and the coordinator unblocks it after the predecessor's PR is merged. All 33 cards are
+pinned to Claude (no fallback; at a plan limit the card parks). **12 docs cards (assignee
+`specialist`, justified by *binary/format reverse-engineering*: new object handlers read from machine
+code) and 21 builder cards (5 of them verification slices).** A docs card covers at most three
+behaviours and reserves its own §2.N and Q numbers; two docs cards are parent-linked so they never
+collide. Reserved numbers were checked on `origin/main` (last `file-formats.md` section **§2.52**, last
+question **Q105**) and in the open PRs (#261 touches neither file): **§2.53-§2.64, Q106-Q117**.
+
+| # | Card | Kind | Deliverable | Reserves | Maintainer can play after merge |
+|---|---|---|---|---|---|
+| LV-01 | t_765c1abc | specialist, docs | Finish → next section without the map, world switch, what ends 2.1 | §2.53, Q106 | — |
+| LV-02 | t_d6cb97eb | builder | sections chain, `--modelled-through`, `MODELLED_THROUGH` | — | **0.2 → 1.0 (…) with `--modelled-through`; every level playable with objects missing** |
+| LV-03 | t_695f6234 | specialist, docs | Kippfelsen, Tumble, Turm | §2.54, Q107 | — |
+| LV-04 | t_54a25097 | builder | those three | — | 1.0 (14 of 23 missing placements gone) |
+| LV-05 | t_d472e728 | specialist, docs | Boot, Tonnetje, Blowfish | §2.55, Q108 | — |
+| LV-06 | t_289e0016 | builder | those three | — | **1.0 fully modelled — the first new level** |
+| LV-07 | t_a359036f | specialist, docs | Swing, Flower, Spikes | §2.56, Q109 | — |
+| LV-08 | t_3e06e2ef | builder | Swing, Spikes | — | **1.1 fully modelled** |
+| LV-09 | t_bd6a5e27 | builder | Flower | — | **1.2 fully modelled; section 1 ends into section 2 (with the flag)** |
+| LV-10 | t_8f6d86d3 | builder, verify | section 1: smoke, census, checklist, README, `MODELLED_THROUGH` = 1.2 | — | **default `play` goes 0.0 → 1.2** |
+| LV-11 | t_725a1b75 | builder | VILLAGE loaders (existing roles right in 2.0, 2.1, 4.0) | — | 2.0/2.1 look right (objects still missing) |
+| LV-12 | t_420225f0 | specialist, docs | Barrel, Bridge, Boulders | §2.57, Q110 | — |
+| LV-13 | t_a8643bee | builder | Bridge | — | bridges in 2.0, 4.0 |
+| LV-14 | t_a33a6c0b | builder | Barrel, Boulders | — | barrels in 2.0, 3.x, 5.0 |
+| LV-15 | t_9c6e5bba | specialist, docs | Clock, Zoom Colors, ScrollMap variant key | §2.58, Q111 | — |
+| LV-16 | t_d725904d | builder | those three + the end of 2.1 | — | **2.0 and 2.1 fully modelled** |
+| LV-17 | t_47fcec78 | builder, verify | section 2 | — | **default `play` goes 0.0 → 2.1** |
+| LV-18 | t_0a65d49b | specialist, docs | Pole, tall camera, pit/backdrop rules | §2.59, Q112 | — |
+| LV-19 | t_d3321a1e | builder | those | — | **3.0 and 3.1 climbable** (weapon use, Magic box still absent) |
+| LV-20 | t_214f812e | specialist, docs | weapon selection 0 (helicopter) | §2.60, Q113 | — |
+| LV-21 | t_9e386a76 | builder | that weapon | — | **the weapon works** (3.0, 3.1, 4.0) |
+| LV-22 | t_91e09b33 | specialist, docs | Magic box, Bubble | §2.61, Q114 | — |
+| LV-23 | t_529350d0 | builder | Magic box | — | Magic boxes in 3.2, 5.0 |
+| LV-24 | t_bccf1b57 | builder | Bubble | — | **3.2 fully modelled; 3.0-3.2 whole** |
+| LV-25 | t_94c7c560 | builder, verify | section 3 | — | **default `play` goes 0.0 → 3.2** |
+| LV-26 | t_ea3438e3 | builder, verify | 4.0 and 5.0 (no new object expected) | — | **4.0 and 5.0 verified; `play` goes 0.0 → 5.0** |
+| LV-27 | t_14b2fe0d | specialist, docs | Lock, ForceScrolling, Pinball (+ EndSpikes/Obstacle roles) | §2.62, Q115 | — |
+| LV-28 | t_4133e5af | specialist, docs | Airship, part 1 | §2.63, Q116 | — |
+| LV-29 | t_76f9c616 | specialist, docs | Airship, part 2: damage, defeat, end of 5.1, what follows | §2.64, Q117 | — |
+| LV-30 | t_906ab6e7 | builder | 5.1's props | — | 5.1's props |
+| LV-31 | t_fec2cf65 | builder | Airship, part 1 | — | 5.1 up to the fight |
+| LV-32 | t_65fe9c82 | builder | Airship, part 2, end of 5.1, End of demo | — | **the whole range plays; the Airship can be beaten** |
+| LV-33 | t_eecfc13e | builder, verify + closing | whole range census/smoke, checklist, README, synthesis | — | the milestone |
+
+**First level the maintainer can play: with LV-02** (the work-in-progress flow `0.2 → 1.0` with
+`--modelled-through`; today `play --section 1 --sublevel 0` already runs but 23 of 43 placements are
+missing); **the first *modelled* new level: 1.0 at LV-06**, the sixth card; the first section: LV-10.
+The docs cards ahead of a builder can run beside it (they only touch `docs/` with reserved numbers)
+but are kept in the chain by default; decision Q-L9.
+
+A card created by mistake while building this chain (t_a4460cf1, empty body, wrong parent) is **not**
+part of the chain: it is `blocked` with a "DO NOT RUN" comment and should be archived.
+
+## 9. Card rules and verification slices
+
+Every card body carries the rules of the previous milestones: ground truth (`minimalise guessing`,
+`[H]` for the unread); no game bytes, frames, pixels, text or hashes in the repo, PR or CI (everything
+read at run time from `$LOMAX_GAME_DIR`, tests use synthetic fixtures, pictures for the maintainer only
+to `/home/nwah/Development/RetroLab/artifacts/levels-0.3-5.1/` outside Git); signed commit, merge
+commit never rebase, no force-push, no push to `main`; one `changelog.d/<id>.<category>.md` fragment
+(bold lead sentence, no `- `, no trailing card id), never `CHANGELOG.md`; **no version bump, tag or
+release**; default and `--authentic` output byte-identical unless the original differs;
+asymmetric-fixture tests for palette slots and mirror flags; the PR states what could not be verified
+(tkinter may be absent in the sandbox; Xvfb `:98`, `SDL_AUDIODRIVER=dummy` for real-game runs).
+**Workflow:** builder and specialist cards finish with `kanban_request_review` (no reviewer argument,
+never `kanban_complete`) and sit in Review; the cron-made reviewer card is the only review
+(reviewer-lite); the coordinator completes the card after the merge. Each builder card opens with a
+START-UP CHECK (predecessor's PR merged, else block with "PR #N not merged yet").
+
+**Verification slices** (LV-10, LV-17, LV-25, LV-26, LV-33, modelled on S0-14): `slice` 900 ticks per
+level with frame time; census `missing == 0` per level as an opt-in realgame test; a chain test with
+the hero teleported at each exit ("glue only"); a block of `docs/levels-playtest.md` (new; created by
+LV-10); the README line; `MODELLED_THROUGH` moved; a "Verification" section appended to this page
+(the table of §6 with *proven / not proven / maintainer check*). They add no engine behaviour; a check
+that forces a fix lists it in the PR.
+
+## 10. Pacing per weekly-limit window
+
+**Inputs [M].** The section 0 milestone: plan merged 2026-12-14, the last chain card (S0-14)
+merged 2026-12-21, i.e. **20 chain cards plus the fix rounds (Q101-Q105 record five rounds of playtest differences) in 8 calendar
+days**, in a period that also merged the 120 fps, widescreen and upscaling work (67 pull requests in
+all on `main` in those days). Roadmap 50 §7.3 prices a weekly-limit window at 2.5-6 working days;
+roadmap 53 predicted 4-6 windows for 20 cards and the git-observed pace was the fast end. The number of
+plan-limit stops was **not** recorded, so a window count below is a **[H]**.
+
+| Window | Cards | What lands (playable) |
+|---|---|---|
+| 1 | LV-01 … LV-10 (10: 4 docs, 6 builder) | after LV-02 the flow; **after LV-06 level 1.0**; after LV-10 section 1 |
+| 2 | LV-11 … LV-19 (9: 3 docs, 6 builder) | section 2 whole (LV-17); the tall levels 3.0/3.1 climbable (LV-19) |
+| 3 | LV-20 … LV-26 (7: 2 docs, 5 builder) | the weapon, Magic box, Bubble, section 3 (LV-25), 4.0 and 5.0 (LV-26) |
+| 4 | LV-27 … LV-33 (7: 3 docs) | 5.1 and the closing verification |
+| 5 (only if a limit or a fix round stalls) | fix cards | maintainer-reported defects |
+
+**So about 4 windows for the chain** if the section 0 pace holds (about 1.6× its 20 cards), **3 at the
+git-observed best, up to 6-7 at the token-audit pace** [H]; plus 8-15 fix cards (15 % of PRs had a fix
+round, roadmap 50 §7.1; the tall levels and 5.1 are new kinds of behaviour, so the upper end is likelier).
+The windows are bounded by the *specialist* disassembly cards (12 of 33), which read machine code and
+cost more per card than the builders [H]. A card that parks at a plan limit waits for the window;
+nothing is reassigned. The hand-play reports of §7 (one per verification slice) fall at the end of
+each window.
+
+## 11. Risks and the largest uncertainties
+
+| # | Risk | Why | Mitigation |
+|---|---|---|---|
+| **R1** | **The Airship (5.1) is bigger than two docs and two builder cards** | the biggest unread handler (≤ 7,712 bytes, four times a typical one; roadmap 50 U3 priced 3-4 + 3-5 cards); 5.1 has no `Exit`/`Finish`, so its end is unread; the "boss" reading of `EOL2` is [H] | LV-28/LV-29 list what stays [H]; LV-31/LV-32 hand back `needs_input` with the part left and the lead adds a card; Q-L3 lets the maintainer stop at 5.0 and decide on the fight later; **largest single uncertainty: +3 to +8 cards, +1 window** |
+| R2 | The four tall levels expose camera, pit and backdrop-scroll rules the engine only has for ≤ 704 px | 3.0 is 2112 px, 4.0 2928 px; roadmap 50 C4 | LV-18 compares the engine with the instructions with numbers before LV-19 builds; 0.0-2.1 goldens must stay identical |
+| R3 | The VILLAGE art bank draws wrongly (2.0 draws 1 of 32, 2.1 1 of 10, 4.0 25 of 74) and the generalised draw tables break MEDIEVAL | roadmap 50 U5: tables were built from L1 | LV-11 first in section 2 with a census regression and goldens of 0.0-1.2 byte-identical |
+| R4 | The platform family (Kippfelsen, Tumble, Turm, Boot, Tonnetje, Swing, Bridge, Barrel, Pole, Flower) is bigger than "S" | 2 KB handlers (Swing, Flower, Bridge); the hero-on-object hook (§2.39/§2.40) covers some of them only | docs cards cap at three behaviours; builders split (LV-08/09, LV-13/14) and hand back `needs_input` |
+| R5 | Magic box (32 placements, 24 in 5.0) is the least understood name; it may lead to the bonus section | roadmap 50 §5.1 | LV-22 reads it first and the lead decides the stand-in (Q-L4); bonus section 21 stays out |
+| R6 | A level has no end the original shows (2.1; 5.1) | Q86 | LV-01 and LV-29 read the banner callers; the End-of-demo stand-in exists |
+| R7 | Hidden gaps in "modelled" roles (Water in 1.0, Thief, Henchlemming in VILLAGE) | behaviour is by name and was tested on section 0 only | one verification slice per section; census shows presence, not behaviour (U8), so hand-play reports drive fix cards |
+| R8 | Plan limit stalls the chain | one shared Claude subscription | cards park; the UPS chain (UPS-5 open now) is independent but shares the plan |
+| R9 | Stale roadmap numbers | roadmap 50's per-name table predates S0 | this page re-measured them (§3); `first-world-census.csv` placement counts stay valid, only the engine status column is stale |
+
+## 12. Not in the milestone
+
+The level-selection map (`MAP.WLD`, section 22) and anything only reachable from it; the title screen,
+save/continue/password, the attract demos, the bonus section 21 (and the 50-lemming rule's reward);
+`HAUNTED`, `WEST`, `ED` and sections 6-20; `MAIN.WLD`; new art, upscaling (roadmap 55) and filters;
+composing or fixing music tracks beyond the cue per level; a release, tag or version bump (the
+maintainer decides); any change to the default look that is not "the original differs".
+
+## 13. Maintainer decisions and their defaults
+
+Asked once, in one numbered comment on card t_638dc4bd; work proceeds on the defaults.
+
+| # | Question | Default |
+|---|---|---|
+| Q-L1 | The target is **1.0 … 5.1** (11 levels), because there is no 0.3 | yes, 11 levels |
+| Q-L2 | Order | play order (1.0 first), grouped so each section is playable; the cheaper level by count is 2.1 |
+| Q-L3 | The Airship boss fight in scope, last | in scope, last (LV-27…LV-32); stopping at 5.0 is a cut the maintainer may order after LV-26 |
+| Q-L4 | Magic box leading to the bonus section: bonus out; stand-in per LV-22 | out |
+| Q-L5 | Release after each section? | no release, no version bump, no tag; the maintainer decides; the verification slices end at "ready" points (after LV-10, LV-17, LV-25, LV-26, LV-33) |
+| Q-L6 | Music per level | the cue per level as the section table says; no more music work now |
+| Q-L7 | Flow without the map: after a `Finish` straight into the next section; End-of-demo dialog after 5.1 | yes |
+| Q-L8 | Hand-play cadence | one report per verification slice (+ optional 1.0 after LV-06) |
+| Q-L9 | Docs cards run ahead of builders on a second lane? | no: strictly serial |
+
+## 14. Reproduce every number
+
+Environment: `LOMAX_GAME_DIR` = the maintainer's install, read-only; names and integers only.
+
+1. Level map: `python3 -m lomax_modern cdinfo --levels` (section, sub-level, plane, `Music` `p1`,
+   fade). `ls "$LOMAX_GAME_DIR/WORLDS"` lists nine files: `BONUS`, `ED`, `HAUNTED`, `MAIN`, `MAP`,
+   `MEDIEVAL`, `TITLE`, `VILLAGE`, `WEST` (`.WLD`).
+2. Placement census per level: for each row of the committed CSV (`level`, `world`, `playfield_plane`,
+   `backdrop_planes`) call `lomax_modern.engine.load_level(world_path, playfield=…, backdrop_planes=…)`
+   and read `placement_report` (`total`, `drawn`, `hidden_count`, `missing`); the names of the missing
+   placements are counted with `collections.Counter`. This is what `test_census_real.py` asserts for
+   0.0-0.2.
+3. Smoke: `python3 -m lomax_modern slice --section N --sublevel M --ticks 900 --skip-entry` with
+   `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy`; "run exit: clean" and the `result:` line.
+4. Pots: the first parameter of each `Pots` placement (`entry.params[0]`), by level.
+5. Next free numbers: `grep -n '^### 2\.' docs/file-formats.md | tail -3` (2.52) and the last `| Q`
+   row of `docs/research/05-open-questions.md` (Q105) on `origin/main`; open PRs listed with the GitHub
+   API (only #261).
