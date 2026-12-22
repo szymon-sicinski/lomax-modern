@@ -145,6 +145,16 @@ report says which one matched. To change it, clear the variable or choose anothe
 folder; the launcher never writes into the game folder. Deleting the config file
 does not stop `LOMAX_GAME_DIR` from being found.
 
+## What the sprite scaling looks like
+
+| ![None](src/lomax_modern/assets/upscale-examples/none.png) | ![x2](src/lomax_modern/assets/upscale-examples/x2.png) | ![x4](src/lomax_modern/assets/upscale-examples/x4.png) |
+|---|---|---|
+| None | x2 | x4 |
+
+These are ordinary gameplay screenshots of level 0.0, made by
+`scripts/make_upscale_examples.py` from the maintainer's own copy of the game.
+x4 can be slow on weaker machines.
+
 ## Troubleshooting
 
 | Problem | What to try |

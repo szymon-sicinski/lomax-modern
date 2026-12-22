@@ -1,0 +1,1 @@
+**Example screenshots policy and how to regenerate them.** `AGENTS.md` rule 1 now allows a few ordinary gameplay screenshots made only by `scripts/make_upscale_examples.py` under a size budget enforced by a test; `docs/usage.md` has the "Example images" note and the regenerate steps, and `scripts/README.md` lists the script.

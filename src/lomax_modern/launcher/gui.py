@@ -211,6 +211,20 @@ class Launcher:
             )
         )
 
+        # UPS-5: the same scene at the chosen scaling (shipped screenshots).
+        examples = ttk.LabelFrame(frame, text="Examples", padding=6)
+        full(examples)
+        self.example_photo = None  # keep a reference or Tk drops the image
+        self.example_label = ttk.Label(examples)
+        self.example_label.pack()
+        ttk.Label(
+            examples,
+            text="Level 0.0, same scene at None / x2 / x4. "
+            "x4 can be slow on weaker machines.",
+        ).pack()
+        self.update_example()
+        self.sprite_scale.trace_add("write", lambda *_args: self.update_example())
+
         # DBG-1: developer options, set apart in their own frame; off by default.
         debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
         full(debug_frame)
@@ -345,6 +359,21 @@ class Launcher:
         )
         for check in self.debug_checks:  # the authentic profile drops all four
             check.state(["!disabled" if self.settings.modern else "disabled"])
+
+    def update_example(self) -> None:
+        """Show the example image for the chosen sprite scaling; never raises."""
+        photo = None
+        path = core.example_image(self.sprite_scale.get())
+        if path is not None:
+            try:
+                photo = tk.PhotoImage(file=str(path)).subsample(2, 2)
+            except (tk.TclError, OSError):
+                photo = None
+        self.example_photo = photo
+        if photo is None:
+            self.example_label.configure(image="", text="No example image available.")
+        else:
+            self.example_label.configure(image=photo, text="")
 
     def save(self) -> None:
         self.settings = self.read_widgets()

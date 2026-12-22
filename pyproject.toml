@@ -36,6 +36,9 @@ Issues = "https://github.com/szymon-sicinski/lomax-modern/issues"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+lomax_modern = ["assets/upscale-examples/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
