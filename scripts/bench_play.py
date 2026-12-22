@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from lomax_modern.cli import _planes_present, _resolve_section_arg, parse_widescreen
+from lomax_modern.engine.backdrop_geom import variant_key
 from lomax_modern.engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from lomax_modern.engine.run import run_slice
 from lomax_modern.install import check_install, is_inside_tree, resolve_world
@@ -134,6 +135,7 @@ def main(argv: list[str] | None = None) -> int:
             stop_on_end=False,
             playfield=resolved.playfield,
             backdrop_planes=resolved.backdrop,
+            variant_key=variant_key(resolved.section, resolved.sublevel),
             on_frame=on_frame,
             entry=True,
             perf=perf,
