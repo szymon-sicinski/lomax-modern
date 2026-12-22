@@ -50,6 +50,9 @@ from .pot_hop import pots_report
 from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
+from .blowfish import blowfish_report
+from .boot import boot_report
+from .tonnetje import tonnetje_report
 from .kippfelsen import kippfelsen_report
 from .seesaw import seesaw_report
 from .tower import tower_report
@@ -282,6 +285,10 @@ class SliceReport:
     #: The ``kippfelsen:`` and ``tower:`` blocks (LV-04; Turm / Tumble are modelled, not drawn).
     kippfelsen: str = ""
     tower: str = ""
+    #: The ``blowfish:`` and ``boot:`` blocks (LV-06).
+    blowfish: str = ""
+    boot: str = ""
+    tonnetje: str = ""
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
     #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
@@ -458,6 +465,12 @@ class SliceReport:
             lines.append(self.kippfelsen)
         if self.tower:
             lines.append(self.tower)
+        if self.blowfish:
+            lines.append(self.blowfish)
+        if self.boot:
+            lines.append(self.boot)
+        if self.tonnetje:
+            lines.append(self.tonnetje)
         if self.finish:
             lines.append(self.finish)
         if self.water:
@@ -926,6 +939,9 @@ def run_slice(
         seesaws=seesaw_report(state),
         kippfelsen=kippfelsen_report(state),
         tower=tower_report(state),
+        blowfish=blowfish_report(state),
+        boot=boot_report(state),
+        tonnetje=tonnetje_report(state),
         finish=finish_report(state),
         water=water_report(state),
         critters=critters_report(state),
