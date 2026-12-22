@@ -1739,7 +1739,10 @@ different type.)
   reuse planes 11–13 (plan 47 §1.2). L1 (section 0, keys 11–13 for its three
   sub-levels) therefore uses the defaults [derived]: plane 11 placement
   (53, 147) params `(0, 50, 0, 16, 0, 0, 0)`; plane 12 placement (33, 75)
-  params `(0, 25, 0, 5, 0, 24, 0)` [M].
+  params `(0, 25, 0, 5, 0, 24, 0)` [M]. **The keyed variants are what 3.0, 3.1 and 5.0
+  use (LV-18, §2.59.f):** their y ratio and offset (3 % + 8, 5 % + 0, 2 % + 0 on plane
+  11; fixed y = 48 on plane 12) keep the view inside the planes at every camera y; the
+  engine, which applies the default there, wraps them.
 - Parameter → entity field [V]: p0 → `+0x84` = p0 · 655 (X drift in 16.16,
   ≈ p0/100 px/tick; `0x42B727`–`0x42B738`); p1 → `+0x88` X ratio in %
   (`0x42B742`); p2 → `+0x90` = p2 · 655 Y drift (`0x42B755`–`0x42B768`); p3 →
@@ -1909,7 +1912,11 @@ different type.)
   runs the spawn pass `0x4126A0` (call at `0x412423`), where the `Start` handler
   moves the hero (§2.10.c). So in the first ticks cam.y eases from the
   provisional value toward the `Start` position, while cam.x snaps on the first
-  tick (no smoothing). The provisional y in L1 was not measured [H].
+  tick (no smoothing). The provisional y in L1 was not measured [H]. **Corrected
+  (LV-18, §2.59.h):** on a fresh entry the `Start` init's entry branch overwrites the
+  camera's left/top with respawn − 160 in the same build (`0x42AC77`–`0x42AC9D`,
+  §2.20.b), so the first tick starts from respawn y − 160, not from the provisional
+  value — there is no ease from it.
 - Per tick, in this order [V]:
   1. If `0x52C588` ≠ `0xFF439EB2`, cam.y = `0x52C588`
      (`0x4120B7`–`0x4120DD`; it undoes the shake below).
@@ -10790,3 +10797,119 @@ Both handlers draw, in this order: the **head** (the entity's own clip), then fo
 #### §2.56.k What stays open (Q109)
 
 See `05-open-questions.md` Q109: (a) the blit internals (`0x40B620`, `0x40AA70`/`0x40AAA0`): the leaf sprite's anchor and the keyframe's own dx/dy, the rotation pivot and sign of `0x40C270`'s `rot`, how the zoom branch of `0x425EC0` (plane `+0x3C` ≠ 0) behaves; (b) the **flag `0x100`/`0x2000`/`0x8000` bits** of the `Swing` placements and whether anything outside the `Generator` chain reads `+0x4` of #26; (c) a frail flower hovering at ±1920: whether a hero can stand on it again, and what the original shows; (d) none of this was observed in a running game or in a demo recording (`DEMOS/` not scanned for a `Swing`/`Flower` ride); the kick's sign (toward the side the hero is *not* on) and the tilt look are code-read and emulated only; (e) the hero's ground follow on the tilting surface (18 px, §2.39.e) was not emulated for a hero who walks across the log; (f) a despawn while the hero rides; (g) `p2` = 0 (a fault in the original) and `p3` ≠ real values are code-read only; (h) the VILLAGE `Spikes` records 27–29, 43–45 exist but no placement of 2.1/4.0 uses them.
+
+### 2.59 `Pole` and the four tall levels: a post with no behaviour, the vertical camera above 704 px, the pit under the plane, and the backdrop's keyed vertical scroll (2026-12-22, LV-18)
+
+Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) (§3 gap table, rows `Pole` and *Tall-level camera, pit and backdrop rules*). Grades are those of §2.10 (**[V]** an instruction in `LOMAX.EXE`, **[M]** measured by a command on the maintainer's install, **[derived]** arithmetic on graded numbers, **[H]** a guess). Numbers, names and addresses only: nothing of the game is in the repository. Method for the handler: name index → `0x4647B8[index]` → `objdump -d -M intel` (§2.19, §2.39). The tall levels were measured with `python3 -m lomax_modern play --section N --sublevel M --seconds 2 --no-sound --authentic --skip-entry` under `SDL_VIDEODRIVER=dummy` (the `camera=` line) and with scratch scripts that drive `CameraRig` / `GameState.tick` on the real levels (not committed; their outputs are in the card's artifact folder, outside Git).
+
+#### §2.59.a Verdict
+
+1. **`Pole` is scenery.** Its handler (name index 66, `0x434020`–`0x434046`, 39 bytes) sets the clip `POLE`, installs an update that is a bare `ret` and sets the entity flag `0x40000`. It carries none of the bits the shared code reads (`0x20` hurts, `0x10000` can be hit, `0x4` hidden), calls neither the claim `0x413510` nor the touch `0x414390`, and **no instruction tests an entity's `+0x58` for `0x40000` by an immediate** [V by scan]. The hero walks through it: it is not climbable, slidable or standable. All ten placements stand **on a flat floor, at their own y** [M]. What is climbable in the milestone is `Rope` (§2.15; 3.1 has three) and the platforms (§2.39).
+2. **The camera rule has no height-dependent part [V].** The vertical follow of §2.11.f (steps 4–6, 8) reads the hero's y, the camera's own y and the plane's height, nothing else. At heights above 704 only the **range** (cam.y ∈ [16, height − 240]) and the **time** a fall or a rise spends in the lag change. The engine's `CameraRig` is that rule; no difference was found (§2.59.d).
+3. **The pit is the rule of §2.10.d, unchanged [V], and 3.0, 3.1 and 5.0 cannot reach it [M]:** every column of those planes ends in a floor-class or solid cell 64–128 px above the plane's bottom. **4.0 can**: columns 10–74 have 160 px or more of empty plane under their lowest floor.
+4. **The engine gets the backdrop of 3.0, 3.1 and 5.0 wrong, and only there [M, derived].** The original selects a **keyed** `ScrollMap` variant per level (§2.11.b: key = sub-level + 10 · section + 11 = 41, 42, 61), built so that the 320 × 240 view **never wraps vertically** over the whole camera range. `engine/backdrop_geom.py` documents the key as not implemented and uses L1's default (y ratio 16 % and 5 %), which at the bottom of 3.0 puts plane 11's top at y = 299 in a 320-px plane (view bottom 539: a screen of wrap). Numbers in §2.59.f.
+
+| Behaviour at heights above 704 | Grade |
+|---|---|
+| `Pole` does nothing to the hero or to anything else | **[V]** code, **[M]** placements; the register-mask caveat is Q112 a |
+| Camera follow, clamp, entry value (cam.y = respawn y − 160, clamped) | **[V]** rule; engine = rule **[M]** (§2.59.d) |
+| A fall of any length ends only at a floor or at the pit; nothing depends on the height fallen | **[V]** (the pit test reads `d` and `vy` only, §2.10.d) |
+| The pit fires at feet y = height + 61…66 (engine: height + 63 in the measured 4.0 fall) | **[V]** rule, **[derived]** range, engine **[M]** |
+| 3.0, 3.1, 5.0 have no floor-less column | **[M]** (the engine's collision classes); no route or solver was run |
+| The backdrop's keyed vertical scroll | **[V]** code, **[M]** parameters, engine wrong **[derived]**; no frame of the original compared |
+| The Page Up / Page Down look (±40 px) in tall levels | **[V]** rule (§2.11.f); engine unbound **[H]**, Q112 c |
+| Camera, pit and keyed `ScrollMap` of 4.0's **plane 12** (a second level-sized plane, the `Bridge` portals' side) | **[H]**, unread (Q112 b, Q106 b/h) |
+
+#### §2.59.b `Pole` (`0x434020`) [V code; M placements]
+
+**Handler** (`0x434020`–`0x434046`): `+0x18 := 0x434050` (the update; the instruction at `0x434050` is `ret`, and no other code refers to that address); `0x416140(entity, 'POLE')` (the clip setter, §2.5; the immediate is `0x504F4C45`); `+0x58 |= 0x40000`. No draw override, no sound call, no child, no state, no random draw, no read of the hero. The only other `or … 0x40000` in the program is in library code at `0x44341B` (a flag translation next to the display-mode code), not an entity handler. The tests of the bit `0x40000` in the program are `0x40608A` (a callback that also compares 320 × 240 and 8/16 bpp: a display-mode enumeration, [H]), `0x42F447` (the **hero's state word** `0x49C4C4`, §2.14) and `0x4434B1` (the same flag translation). **No immediate test of an entity's `+0x58` for `0x40000`** [V by scan of every `0x40000` immediate in the disassembly; a mask held in a register is not excluded, Q112 a].
+
+**Record** [M]: MEDIEVAL record 18 `Pole` (VILLAGE has record 14, same shape, sprite byte 19; no VILLAGE sub-level places it), `W_A` = `0x0`; one clip `POLE`, rate 64, **one keyframe**, box **(−5, −22, 5, −14)** (never read: the entity has neither `0x20` nor `0x10000`), keyframe sprite byte 28, step 1, offset (−6, −22), a **16 × 25** image, flags `0x680` (pose end, slot 6, as every static pose, §2.6.2). **Depth** [derived]: placement flags 0 → depth index 0 → plane depth 144 + 3 = **147**, behind the hero (150, §2.12.a). **Spawn / despawn** [derived from §2.13.f]: placement flags 0 → class 0, margin 80 × 80 around the camera; no `0x4000`, so it is not spawned at the build.
+
+**Placements** [M; level px; flags 0; no params]:
+
+| Level | Poles (x, y) | Floor under each |
+|---|---|---|
+| 3.0 (4) | (353, 960), (483, 960), (224, 960), (548, 240) | the engine's floor probe at (x, y) returns y itself, kind 0 (flat), for all four |
+| 3.1 (6) | (460, 464), (312, 464), (460, 640), (311, 640), (411, 1264), (636, 1264) | the same, for all six |
+
+The post's origin is the **floor surface**; the image stands 22 px above it and reaches 3 px below. Four of the ten have a `Generator` (flags `0x8001`, p0 160) within 11 px in x at the same y: 3.0 (224, 960) / (226, 960) and (483, 960) / (488, 960); 3.1 (411, 1264) / (400, 1264) and (636, 1264) / (633, 1264) [M]. Why is [H] (Q112 a). The other six have no `Generator` within 37 px in x at their y. Every Pole of 3.1 has a partner at the same y (Δx 148, 149 and 225); 3.0's (224, 960) and (483, 960) flank (353, 960) at 129–130 px; (548, 240) lies 32 px left of the `Exit` (580, 235) [M].
+
+**Hero interaction** (the same shape as `Moneybag` in §2.12.b): stand — no (no claim, §2.39); carry — no; hurt — no (no `0x20`, §2.10.d); stomp or helmet hit — no (no `0x10000`, §2.12); climb — no (state `0x1000` is entered through `0x413D60`, whose single caller is the `Rope` handler, and by the `Buzzard` handler 24, §2.15.e, which no sub-level of 0.0–5.1 places); slide — no (the slide is the steep-cell row, §2.26); block — no (collision is the tile plane's). **Sound: none. Parameters: none. Tags: `POLE`.**
+
+**Engine status.** `Pole` is not in `PLACEMENT_IDLE_CLIPS` (`engine/level.py`), so the placement report counts it `missing` (3.0 ×4, 3.1 ×6: "unmapped name") and the overlay draws a marker. Nothing else is needed for the behaviour.
+
+#### §2.59.c The four tall levels, in numbers [M unless marked]
+
+| | 3.0 | 3.1 | 4.0 | 5.0 |
+|---|---|---|---|---|
+| World, playfield plane, backdrop planes | MEDIEVAL, 6, 11 12 13 | MEDIEVAL, 7, 11 12 13 | VILLAGE, 11, 12 13 14 | MEDIEVAL, 9, 11 12 13 |
+| Plane size (px; cells) | 704 × 2112 (44 × 132) | 800 × 1360 (50 × 85) | 1200 × 2928 (75 × 183) | 832 × 2720 (52 × 170) |
+| cam.x ∈ [0, width − 320] [derived] | 384 | 480 | 880 | 512 |
+| cam.y ∈ [16, height − 240] [derived] | 1872 | 1120 | 2688 | 2480 |
+| `Start` placement → feet origin of the entry (§2.10.c, §2.20.b; the engine's floor probe) | (353, 1928) → (353, 2016) | (82, 91) → (82, 51) | (69, 2753) → (69, 2832) | (416, 2547) → (416, 2640) |
+| Camera at the first controlled tick (`play --skip-entry`) | (193, 1856) | (0, 32) | (0, 2672) | (256, 2480) |
+| The end | `Exit` (580, 235): **a climb of 1,693 px** | `Exit` (694, 923): **a descent of 832 px** | `Finish` lift (1090, 129): **a climb of 2,624 px** | `Exit` (667, 234): **a climb of 2,313 px** |
+| `Revive` | (611, 1216), (98, 1216) | (592, 608) | (277, 1296) | (484, 1520) |
+| Row of the lowest floor-class or solid cell (engine's classes) | 125–127 of 132 | 76–80 of 85 | 13–176 of 183 (columns 0–9: 176) | 162–164 of 170 |
+| Plane left under that cell [derived] | 64–96 px | 64–128 px | 96 px (columns 0–9) … 2,704 px (columns 71–74) | 80–112 px |
+| `Water` placements | none | none | none | none |
+
+(The climb and descent rows are the y difference between the `Start` placement and the end object. 3.1 starts at the **top**: the trapdoor is at y 51 and the floor 141 px lower, feet 192, camera 32.) The first camera is **respawn y − 160**: the `Start` entry branch writes it (`0x42AC77`–`0x42AC9D`, §2.20.b) in the same build as §2.11.f's provisional value, so on a fresh entry the camera never eases from the provisional y (corrected in §2.59.h). The respawn y in the table is the **engine's** floor probe (a 7-row scan, Q91 i); the original's row count for a fresh entry was not compared for these four levels.
+
+#### §2.59.d The vertical camera at heights above 704 [V rule; M measurements of the engine]
+
+The rule is §2.11.f: each tick `t = (cam.y − bias − feet_y + 160) · 65536 / 16` (feet = the hero's integer y; bias 0 unless Page Up/Down); the vertical speed `v` moves toward `t` by `0x4000` per tick (`0xC000` when `v` has the opposite sign) and never passes it; `cam.y −= v`; then the clamp [16, height − 240]. There is **no cap on `v`**: it grows 0.25 px/tick per tick until it matches `t`, so the ease is the same at any height. The measurements ran the engine's `CameraRig` through `GameState.tick` (the camera after the hero's step, as in the engine) on the real levels; "lag" is `feet_y − cam.y` **after** the camera step (the value the next step reads is 6 px larger at the 6 px/tick cap):
+
+| Case (engine, real level) | Result [M] |
+|---|---|
+| Entry: first camera of 3.0 / 3.1 / 4.0 / 5.0 | (193, 1856) / (0, 32) / (0, 2672) / (256, 2480), equal to `clamp(respawn y − 160)` in all four |
+| 3.0, hero rises at a constant **1.0 / 2.0 / 3.0 px/tick** (a lift), camera snapped, feet 1700 | lag 153 / 146 / 139 at tick 10, 148 / 136 / 124 at tick 25, **145 / 130 / 115 from tick 100 on** (160 − 15 · v) |
+| 4.0, column 69, hero falls from rest at feet y 1488, camera snapped at 1328 | lag **220** at tick 25, **244** at 50, **249** at 75, **250** from tick 100 on (256 before the step: at the cap the feet are **16 px under the 240-px view**) |
+| The same fall, the end | the camera pins at **2688** (= 2928 − 240) from tick ≈ 240; the pit fires at tick **258**, feet y 2991 (**height + 63**), camera 2688, `d` = 303, vy := −6.0, death timer 300 |
+
+Consequences for tall levels, by the rule [V] and not seen in a recording: (1) in a **long fall the hero is drawn below the view** (feet 16 px under its bottom edge) until the camera pins or he lands, in the original as in the engine; (2) on a rising lift the hero sits **higher on screen the faster he rises** (at 3 px/tick the feet are at screen y 115). **What differs from the engine at heights above 704: nothing found in the camera.** What the engine does not model for any height is the Page Up/Down bias (±40 px); the shake of §2.46.d is implemented as a draw-time offset (`shaken_camera`) and is not part of the rig; 4.0 places one `Ballon` (a bomb sets the shake to 6, §2.42), none of the other three levels has a source. 4.0's `Finish` is at y 129, so the camera is at (or within a few px of) its top clamp when the lift launches and freezes it (§2.50.c) [derived].
+
+#### §2.59.e The pit and the fall in tall levels [V rule; M for the planes]
+
+The rule is §2.10.d, unchanged: the death fires when `floor(feet_y) − cam.y > 240 + 60` and `vy ≥ 0` (`0x4101B6`–`0x4101CD`), reads no level, plane height or object, and runs once per tick before gravity. With the camera pinned at `height − 240` it is **feet y > height + 60**; the engine measured height + 63 (4.0). Tall levels add one fact: **where a fall can end**.
+
+- **3.0, 3.1 and 5.0 have a sealed bottom [M].** In every column of the playfield plane the lowest cell the engine classes as floor or solid is 64–128 px above the plane's bottom (§2.59.c), so a fall ends on it; the pit line (feet y > 2172 / 1420 / 2780) cannot be reached without leaving the plane. This is the engine's classification of the collision bytes; **no route, solver or recording was run** (Q112 g).
+- **4.0 has open columns [M].** Columns 0–9 end at row 176 (y 2816); columns 10–74 end between row 13 (y ≈ 208, columns 71–74) and row 172 (y ≈ 2752, columns 31–37): **a hero who falls past the lowest floor of any of them dies in the pit**, after up to ≈ 2,780 px of fall (≈ 460 ticks at the 6 px/tick cap) [derived]. Whether the level is built so that this is reachable is **[H]**: the plane a `Bridge` portal leads to (plane 12, also 2,928 px high) was not read (Q112 b).
+- **The water and BONUS branches do not apply:** no `Water` placement in the four levels [M], and the BONUS-world branch of the pit is for world index 5 only (§2.10.d).
+- A pit death rebuilds the level (§2.10.d); the hero returns to the `Start` or to the last touched `Revive` (§2.10.b), for 4.0 (277, 1296).
+
+#### §2.59.f The backdrop's vertical scroll in tall levels [V code; M parameters; derived effect]
+
+`ScrollMap` (§2.11.b) places a plane at `plane.y = cam.y · p3 / 100 + p5` (truncating division); a tile plane is drawn with **vertical wrap** (`0x40D2D8`–`0x40D337`), so a plane whose y + 240 passes its own height shows its top rows again. MEDIEVAL's planes 11 (592 × 320) and 12 (560 × 304) carry **four `ScrollMap` placements each**: the default (flags `0x4000`) and three keyed (flags `0x4001`, p6 = 41, 42, 61) [M]. The three tall MEDIEVAL levels select their key, and the keyed parameters keep the view inside the plane:
+
+| Level (key), cam.y range | Plane 11, original: y = cam.y · p3 / 100 + p5 | Plane 12, original | View bottom vs plane height at cam.y max (original) | Engine (default placements: plane 11 16 % + 0, plane 12 5 % + 24) at cam.y max |
+|---|---|---|---|---|
+| 3.0 (41), ≤ 1872 | p3 = 3, p5 = 8: y = 8 … 64 | p3 = 0, p5 = 48: **y = 48** | 304 ≤ 320 and 288 ≤ 304: **no wrap** | plane 11 y = **299** (bottom 539 > 320), plane 12 y = 117 (357 > 304): wraps |
+| 3.1 (42), ≤ 1120 | p3 = 5, p5 = 0: y = 0 … 56 | **y = 48** | 296 ≤ 320 and 288 ≤ 304: no wrap | 179 (419), 80 (320 > 304): wraps |
+| 5.0 (61), ≤ 2480 | p3 = 2, p5 = 0: y = 0 … 49 | **y = 48** | 289 ≤ 320 and 288 ≤ 304: no wrap | 396 (636), 148 (388): wraps |
+
+(x is the same in every variant: plane 11 at 50 %, plane 12 at 25 %, offsets 0. The default placements are L1's and stay inside the planes only for cam.y ≤ 400, §2.11.b.) So the original's backdrop of 3.0, 3.1 and 5.0 **moves vertically by 49–64 px over the whole climb** (plane 12 not at all, fixed at y 48), **never wraps and shows the same band of each plane at the top and at the bottom of the level**; the engine, on the default placement, scrolls it by up to 299 px and repeats it. The sky (plane 13: a `Parallax` with both ratios 0, fixed to the screen, drifting left at 17/100 px per tick) is the same in all three and is not affected. The two `Birds` of plane 12 seed against that plane's own y (§2.11.d), so with the keyed variant they stay in one band at any height [derived].
+
+**4.0** (VILLAGE, key 51) has **one default `ScrollMap` per backdrop plane and no keyed variant**: plane 12 (1216 × 2928, the level-sized plane with its own placements), plane 13 (576 × 416) and plane 14 (384 × 256) all have ratios 100 % / 100 % and offsets 0; plane 14's four `Parallax` layers have a y period 0, a y ratio 0 (fixed to the screen vertically) and an x ratio 17 %. So 4.0's backdrop planes scroll **1 : 1 with the camera in y** and **wrap** (planes 13 and 14 are shorter than the level; the wrap is the original's tile rule). The engine's `scroll_map_params` takes the default for them, which is the original's here (no key is involved) [M]. What plane 12 *is* belongs to Q106 h / Q112 b.
+
+**Not verified.** No frame of the original was compared, so "the original's 3.0 has no wrap" is [derived] from the code and the parameters. The keyed placement's `W_A & 0xF ≥ 1` condition (§2.11.b) was not re-read for these records.
+
+#### §2.59.g Builder list for LV-19 (3.0 and 3.1 climbable) [derived]
+
+1. **`Pole`.** Add the name to the idle-clip table with `POLE` (`engine/level.py`): a static draw at (x − 6, y − 22), 16 × 25, depth index from the placement flags (0 → 147, behind the hero's 150); no entity, no sound, no collision; the census `missing` of 3.0 and 3.1 goes to 0. *Answers:* 3.0 has 4 and 3.1 has 6 placements (§2.59.b); the hero's motion across each Pole's cell range is identical with and without it (regression test); nothing is added to `Entities`.
+2. **Keyed `ScrollMap`.** Implement §2.11.b's variant rule in `scroll_map_params`: key = sub-level + 10 · section + 11; a placement with flags bit 0 is kept only when p6 = key; the default (no bit 0) is dropped when a keyed placement of the same plane matches. It needs the section and sub-level of the level (the `ResolvedLevel`). *Answers:* 3.0 plane 11 y = 8 at cam.y 16, 36 at 936, **64 at 1872**, plane 12 y = **48** at any cam.y; 3.1 plane 11 y = 0 / 28 / 56 at cam.y 16 / 560 / 1120, plane 12 = 48; 5.0 plane 11 y = 0 / 24 / 49 at cam.y 16 / 1240 / 2480, plane 12 = 48. **0.0–0.2 are unchanged** (keys 11, 12, 13 match no placement, so they keep the default: frames byte-identical, plan 56 B14).
+3. **No camera change.** `CameraRig` is the rule at every height. Pin the known answers in tests instead: entry cameras (193, 1856), (0, 32), (0, 2672), (256, 2480); the lag 145 / 130 / 115 at 1 / 2 / 3 px/tick; the 4.0 fall (tick 258, feet 2991, camera 2688, `d` 303).
+4. **No pit change.** Pin the sealed bottom of 3.0, 3.1 and 5.0 as a real-game test (every column has a floor-class or solid cell at least 64 px above the plane bottom) and 4.0's open columns; add no bottom clamp.
+5. **Not in LV-19:** the Page Up/Down look; 4.0's plane 12 (LV-33's slice, Q106 b/h); the hero below the view in a long fall (it is the original's); the camera of the 426-px widescreen (x only; the engine clamps at `width − 426`, a decision of the engine, not of the original).
+
+#### §2.59.h Corrections to earlier sections
+
+- **§2.11.f** says that in the first ticks cam.y eases from the provisional value toward the `Start` position and that the provisional y was not measured. §2.20.b (the `Start` entry branch writes camera left/top at `0x42AC77`–`0x42AC9D` in the same build) supersedes it for a fresh entry: **there is no ease from the provisional y**. The residual [H] "provisional start y" of the engine note is closed by that.
+- **§2.11.b** says L1 "uses the defaults": true, and the keyed variants are exactly those 3.0, 3.1 and 5.0 select. `engine/backdrop_geom.py` still returns the default for them (its docstring says so): the effect is §2.59.f.
+- **Plan 56 §3**: the `Pole` row ("`0x434020`, not measured") now says "39 bytes, scenery (§2.59.b)"; the camera / pit / backdrop row now says that the camera and pit need no code and that the keyed `ScrollMap` is the one change.
+- **Plan 50 §4.2** (`Pole` span "—"): the handler is `0x434020`–`0x434046`, 39 bytes.
+
+#### §2.59.i What stays open (Q112)
+
+See `05-open-questions.md` Q112: (a) `Pole`: a register-held mask test of `+0x58` bit `0x40000`, the purpose of the post and of its adjacency to four `Generator`s, no recording or `DEMOS/` file checked; (b) 4.0's plane 12 and the `Bridge` portals: which plane's camera, pit and backdrop apply after a portal; (c) the Page Up/Down look in tall levels; (d) the 426-px widescreen clamp in x; (e) the keyed `ScrollMap` effect not compared with a frame; (f) the hero below the view in a long fall not seen in a recording; (g) the sealed floors by the engine's classification, no route; (h) lifts at non-constant speed (3.0 has 15 `Mega platform`s); (i) the entry camera of 3.1 (respawn y − 160 = −109 before the first clamp).
