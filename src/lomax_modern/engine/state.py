@@ -1595,6 +1595,10 @@ class GameState:
     #: ``Exit`` then starts the 94-tick exit run instead of ending the run.  Session setting,
     #: not in :class:`Snapshot`, like the rest of this block.
     has_next: bool = False
+    #: LV-02: a following *section* exists within the session's cap; the ``Finish`` lift's
+    #: ``section_end`` then hands over to it instead of ending the run.  Session setting, not in
+    #: :class:`Snapshot`.
+    has_next_section: bool = False
     #: The exit run (``engine/sequence.py``) from the tick the ``Exit`` fired; ``None`` before.
     exit_run: ExitRun | None = None
     #: ``0x52C5F4`` after this tick's evaluation (-64 set in tick F+30, 0 at the end of F+93) and
@@ -1908,8 +1912,13 @@ class GameState:
 
     @property
     def level_over(self) -> bool:
-        """The run is over: the last level's ``Exit``, or a ``Finish`` (S0-10, no sub-level swap)."""
-        return self.complete and (not self.has_next or self.section_end)
+        """The run is over: the last level's ``Exit``, or a ``Finish`` (S0-10, no sub-level swap)
+        unless a next section follows within the cap (LV-02: then the hand-over, not the end)."""
+        return (
+            self.complete
+            and (not self.has_next or self.section_end)
+            and not (self.section_end and self.has_next_section)
+        )
 
     @property
     def ending(self) -> bool:

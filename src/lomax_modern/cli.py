@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import os
 import re
 import sys
@@ -50,7 +51,7 @@ from .engine.run import (
     run_slice,
 )
 from .engine.sections import ResolvedLevel, find_level, resolve_level
-from .engine.sequence import LevelCursor
+from .engine.sequence import MODELLED_LIMIT, LevelCursor, parse_modelled_through
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
@@ -385,6 +386,10 @@ def _section_world_path(root: Path, resolved: ResolvedLevel) -> Path:
     return _child(worlds, resolved.world_file) or worlds / resolved.world_file
 
 
+class _ModelledThroughError(Exception):
+    """An invalid ``--modelled-through`` (a usage error, never swallowed as "no cursor")."""
+
+
 def _play_cursor(
     manifest, args: argparse.Namespace
 ) -> tuple[LevelCursor | None, ResolvedLevel | None]:
@@ -403,8 +408,15 @@ def _play_cursor(
             raise FileNotFoundError(str(exc)) from exc
 
     by_world = getattr(args, "world_given", False) or getattr(args, "playfield_given", False)
+    text = getattr(args, "modelled_through", None)
+    limit: tuple[int, int] | None = None
     try:
         table = _read_exe_table(manifest.root)
+        if text is not None:
+            try:
+                limit = parse_modelled_through(text, table)
+            except ValueError as exc:
+                raise _ModelledThroughError(str(exc)) from exc
         if args.section is not None:
             section, sublevel = args.section, args.sublevel or 0
         elif by_world:
@@ -417,9 +429,26 @@ def _play_cursor(
             if not _planes_present(world_path(resolved), resolved):
                 return None, None
             start = resolved
-        return LevelCursor(table, section, sublevel, world_path), start
+        return LevelCursor(table, section, sublevel, world_path, limit=limit), start
     except (LookupError, ValueError, OSError):
         return None, None
+
+
+def _next_level_label(root: Path, resolved: ResolvedLevel) -> str | None:
+    """``S.M`` of the level after ``resolved`` by the exe table; ``None`` when there is none or the
+    table is unreadable."""
+    try:
+        table = _read_exe_table(root)
+        cursor = LevelCursor(
+            table,
+            resolved.section,
+            resolved.sublevel,
+            lambda r: _section_world_path(root, r),
+            limit=MODELLED_LIMIT,
+        )
+        return cursor.next_label()
+    except (LookupError, ValueError, OSError):
+        return None
 
 
 def _cmd_slice(args: argparse.Namespace) -> int:
@@ -537,6 +566,8 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    if resolved is not None:
+        report = dataclasses.replace(report, next_level=_next_level_label(Path(game_dir), resolved))
     print(report.format())
     try:
         if args.frame:
@@ -1476,7 +1507,23 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     playfield = args.playfield
     backdrop: tuple[int, ...] = ()
-    cursor, default_start = _play_cursor(manifest, args)
+    modelled_through = getattr(args, "modelled_through", None)
+    if modelled_through is not None:
+        try:
+            parse_modelled_through(modelled_through)
+        except ValueError as exc:
+            print(f"error: --modelled-through {exc}", file=sys.stderr)
+            return 2
+    try:
+        cursor, default_start = _play_cursor(manifest, args)
+    except _ModelledThroughError as exc:
+        print(f"error: --modelled-through {exc}", file=sys.stderr)
+        return 2
+    if modelled_through is not None and cursor is None:
+        print(
+            "note: --modelled-through ignored (no readable section table for this install)",
+            file=sys.stderr,
+        )
     if args.section is not None:
         resolved = _resolve_section_arg(manifest.root, args)
         if resolved is None:
@@ -2401,6 +2448,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="plane index used as the playable grid (default: 0)",
     )
     _add_section_args(p_play)
+    p_play.add_argument(
+        "--modelled-through",
+        metavar="S.M",
+        default=None,
+        help=(
+            "work in progress: keep the session going past 0.2 (instead of the End-of-demo "
+            "dialog) through level S.M of the section table, e.g. 1.0; sections beyond 1.2 "
+            "still need engine work (default: stop after 0.2)"
+        ),
+    )
     play_profile = p_play.add_mutually_exclusive_group()
     play_profile.add_argument(
         "--modern",
