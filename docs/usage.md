@@ -335,17 +335,21 @@ lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` 
 lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
 ```
 
-It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen and Filter controls;
-they become `play --widescreen`, `--fullscreen` and `--filter sharp`. Widescreen
-and filter are not passed with the authentic profile. `--game-dir`,
+It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
+they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--sprite-scale`. Widescreen,
+filter and sprite scaling are not passed with the authentic profile (the Sprite scaling control is greyed out there, with the reason shown). `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
-and `filter` (`nearest` or `sharp`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
+`filter` (`nearest` or `sharp`), `sprite_scale` (`none`, `2` or `4`; default `none`, written only when not `none`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
 `debug_weapons` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
+
+#### Sprite scaling
+
+Pick **None**, **x2** or **x4** (hint in the window: smooths sprite edges, no new colours). It passes `play --sprite-scale 2` or `4`; with **None** nothing is passed and the output is the same as before. x2 and x4 draw the art with EPX smoothing at twice or four times the size; the simulation does not change. **x4 may not reach 60 fps on slower machines.** The choice is saved as `sprite_scale` and is not passed with the authentic profile, which keeps the art untouched. The window's *what will run* summary lists it (for example `sprite scaling x2`).
 
 #### Start at
 
