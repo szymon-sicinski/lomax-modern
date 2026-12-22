@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import struct
 import sys
+import time
 import weakref
 from array import array
 from dataclasses import dataclass
@@ -45,6 +46,7 @@ from ..renderer import (
     head_palette565,
     new_framebuffer,
 )
+from ..upscale import epx2
 from .backdrop_geom import (
     DRIFT_16_16,
     _params,
@@ -460,8 +462,9 @@ def draw_placed_sprites(
                 (sp.pivot[0] - cam_x, sp.pivot[1] - cam_y),
             )  # fmt: skip
             if big:
-                # rotate THEN upscale: the nearest-neighbour rotation runs at logical
-                # resolution (bit-identical to 1x) and every pixel it writes becomes a k x k block.
+                # rotate THEN upscale, nearest blocks (UPS-2 measured upscale-then-rotate at
+                # 4-5x this cost: see docs/roadmap/55 "UPS-2 as built"): the rotation runs at
+                # logical resolution (bit-identical to 1x) and each pixel becomes a k x k block.
                 for at, word in target.items.items():
                     fb.set(at % vw, at // vw, word)
             continue
@@ -648,8 +651,17 @@ class _Bitmap:
             self.runs.append(runs)
         self.empty = not any(self.runs)
 
-    def scaled(self, k: int) -> _Bitmap:
-        """This bitmap ``k`` times bigger (``array('H')`` rows; ``_CLEAR`` -> 0, runs mark opacity)."""
+    def scaled(self, k: int, wrap_x: bool = False, wrap_y: bool = False) -> _Bitmap:
+        """This bitmap ``k`` times bigger (``array('H')`` rows; ``_CLEAR`` -> 0, runs mark opacity).
+
+        ``k == 2`` is EPX; on a wrapping axis the bitmap's far edge is the near edge's
+        neighbour, so a periodic layer equals the whole-map result with no seam.
+        """
+        if k == 2:
+            big = epx2(self.rows, self.width, self.height, _CLEAR, wrap_x=wrap_x, wrap_y=wrap_y)
+            out = _Bitmap(self.width * 2, self.height * 2, big)  # runs from the _CLEAR marks
+            out.rows = [array("H", [0 if w == _CLEAR else w for w in r]) for r in big]
+            return out
         out = _Bitmap.__new__(_Bitmap)
         out.width, out.height = self.width * k, self.height * k
         out.rows = _scale_bitmap([[0 if w == _CLEAR else w for w in r] for r in self.rows], k)
@@ -830,8 +842,18 @@ class BackdropCache:
         key = (i, k)
         out = self._scaled_bitmaps.get(key)
         if out is None:
-            out = self._scaled_bitmaps[key] = bm.scaled(k)
+            layer = self.layers[i]
+            if layer[0] == "tiles":
+                wrap = (True, True)
+            else:
+                wrap = (_periodic(layer[2], 0), _periodic(layer[2], 1))
+            out = self._scaled_bitmaps[key] = bm.scaled(k, *wrap)
         return out
+
+    def prepare_scaled(self, k: int) -> None:
+        """Build every layer's k-scaled bitmap now (rather than on the first frame)."""
+        for i, layer in enumerate(self.layers):
+            self._scaled(i, layer[-1], k)
 
     def draw(
         self, fb: Framebuffer, cam_x: int, cam_y: int, ticks: int, birds=None
@@ -909,6 +931,16 @@ def backdrop_cache(level: Level) -> BackdropCache:
     cache = _build_backdrop_cache(level)
     _CACHES[key] = (weakref.ref(level, lambda _r, k=key: _CACHES.pop(k, None)), cache)
     return cache
+
+
+def prepare_scaled_art(level: Level, k: int) -> None:
+    """Build the level's k-scaled backdrop art up front, with one stderr line (none at k == 1)."""
+    if k <= 1:
+        return
+    print(f"sprite scale {k}: preparing art ...", file=sys.stderr, flush=True)
+    t0 = time.perf_counter()
+    backdrop_cache(level).prepare_scaled(k)
+    print(f"sprite scale {k}: ... done in {time.perf_counter() - t0:.1f} s", file=sys.stderr, flush=True)
 
 
 def _build_backdrop_cache(level: Level) -> BackdropCache:

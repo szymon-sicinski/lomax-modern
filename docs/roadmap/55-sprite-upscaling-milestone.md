@@ -282,3 +282,40 @@ this session).
 **Could not verify:** a real window, a real screen, the maintainer's machine, numpy (not
 installable here), the cost of the ~10 direct-pixel sites at k×, the `array('H')`
 whole-pipeline numbers (only micro-benchmarks), the look of EPX in motion.
+
+## 12. UPS-2 as built
+
+EPX x2 per asset for `play --sprite-scale 2` (`src/lomax_modern/upscale.py`; written from the
+public EPX description, no third-party code).
+
+- **Word space.** `_scale_stamp` runs EPX over the stamp's already-resolved words (each layer
+  through its own palette slot and mirror/flip flag), so tiles, cells and sprites (everything
+  drawn with `blit_sprite`/`blit_tile`/`blit_cell`) all go through that one place and the existing `("scaled", k, id(stamp))`
+  cache. EPX commutes with an injective palette permutation; two indices that share a word
+  count as one colour. A transparent pixel stays transparent and no corner takes the
+  transparent value: no halo, no erosion, the silhouette is the replicated 1x mask.
+- **Backdrops: wrap as context.** `_Bitmap.scaled` runs EPX once per bitmap; tile layers wrap
+  both axes, sky layers wrap per axis as `_periodic` decides (others clamp), so a periodic
+  layer equals the cropped EPX of the whole wrapped map (tested against a 3 x 3 tiling).
+  The scaled bitmaps are built when the sub-level starts (one stderr line, `sprite scale 2:
+  preparing art ...` / `... done in N s`); nothing is printed at k = 1; no disk cache.
+- **Foreground tiles are not seam-aware.** Each foreground stamp is EPX'd on its own and
+  clamps at its own edge, so the neighbours of an edge pixel are not the next tile's pixels:
+  a seam between two foreground tiles can differ from the whole-map EPX result.
+- **Alpha art** (water, wheel icons): the opaque index grid is EPX'd (clear = transparent
+  index, cached for immutable `indices`), then blended per physical pixel as before.
+- **Rotated trees: fallback, not upgrade.** Upscale-then-rotate (EPX the index grid once,
+  `blit_rotated` at physical resolution about pivot x k) was built and measured on a synthetic
+  scene of two rotated sprites (ms per frame, this sandbox): 11 x 6: 0.34 vs 0.31 for the
+  old path; 40 x 70: 12.8 vs 8.3; 80 x 120: 35.4 vs 27.9 (1x: 0.10 / 2.6 / 8.4). That is
+  far above the 1.5 ms budget for anything but a tiny sprite, so rotated sprites keep
+  rotate-then-nearest-block (colours of the 1x frame only, blocky rotated edges). The real
+  trees' size was not read **[H]**.
+- **Nearest at k** (unchanged): fades (`remap`), dissolves, tinted overlays and rectangles
+  (`fill_rect`, `set`, `write_row`).
+- Direct art draws with `fb.set` loops: only the rotated-tree `_Collect` loop. **The HUD
+  is EPX'd at k = 2:** `Hud._blit` draws each layer as a stamp (`blit_sprite`, or
+  `blit_sprite_alpha` at `FADE_ALPHA` for the dim weapon icon; vertically mirrored layers
+  use a once-built, cached mirrored index tuple); the k = 1 span path is unchanged. **Art
+  that stays nearest:** the lorock text boxes (`lorock_text.py`) and the `lorock.py`
+  frames/panels, which are coloured run spans and rectangles rather than sprites.

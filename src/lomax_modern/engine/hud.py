@@ -377,6 +377,10 @@ class Hud:
         )
         self._spans: dict[tuple, tuple[_Span, ...]] = {}
         self._palette: Palette565 | None = None
+        #: k = 2 stamp path: per-key ``(indices, w, h, dx, dy)`` layers.
+        self._layers: dict[tuple, tuple[tuple, ...]] = {}
+        #: ``id(layer)`` -> ``(layer, rows-reversed indices)``; built once so stamps stay cached.
+        self._mirrored: dict[int, tuple[HudSprite, tuple[int, ...]]] = {}
 
     # -- rendering ---------------------------------------------------------
 
@@ -430,11 +434,45 @@ class Hud:
         self._spans[key] = out
         return out
 
+    def _compile_layers(self, clip, pose_index, stacked, flip, bonus):
+        """The layers :meth:`_compile` selects, as ``(indices, w, h, dx, dy)`` (mirrored rows)."""
+        key = (clip.key, pose_index, stacked, flip, bonus, self.bonus_level)
+        hit = self._layers.get(key)
+        if hit is not None:
+            return hit
+        if stacked:
+            chosen = [
+                (layer, i in flip)
+                for i, pose in enumerate(clip.poses)
+                if self.bonus_level or i not in bonus
+                for layer in pose
+            ]
+        else:
+            chosen = [
+                (layer, False) for layer in clip.poses[pose_index % len(clip.poses)]
+            ]
+        out = []
+        for layer, mirrored in chosen:
+            w, h = layer.width, layer.height
+            indices = layer.indices
+            if mirrored:
+                cached = self._mirrored.get(id(layer))
+                if cached is None:
+                    rows = [indices[r * w : (r + 1) * w] for r in range(h)]
+                    flipped = tuple(i for row in reversed(rows) for i in row)
+                    cached = self._mirrored[id(layer)] = (layer, flipped)
+                indices = cached[1]
+            out.append((indices, w, h, layer.dx, layer.dy))
+        result = tuple(out)
+        self._layers[key] = result
+        return result
+
     def draw(self, fb: Framebuffer, state: GameState, palette: Palette565) -> None:
         """Blit every part, last, in screen coordinates (camera-independent)."""
         if palette is not self._palette:
             self._palette = palette
             self._spans.clear()
+            self._layers.clear()
         vw = fb.width
         tick = state.tick_count
         for part in self.parts:
@@ -477,6 +515,19 @@ class Hud:
         bonus=frozenset(),
     ) -> None:
         ox, oy = origin
+        if getattr(fb, "scale", 1) == 2:  # EPX'd art: each layer as a stamp (UPS-2)
+            palette = self._palette
+            assert palette is not None
+            for indices, w, h, dx, dy in self._compile_layers(
+                clip, pose_index, stacked, flip, bonus
+            ):
+                if dim:
+                    fb.blit_sprite_alpha(
+                        indices, w, h, palette, ox + dx, oy + dy, FADE_ALPHA
+                    )
+                else:
+                    fb.blit_sprite(indices, w, h, palette, ox + dx, oy + dy)
+            return
         vw, vh = fb.width, fb.height
         for span in self._compile(clip, pose_index, dim, stacked, flip, bonus):
             y = oy + span.rel_y

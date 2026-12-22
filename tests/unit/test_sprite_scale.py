@@ -1,4 +1,4 @@
-"""The k x render path (UPS-1 step B): nearest replication at k = 2, synthetic fixtures only.
+"""The k x render path (UPS-1 step B; UPS-2 EPX art), synthetic fixtures only.
 
 Every expectation is built by a plain-Python replication (``replicate``), never by the code
 under test.
@@ -34,15 +34,37 @@ def replicate(pixels, width: int, height: int, k: int = 2) -> list[int]:
     return out
 
 
+def assert_edges_only(one, two, width: int, height: int) -> None:
+    """The UPS-2 contract for a 2x frame against its 1x frame (art is EPX'd, the rest nearest).
+
+    Shape is 2x; every word is one the 1x frame already has; and a pixel that
+    differs from the replicated 1x pixel takes the colour of a 4-neighbour of its source
+    pixel, i.e. EPX only moves colour across an edge.
+    """
+    assert len(two) == 4 * width * height
+    assert set(two) <= set(one)
+    rep = replicate(one, width, height)
+    pw = 2 * width
+    for at, (got, want) in enumerate(zip(two, rep, strict=True)):
+        if got == want:
+            continue
+        x, y = (at % pw) // 2, (at // pw) // 2
+        near = {
+            one[ny * width + nx]
+            for nx, ny in ((x, y - 1), (x + 1, y), (x - 1, y), (x, y + 1))
+            if 0 <= nx < width and 0 <= ny < height
+        }
+        assert got in near, f"pixel {at}: {got} is not from a neighbour of ({x}, {y})"
+
+
 # --- 1/2: known answer over every scene, and that the comparison can fail ---------------------
 
 
 @pytest.mark.parametrize("name", sorted(SCENES))
-def test_scene_at_2x_is_the_1x_scene_replicated(name: str) -> None:
+def test_scene_at_2x_changes_art_only_at_edges(name: str) -> None:
     one, two = SCENES[name](1), SCENES[name](2)
     assert (two.width, two.height) == (one.width, one.height)
-    assert len(two.pixels) == 4 * one.width * one.height
-    assert list(two.pixels) == replicate(one.pixels, one.width, one.height)
+    assert_edges_only(one.pixels, two.pixels, one.width, one.height)
 
 
 def test_the_scenes_include_widescreen_426() -> None:
@@ -225,7 +247,7 @@ def test_play_at_2x_opens_a_double_size_source(tmp_path, monkeypatch, capsys) ->
     assert {(f.width, f.height) for f in win.presented} == {(640, 480)}
     assert all(f.scale == 2 for f in win.presented)
     out = capsys.readouterr().out
-    assert out.count("sprite scale: 2 (nearest)") == 1
+    assert out.count("sprite scale: 2 (EPX)") == 1
     assert "source 640x480" in out
 
 
@@ -330,13 +352,13 @@ def test_scanlines_follow_the_existing_window_rule(tmp_path, monkeypatch) -> Non
 # --- 5: the real loop (HUD, fades, ...) -------------------------------------------------------
 
 
-def test_play_frames_at_2x_equal_replicated_1x_frames(tmp_path, monkeypatch) -> None:
+def test_play_frames_at_2x_follow_the_1x_frames(tmp_path, monkeypatch) -> None:
     _, one = _play(tmp_path / "a", monkeypatch)
     _, two = _play(tmp_path / "b", monkeypatch, "--sprite-scale", "2")
     f1, f2 = one[-1].presented, two[-1].presented
     assert len(f1) == len(f2) == 120
-    for i, (a, b) in enumerate(zip(f1, f2, strict=True)):
-        assert list(b.pixels) == replicate(a.pixels, a.width, a.height), f"frame {i}"
+    for a, b in zip(f1, f2, strict=True):
+        assert_edges_only(a.pixels, b.pixels, a.width, a.height)
 
 
 # --- 6: run_slice and the end dialog ----------------------------------------------------------
@@ -350,7 +372,7 @@ def test_run_slice_at_2x_final_frame(tmp_path) -> None:
     )
     assert (two.width, two.height, two.scale) == (one.width * 2, one.height * 2, 2)
     assert one.scale == 1 and isinstance(one.pixels, list)
-    assert list(two.pixels) == replicate(one.pixels, one.width, one.height)
+    assert_edges_only(one.pixels, two.pixels, one.width, one.height)
     assert len(two.to_bytes()) == len(one.to_bytes()) * 4
 
 
@@ -362,3 +384,33 @@ def test_end_dialog_does_not_crash_on_a_2x_frame(tmp_path) -> None:
     out = draw_end_dialog(frame)
     assert (out.width, out.height) == (frame.width, frame.height)
     assert len(out.pixels) == frame.width * frame.height
+
+
+# --- UPS-2: the art really is smoothed, and the load-time line ---------------------------------
+
+
+def test_two_colour_staircase_is_smoothed_inside_an_unchanged_silhouette() -> None:
+    w = h = 8
+    # a two-colour staircase; the right column and the bottom row are transparent
+    idx = tuple(
+        0 if x == w - 1 or y == h - 1 else (1 if x >= y else 2)
+        for y in range(h)
+        for x in range(w)
+    )
+    pal = scale_scenes.pal(0)
+    one, two = Framebuffer(w, h, 9), new_framebuffer(w, h, 9, 2)
+    one.blit_sprite(idx, w, h, pal, 0, 0)
+    two.blit_sprite(idx, w, h, pal, 0, 0)
+    assert list(two.pixels) != replicate(one.pixels, w, h)  # not plain replication
+    assert_edges_only(one.pixels, two.pixels, w, h)
+    opaque = lambda fb: sum(1 for v in fb.pixels if v != 9)
+    assert opaque(two) == 4 * opaque(one)  # the silhouette is the replicated mask
+
+
+def test_load_time_line_only_at_2x(tmp_path, capsys) -> None:
+    path = _world(tmp_path, "A.WLD", 98)
+    run_slice(tmp_path, world_path=path, max_ticks=1, entry=False)
+    assert "sprite scale" not in capsys.readouterr().err
+    run_slice(tmp_path, world_path=path, max_ticks=1, entry=False, sprite_scale=2)
+    err = capsys.readouterr().err
+    assert "sprite scale 2: preparing art" in err and "done in" in err

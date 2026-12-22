@@ -100,6 +100,7 @@ from .art import (
     TileRecord,
 )
 from .scaler import Image, Mode
+from .upscale import epx2, epx2_flat
 
 #: Index into a palette slot that is the transparent key (never painted).
 TRANSPARENT_INDEX = 0
@@ -693,9 +694,13 @@ class Framebuffer:
 def _scale_stamp(stamp: Stamp, k: int) -> Stamp:
     """``stamp`` made ``k`` times bigger: runs become PHYSICAL ``array('H')`` runs.
 
-    Plain replication for now; this is the one place that grows a stamp, so a smoother
-    scaler replaces only this body.  All ``k`` physical rows of each logical row are present.
+    This is the one place that grows a stamp.  ``k == 2`` smooths it with EPX in WORD space
+    (the words are already resolved through the layer's own palette slot and flip, and EPX
+    commutes with an injective palette permutation); other ``k`` replicate.  Every physical
+    row of each logical row is present.
     """
+    if k == 2:
+        return _epx_stamp(stamp)
     runs = []
     for dy, dx, end, words in stamp.runs:
         wide = array("H", bytes(2 * k * len(words)))
@@ -704,6 +709,27 @@ def _scale_stamp(stamp: Stamp, k: int) -> Stamp:
         for j in range(k):
             runs.append((dy * k + j, dx * k, end * k, wide))
     return Stamp(stamp.width * k, stamp.height * k, tuple(runs))
+
+
+def _epx_stamp(stamp: Stamp) -> Stamp:
+    w, h = stamp.width, stamp.height
+    grid: list[list] = [[None] * w for _ in range(h)]
+    for dy, dx, end, words in stamp.runs:
+        grid[dy][dx:end] = words
+    big = epx2(grid, w, h, None)
+    runs = []
+    for y, row in enumerate(big):
+        start = -1
+        for x, word in enumerate(row):
+            if word is None:
+                if start >= 0:
+                    runs.append((y, start, x, array("H", row[start:x])))
+                    start = -1
+            elif start < 0:
+                start = x
+        if start >= 0:
+            runs.append((y, start, len(row), array("H", row[start:])))
+    return Stamp(2 * w, 2 * h, tuple(runs))
 
 
 def _scale_bitmap(rows: Sequence[Sequence[int]], k: int) -> list[array]:
@@ -837,7 +863,18 @@ class ScaledFramebuffer(Framebuffer):
     ) -> None:
         """As the base method: the opaque sprite is scaled first, then blended per PHYSICAL pixel."""
         k, pw, ph = self.scale, self.pw, self.ph
-        big, bw, bh = _scale_indices(indices, width, height, k)
+        if k == 2:
+            if type(indices) in _IMMUTABLE:
+                key = ("alpha-art", id(indices), width, height, transparent_index)
+                big, bw, bh = STAMPS.get(
+                    key,
+                    (indices,),
+                    lambda: epx2_flat(indices, width, height, transparent_index),
+                )
+            else:
+                big, bw, bh = epx2_flat(indices, width, height, transparent_index)
+        else:
+            big, bw, bh = _scale_indices(indices, width, height, k)
         px0, py0 = x0 * k, y0 * k
         pixels = self.pixels
         memo: dict[tuple[int, int], int] = {}

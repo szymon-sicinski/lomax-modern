@@ -46,7 +46,7 @@ from .lorock import lorocks_report
 from .megaplatform import megas_report
 from .moneybag import coin_trail_report, coins_line, moneybags_report
 from .pot_hop import pots_report
-from .render import Frame, backdrop_report, render_tiles
+from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
 from .seesaw import seesaw_report
@@ -643,6 +643,7 @@ def run_slice(
         raise FileNotFoundError(f"no world file at {resolved}")
 
     level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
+    prepare_scaled_art(level, sprite_scale)  # one stderr line at k > 1; nothing at k == 1
     if music is not None:
         music.build(level)
     if walk_in is None:
