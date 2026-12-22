@@ -34,7 +34,10 @@ level. Companion documents: [`00-research-plan.md`](00-research-plan.md),
 > uses, card chain S0-01 … S0-20, pacing). **Status 2026-12-21 (S0-14):** the chain is
 > built and merged; scripted verification is done and the milestone waits for the
 > maintainer's hand-play ([`53` §13](53-section-0-milestone.md#13-verification-s0-14),
-> [`../section-0-playtest.md`](../section-0-playtest.md)); nothing is released. The first-level plan is
+> [`../section-0-playtest.md`](../section-0-playtest.md)); nothing is released.
+> **Next milestone (planned 2026-12-22):** model every level from **1.0 to 5.1** (the `MEDIEVAL` and
+> `VILLAGE` worlds; there is no 0.3; the level-selection map is skipped), 33 serial cards:
+> [`56-levels-0.3-to-5.1-milestone.md`](56-levels-0.3-to-5.1-milestone.md). The first-level plan is
 > [`47-first-level-plan.md`](47-first-level-plan.md) (done, shipped as 0.5.0);
 > the whole-world estimate is [`50-first-world-estimate.md`](50-first-world-estimate.md).
 
