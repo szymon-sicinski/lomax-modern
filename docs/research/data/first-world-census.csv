@@ -51,41 +51,41 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 0.2,MEDIEVAL,0,2,2,11 12 13,5152,704,105,64,41,0,Ufos,1,ufos,0x427300,832,3,tested,FL24 section 2.19.d; engine.critters
 0.2,MEDIEVAL,0,2,2,11 12 13,5152,704,105,64,41,0,Vissekop,5,vissekop,0x428760,848,3,tested,"S0-11 section 2.41.i; engine.vissekop (wake phase, draw depth, wall-probe argument, child rands [H])"
 0.2,MEDIEVAL,0,2,2,11 12 13,5152,704,105,64,41,0,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Blowfish,1,other,0x425fb0,464,0,not,"unmapped name: no section in file-formats.md, no engine code"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Boot,5,other,0x432180,720,0,not,"unmapped name: no section in file-formats.md, no engine code"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Generator,3,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Henchlemming,4,enemy,0x42dd70,624,5,tested,"FL14/FL15 section 2.13; engine.enemies, hits"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Kippfelsen,9,kippfelsen,0x431470,896,0,tested,"LV-04 section 2.54.c-d; engine.kippfelsen, platforms (rotation pivot and sign, wake phase, SPL3 first update and wrap [H])"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Loose tree,2,other,0x429520,512,0,not,"unmapped name: no section in file-formats.md, no engine code"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Pots,2,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Revive,2,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Seesaw tree,2,seesaw_tree,0x4290d0,464,0,tested,"S0-08 section 2.40.f; engine.platforms, seesaw (rotation pivot and sign [H])"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Thief,1,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Tonnetje,3,other,0x426a10,1616,1,not,"unmapped name: no section in file-formats.md, no engine code"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Tumble,2,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a); wake phase, random stream [H]"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Turm,3,turm,0x432620,816,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a)"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,22,9,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Blowfish,1,other,0x425fb0,464,0,not,"unmapped name: no section in file-formats.md, no engine code"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Foreground,1,other,fallback 0x434060,,0,not,"section 2.42 (S0-12): spec only, no engine code"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Generator,4,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Henchlemming,7,enemy,0x42dd70,624,5,tested,"FL14/FL15 section 2.13; engine.enemies, hits"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Kippfelsen,2,kippfelsen,0x431470,896,0,tested,"LV-04 section 2.54.c-d; engine.kippfelsen, platforms (rotation pivot and sign, wake phase, SPL3 first update and wrap [H])"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Lorock,1,npc,0x4339b0,1312,6,tested,FL23 section 2.18; engine.lorock
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Pots,2,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Revive,1,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Rope,2,rope,0x429f60,2080,3,tested,FL17 section 2.15.a-e; engine.rope
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Seesaw tree,2,seesaw_tree,0x4290d0,464,0,tested,"S0-08 section 2.40.f; engine.platforms, seesaw (rotation pivot and sign [H])"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Swing,3,other,0x425780,2096,0,not,"unmapped name: no section in file-formats.md, no engine code"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Thief,1,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Tonnetje,2,other,0x426a10,1616,1,not,"unmapped name: no section in file-formats.md, no engine code"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Tumble,1,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a); wake phase, random stream [H]"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,12,6,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Blowfish,1,other,0x425fb0,464,0,tested,"LV-06 section 2.55; engine.blowfish (idle-offset random state, scale pivot, facing [H])"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Boot,5,other,0x432180,720,0,tested,"LV-06 section 2.55; engine.boot (rotation sign and pivot, wake phase, cork/droplet rands [H])"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Generator,3,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Henchlemming,4,enemy,0x42dd70,624,5,tested,"FL14/FL15 section 2.13; engine.enemies, hits"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Kippfelsen,9,kippfelsen,0x431470,896,0,tested,"LV-04 section 2.54.c-d; engine.kippfelsen, platforms (rotation pivot and sign, wake phase, SPL3 first update and wrap [H])"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Loose tree,2,other,0x429520,512,0,not,"unmapped name: no section in file-formats.md, no engine code"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Pots,2,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Revive,2,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Seesaw tree,2,seesaw_tree,0x4290d0,464,0,tested,"S0-08 section 2.40.f; engine.platforms, seesaw (rotation pivot and sign [H])"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Thief,1,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Tonnetje,3,other,0x426a10,1616,1,not,"unmapped name: no section in file-formats.md, no engine code"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Tumble,2,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a); wake phase, random stream [H]"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Turm,3,turm,0x432620,816,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a)"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,28,3,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Blowfish,1,other,0x425fb0,464,0,tested,"LV-06 section 2.55; engine.blowfish (idle-offset random state, scale pivot, facing [H])"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Foreground,1,other,fallback 0x434060,,0,not,"section 2.42 (S0-12): spec only, no engine code"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Generator,4,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Henchlemming,7,enemy,0x42dd70,624,5,tested,"FL14/FL15 section 2.13; engine.enemies, hits"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Kippfelsen,2,kippfelsen,0x431470,896,0,tested,"LV-04 section 2.54.c-d; engine.kippfelsen, platforms (rotation pivot and sign, wake phase, SPL3 first update and wrap [H])"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Lorock,1,npc,0x4339b0,1312,6,tested,FL23 section 2.18; engine.lorock
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Pots,2,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Revive,1,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Rope,2,rope,0x429f60,2080,3,tested,FL17 section 2.15.a-e; engine.rope
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Seesaw tree,2,seesaw_tree,0x4290d0,464,0,tested,"S0-08 section 2.40.f; engine.platforms, seesaw (rotation pivot and sign [H])"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Swing,3,other,0x425780,2096,0,not,"unmapped name: no section in file-formats.md, no engine code"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Thief,1,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Tonnetje,2,other,0x426a10,1616,1,not,"unmapped name: no section in file-formats.md, no engine code"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Tumble,1,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a); wake phase, random stream [H]"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,13,5,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
 1.2,MEDIEVAL,1,2,5,14 15 16,3728,800,108,55,15,38,Beestjes,46,critter,0x4270a0,608,3,tested,FL24 section 2.19; engine.critters
 1.2,MEDIEVAL,1,2,5,14 15 16,3728,800,108,55,15,38,Finish,1,finish,0x42a7b0,3776,1,tested,"S0-10 section 2.38.e; engine.finish (sparkles, bonus look, BONUS not modelled)"
 1.2,MEDIEVAL,1,2,5,14 15 16,3728,800,108,55,15,38,Flower,16,other,0x424f30,2128,0,not,"unmapped name: no section in file-formats.md, no engine code"
@@ -152,23 +152,23 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 3.1,MEDIEVAL,3,1,7,11 12 13,800,1360,112,29,25,58,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
 3.1,MEDIEVAL,3,1,7,11 12 13,800,1360,112,29,25,58,Tonnetje,1,other,0x426a10,1616,1,not,"unmapped name: no section in file-formats.md, no engine code"
 3.1,MEDIEVAL,3,1,7,11 12 13,800,1360,112,29,25,58,Ufos,1,ufos,0x427300,832,3,tested,FL24 section 2.19.d; engine.critters
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Barrel,9,other,0x42dfe0,464,1,not,"unmapped name: no section in file-formats.md, no engine code"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Beestjes,46,critter,0x4270a0,608,3,tested,FL24 section 2.19; engine.critters
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Blowfish,1,other,0x425fb0,464,0,not,"unmapped name: no section in file-formats.md, no engine code"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Bubble,4,other,0x421ca0,1312,0,not,"unmapped name: no section in file-formats.md, no engine code"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Finish,1,finish,0x42a7b0,3776,1,tested,"S0-10 section 2.38.e; engine.finish (sparkles, bonus look, BONUS not modelled)"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Foreground,1,other,fallback 0x434060,,0,not,"section 2.42 (S0-12): spec only, no engine code"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Generator,7,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Magic box,8,other,0x4221c0,1408,0,not,"unmapped name: no section in file-formats.md, no engine code"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Moneybag,2,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Pots,6,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Revive,1,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Spikes,4,other,0x427060,64,0,not,"unmapped name: no section in file-formats.md, no engine code"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Ufos,1,ufos,0x427300,832,3,tested,FL24 section 2.19.d; engine.critters
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Vissekop,2,vissekop,0x428760,848,3,tested,"S0-11 section 2.41.i; engine.vissekop (wake phase, draw depth, wall-probe argument, child rands [H])"
-3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,18,29,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Barrel,9,other,0x42dfe0,464,1,not,"unmapped name: no section in file-formats.md, no engine code"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Beestjes,46,critter,0x4270a0,608,3,tested,FL24 section 2.19; engine.critters
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Blowfish,1,other,0x425fb0,464,0,tested,"LV-06 section 2.55; engine.blowfish (idle-offset random state, scale pivot, facing [H])"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Bubble,4,other,0x421ca0,1312,0,not,"unmapped name: no section in file-formats.md, no engine code"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Finish,1,finish,0x42a7b0,3776,1,tested,"S0-10 section 2.38.e; engine.finish (sparkles, bonus look, BONUS not modelled)"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Foreground,1,other,fallback 0x434060,,0,not,"section 2.42 (S0-12): spec only, no engine code"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Generator,7,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Magic box,8,other,0x4221c0,1408,0,not,"unmapped name: no section in file-formats.md, no engine code"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Moneybag,2,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Pots,6,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Revive,1,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Spikes,4,other,0x427060,64,0,not,"unmapped name: no section in file-formats.md, no engine code"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Ufos,1,ufos,0x427300,832,3,tested,FL24 section 2.19.d; engine.critters
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Vissekop,2,vissekop,0x428760,848,3,tested,"S0-11 section 2.41.i; engine.vissekop (wake phase, draw depth, wall-probe argument, child rands [H])"
+3.2,MEDIEVAL,3,2,8,14 15 16,3840,640,96,49,19,28,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
 4.0,VILLAGE,4,0,11,12 13 14,1200,2928,74,20,19,35,Ballon,1,other,0x429720,880,0,not,"section 2.42 (S0-12): spec only, no engine code"
 4.0,VILLAGE,4,0,11,12 13 14,1200,2928,74,20,19,35,Beestjes,10,critter,0x4270a0,608,3,tested,FL24 section 2.19; engine.critters
 4.0,VILLAGE,4,0,11,12 13 14,1200,2928,74,20,19,35,Bridge,12,other,0x432c20,1712,0,not,"unmapped name: no section in file-formats.md, no engine code"
