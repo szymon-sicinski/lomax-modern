@@ -29,13 +29,22 @@ horizontal / ``0x4000`` vertical) is ``[V]`` (Q33, ``docs/file-formats.md`` §2.
 from __future__ import annotations
 
 import struct
+import sys
 import weakref
+from array import array
 from dataclasses import dataclass
 
 from .. import anim_clip
 from ..anim_nmy import placement_role
 from ..art import DEFAULT_PALETTE_SLOT, PALETTE_SLOT_COUNT, SPRITE_PALETTE_SLOT
-from ..renderer import Framebuffer, cached_head_palette565, derived, head_palette565
+from ..renderer import (
+    Framebuffer,
+    _scale_bitmap,
+    cached_head_palette565,
+    derived,
+    head_palette565,
+    new_framebuffer,
+)
 from .backdrop_geom import (
     DRIFT_16_16,
     _params,
@@ -174,6 +183,8 @@ class Frame:
     width: int
     height: int
     pixels: list[int]
+    #: Sprite scale k: ``width`` / ``height`` / ``pixels`` are PHYSICAL (logical size * k).
+    scale: int = 1
 
     def __init__(self, width: int, height: int, fill: int = COLOUR_SKY) -> None:
         self.width = width
@@ -194,6 +205,12 @@ class Frame:
 
     def to_bytes(self) -> bytes:
         """The buffer as little-endian ``u16`` words (a real 16-bit surface)."""
+        if isinstance(self.pixels, array):
+            if sys.byteorder == "big":
+                swapped = array("H", self.pixels)
+                swapped.byteswap()
+                return swapped.tobytes()
+            return self.pixels.tobytes()
         return struct.pack("<" + "H" * len(self.pixels), *self.pixels)
 
 
@@ -425,6 +442,7 @@ def draw_placed_sprites(
     if not sprites:
         return
     vw, vh = fb.width, fb.height
+    big = fb.scale > 1
     pix = fb.pixels
     by_slot: dict = {}
     for sp in sprites:
@@ -436,14 +454,24 @@ def draw_placed_sprites(
             if words is None:
                 pal = palette if slot is None else palettes(slot)
                 words = by_slot[slot] = [pal.word(i) for i in range(256)]
+            target = _Collect() if big else pix
             blit_rotated(
-                pix, vw, vh, words, sp.indices, sp.width, sp.height, sx, sy, sp.rot,
+                target, vw, vh, words, sp.indices, sp.width, sp.height, sx, sy, sp.rot,
                 (sp.pivot[0] - cam_x, sp.pivot[1] - cam_y),
-            )
+            )  # fmt: skip
+            if big:
+                # rotate THEN upscale: the nearest-neighbour rotation runs at logical
+                # resolution (bit-identical to 1x) and every pixel it writes becomes a k x k block.
+                for at, word in target.items.items():
+                    fb.set(at % vw, at // vw, word)
             continue
         if sx >= vw or sy >= vh or sx + sp.width <= 0 or sy + sp.height <= 0:
             continue
         slot = sp.palette_slot if palettes is not None else None
+        if big:
+            pal = palette if slot is None else palettes(slot)
+            fb.blit_sprite(sp.indices, sp.width, sp.height, pal, sx, sy)
+            continue
         words = by_slot.get(slot)
         if words is None:
             pal = palette if slot is None else palettes(slot)
@@ -457,6 +485,16 @@ def draw_placed_sprites(
                 index = sp.indices[src + x]
                 if index:
                     pix[dst + x] = words[index]
+
+
+class _Collect:
+    """Stands in for the pixel list of ``blit_rotated``: records ``index -> word`` writes."""
+
+    def __init__(self) -> None:
+        self.items: dict[int, int] = {}
+
+    def __setitem__(self, at: int, word: int) -> None:
+        self.items[at] = word
 
 
 def draw_enemies(
@@ -610,9 +648,18 @@ class _Bitmap:
             self.runs.append(runs)
         self.empty = not any(self.runs)
 
+    def scaled(self, k: int) -> _Bitmap:
+        """This bitmap ``k`` times bigger (``array('H')`` rows; ``_CLEAR`` -> 0, runs mark opacity)."""
+        out = _Bitmap.__new__(_Bitmap)
+        out.width, out.height = self.width * k, self.height * k
+        out.rows = _scale_bitmap([[0 if w == _CLEAR else w for w in r] for r in self.rows], k)
+        out.runs = [[(a * k, b * k) for a, b in runs] for runs in self.runs for _ in range(k)]
+        out.empty = self.empty
+        return out
+
 
 def _composite(
-    pix: list[int],
+    pix,
     vw: int,
     vh: int,
     bm: _Bitmap,
@@ -762,6 +809,7 @@ class BackdropCache:
 
         #: ``("tiles", plane, bitmap)`` / ``("sky", plane, sprite, bitmap)``
         self.layers: list[tuple] = []
+        self._scaled_bitmaps: dict[tuple[int, int], _Bitmap] = {}
         # §2.11.a: the plane with the lowest depth is drawn first, i.e. the
         # reverse of the ``backdrop`` tuple; a plane's Parallax follows its tiles.
         for plane in reversed(level.backdrops):
@@ -777,6 +825,14 @@ class BackdropCache:
                 if not sky.empty:
                     self.layers.append(("sky", plane, sprite, sky))
 
+    def _scaled(self, i: int, bm: _Bitmap, k: int) -> _Bitmap:
+        """The k-scaled copy of layer ``i``'s bitmap, built once per cache."""
+        key = (i, k)
+        out = self._scaled_bitmaps.get(key)
+        if out is None:
+            out = self._scaled_bitmaps[key] = bm.scaled(k)
+        return out
+
     def draw(
         self, fb: Framebuffer, cam_x: int, cam_y: int, ticks: int, birds=None
     ) -> None:
@@ -786,17 +842,23 @@ class BackdropCache:
         the last layer of each plane, i.e. a plane's birds sit just above its tiles and sky
         (plane 12: depth 35, §2.19.e).  A plane with no drawn layer gets no birds.
         """
-        pix, vw, vh = fb.pixels, fb.width, fb.height
+        k = fb.scale
+        pix, vw, vh = fb.pixels, fb.width * k, fb.height * k
         layers = self.layers
         for i, layer in enumerate(layers):
             plane = layer[1]
             px, py = backdrop_plane_origin(plane, cam_x, cam_y, ticks)
+            bm = layer[-1]
+            if k > 1:
+                bm = self._scaled(i, bm, k)
             if layer[0] == "tiles":
-                _composite(pix, vw, vh, layer[2], px, py, True, True)
+                _composite(pix, vw, vh, bm, px * k, py * k, True, True)
             else:
-                sprite, bm = layer[2], layer[3]
+                sprite = layer[2]
                 ox, oy = _sky_offsets(sprite, px, py, ticks)
-                _composite(pix, vw, vh, bm, ox, oy, _periodic(sprite, 0), _periodic(sprite, 1))
+                _composite(
+                    pix, vw, vh, bm, ox * k, oy * k, _periodic(sprite, 0), _periodic(sprite, 1)
+                )
             if birds is not None and (
                 i + 1 == len(layers) or layers[i + 1][1].plane != plane.plane
             ):
@@ -913,6 +975,7 @@ def render_tiles(
     *,
     viewport: tuple[int, int] | None = None,
     text_box: str = "original",
+    sprite_scale: int = 1,
 ) -> Frame:
     """Compose the visible tile art: MAP -> TTAB -> CELL -> HEAD palette.
 
@@ -952,7 +1015,7 @@ def render_tiles(
     # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
     palettes = slot_palettes(section.head, sprite_palette)
 
-    fb = Framebuffer(vw, vh, fill=COLOUR_SKY)
+    fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale)
     if level.backdrops:
         # Backdrop planes (and their sky) go under the playfield, back to front.
         birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
@@ -1164,6 +1227,10 @@ def render_tiles(
     apply_exit_fade(fb, state)  # [H] S0-02: the dissolve out of an Exit (§2.38.b)
     apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
 
-    frame = Frame(vw, vh)
+    if sprite_scale > 1:  # the frame is PHYSICAL (logical size * k)
+        frame = Frame(1, 1)
+        frame.width, frame.height, frame.scale = vw * sprite_scale, vh * sprite_scale, sprite_scale
+    else:
+        frame = Frame(vw, vh)
     frame.pixels = fb.pixels
     return frame

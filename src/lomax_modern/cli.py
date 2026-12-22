@@ -1422,6 +1422,18 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and getattr(args, "scanlines", False):
         print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
         return 2
+    sprite_choice = getattr(args, "sprite_scale", "none")
+    if sprite_choice == "4":
+        print(
+            "error: --sprite-scale 4 is not available yet (planned for a later step); "
+            "use none or 2",
+            file=sys.stderr,
+        )
+        return 2
+    if args.modern is False and sprite_choice != "none":
+        print("error: --authentic cannot be combined with --sprite-scale", file=sys.stderr)
+        return 2
+    sprite_scale = 1 if sprite_choice == "none" else int(sprite_choice)
     widescreen = getattr(args, "widescreen", None)
     if args.modern is False and widescreen is not None:
         print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
@@ -1502,9 +1514,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
     modern = True if args.modern is None else args.modern
     settings = PresentSettings().with_profile(modern)
     view_w = widescreen if widescreen is not None else VIEWPORT_WIDTH
-    source_size = (view_w, VIEWPORT_HEIGHT)
+    source_size = (view_w * sprite_scale, VIEWPORT_HEIGHT * sprite_scale)
     surface_size = settings.surface
 
+    if sprite_scale > 1:
+        print(f"sprite scale: {sprite_scale} (nearest)")
     print(controls_hint(args.keys))
     keymap = keymap_for(args.keys)
     # The per-tick poll result and live state reference, shared between the
@@ -1593,8 +1607,13 @@ def _cmd_play(args: argparse.Namespace) -> int:
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
             state = state_cell[0]
             if state is not None:
+                frame_k = getattr(frame, "scale", 1)  # the camera works in LOGICAL pixels
                 cam_x, cam_y = camera(
-                    state.level, state.player, frame.width, frame.height, state.camera
+                    state.level,
+                    state.player,
+                    frame.width // frame_k,
+                    frame.height // frame_k,
+                    state.camera,
                 )
                 tiles = (
                     state.level.plane.width_cells
@@ -1678,6 +1697,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             view_w=view_w,
             debug=qa,
             cursor=cursor,
+            sprite_scale=sprite_scale,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -2425,6 +2445,17 @@ def build_parser() -> argparse.ArgumentParser:
             "window scaling filter: nearest (default) or sharp (sharp-bilinear: smooths "
             "non-integer window fits and keeps the dither; not with --authentic). "
             "epx-aa stays present-only"
+        ),
+    )
+    p_play.add_argument(
+        "--sprite-scale",
+        choices=("none", "2", "4"),
+        default="none",
+        metavar="{none,2}",
+        help=(
+            "compose the frame at twice the resolution (plain replication for now; "
+            "smoothing follows); only none and 2 exist yet, 4 is refused; "
+            "not with --authentic (default: none)"
         ),
     )
     p_play.add_argument(

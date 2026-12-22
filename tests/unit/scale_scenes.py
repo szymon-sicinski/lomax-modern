@@ -331,6 +331,39 @@ def sprite_mirrored(scale: int) -> SceneResult:
     return result(fb, w)
 
 
+def placed_rotated(scale: int) -> SceneResult:
+    """An asymmetric 11 x 6 sprite placed rotated (rot in 1/1024 turn) about its pivot."""
+    w = WIDE
+    fb = make_fb(w, HEIGHT, 0x2945, scale)
+    stripes(fb, w, HEIGHT)
+    sw, sh = 11, 6
+    indices = bitmap(sw, sh, 3)
+
+    def put(x: int, y: int, rot: int, slot: int, pivot: tuple[int, int]):
+        return SimpleNamespace(
+            x=x,
+            y=y,
+            width=sw,
+            height=sh,
+            indices=indices,
+            palette_slot=slot,
+            rot=rot,
+            pivot=pivot,
+            entry=SimpleNamespace(name="Tree"),
+        )
+
+    placed = [
+        put(40, 40, 0, 0, (45, 43)),
+        put(100, 40, 100, 1, (105, 43)),
+        put(160, 100, 256, 2, (165, 103)),
+        put(220, 100, 700, 3, (222, 105)),
+        put(w - 5, 160, 100, 1, (w, 163)),  # cut by the right edge
+        put(300, 60, 256, 0, (300, 60)),  # pivot at the sprite's own corner
+    ]
+    draw_placed_sprites(fb, placed, pal(0), 0, 0, palettes=palettes)
+    return result(fb, w)
+
+
 # --- 4: the hero pose with several layers, each its own palette slot ----------------------
 
 #: body slot 0 (7x9), helmet slot 6 (5x3), two slot-0 extras with slots 3 (3x5) and 8 (2x6).
@@ -613,6 +646,7 @@ SCENES: dict[str, Callable[[int], SceneResult]] = {
     "backdrop_wrap_a": backdrop_wrap_a,
     "backdrop_wrap_b": backdrop_wrap_b,
     "sprite_mirrored": sprite_mirrored,
+    "placed_rotated": placed_rotated,
     "pose_layers_own_palette": pose_layers_own_palette,
     "pose_layers_facing_right": pose_layers_facing_right,
     "alpha_sprite": alpha_sprite,

@@ -435,7 +435,7 @@ class Hud:
         if palette is not self._palette:
             self._palette = palette
             self._spans.clear()
-        pix, vw, vh = fb.pixels, fb.width, fb.height
+        vw = fb.width
         tick = state.tick_count
         for part in self.parts:
             if part.when is not None and not part.when(state):
@@ -451,13 +451,11 @@ class Hud:
                 tens, units = digits(part.source(state))
                 if tens is not None and part.tens_origin is not None:
                     tens_origin = (part.tens_origin[0] + off, part.tens_origin[1])
-                    self._blit(pix, vw, vh, clip, tens, tens_origin, False, False)
-                self._blit(pix, vw, vh, clip, units, origin, False, False)
+                    self._blit(fb, clip, tens, tens_origin, False, False)
+                self._blit(fb, clip, units, origin, False, False)
             else:
                 self._blit(
-                    pix,
-                    vw,
-                    vh,
+                    fb,
                     clip,
                     part.pose_of(state) if part.pose_of is not None else part.pose(tick),
                     origin,
@@ -469,9 +467,7 @@ class Hud:
 
     def _blit(
         self,
-        pix,
-        vw,
-        vh,
+        fb,
         clip,
         pose_index,
         origin,
@@ -481,6 +477,7 @@ class Hud:
         bonus=frozenset(),
     ) -> None:
         ox, oy = origin
+        vw, vh = fb.width, fb.height
         for span in self._compile(clip, pose_index, dim, stacked, flip, bonus):
             y = oy + span.rel_y
             if not 0 <= y < vh:
@@ -493,14 +490,11 @@ class Hud:
             if x + len(words) > vw:
                 words = words[: vw - x]
             if words:
-                base = y * vw + x
                 if span.blend:
-                    pix[base : base + len(words)] = [
-                        mix565(w, under, FADE_ALPHA)
-                        for w, under in zip(words, pix[base : base + len(words)])
-                    ]
+                    under = fb.row_words(y, x, len(words))
+                    fb.write_row(y, x, [mix565(w, u, FADE_ALPHA) for w, u in zip(words, under)])
                 else:
-                    pix[base : base + len(words)] = words
+                    fb.write_row(y, x, words)
 
     # -- reporting ---------------------------------------------------------
 

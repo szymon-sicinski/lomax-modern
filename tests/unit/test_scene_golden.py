@@ -25,6 +25,7 @@ GOLDEN = {
     "backdrop_wrap_a": "eb884235e940bf9a3f580924b72464fdd0e95d6a0396242062296eaeb104bac1",
     "backdrop_wrap_b": "46e93937192504ebfdd13086e174361026b62400fce6ca5d30a4e4ae5b6f655d",
     "sprite_mirrored": "12f5dab937b88f4269eee4f04cd99cb07bca1486b3fb75bc618b9a69212116cc",
+    "placed_rotated": "50cc5df2c5ca36a4af519aaa3de1169ac91526eb6f2e50cc7ad4d8ab99cc63c4",
     "pose_layers_own_palette": "24bf91f6ef14d0ba21419764e41b6879d2fabc88633005ea19bc8c158808f8a2",
     "pose_layers_facing_right": "687ad734867294fed325b9fde25402b6aa49bdbb5f04b89e77a577e88f5bd181",
     "alpha_sprite": "a077bbf5b0bbf77238590a7d17d8e7d08129ef0336a172f8ec1dd74e4e8736af",

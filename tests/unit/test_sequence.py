@@ -36,6 +36,7 @@ from lomax_modern.engine.sound import (
 )
 from lomax_modern.engine.state import new_game_state as fresh_state
 from lomax_modern.exe_tables import SectionEntry, SectionTable
+from lomax_modern.renderer import Framebuffer
 from tests.fixtures.synth import (
     anim_frames_payload,
     build_container,
@@ -164,7 +165,7 @@ def test_no_jingle_during_the_exit_run(tmp_path: Path) -> None:
 
 
 def test_exit_fade_draw_is_a_pure_function_of_the_evaluated_counter() -> None:
-    fb = SimpleNamespace(pixels=[0xFFFF] * 4)
+    fb = Framebuffer(2, 2, 0xFFFF)
     apply_exit_fade(fb, SimpleNamespace(fade_eval=0))
     assert fb.pixels == [0xFFFF] * 4
     apply_exit_fade(fb, SimpleNamespace(fade_eval=-64))  # kept share 64/64
