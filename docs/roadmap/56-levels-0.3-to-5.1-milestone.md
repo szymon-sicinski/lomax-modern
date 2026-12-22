@@ -154,7 +154,7 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Kippfelsen | 11 (1.0 ×9, 1.1 ×2) | `0x431470`, 896 | S (read by LV-03: a tilting platform, 7 falling + 4 rocking, `0x413510` hook only) | LV-03 → §2.54 / Q107 | LV-04 |
 | Tumble | 3 (1.0, 1.1) | `0x432950`, 720 | **M** (LV-03: logic S; its draw is the 3-D quad primitive below) | LV-03 → §2.54 | LV-04 (logic) |
 | Turm | 3 (1.0) | `0x432620`, 816 | **M** (LV-03: no update at all; draw as Tumble) | LV-03 → §2.54 | LV-04 (logic) |
-| **3-D quad primitive** (`0x4326D0` → `0x40B9D0` → `0x404FF0`, Direct3D camera) | used by Turm, Tumble, Bridge (2.0, 2.1, 4.0), Clock (2.0) and the `Hang`, `Flue`, `Bret` handlers (Pinball area, 5.1) | `0x40B9D0`–`0x40C263`, `0x404FF0`–`0x4053E3` | **M-L** (found by LV-03: the engine has no textured-quad draw; the Direct3D camera is unread, Q107 a) | **not yet carded** — proposed docs card before LV-12/LV-15 (reserves §2.65 / Q118 if the lead agrees) | LV-04 draws nothing for Turm/Tumble until it exists |
+| **3-D quad primitive** (`0x4326D0` → `0x40B9D0` → `0x404FF0`, Direct3D camera) | used by Turm, Tumble, Bridge (2.0, 2.1, 4.0), Clock (2.0) and the `Hang`, `Flue`, `Bret` handlers (Pinball area, 5.1) | `0x40B9D0`–`0x40C263`, `0x404FF0`–`0x4053E3` | **M-L** (found by LV-03: the engine has no textured-quad draw; **read by LV-03b**: a fixed perspective camera, affine nearest-neighbour textured triangles with back-face culling and a z buffer among the quads, hooked into the depth-bucket loop — a small software rasteriser, §2.65.f) | LV-03b (t_667ed1aa) → §2.65 / Q118 | a builder card for `engine/quad.py` (§2.65.i, not yet carded); LV-04 draws nothing for Turm/Tumble until it lands |
 | Boot | 5 (1.0) | `0x432180`, 720 | S (read by LV-05: a tilting platform that sinks for good once stood on, cork + droplets) | LV-05 → §2.55 / Q108 | built (LV-06) |
 | Tonnetje | 6 (1.0, 1.1, 3.1) | `0x426A10`, 1,616 | **M** (read by LV-05: ground + water state, speed cap, side push; the rider arithmetic is Q108 a) | LV-05 → §2.55 | built (LV-06) |
 | Blowfish | 3 (1.0, 1.1, 3.2) | `0x425FB0`, 464 | S (read by LV-05: a harmful follower, class 3, chase integrated twice) | LV-05 → §2.55 | built (LV-06) |
@@ -278,6 +278,7 @@ question **Q105**) and in the open PRs (#261 touches neither file): **§2.53-§2
 | LV-01 | t_765c1abc | specialist, docs | Finish → next section without the map, world switch, what ends 2.1 | §2.53, Q106 | — |
 | LV-02 | t_d6cb97eb | builder | sections chain, `--modelled-through`, `MODELLED_THROUGH` | — | **0.2 → 1.0 (…) with `--modelled-through`; every level playable with objects missing** |
 | LV-03 | t_695f6234 | specialist, docs | Kippfelsen, Tumble, Turm | §2.54, Q107 | — |
+| LV-03b | t_667ed1aa | specialist, docs | the 3-D quad primitive under Direct3D (camera, states, software formula) — proposed by LV-03, approved later, so it takes the next free pair after the reserved range | §2.65, Q118 | — |
 | LV-04 | t_54a25097 | builder | those three | — | 1.0 (14 of 23 missing placements gone) |
 | LV-05 | t_d472e728 | specialist, docs | Boot, Tonnetje, Blowfish | §2.55, Q108 | — |
 | LV-06 | t_289e0016 | builder | those three | — | **1.0 fully modelled — the first new level** |
