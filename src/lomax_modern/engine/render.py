@@ -962,7 +962,7 @@ def backdrop_report(level: Level) -> str:
     if not level.backdrops:
         return ""
     lines: list[str] = []
-    fixed = variants = False
+    fixed = variants = keyed = False
     for plane in reversed(level.backdrops):
         n = plane.plane
         slots = backdrop_tile_slots(level, n)
@@ -982,6 +982,11 @@ def backdrop_report(level: Level) -> str:
                 )
         if sum(1 for e in plane.scroll if e.name == "ScrollMap") > 1:
             variants = True
+        if level.variant_key is not None and any(
+            e.name == "ScrollMap" and e.flags & 1 and _params(e)[6] == level.variant_key
+            for e in plane.scroll
+        ):
+            keyed = True
         lines.append(f"backdrop plane {n}: {tiles}")
         for sprite in plane.parallax:
             q = _params(sprite.entry, 6)
@@ -998,6 +1003,11 @@ def backdrop_report(level: Level) -> str:
             )
     if fixed:
         lines.append("backdrop: plane without ScrollMap stays fixed at (0, 0) [H]")
+    if keyed:
+        lines.append(
+            f"backdrop: keyed ScrollMap variant (key {level.variant_key}) selected "
+            "(sub-level + 10 * section + 11) [V]; W_A & 0xF condition not checked [H]"
+        )
     if variants:
         lines.append(
             "backdrop: several ScrollMap placements -> default (flags bit 0 "
