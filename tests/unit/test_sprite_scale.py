@@ -120,8 +120,7 @@ def test_factory_and_scale_attribute() -> None:
     assert isinstance(fb, ScaledFramebuffer) and fb.scale == 2
     assert (fb.width, fb.height) == (4, 3)
     assert isinstance(fb.pixels, array) and len(fb.pixels) == 8 * 6
-    with pytest.raises(ValueError, match="not supported yet"):
-        new_framebuffer(4, 3, 0, 4)
+    assert new_framebuffer(4, 3, 0, 4).scale == 4
     for bad in (0, 3, -1):
         with pytest.raises(ValueError):
             new_framebuffer(4, 3, 0, bad)
@@ -291,10 +290,10 @@ def test_play_default_is_unchanged(tmp_path, monkeypatch, capsys) -> None:
     assert "sprite scale" not in capsys.readouterr().out
 
 
-def test_sprite_scale_4_is_refused(tmp_path, monkeypatch, capsys) -> None:
+def test_sprite_scale_4_is_accepted(tmp_path, monkeypatch, capsys) -> None:
     code, created = _play(tmp_path, monkeypatch, "--sprite-scale", "4")
-    assert code == 2 and not created
-    assert "--sprite-scale 4 is not available yet" in capsys.readouterr().err
+    assert code == 0 and created
+    assert "sprite scale: 4 (EPX)" in capsys.readouterr().out
 
 
 def test_authentic_refuses_sprite_scale_2_but_not_none(

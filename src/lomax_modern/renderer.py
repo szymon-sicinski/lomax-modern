@@ -100,7 +100,7 @@ from .art import (
     TileRecord,
 )
 from .scaler import Image, Mode
-from .upscale import epx2, epx2_flat
+from .upscale import epx_flat, epx_passes
 
 #: Index into a palette slot that is the transparent key (never painted).
 TRANSPARENT_INDEX = 0
@@ -699,8 +699,8 @@ def _scale_stamp(stamp: Stamp, k: int) -> Stamp:
     commutes with an injective palette permutation); other ``k`` replicate.  Every physical
     row of each logical row is present.
     """
-    if k == 2:
-        return _epx_stamp(stamp)
+    if k in (2, 4):
+        return _epx_stamp(stamp, 1 if k == 2 else 2)
     runs = []
     for dy, dx, end, words in stamp.runs:
         wide = array("H", bytes(2 * k * len(words)))
@@ -711,12 +711,12 @@ def _scale_stamp(stamp: Stamp, k: int) -> Stamp:
     return Stamp(stamp.width * k, stamp.height * k, tuple(runs))
 
 
-def _epx_stamp(stamp: Stamp) -> Stamp:
+def _epx_stamp(stamp: Stamp, passes: int = 1) -> Stamp:
     w, h = stamp.width, stamp.height
     grid: list[list] = [[None] * w for _ in range(h)]
     for dy, dx, end, words in stamp.runs:
         grid[dy][dx:end] = words
-    big = epx2(grid, w, h, None)
+    big = epx_passes(grid, w, h, None, passes)
     runs = []
     for y, row in enumerate(big):
         start = -1
@@ -729,7 +729,7 @@ def _epx_stamp(stamp: Stamp) -> Stamp:
                 start = x
         if start >= 0:
             runs.append((y, start, len(row), array("H", row[start:])))
-    return Stamp(2 * w, 2 * h, tuple(runs))
+    return Stamp(w << passes, h << passes, tuple(runs))
 
 
 def _scale_bitmap(rows: Sequence[Sequence[int]], k: int) -> list[array]:
@@ -810,6 +810,45 @@ class ScaledFramebuffer(Framebuffer):
     def remap(self, mapping: Sequence[int]) -> None:
         self.pixels = array("H", map(mapping.__getitem__, self.pixels))
 
+    def fade_rgb(
+        self, red: Sequence[int], green: Sequence[int], blue: Sequence[int]
+    ) -> None:
+        """Replace every word by ``red[r] | green[g] | blue[b]`` (RGB565 fields, UPS-3).
+
+        Same result as :meth:`remap` with the table built from those three, but computed on the
+        byte planes with ``bytes.translate`` and big-int ``|`` (all C), about 4x faster over
+        the k x buffer.  ``red`` values must lie in the high byte (``r << 11``) and ``blue``
+        in the low byte; ``green`` may span both (``g << 5``).
+        """
+        n = len(self.pixels)
+        if n == 0:
+            return
+        swap = sys.byteorder == "big"
+        if swap:
+            self.pixels.byteswap()  # little-endian words from here on
+        raw = self.pixels.tobytes()
+        lo, hi = raw[0::2], raw[1::2]
+        t_r = bytes(red[h >> 3] >> 8 for h in range(256))
+        t_hg = bytes((h & 7) << 3 for h in range(256))  # high byte's low 3 green bits
+        t_lg = bytes(v >> 5 for v in range(256))  # low byte's top 3 green bits
+        t_b = bytes(blue[v & 31] for v in range(256))
+        t_gh = bytes(green[g] >> 8 for g in range(64)) + bytes(192)
+        t_gl = bytes(green[g] & 255 for g in range(64)) + bytes(192)
+        fi = int.from_bytes
+        gcode = (fi(hi.translate(t_hg), "little") | fi(lo.translate(t_lg), "little")).to_bytes(
+            n, "little"
+        )
+        out_hi = fi(hi.translate(t_r), "little") | fi(gcode.translate(t_gh), "little")
+        out_lo = fi(gcode.translate(t_gl), "little") | fi(lo.translate(t_b), "little")
+        res = bytearray(2 * n)
+        res[0::2] = out_lo.to_bytes(n, "little")
+        res[1::2] = out_hi.to_bytes(n, "little")
+        out = array("H")
+        out.frombytes(bytes(res))
+        if swap:
+            out.byteswap()
+        self.pixels = out
+
     def fill_all(self, value: int) -> None:
         self.pixels = array("H", [value]) * len(self.pixels)
 
@@ -863,16 +902,17 @@ class ScaledFramebuffer(Framebuffer):
     ) -> None:
         """As the base method: the opaque sprite is scaled first, then blended per PHYSICAL pixel."""
         k, pw, ph = self.scale, self.pw, self.ph
-        if k == 2:
+        if k in (2, 4):
+            passes = 1 if k == 2 else 2
             if type(indices) in _IMMUTABLE:
-                key = ("alpha-art", id(indices), width, height, transparent_index)
+                key = ("alpha-art", k, id(indices), width, height, transparent_index)
                 big, bw, bh = STAMPS.get(
                     key,
                     (indices,),
-                    lambda: epx2_flat(indices, width, height, transparent_index),
+                    lambda: epx_flat(indices, width, height, transparent_index, passes),
                 )
             else:
-                big, bw, bh = epx2_flat(indices, width, height, transparent_index)
+                big, bw, bh = epx_flat(indices, width, height, transparent_index, passes)
         else:
             big, bw, bh = _scale_indices(indices, width, height, k)
         px0, py0 = x0 * k, y0 * k
@@ -910,8 +950,6 @@ def new_framebuffer(
     """A framebuffer for a ``width`` x ``height`` LOGICAL view at sprite scale ``scale``."""
     if scale == 1:
         return Framebuffer(width, height, fill)
-    if scale == 2:
+    if scale in (2, 4):
         return ScaledFramebuffer(width, height, fill, scale)
-    if scale == 4:
-        raise ValueError("sprite scale 4 is not supported yet")
-    raise ValueError(f"sprite scale must be 1 or 2, got {scale}")
+    raise ValueError(f"sprite scale must be 1, 2 or 4, got {scale}")

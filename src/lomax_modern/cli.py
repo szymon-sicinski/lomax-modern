@@ -1423,13 +1423,6 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
         return 2
     sprite_choice = getattr(args, "sprite_scale", "none")
-    if sprite_choice == "4":
-        print(
-            "error: --sprite-scale 4 is not available yet (planned for a later step); "
-            "use none or 2",
-            file=sys.stderr,
-        )
-        return 2
     if args.modern is False and sprite_choice != "none":
         print("error: --authentic cannot be combined with --sprite-scale", file=sys.stderr)
         return 2
@@ -1519,6 +1512,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     if sprite_scale > 1:
         print(f"sprite scale: {sprite_scale} (EPX)")
+    if sprite_scale == 4:  # measured gate not met in the sandbox (UPS-3): say so, never silently
+        print("sprite scale 4 may not reach 60 fps on this machine", file=sys.stderr)
     print(controls_hint(args.keys))
     keymap = keymap_for(args.keys)
     # The per-tick poll result and live state reference, shared between the
@@ -2451,10 +2446,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--sprite-scale",
         choices=("none", "2", "4"),
         default="none",
-        metavar="{none,2}",
+        metavar="{none,2,4}",
         help=(
-            "compose the frame at twice the resolution, art smoothed with EPX; "
-            "only none and 2 exist yet, 4 is refused; "
+            "compose the frame at 2x or 4x the resolution, art smoothed with EPX; "
+            "4 applies EPX twice (1280x960 for a 320x240 view); "
             "not with --authentic (default: none)"
         ),
     )

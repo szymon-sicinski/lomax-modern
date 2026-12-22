@@ -64,7 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ticks", type=int, default=600)
     parser.add_argument(
         "--sprite-scale",
-        choices=("none", "2"),
+        choices=("none", "2", "4"),
         default="none",
         help="compose the frame at k x resolution (timings only; default none)",
     )

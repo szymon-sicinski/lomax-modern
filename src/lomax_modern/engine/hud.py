@@ -515,7 +515,7 @@ class Hud:
         bonus=frozenset(),
     ) -> None:
         ox, oy = origin
-        if getattr(fb, "scale", 1) == 2:  # EPX'd art: each layer as a stamp (UPS-2)
+        if getattr(fb, "scale", 1) in (2, 4):  # EPX'd art: each layer as a stamp (UPS-2)
             palette = self._palette
             assert palette is not None
             for indices, w, h, dx, dy in self._compile_layers(

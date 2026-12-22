@@ -88,3 +88,38 @@ def epx2_flat(
     for row in rows:
         flat.extend(row)
     return flat, 2 * width, 2 * height
+
+
+def epx_passes(
+    grid: Sequence[Sequence[Hashable]],
+    w: int,
+    h: int,
+    clear: Hashable,
+    passes: int,
+    *,
+    wrap_x: bool = False,
+    wrap_y: bool = False,
+) -> list[list]:
+    """:func:`epx2` applied ``passes`` times, each on the previous output (``passes >= 1``)."""
+    out = epx2(grid, w, h, clear, wrap_x=wrap_x, wrap_y=wrap_y)
+    for _ in range(passes - 1):
+        w, h = 2 * w, 2 * h
+        out = epx2(out, w, h, clear, wrap_x=wrap_x, wrap_y=wrap_y)
+    return out
+
+
+def epx_flat(
+    values: Sequence[Hashable],
+    width: int,
+    height: int,
+    clear: Hashable = 0,
+    passes: int = 1,
+    *,
+    wrap_x: bool = False,
+    wrap_y: bool = False,
+) -> tuple[list, int, int]:
+    """:func:`epx2_flat` applied ``passes`` times; returns ``(values, width << passes, height << passes)``."""
+    flat, w, h = epx2_flat(values, width, height, clear, wrap_x=wrap_x, wrap_y=wrap_y)
+    for _ in range(passes - 1):
+        flat, w, h = epx2_flat(flat, w, h, clear, wrap_x=wrap_x, wrap_y=wrap_y)
+    return flat, w, h
