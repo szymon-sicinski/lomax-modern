@@ -411,8 +411,8 @@ def backdrop_world(
     """A world of 16-px-tile planes for the backdrop renderer.
 
     ``planes`` are dicts ``{"w": cells, "h": cells, "tiles": {(cx, cy): word},
-    "gnmy": [(type, x, y, flags, params, None), ...]}``.  Tile record ``0`` is
-    empty; record ``i >= 1`` is four copies of CELL ``i`` (one solid colour,
+    "gnmy": [(type, x, y, flags, params, None), ...], "collision": {(cx, cy): byte}}``.
+    Tile record ``0`` is empty; record ``i >= 1`` is four copies of CELL ``i`` (one solid colour,
     palette index ``i``) whose flag word carries the palette nibble
     ``tile_slots.get(i, 1)``.  ``records`` is the ``NMY`` table (see
     :func:`nmy_records_payload`); ``sprites`` are extra ``ANIM`` payloads.
@@ -429,7 +429,8 @@ def backdrop_world(
     for plane in planes:
         w, h = plane["w"], plane["h"]
         tiles = plane.get("tiles", {})
-        map_cells = [(tiles.get((x, y), 0), 0) for y in range(h) for x in range(w)]
+        solid = plane.get("collision", {})  # (cx, cy) -> collision byte (default 0: passable)
+        map_cells = [(tiles.get((x, y), 0), solid.get((x, y), 0)) for y in range(h) for x in range(w)]
         chunks += [
             ("HEAD", head_payload(w * 2, h * 2, endian=">", palettes=backdrop_palettes())),
             ("TTAB", ttab_payload(ttab)),

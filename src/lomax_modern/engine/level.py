@@ -28,6 +28,7 @@ from ..anim_nmy import (
     decode_nmy,
     placement_role,
 )
+from .backdrop_geom import select_scroll_variants
 from .hud import Hud, HudSprite, load_hud
 
 #: A ``MAP`` cell is a 16x16-pixel block (``docs/file-formats.md`` §2.4).
@@ -533,6 +534,7 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Henc": ("STAY",),
     "Rope": ("ROPE",),
     "Jump": ("PAD",),
+    "Pole": ("POLE",),  # §2.59.b: scenery, a static draw (no entity, no collision)
     "Mone": ("HANG",),
     "Exit": ("EXIT",),
     "Revi": ("EINS",),
@@ -1844,6 +1846,8 @@ class Level:
     overlay_counts: tuple[int, int, int] = (0, 0, 0)
     #: Backdrop planes requested from :func:`load_level`, decoded only.
     backdrops: tuple[BackdropPlane, ...] = ()
+    #: The ``ScrollMap`` variant key ``load_level`` was given (``None`` = none).
+    variant_key: int | None = None
     #: Playfield placements resolved to idle-clip sprite layers
     #: (:func:`resolve_placed_sprites`); empty for a level built without a world.
     placed_sprites: tuple[PlacedSprite, ...] = ()
@@ -2264,8 +2268,12 @@ def load_level(
     playfield: int = 0,
     backdrop_planes: Sequence[int] = (),
     collision: CollisionModel | None = None,
+    variant_key: int | None = None,
 ) -> Level:
     """Load a ``.WLD`` into a :class:`Level`.
+
+    ``variant_key`` (``backdrop_geom.variant_key(section, sublevel)``) selects the keyed
+    ``ScrollMap`` variant of each backdrop plane (§2.11.b); ``None`` keeps the default.
 
     Decodes the ``CELL`` bank and the ``HEAD`` palette (default slot 1, the
     ``[H]`` choice documented in ``art``) so the level carries the art needed
@@ -2305,7 +2313,9 @@ def load_level(
             BackdropPlane(
                 plane=plane,
                 gnmy=entries,
-                scroll=tuple(e for e in entries if e.name in BACKDROP_SCROLL_NAMES),
+                scroll=select_scroll_variants(
+                    (e for e in entries if e.name in BACKDROP_SCROLL_NAMES), variant_key
+                ),
                 parallax=_resolve_parallax(world, entries, sprites),
             )
         )
@@ -2349,6 +2359,7 @@ def load_level(
         extras=load_extra_table(source.parent / "MAIN.WLD", clips),
         overlay_counts=load_overlay_counts(source.parent / "MAIN.WLD"),
         backdrops=tuple(backdrops),
+        variant_key=variant_key,
         placed_sprites=placed,
         placement_report=placement_report,
         pad_poses=pad_poses,
