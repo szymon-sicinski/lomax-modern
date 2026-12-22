@@ -80,7 +80,9 @@ authentic frame matches the original allocation.
 from __future__ import annotations
 
 import struct
+import sys
 import weakref
+from array import array
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 
@@ -444,6 +446,9 @@ class Framebuffer:
     partly off-screen is clipped rather than rejected.
     """
 
+    #: Sprite-scale factor k; ``width`` / ``height`` are always LOGICAL.
+    scale = 1
+
     def __init__(self, width: int, height: int, fill: int = 0) -> None:
         if width <= 0 or height <= 0:
             raise ValueError(f"framebuffer must be positive, got {width}x{height}")
@@ -457,6 +462,24 @@ class Framebuffer:
 
     def pixel(self, x: int, y: int) -> int:
         return self.pixels[y * self.width + x]
+
+    def row_words(self, y: int, x: int, n: int) -> list[int]:
+        """The ``n`` logical words of logical row ``y`` from ``x`` (a new list)."""
+        at = y * self.width + x
+        return self.pixels[at : at + n]
+
+    def write_row(self, y: int, x: int, words: Sequence[int]) -> None:
+        """Store ``words`` at logical ``(x, y)``; the caller has clipped."""
+        at = y * self.width + x
+        self.pixels[at : at + len(words)] = words
+
+    def remap(self, mapping: Sequence[int]) -> None:
+        """Replace every word ``w`` by ``mapping[w]`` (fade tables)."""
+        self.pixels[:] = map(mapping.__getitem__, self.pixels)
+
+    def fill_all(self, value: int) -> None:
+        """Set every pixel to ``value``."""
+        self.pixels[:] = [value] * len(self.pixels)
 
     def fill_rect(self, x0: int, y0: int, w: int, h: int, value: int) -> None:
         a, b = max(x0, 0), min(x0 + w, self.width)
@@ -662,3 +685,196 @@ class Framebuffer:
         for word in self.pixels:
             out += bytes((*rgb565_to_rgb8(word), 255))
         return bytes(out)
+
+
+# --- the k x framebuffer (UPS-1) ------------------------------------------------------------
+
+
+def _scale_stamp(stamp: Stamp, k: int) -> Stamp:
+    """``stamp`` made ``k`` times bigger: runs become PHYSICAL ``array('H')`` runs.
+
+    Plain replication for now; this is the one place that grows a stamp, so a smoother
+    scaler replaces only this body.  All ``k`` physical rows of each logical row are present.
+    """
+    runs = []
+    for dy, dx, end, words in stamp.runs:
+        wide = array("H", bytes(2 * k * len(words)))
+        for j in range(k):
+            wide[j::k] = array("H", words)
+        for j in range(k):
+            runs.append((dy * k + j, dx * k, end * k, wide))
+    return Stamp(stamp.width * k, stamp.height * k, tuple(runs))
+
+
+def _scale_bitmap(rows: Sequence[Sequence[int]], k: int) -> list[array]:
+    """Logical rows of words made ``k`` times bigger (physical rows of ``array('H')``)."""
+    out = []
+    for row in rows:
+        wide = array("H", bytes(2 * k * len(row)))
+        for j in range(k):
+            wide[j::k] = array("H", row)
+        out.extend(wide[:] for _ in range(k))
+    return out
+
+
+def _scale_indices(
+    indices: Sequence[int], width: int, height: int, k: int
+) -> tuple[list[int], int, int]:
+    """A row-major index bitmap made ``k`` times bigger; returns ``(indices, w*k, h*k)``."""
+    out: list[int] = []
+    for y in range(height):
+        row = indices[y * width : (y + 1) * width]
+        wide = [0] * (width * k)
+        for j in range(k):
+            wide[j::k] = row
+        for _ in range(k):
+            out.extend(wide)
+    return out, width * k, height * k
+
+
+class ScaledFramebuffer(Framebuffer):
+    """A framebuffer composed at ``k`` x resolution; the draw API stays LOGICAL.
+
+    ``width`` / ``height`` are the logical size; :attr:`pixels` is an ``array('H')`` of the
+    PHYSICAL size ``(width * k) * (height * k)``.  Every primitive takes logical
+    coordinates and writes ``k`` x ``k`` blocks.
+    """
+
+    def __init__(self, width: int, height: int, fill: int = 0, scale: int = 2) -> None:
+        super().__init__(1, 1)
+        if width <= 0 or height <= 0:
+            raise ValueError(f"framebuffer must be positive, got {width}x{height}")
+        self.width = width
+        self.height = height
+        self.scale = scale
+        self.pw = width * scale
+        self.ph = height * scale
+        self.pixels = array("H", [fill]) * (self.pw * self.ph)
+
+    def set(self, x: int, y: int, value: int) -> None:
+        if 0 <= x < self.width and 0 <= y < self.height:
+            k, pw = self.scale, self.pw
+            block = array("H", [value]) * k
+            for j in range(k):
+                at = (y * k + j) * pw + x * k
+                self.pixels[at : at + k] = block
+
+    def pixel(self, x: int, y: int) -> int:
+        return self.pixels[y * self.scale * self.pw + x * self.scale]
+
+    def row_words(self, y: int, x: int, n: int) -> array:
+        """``n`` logical words of logical row ``y`` from ``x`` (an ``array('H')``)."""
+        k = self.scale
+        at = y * k * self.pw + x * k
+        return self.pixels[at : at + n * k : k]
+
+    def write_row(self, y: int, x: int, words: Sequence[int]) -> None:
+        k, pw = self.scale, self.pw
+        n = len(words)
+        if n == 0:
+            return
+        src = words if isinstance(words, array) else array("H", words)
+        wide = array("H", bytes(2 * k * n))
+        for j in range(k):
+            wide[j::k] = src
+        for j in range(k):
+            at = (y * k + j) * pw + x * k
+            self.pixels[at : at + k * n] = wide
+
+    def remap(self, mapping: Sequence[int]) -> None:
+        self.pixels = array("H", map(mapping.__getitem__, self.pixels))
+
+    def fill_all(self, value: int) -> None:
+        self.pixels = array("H", [value]) * len(self.pixels)
+
+    def fill_rect(self, x0: int, y0: int, w: int, h: int, value: int) -> None:
+        a, b = max(x0, 0), min(x0 + w, self.width)
+        if a >= b:
+            return
+        k, pw = self.scale, self.pw
+        row = array("H", [value]) * ((b - a) * k)
+        for y in range(max(y0, 0) * k, min(y0 + h, self.height) * k):
+            self.pixels[y * pw + a * k : y * pw + b * k] = row
+
+    def _scaled_stamp(self, stamp: Stamp) -> Stamp:
+        k = self.scale
+        return STAMPS.get(
+            ("scaled", k, id(stamp)), (stamp,), lambda: _scale_stamp(stamp, k)
+        )
+
+    def _draw_stamp(self, stamp: Stamp, x0: int, y0: int) -> None:
+        """Copy a stamp's opaque runs to logical ``(x0, y0)``; clipped in PHYSICAL space."""
+        big = self._scaled_stamp(stamp)
+        k, pw, ph = self.scale, self.pw, self.ph
+        px0, py0 = x0 * k, y0 * k
+        if px0 >= pw or py0 >= ph or px0 + big.width <= 0 or py0 + big.height <= 0:
+            return
+        pixels = self.pixels
+        for dy, dx, end, words in big.runs:
+            y = py0 + dy
+            if not 0 <= y < ph:
+                continue
+            a, b = px0 + dx, px0 + end
+            lo = a if a > 0 else 0  # noqa: FURB136 (hot loop)
+            hi = b if b < pw else pw  # noqa: FURB136
+            if lo < hi:
+                row = y * pw
+                pixels[row + lo : row + hi] = (
+                    words if (lo == a and hi == b) else words[lo - a : hi - a]
+                )
+
+    def blit_sprite_alpha(
+        self,
+        indices: Sequence[int],
+        width: int,
+        height: int,
+        palette: Palette565,
+        x0: int,
+        y0: int,
+        alpha: int,
+        *,
+        transparent_index: int = TRANSPARENT_INDEX,
+    ) -> None:
+        """As the base method: the opaque sprite is scaled first, then blended per PHYSICAL pixel."""
+        k, pw, ph = self.scale, self.pw, self.ph
+        big, bw, bh = _scale_indices(indices, width, height, k)
+        px0, py0 = x0 * k, y0 * k
+        pixels = self.pixels
+        memo: dict[tuple[int, int], int] = {}
+        for y in range(max(0, -py0), min(bh, ph - py0)):
+            row = (py0 + y) * pw
+            for x in range(max(0, -px0), min(bw, pw - px0)):
+                index = big[y * bw + x]
+                if index == transparent_index:
+                    continue
+                at = row + px0 + x
+                under = pixels[at]
+                key = (index, under)
+                word = memo.get(key)
+                if word is None:
+                    word = memo[key] = mix565(_resolve(palette, index), under, alpha)
+                pixels[at] = word
+
+    def to_bytes(self) -> bytes:
+        """The buffer as little-endian ``u16`` words (physical size)."""
+        if sys.byteorder == "big":
+            swapped = array("H", self.pixels)
+            swapped.byteswap()
+            return swapped.tobytes()
+        return self.pixels.tobytes()
+
+    def to_image(self) -> Image:
+        return Image(Mode.RGB565, self.pw, self.ph, tuple(self.pixels))
+
+
+def new_framebuffer(
+    width: int, height: int, fill: int = 0, scale: int = 1
+) -> Framebuffer:
+    """A framebuffer for a ``width`` x ``height`` LOGICAL view at sprite scale ``scale``."""
+    if scale == 1:
+        return Framebuffer(width, height, fill)
+    if scale == 2:
+        return ScaledFramebuffer(width, height, fill, scale)
+    if scale == 4:
+        raise ValueError("sprite scale 4 is not supported yet")
+    raise ValueError(f"sprite scale must be 1 or 2, got {scale}")

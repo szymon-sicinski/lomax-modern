@@ -860,23 +860,21 @@ def _paint_panel(fb: Framebuffer, rect: tuple, colour: int, alpha: int) -> None:
     fx0, fy0, fx1, fy1 = rect
     width, height = fb.width, fb.height
     lut = _panel_lut(colour, alpha)
-    pixels = fb.pixels
     left, right = max(fx0, 0), min(fx1, width)
     inner_left = max(fx0 + FRAME_PX, 0)
     inner_right = min(fx1 - FRAME_PX, width)
     for y in range(max(fy0, 0), min(fy1, height)):
-        row = y * width
         if not fy0 + FRAME_PX <= y < fy1 - FRAME_PX:
-            pixels[row + left : row + right] = [COLOUR_FRAME] * (right - left)
+            fb.write_row(y, left, [COLOUR_FRAME] * (right - left))
             continue
         if alpha >= 100:
             middle = [colour] * (inner_right - inner_left)
         else:
-            middle = [lut[p] for p in pixels[row + inner_left : row + inner_right]]
-        pixels[row + left : row + right] = (
-            [COLOUR_FRAME] * (inner_left - left)
-            + middle
-            + [COLOUR_FRAME] * (right - inner_right)
+            middle = [lut[p] for p in fb.row_words(y, inner_left, inner_right - inner_left)]
+        fb.write_row(
+            y,
+            left,
+            [COLOUR_FRAME] * (inner_left - left) + middle + [COLOUR_FRAME] * (right - inner_right),
         )
 
 
@@ -890,14 +888,12 @@ def _draw_readable_box(fb: Framebuffer, font, lines: tuple) -> None:
         cached = _TEXT_CACHE[key] = (font, _readable_text_pixels(font, lines))
     fx0, fy0, fx1, fy1 = readable_frame_rect(len(lines), width, height)
     _paint_panel(fb, (fx0, fy0, fx1, fy1), READABLE_PANEL_COLOUR, READABLE_PANEL_ALPHA)
-    pixels = fb.pixels
     # the box origin moves with the panel when clamped
     ox = fx0 + FRAME_PX + GRID_PAD + READABLE_PAD
     oy = fy0 + FRAME_PX + GRID_PAD + READABLE_PAD
     for dx, dy, colour in cached[1]:
         x, y = ox + dx, oy + dy
-        if 0 <= x < width and 0 <= y < height:
-            pixels[y * width + x] = colour
+        fb.set(x, y, colour)
 
 
 def draw_text_boxes(
@@ -944,11 +940,7 @@ def draw_text_boxes(
         for y in range(max(fy0, 0), min(fy1, fb.height)):
             for x in range(max(fx0, 0), min(fx1, fb.width)):
                 inside = gx0 <= x < gx1 and gy0 <= y < gy1
-                fb.pixels[y * fb.width + x] = (
-                    _mix(fb.pixels[y * fb.width + x], COLOUR_FILL)
-                    if inside
-                    else COLOUR_FRAME
-                )
+                fb.set(x, y, _mix(fb.pixel(x, y), COLOUR_FILL) if inside else COLOUR_FRAME)
         for line, gy in zip(lor.lines, rows):
             for j, ch in enumerate(line):
                 k = glyph_index(ch)

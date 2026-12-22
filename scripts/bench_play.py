@@ -48,10 +48,10 @@ def format_table(result: dict) -> str:
     return "\n".join(lines)
 
 
-def _open_window() -> Window | None:
+def _open_window(k: int = 1) -> Window | None:
     os.environ["SDL_VIDEODRIVER"] = "dummy"  # never opens a real window
     try:
-        return Window((VIEWPORT_WIDTH, VIEWPORT_HEIGHT), (1280, 960))
+        return Window((VIEWPORT_WIDTH * k, VIEWPORT_HEIGHT * k), (1280, 960))
     except (SDL2MissingError, SDL2Error):
         return None
 
@@ -62,6 +62,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--section", type=int, default=0)
     parser.add_argument("--sublevel", type=int, default=0)
     parser.add_argument("--ticks", type=int, default=600)
+    parser.add_argument(
+        "--sprite-scale",
+        choices=("none", "2"),
+        default="none",
+        help="compose the frame at k x resolution (timings only; default none)",
+    )
     parser.add_argument("--json", metavar="FILE", help="also write the numbers here")
     args = parser.parse_args(argv)
     if args.ticks < 1:
@@ -93,10 +99,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     perf = PerfClock(keep=True)
-    window = _open_window()
+    k = 1 if args.sprite_scale == "none" else int(args.sprite_scale)
+    window = _open_window(k)
     if window is not None:
         window.perf = perf
-    size = VIEWPORT_WIDTH * VIEWPORT_HEIGHT * 2
+    size = VIEWPORT_WIDTH * k * VIEWPORT_HEIGHT * k * 2
     pixels = ctypes.create_string_buffer(size)
 
     def on_frame(_tick: int, frame) -> None:
@@ -122,6 +129,7 @@ def main(argv: list[str] | None = None) -> int:
             entry=True,
             perf=perf,
             warm_up=True,
+            sprite_scale=k,
         )
     finally:
         if window is not None:
@@ -130,6 +138,10 @@ def main(argv: list[str] | None = None) -> int:
     result = summarise(perf.frames, WARMUP_FRAMES)
     result.update(section=args.section, sublevel=args.sublevel, sdl=window is not None)
     print(format_table(result))
+    frame_ms = result["phases_ms"]["frame"]
+    print(
+        f"sprite scale {k}: frame mean {frame_ms['mean']:.2f} ms, p99 {frame_ms['p99']:.2f} ms"
+    )
     if window is None:
         print("present: SDL2 not available, upload/flip not measured")
     if args.json:

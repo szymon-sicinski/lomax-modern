@@ -388,14 +388,10 @@ def draw_box(fb, font, lines: tuple, palette, style: str) -> None:
     fx0, fy0, _fx1, _fy1 = plan.frame
     lk._paint_panel(fb, plan.frame, PANEL_COLOUR, PANEL_ALPHA)
     ox, oy = fx0 + lk.FRAME_PX, fy0 + lk.FRAME_PX
-    pixels = fb.pixels
     for ry, rx, colours in plan.runs:
         y, x = oy + ry, ox + rx
         if not 0 <= y < height:
             continue
-        if x >= 0 and x + len(colours) <= width:
-            pixels[y * width + x : y * width + x + len(colours)] = colours
-        else:  # partly outside a view smaller than the box: clip
-            for i, colour in enumerate(colours):
-                if 0 <= x + i < width:
-                    pixels[y * width + x + i] = colour
+        lo, hi = max(x, 0), min(x + len(colours), width)
+        if lo < hi:  # a view smaller than the box clips the run
+            fb.write_row(y, lo, colours[lo - x : hi - x])

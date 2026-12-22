@@ -247,6 +247,7 @@ def draw_end_dialog(frame: Frame, lines=DIALOG_LINES) -> Frame:
     """Return a copy of ``frame`` with the end-of-demo panel drawn over it."""
     out = Frame(frame.width, frame.height)
     out.pixels = list(frame.pixels)
+    out.scale = getattr(frame, "scale", 1)
     lay = layout_panel(frame.width, frame.height, lines)
     for y in range(lay.y, lay.y + lay.h):
         row = y * out.width

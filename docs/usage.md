@@ -164,6 +164,11 @@ stderr and leaves the picture alone. Off by default; not with `--authentic`.
 multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
 with `--authentic`.
 
+`play --sprite-scale none|2` composes the frame at twice the resolution (`2`): the simulation is
+unchanged, the art is plainly replicated for now (EPX smoothing follows), and the window source
+becomes 640x480 (or twice the widescreen width). Default `none`; `4` is refused for now; not with
+`--authentic`.
+
 **Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all
 are off by default and none is part of the faithful game: `--debug-lives` (a death still
 plays and respawns but the lives count never drops, so there is no game over),

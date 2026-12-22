@@ -505,10 +505,11 @@ def apply_fade(fb: Framebuffer, state: GameState) -> None:
     if entry is None or entry.fade <= 0:
         return
     red, green, blue = _fade_tables(FADE_TICKS - entry.fade)
-    px = fb.pixels
     # A frame holds few distinct words, so fade each once and map the pixels.
-    faded = {w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(px)}
-    px[:] = map(faded.__getitem__, px)
+    faded = {
+        w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(fb.pixels)
+    }
+    fb.remap(faded)
 
 
 def apply_exit_fade(fb: Framebuffer, state: GameState) -> None:
@@ -517,12 +518,13 @@ def apply_exit_fade(fb: Framebuffer, state: GameState) -> None:
     ``c`` is the counter evaluated this tick (``state.fade_eval``, -64 ... -1); 0 = no fade.
     """
     if getattr(state, "section_end", False):  # S0-10 [H]: the dissolve's end fill, held until the run is closed
-        fb.pixels[:] = [0] * len(fb.pixels)
+        fb.fill_all(0)
         return
     c = state.fade_eval
     if c >= 0:
         return
     red, green, blue = _fade_tables(-c)
-    px = fb.pixels
-    faded = {w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(px)}
-    px[:] = map(faded.__getitem__, px)
+    faded = {
+        w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(fb.pixels)
+    }
+    fb.remap(faded)

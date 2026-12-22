@@ -567,6 +567,7 @@ def run_slice(
     debug: DebugOptions = NO_DEBUG,
     cursor: LevelCursor | None = None,
     walk_in: bool | None = None,
+    sprite_scale: int = 1,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -608,6 +609,7 @@ def run_slice(
     frame.  ``warm_up`` renders one throwaway frame before the loop, so first-use caches
     (palettes, backdrops) are built before the first ``on_frame``.
 
+    ``sprite_scale`` k (UPS-1) composes every rendered frame at k x resolution (``play`` only).
     ``text_box`` (FL58) is the Lorock box style of every rendered frame and of the report.
 
     ``view_w`` (FL68) is the logic view's width, 320 as in the original; the frames are that wide too.
@@ -695,7 +697,7 @@ def run_slice(
     tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
     edge_lines: list[str] = []  # FL56
     if warm_up:
-        render_tiles(level, state, text_box=text_box)  # a read of the state; discarded
+        render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
     if perf is not None:
         perf.start()
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
@@ -719,7 +721,7 @@ def run_slice(
         if on_frame is not None:
             if perf is not None:
                 perf.lap("other")
-            captured = render_tiles(level, state, text_box=text_box)
+            captured = render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)
             if perf is not None:
                 perf.lap("draw")
             on_frame(ticks - 1, captured)
@@ -747,7 +749,7 @@ def run_slice(
 
     final_frame = captured
     if final_frame is None:
-        final_frame = render_tiles(level, state, text_box=text_box)
+        final_frame = render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)
     next_level = worlds[1] if state.complete and len(worlds) > 1 else None
     gnmy_roles = collections.Counter(
         role if (role := placement_role(e.name)) in ("start", "exit", "moneybag") else "other"
