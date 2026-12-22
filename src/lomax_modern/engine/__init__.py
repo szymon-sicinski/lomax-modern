@@ -35,7 +35,7 @@ from .attack import attack_hits, attack_sources
 from .hits import hits_report
 from .helmet import helmet_hits
 from .state import GameState, Snapshot, new_game_state, select_clip, step_player
-from .run import SliceReport, run_slice
+from .run import CatchUp, SliceReport, run_slice
 
 __all__ = [
     "CELL_PX",
@@ -64,6 +64,7 @@ __all__ = [
     "pack_rgb565",
     "render",
     "render_tiles",
+    "CatchUp",
     "run_slice",
     "select_clip",
     "step_player",
