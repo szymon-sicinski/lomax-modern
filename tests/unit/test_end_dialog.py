@@ -67,7 +67,7 @@ def test_draw_returns_a_copy_and_matches_the_golden_crc() -> None:
         for y in range(lay.y, lay.y + lay.h)
         for w in out.pixels[y * 320 + lay.x : y * 320 + lay.x + lay.w]
     )
-    assert zlib.crc32(data) == 1084877476  # golden: synthetic, has version (0.5.0)
+    assert zlib.crc32(data) == 2102611826  # golden: synthetic, has version (0.6.0)
     assert out.pixels[0] == before[0] and out.pixels[-1] == before[-1]
 
 

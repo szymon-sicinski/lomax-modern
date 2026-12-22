@@ -5,39 +5,36 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**Current version: 0.5.0, a demo.** The demo contains the first level
-only and ends with an "End of demo" screen.
+**Current version: 0.6.0, a demo.** Only the first three levels are finished
+and playable: levels **0.0**, **0.1** and **0.2**, the first section of the
+first world, MEDIEVAL. The game ends there, with an "End of demo" screen after
+the lift at the end of 0.2. The other levels of the original are not part of
+this version.
 
 ## What you can do in the demo
 
-- Play the first level with the keyboard.
-- Hear the original's sound effects and the level's CD music, both taken from
-  your own copy of the game.
+- Play levels 0.0, 0.1 and 0.2 with the keyboard, one after the other: the
+  `Exit` at the end of 0.0 and of 0.1 leads to the next level, and your lives,
+  coins, helmets and weapon charges carry over.
+- Hear the original's sound effects and the CD music, both taken from your own
+  copy of the game.
 - Start everything from a small launcher window, or from the command line.
 
-The demo has its limits: it is the first level only. The original's other
-levels, the map screen and saving are not part of it.
+## What plays in 0.6.0
 
-## What plays on the main branch
+- **Levels 0.0, 0.1 and 0.2, end to end.** The hero walks into each level, and
+  the lift at the end of 0.2 ends the demo.
+- **What is in the levels:** the moving, sinking and column platforms, the
+  loose, falling and seesaw trees, the water (you can drown), the fish you can
+  stand on, the bomber balloon with its bomb, the signs and the foreground
+  strips, besides everything from the first level.
+- **Weapons:** `Tab` opens the weapon wheel, and the pot in 0.2 gives the
+  bubble weapon, used with `Q`.
+- **Left out:** the map screen, saving and every level after 0.2.
 
-The released 0.5.0 above is the first level only. The main branch, after 0.5.0,
-plays all of **section 0** of the original, which is three sub-levels, in order:
-
-- **0.0**, **0.1** and **0.2**. `Exit` at the end of 0.0 and 0.1 hands over to the next
-  sub-level (the hero walks in; lives, coins, helmets and weapon counts carry over).
-- Every object placed in the three sub-levels is modelled: platforms, loose, falling and
-  seesaw trees, the water and the fish platforms, the balloon, signs and the foreground
-  strips, besides those of the first level. A realgame test counts each placement and
-  finds none missing.
-- The weapon wheel (`Tab`) and the one weapon section 0 can give (selection 4, from the
-  pot in 0.2, five charges, used with `Q`) work.
-- The lift at the end of 0.2 ends the section; the "End of demo" dialog follows.
-- Not there: the map screen, any section after 0, saving.
-
-Scripted runs show that each sub-level loads and runs, and that the chain
-0.0 → 0.1 → 0.2 → lift works when the hero is placed at each stage. Nobody has yet
-played a sub-level through against the original: the checklist is
-[`docs/section-0-playtest.md`](docs/section-0-playtest.md).
+Many behaviours are read from the original's executable and have not been
+compared with a recording of the original, so differences may remain. If you
+see one, please report it (see "Reporting bugs" below).
 
 ## What you need
 
@@ -55,9 +52,9 @@ place and never writes into your game folder.
 Get the archive for your system from the
 [Releases page](https://github.com/szymon-sicinski/lomax-modern/releases).
 
-- **Windows (64-bit):** unzip `lomax-modern-0.5.0-windows-x64.zip`, open the
+- **Windows (64-bit):** unzip `lomax-modern-0.6.0-windows-x64.zip`, open the
   folder and run `lomax-modern-launcher.exe`.
-- **Linux (x86_64):** extract `lomax-modern-0.5.0-linux-x86_64.tar.gz`, then
+- **Linux (x86_64):** extract `lomax-modern-0.6.0-linux-x86_64.tar.gz`, then
   run `./lomax-modern-launcher` from the extracted folder.
 
 In the launcher:
@@ -92,11 +89,11 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Move | Left / Right arrows, or `A` / `D` |
 | Jump | Space |
 | Spin attack | Space again while in the air |
-| Throw helmet | `E` (you need a helmet; the first level has one in a pot) |
+| Throw helmet | `E` (you need a helmet; pots in the levels give them) |
 | Run | Right Ctrl |
 | Duck | Down arrow |
 | Weapon wheel (select a weapon) | `Tab` — on the ground; Left/Right turn it, `Tab` again closes |
-| Use the selected weapon | `Q` — the selected weapon's count must not be 0 (selection 4 makes a bubble hop; pick it with the wheel) |
+| Use the selected weapon | `Q` — the selected weapon's count must not be 0 (the bubble weapon from the pot in 0.2: pick it with the wheel; it makes a bubble you can hop on) |
 | Drop the spare helmet | `S` (you need a spare: pick up a second helmet while wearing one; walk into the helmet that falls to wear it, or keep it as the spare) |
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |
@@ -166,6 +163,15 @@ Open an issue on GitHub. Press **Copy report** in the launcher, or run
 `lomax-modern launcher --report`, and paste the text into the issue. It lists
 what was found and your system, and holds no game data. Do not attach game
 files, disc images or screenshots of the game.
+
+## How this project is made
+
+The code is written by AI: Claude, by Anthropic, used through its Claude Code
+tooling. The maintainer manages the project and decides what is built, and
+plays and tests every change by hand against the original game, reporting what
+differs. The original game's rules are read from the maintainer's own copy of
+its executable; no game files are included in this project. Automated tests run
+on every change, and an AI reviewer reads every change before it is merged.
 
 ## Licence and credits
 
