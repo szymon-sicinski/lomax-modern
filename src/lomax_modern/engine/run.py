@@ -19,6 +19,7 @@ from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
 from ..perf import PerfClock
 from .attack import attack_report
+from .backdrop_geom import variant_key as _scroll_variant_key
 from .confetti import death_report
 from .contact import contact_report
 from .critters import critters_report
@@ -559,7 +560,10 @@ def _note_edge(level, player, tick: int, lines: list[str]) -> None:
 def _load_resolved(path: Path, resolved: ResolvedLevel) -> Level:
     """Load a sub-level of the section table (a seam: tests replace it)."""
     return load_level(
-        path, playfield=resolved.playfield, backdrop_planes=resolved.backdrop
+        path,
+        playfield=resolved.playfield,
+        backdrop_planes=resolved.backdrop,
+        variant_key=_scroll_variant_key(resolved.section, resolved.sublevel),
     )
 
 
@@ -592,6 +596,7 @@ def run_slice(
     walk_in: bool | None = None,
     sprite_scale: int = 1,
     catch_up: CatchUp | None = None,
+    variant_key: int | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -668,7 +673,14 @@ def run_slice(
     if not resolved.is_file():
         raise FileNotFoundError(f"no world file at {resolved}")
 
-    level = load_level(resolved, playfield=playfield, backdrop_planes=backdrop_planes)
+    if variant_key is None and cursor is not None:
+        variant_key = _scroll_variant_key(cursor.section, cursor.sublevel)
+    level = load_level(
+        resolved,
+        playfield=playfield,
+        backdrop_planes=backdrop_planes,
+        variant_key=variant_key,
+    )
     prepare_scaled_art(level, sprite_scale)  # one stderr line at k > 1; nothing at k == 1
     if music is not None:
         music.build(level)
