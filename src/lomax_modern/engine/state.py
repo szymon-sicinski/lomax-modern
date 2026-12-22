@@ -190,6 +190,7 @@ from .jumppad import (
     restore_jumppads,
     step_jumppads,
 )
+from .kippfelsen import capture_kippfelsen, new_kippfelsen, restore_kippfelsen
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
     CELL_PX,
@@ -288,6 +289,7 @@ from .thief import (
     restore_thieves,
     step_thieves,
 )
+from .tower import capture_towers, new_tumbles, new_turms, restore_towers
 from .trees import (
     FALL_VEL,
     FallingTree,
@@ -2167,6 +2169,9 @@ class GameState:
                 ents.loose_trees,
                 ents.falling_trees,
                 ents.seesaws,
+                ents.kippfelsen,
+                ents.turms,
+                ents.tumbles,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -2260,6 +2265,9 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "loose_trees": new_loose_trees(level),
         "falling_trees": new_falling_trees(level),
         "seesaws": new_seesaws(level),
+        "kippfelsen": new_kippfelsen(level),
+        "turms": new_turms(level),
+        "tumbles": new_tumbles(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
         "moneybags": new_moneybags(level),
@@ -2509,6 +2517,12 @@ class Snapshot:
     #: S0-08: per ``Seesaw tree`` ``(spawned, s, vel, tgt, t8c, t90, ride ticks)``.  Default lets
     #: old saves load.
     seesaws: tuple[tuple[int, ...], ...] = ()
+    #: LV-04: per ``Kippfelsen`` its fields and droplets (:func:`kippfelsen.capture_kippfelsen`),
+    #: per ``Turm`` ``(spawned, y)``, per ``Tumble`` ``(spawned, triggered, spent, y, window,
+    #: rates x3, rotation words x3)``.  Defaults let old saves load.
+    kippfelsen: tuple[tuple, ...] = ()
+    turms: tuple[tuple[int, ...], ...] = ()
+    tumbles: tuple[tuple[int, ...], ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
@@ -2671,6 +2685,9 @@ class Snapshot:
             "shake": self.shake,
             "shake_y": self.shake_y,
             "seesaws": [list(t) for t in self.seesaws],
+            "kippfelsen": [[*k[:14], [list(c) for c in k[14]]] for k in self.kippfelsen],
+            "turms": [list(t) for t in self.turms],
+            "tumbles": [list(t) for t in self.tumbles],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
             "wheel": list(self.wheel),
@@ -2814,6 +2831,11 @@ class Snapshot:
             shake=data.get("shake", 0),
             shake_y=data.get("shake_y", 0),
             seesaws=tuple(tuple(t) for t in data.get("seesaws", ())),
+            kippfelsen=tuple(
+                (*k[:14], tuple(tuple(c) for c in k[14])) for k in data.get("kippfelsen", ())
+            ),
+            turms=tuple(tuple(t) for t in data.get("turms", ())),
+            tumbles=tuple(tuple(t) for t in data.get("tumbles", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
             wheel=tuple(data.get("wheel", ())),
@@ -2952,6 +2974,8 @@ def capture(state: GameState) -> Snapshot:
         **capture_support(state),
         **capture_trees(state),
         **capture_seesaws(state),
+        **capture_kippfelsen(state),
+        **capture_towers(state),
         **capture_finishes(state),
         **capture_water(state),
         **capture_moneybags(state),
@@ -3081,6 +3105,8 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_ballons(state, snapshot)
     restore_trees(state, snapshot)
     restore_seesaws(state, snapshot)
+    restore_kippfelsen(state, snapshot)
+    restore_towers(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)
     restore_support(state, snapshot.support)

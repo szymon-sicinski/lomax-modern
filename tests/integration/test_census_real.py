@@ -166,3 +166,34 @@ def test_the_finish_rows_are_modelled() -> None:
         rows = [r for r in csv.DictReader(handle) if r["name"] == "Finish"]
     assert rows
     assert {(r["census_role"], r["engine_status"]) for r in rows} == {("finish", "tested")}
+
+
+#: LV-04: after the Kippfelsen / Turm / Tumble family levels 1.0 and 1.1 are no longer missing
+#: any of the three (Turm and Tumble are modelled, not drawn, §2.54.e).
+LV04_NAMES = {"Kippfelsen", "Turm", "Tumble"}
+LV04_STILL_MISSING = {
+    "1.0": {"Blowfish", "Boot", "Tonnetje"},
+    "1.1": {"Blowfish", "Swing", "Tonnetje"},
+}
+
+
+@pytest.mark.parametrize("level_id", ["1.0", "1.1"])
+def test_levels_1_0_and_1_1_miss_none_of_the_lv04_names(level_id: str) -> None:
+    rows, level = _load(level_id)
+    report = level.placement_report
+    assert report is not None
+    assert Counter(e.name for e in level.gnmy) == {r["name"]: int(r["count"]) for r in rows}
+    head = rows[0]
+    assert (report.total, report.drawn, report.hidden_count, len(report.missing)) == (
+        int(head["placements"]),
+        int(head["drawn"]),
+        int(head["hidden_by_design"]),
+        int(head["missing"]),
+    )
+    missing = {e.name for e in report.missing}
+    assert not missing & LV04_NAMES
+    assert missing == LV04_STILL_MISSING[level_id]
+    for row in rows:
+        if row["name"] in LV04_NAMES:
+            assert row["engine_status"] in ("tested", "partly")
+            assert "engine." in row["engine_ref"]

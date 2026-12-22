@@ -647,6 +647,11 @@ class Entities:
     falling_trees: list = field(default_factory=list)
     #: S0-08: one per ``Seesaw tree`` placement with resolved art (:mod:`seesaw`).
     seesaws: list = field(default_factory=list)
+    #: LV-04: one per ``Kippfelsen`` placement with resolved art (:mod:`kippfelsen`), one per
+    #: ``Turm`` / ``Tumble`` placement (:mod:`tower`; modelled, not drawn).
+    kippfelsen: list = field(default_factory=list)
+    turms: list = field(default_factory=list)
+    tumbles: list = field(default_factory=list)
     #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
     finishes: list = field(default_factory=list)
     #: S0-10b: the level's ``Water`` (§2.41); ``None`` = no water, the surface is 20000.
