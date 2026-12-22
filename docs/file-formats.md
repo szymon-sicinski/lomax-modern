@@ -626,7 +626,7 @@ Rates are `/256` poses per tick: 64 = one pose every 4 ticks.
 |---:|---|---|---|---|---|
 | 1 | `JPAD` | global `0x52C568` ≠ 0 **and** state `0x400` (with `0x52C568` ≠ 0 and `0x400` clear nothing is selected) | `0x411497` | [V] test; meaning of both [H] | 186 |
 | 2 | `WAHL` | state `0x80` | `0x4114B2` | [V] (the weapon wheel is open, §2.14.f) | 47 |
-| 3 | `HEL8` / `HEL5` / `HEL0` | state `0x8000` with `0x10000`: `HEL8` if state `0x1` else `HEL5`; without `0x10000`: `HEL0` (one-shot) | `0x4114E2` / `0x4114F9` / `0x411529` | [V] test; "helicopter" [H] | 64 |
+| 3 | `HEL8` / `HEL5` / `HEL0` | state `0x8000` with `0x10000`: `HEL8` if state `0x1` else `HEL5`; without `0x10000`: `HEL0` (one-shot) | `0x4114E2` / `0x4114F9` / `0x411529` | [V] test; the **stretching hook** of §2.60 (not a helicopter) | 64 |
 | 4 | `THR2` / `THR3` / `THR1` | state `0x100`: `THR2` if state `0x4`, `THR3` if `0x1000`, else `THR1`; one-shot | `0x4115C1` / `0x4115D2` / `0x4115D9` | [V] (the helmet throw, §2.14.d) | 91 / 64 / 96 |
 | 5 | `BUI1` | state `0x80000`; one-shot, clears the bit when it ends | `0x41162D` | [V] | 64 |
 | 6 | `DROW` | state `0x200` | `0x41165B` | [V] test; "drown" [H] | 78 |
@@ -2736,7 +2736,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
   := `0x42EC70` and `0x59F238` := `0x42F5F0` at `0x40F966`/`0x40F970`):
   spare-helmet drop `0x42E690` (+ update `0x42E760`, draw `0x42E7E0`), helmet
   loss `0x42E850` (+ update `0x42E980`), the weapon-2 bomb `0x42E9F0`
-  (+ `0x42EB20`, `0x42EAE0`), the helicopter hook `0x42EC70`, the throw
+  (+ `0x42EB20`, `0x42EAE0`), the weapon-0 hook callback `0x42EC70` (§2.60), the throw
   callback `0x42F5F0`, the helmet projectile `0x42F440` (spawn) /
   `0x42F660` (update) / `0x42FA50` (draw), the weapon wheel `0x430BA0`
   (+ update `0x430C90`, draw `0x430FA0`).
@@ -2762,7 +2762,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
   is reached. In L1 the `Thief` (44) also has `0x10000` and would react to a
   hit (knock-away, §2.12.b) — out of scope for FL15; ported later in FL50: an
   attack that hits it knocks it away (the full handler is §2.30). The weapon modes other than the
-  plain throw (bomb, helicopter, glide, `BUI1`, `DREI` throw) are unreachable
+  plain throw (bomb, the weapon-0 hook, glide, `BUI1`, `DREI` throw) are unreachable
   in L1 (their counts are 0 and nothing in L1 raises them, §2.14.f) — so no
   maintainer decision is needed (no R10 block).
 
@@ -2801,7 +2801,7 @@ keyframes, `l1_attack.py`/`arith.py` as named) and are not committed.
 
 - **Input:** throw mask newly pressed (`0x464438` & `0x52C6C8`), the helmet
   worn (`0x52C570` ≠ 0) and no state `0x188100` (not already throwing,
-  helicopter, `BUI1`, …) → state \|= `0x100` (`0x4107ED`–`0x410817`). **No
+  weapon-0 hook, `BUI1`, …) → state \|= `0x100` (`0x4107ED`–`0x410817`). **No
   weapon count and no weapon selection is read** — the plain throw needs only
   the helmet.
 - **The throw hop:** if neither airborne (`0x1`) nor ducking (`0x4`), the same
@@ -2852,7 +2852,7 @@ Spawn `0x42F440(entity, x, y)` [V]:
 - vx := −5.0 when the hero faces left (and the projectile gets `0x8`), else
   +5.0, **plus 3/4 of the hero's vx** (`0x42F53D`–`0x42F590`); vy := +3.0,
   rise rate `+0x11C` := 0.1875 (`0x3000`) and rise limit `+0x118` := −2.5
-  (`0x42F569`–`0x42F57A`). Unless the helicopter flag `0x52C52C` is set:
+  (`0x42F569`–`0x42F57A`). Unless the input lock `0x52C52C` is set (it is also set by the weapon-0 side hook, §2.60):
   **Up held** (`0x1000`) → limit −3.25, rate 0.21875, vy 1.5; **Down held**
   (`0x4000`) → rate 0.125, vy 3.0 (`0x42F592`–`0x42F5D5`). Sound `0x30`
   (`0x42F5DC`).
@@ -2969,7 +2969,7 @@ Update `0x42F660` per tick [V]:
   worn helmet, **selection 4 (`BUI1`) does not** (§2.45.b, S0-17): selection 5 →
   count `0x52C544` − 1, state `0x40100` (a `DREI` throw); 4 → `0x4777D4` − 1,
   state `0x80000` (`BUI1`, sound `0x31`, a hop, then a bubble platform created at the clip position `0x480`: §2.45); 2 → `0x59F320` − 1, state `0x900` (the bomb
-  throw); 0 → `0x49C4C0`, state `0x8000` (helicopter, `HEL*`)
+  throw); 0 → `0x49C4C0`, state `0x8000` (the stretching hook, `HEL*`; **the count falls at the latch, not at the press**: §2.60)
   (`0x41084F`–`0x410A47`); 1 (`0x59F1E0`) is the held glide/high jump
   (`0x41052A`–`0x410569`, `0x410633`–`0x41065B`, `0x410B60`–`0x410BB1`).
   Selection is made in a **weapon wheel**: the `0x0100` input newly pressed
@@ -3372,7 +3372,7 @@ like `r.sh`/`writers.sh`, are not committed.
 | Item | Rule | VA | Grade |
 |---|---|---|---|
 | Re-grab delay | The idle update first tests `+0x80`: non-zero → decrement and return **without** a grab test. A release sets `+0x80` := 10, so the grab test runs again on the **11th** tick after the release tick. Per rope: another rope can be grabbed at once | `0x429FC5`–`0x429FD7`; `0x42A02E`, `0x42A08C`, `0x42A161` | [V] |
-| Blocked by | state `0x20000` (helicopter), death timer `0x59C708` ≠ 0, hurt timer `0x59E938` **> 0** (a landing negates it, `0x410EC8`–`0x410ED3`, so a hurt hero that has touched down can grab again), the rope on another plane (`+0x5E` ≠ `0x59F25E`). No test of `+0x58`, of state `0x10` (already on a rope), of vx or of vy | `0x413D61`–`0x413D99` | [V] |
+| Blocked by | state `0x20000` (the free-flight toggle, not the weapon: §2.60.k), death timer `0x59C708` ≠ 0, hurt timer `0x59E938` **> 0** (a landing negates it, `0x410EC8`–`0x410ED3`, so a hurt hero that has touched down can grab again), the rope on another plane (`+0x5E` ≠ `0x59F25E`). No test of `+0x58`, of state `0x10` (already on a rope), of vx or of vy | `0x413D61`–`0x413D99` | [V] |
 | Airborne only | state bit `0x1` must be set, else return 0. **A hero standing at the rope's foot cannot grab it**: it has to jump (or walk off a ledge) | `0x413D9F`–`0x413DAB` | [V] |
 | x window | rope x − 2 ≤ hero x ≤ rope x + 2 (integers, inclusive) | `0x413DAC`–`0x413DC1` | [V] |
 | y window | rope y + 20 ≤ hero y ≤ rope y + L + 20, **hero y = the feet point**, L = p1 · 32 (`+0x84`, pushed by `0x429FD8`) | `0x413DC3`–`0x413DDE`; `0x429F9A`–`0x429FA1` | [V] |
@@ -8228,7 +8228,7 @@ Platform at `(x0, y0)`, box `L, T, R`, surface `S = y0 + T`, at rest (`vy = 0`),
 | `+0xAC` | p4 (s16) | column spacing (px); `> 0` also installs the draw `0x429ED0` | `0x429B27`–`0x429B2B`, `0x429B98`–`0x429B9C` |
 | `+0xB0` | `1` if the record's `W_A & 0xF ≥ 4` and `flags & 8` | **wobble** (never set in section 0: record 23 has `W_A & 0xF` = 3) | `0x429B51`–`0x429B6D` |
 | `+0xB4` | 0 | wobble counter | `0x429B77` |
-| `+0x58` | `\|= 0x400000` if `W_A & 0xF ≥ 5` and `flags & 0x10` | a renderer flag (read at `0x40634D`); meaning [H], Q92 c; no physics reads it | `0x429B81`–`0x429B91` |
+| `+0x58` | `\|= 0x400000` if `W_A & 0xF ≥ 5` and `flags & 0x10` | the **up-hook anchor mask** (§2.60.g: `0x414280(hook, 0x400000)`); a separate reader at `0x40634D` is still [H] (Q92 c) | `0x429B81`–`0x429B91` |
 
 Consequences of the init [V]: flag `0x1` = "wait for the hero"; flag `0x2` is **only effective together with `0x1` or `0x4`** (with neither it is cleared, so a free-running platform never stops); flag `0x4` selects sink mode and overrides `0x1`. `+0x62` (the spawn/despawn field, flags bits 8–9) and the other generic flag bits are untouched by the init (§2.12.a, §2.13.f): the wake window is the generic one, not the handler's. The handler never reads the camera.
 
@@ -8593,7 +8593,7 @@ There is no cooldown here: an entity splashes on every crossing tick. A flagged 
 
 #### §2.41.f The update, part 2: the hero (`0x431AF1`–`0x431D71`) [V; M; port DIFFS 0 over 6,000 cases]
 
-Order: `+0xF8` −= 1 (if > 0), `+0x84` += 1 (`0x431AF1`–`0x431B06`); **return at once if the hero has state `0x20000`** (the helicopter row, `0x431B0C`–`0x431B18`). `P` = the predicted feet `0x59C710`, `Y0` = the hero's y at the tick start `0x52C6CC`, `cd` = `+0xF8`. Hero airborne = state bit `0x1`:
+Order: `+0xF8` −= 1 (if > 0), `+0x84` += 1 (`0x431AF1`–`0x431B06`); **return at once if the hero has state `0x20000`** (the free-flight toggle, not the weapon, §2.60.k; `0x431B0C`–`0x431B18`). `P` = the predicted feet `0x59C710`, `Y0` = the hero's y at the tick start `0x52C6CC`, `cd` = `+0xF8`. Hero airborne = state bit `0x1`:
 
 | Block | Condition | Effect | VA |
 |---|---|---|---|
@@ -8869,7 +8869,7 @@ python3 -I demo_sel.py ; python3 -I demo_ctx.py DEMO04N1.DAT           # Select 
 
 #### §2.43.b Opening: the hero's test (`0x40FC9D`–`0x40FCD6`) [V by reading]
 
-The hero tick `0x40FB70` returns at once when the application is paused (`0x52C5F8`, `0x40FBB7`) or the hero is in the frozen state `0x10000000` (`0x40FBC4`, derived from state `0x4000000` by `0x40EE92`). It clears this tick's input words (`0x464438`, `0x464434`) before the test when the hero is dying (state `0x10`) or the lock `0x52C52C` is set (`0x40FBE7`–`0x40FBF8`) or the helicopter is out (`0x8000` and `0x10000`, `0x40FC03`–`0x40FC17`). Then, in this order and before any movement:
+The hero tick `0x40FB70` returns at once when the application is paused (`0x52C5F8`, `0x40FBB7`) or the hero is in the frozen state `0x10000000` (`0x40FBC4`, derived from state `0x4000000` by `0x40EE92`). It clears this tick's input words (`0x464438`, `0x464434`) before the test when the hero is dying (state `0x10`) or the lock `0x52C52C` is set (`0x40FBE7`–`0x40FBF8`) or the weapon-0 up hook is out (`0x8000` and `0x10000`, §2.60, `0x40FC03`–`0x40FC17`). Then, in this order and before any movement:
 
 | Test | Address | Meaning |
 |---|---|---|
@@ -9073,13 +9073,13 @@ python3 -I model_w.py ; python3 -I mut.py       # the model vs the real handlers
 | 2 | 0 | `EINS` | `0x46ABB8` | 3 | `EINS` | 10 | consumer at `0x4211C1`–`0x421222` (hero state bit `0x1000000`, a per-entity counter `+0x84`; unidentified, S0-17/S0-21) |
 | **3** | **1** | **`ZWEI`** | **`0x4777D4`** | **4** | **`ZWEI`** | **5** | **`BUI1`, state `0x80000`** (`0x4108D0`–`0x41093B`: sound `0x31`, count − 1; whenever the airborne bit is clear — ducking included, **no helmet needed** — a launch with vy −4.0; the bubble: §2.45) |
 | 4 | 2 | `DREI` | `0x52C544` | 5 | `DREI` | 10 | the `DREI` throw, state `0x40100` (the fire helmet, §2.46) |
-| 5 | 3 | `VIER` | `0x49C4C0` | 0 | `VIER` | 5 | helicopter, state `0x8000` |
+| 5 | 3 | `VIER` | `0x49C4C0` | 0 | `VIER` | 5 | the stretching hook, state `0x8000` (§2.60: the count falls at the latch) |
 | 6 | 4 | `FUNF` | `0x59F1E0` | 1 | `FUNF` | 5 | the held glide / high jump |
 | 7 | 5 | `SECH` | `0x59F320` | 2 | `SECH` | 5 | the bomb throw, state `0x900` |
 
 The icon on the ground is the same clip as the HUD shows for the selection it grants (item clip = HUD clip in every row — an independent check of the rotation). The same mapping gates the one-time pots (jump table `0x42C048`, §2.31.c) and is what the engine already has in `hits.ONE_TIME_WEAPON_SLOT = {2: 3, 3: 4, 4: 5, 5: 0, 6: 1, 7: 2}`; §2.25.b's census wording "3 (weapon icon 1), 5 (weapon icon 3)" means the **item index** 1 and 3, i.e. selections 4 and 0. By counter slot (the engine's `weapon_counts` order) the amounts are `[5, 5, 5, 10, 5, 10]`.
 
-Census consequence [derived from §2.25.b]: of the 66 `MEDIEVAL` pots, the 4 with `p1` = 3 grant selection 4 (planes 2, 4, 5, 6) and the 13 with `p1` = 5 grant selection 0 (the helicopter; planes 6, 7). **Section 0 (planes 0–2) has exactly one weapon pot: (4742, 624) in 0.2** [M, the repo's loader on the maintainer's install: placement 96, flags `0x2000`, params (3,), created by `Generator` 95 at (4556, 661), flags `0x8000`, p1 120].
+Census consequence [derived from §2.25.b]: of the 66 `MEDIEVAL` pots, the 4 with `p1` = 3 grant selection 4 (planes 2, 4, 5, 6) and the 13 with `p1` = 5 grant selection 0 (the weapon-0 hook, §2.60; planes 6, 7). **Section 0 (planes 0–2) has exactly one weapon pot: (4742, 624) in 0.2** [M, the repo's loader on the maintainer's install: placement 96, flags `0x2000`, params (3,), created by `Generator` 95 at (4556, 661), flags `0x8000`, p1 120].
 
 #### §2.44.c What the pot builds (the weapon branch of `0x42C2E0`) [V, run under emulation]
 
@@ -9246,7 +9246,7 @@ python3 -I cmp_b.py ; python3 -I mut_b.py          # the model vs the real handl
 #### §2.45.a Verdict
 
 1. **Selection 4 is "`BUI1`": it makes a floating platform, a bubble.** The use (`0x4108CA`–`0x41093B`) spends one charge, plays sound `0x31`, sets hero state `0x80000` and — on the ground — launches a hop (vy −4.0). The hero's `BUI1` clip then runs 6 poses at rate 64; at the tick its position word is exactly `0x480` (the 18th advance) `0x428550` creates a **`BUI2` entity from the `Hero` record**: a one-way **platform** 25 px in front of the hero and 20 px above his feet, 600 ticks of ±0.25 px/tick bobbing in place, then a fall until it meets the floor, where it **pops** (sound `0x36`, three `BOOM` droplets). The §2.9 note "BUI2 … set on another actor, a separate splash/rotor/debris actor [H]" and §2.41.e's "what creates it is unread" are answered (§2.45.m).
-2. **The gate** (§2.45.b) is: weapon key newly pressed ∧ selection = 4 ∧ count ≠ 0 ∧ hero state has none of `0x188100` (`0x100` throwing, `0x8000` helicopter, `0x80000` `BUI1` running, `0x100000` never set on the hero [H]). **No helmet is needed** — unlike selections 5, 2 and 0, and unlike the glide (§2.14.f's "helmet worn" for every mode is wrong for selection 4, §2.45.m). It does **not** test SPIN, ducking, water, the ground or a count above one.
+2. **The gate** (§2.45.b) is: weapon key newly pressed ∧ selection = 4 ∧ count ≠ 0 ∧ hero state has none of `0x188100` (`0x100` throwing, `0x8000` the weapon-0 hook (§2.60), `0x80000` `BUI1` running, `0x100000` never set on the hero [H]). **No helmet is needed** — unlike selections 5, 2 and 0, and unlike the glide (§2.14.f's "helmet worn" for every mode is wrong for selection 4, §2.45.m). It does **not** test SPIN, ducking, water, the ground or a count above one.
 3. **The charge is spent at once** (`0x4108F7`, a 16-bit decrement, before anything can fail); **a count of 0 does nothing at all** (no sound, no state). There is no timer, no per-use or per-landing decrement and no refund: 5 charges (§2.44.b) are 5 presses; the bubble's own life does not touch the count. **Allocation failure** (the second entity bank full, `0x412800` → 0) makes the spawner return silently — **the charge is lost** (§2.45.e).
 4. **The hop is the plain launch.** Only when the airborne bit `0x1` is clear (so also while **ducking**, unlike the helmet throw's `test dl, 5`): lockout `0x59E764` := 0, state \|= `0x1`, jump-hold counter `0x59E94C` := 0, vy := **−4.0**, state &= ~`0x2` (`0x410910`–`0x410936`). Same tick, gravity 0.375 (`0x6000`) applies: arc §2.45.l. **Not** the glide's 0.125 fall branch.
 5. **The clip is the hero's `BUI1` (one-shot, 6 poses, rate 64 = 24 ticks), selector row 5**: it outranks the hurt (`OUCH`/`OHNO`), `SPIN`, every air and ground clip (rows 7–37); only `JPAD`, `WAHL`, `HEL*`, `THR*` are above it (§2.9). It ends when the advance reports "finished" (tick U+24) and the selector clears `0x80000` **in the same tick**; because the use test runs *before* the selector, the first press that can start a new use is **U+25 — and that press spends a charge for nothing** (§2.45.d, a quirk of the original, [V] + [M]).
@@ -9263,14 +9263,14 @@ Hero tick order [V]: the head of `0x40FB70` zeroes the two input words in the ca
 | 1 | `0x52C57C & word [0x464438]` ≠ 0 | `0x410854` (`and eax, ecx`), `0x4108CC` | the weapon mask (row 0: `0x0080`, the `Ability` key, DIK 16 = **Q**, §2.28.a) **newly pressed this tick**. Holding does nothing. |
 | 2 | `[0x52C58C]` = 4 | `0x4108D0`–`0x4108D8` | the selected weapon is 4 (§2.44.b) |
 | 3 | word `[0x4777D4]` ≠ 0 | `0x4108DA`–`0x4108E1` | a charge is left (a **16-bit compare**) |
-| 4 | `state & 0x188100` = 0 | `0x4108E3`–`0x4108ED` | not throwing (`0x100`), not the helicopter (`0x8000`), not already `BUI1` (`0x80000`); `0x100000` has no store on the hero in the executable (the literal's only stores are to entity `+0x58`) [H] |
+| 4 | `state & 0x188100` = 0 | `0x4108E3`–`0x4108ED` | not throwing (`0x100`), not the hook (`0x8000`, §2.60), not already `BUI1` (`0x80000`); `0x100000` has no store on the hero in the executable (the literal's only stores are to entity `+0x58`) [H] |
 
 **Not tested** (all [V], the block `0x4108CA`–`0x41093B` has no read of them): the worn helmet `0x52C570`, `SPIN` (`0x59F164`, `0x498F70`), the ground/air bit `0x1` (only chooses the launch), ducking `0x4`, tumbling `0x8`, water `0x200`, the hurt and death timers. Those last two never get here because the hero's own head **zeroes both input words**:
 
 | Zeroed by | Condition | VA |
 |---|---|---|
 | lock | state `0x10` or lock `0x52C52C` ≠ 0 | `0x40FBDE`–`0x40FBF8` |
-| helicopter hover | state `0x8000` and `0x10000` | `0x40FC03`–`0x40FC17` |
+| the up hook (§2.60) | state `0x8000` and `0x10000` | `0x40FC03`–`0x40FC17` |
 | the **hurt timer** | `0x59E938` > 0 (every tick of it; the press is lost, not buffered) | `0x4100D0`–`0x4100E7` |
 | **dying** | `0x59C708` ≠ 0 | `0x41025F`–`0x41031A` (stores at `0x41030E`/`0x410314`) |
 | the **wheel** | state `0x80` | `0x40FCDB`–`0x40FCF2` (and the tick skips the rest) |
@@ -9489,7 +9489,7 @@ Selection 1 (the held glide / high jump: `0x41052A`–`0x41056B` ORs the jump ma
 
 - **B0. Synthetic fixtures only**; clips (`Hero` `BUI1`/`BUI2`/`BOOM`) and sprites from the user's install at run time; the numbers of §2.45.f/g/h/l as test constants. **Widescreen: `state.view_w`, never a literal 320** — the weapon has no screen anchor (world-space bubble, hero-relative offsets); only the class-0 despawn window and the pop's debris window read the view. Default and `--authentic` output at 320 byte-identical to today except for the new objects; **with the weapon unused every existing golden and test is unchanged** (the hero is unchanged: the gate is false).
 - **B1. Input**: `Input.weapon` (level) + the new-press edge from the **raw** key state (not the zeroed one), bound to **Q** in both layouts (keysym and scancode, like `S` of FL79); update the two help strings (`input.py:211`–`216`, `tests/unit/test_input.py:233`/`:238`), README and launcher key tables. The press is lost, not buffered, in every row of §2.45.b's zeroing table.
-- **B2. The gate and the use** in `step_player`, next to the throw (state.py:1062–1078): the four tests of §2.45.b — selection 4, `weapon_counts[4]` ≠ 0, no throw / helicopter / `BUI1` state — **no helmet test**; effects §2.45.c in that order: sound `0x31` (at the hero), count −1, state on, and — only if grounded (ducking included) — the launch (`on_ground = False`, `vy = −4.0`, `jump_hold = 0`, `jump_lockout = 0`, `jump_straight = False`). Tests: counts 5 → 4 → … → 0; at 0 nothing (no sound, no state); a press while `BUI1` runs (U+1 … U+24) refused; airborne: count −1, no velocity change; ducking: launches; without the helmet: works; with a throw in flight / wheel / hurt / dying / rope: refused.
+- **B2. The gate and the use** in `step_player`, next to the throw (state.py:1062–1078): the four tests of §2.45.b — selection 4, `weapon_counts[4]` ≠ 0, no throw / hook / `BUI1` state — **no helmet test**; effects §2.45.c in that order: sound `0x31` (at the hero), count −1, state on, and — only if grounded (ducking included) — the launch (`on_ground = False`, `vy = −4.0`, `jump_hold = 0`, `jump_lockout = 0`, `jump_straight = False`). Tests: counts 5 → 4 → … → 0; at 0 nothing (no sound, no state); a press while `BUI1` runs (U+1 … U+24) refused; airborne: count −1, no velocity change; ducking: launches; without the helmet: works; with a throw in flight / wheel / hurt / dying / rope: refused.
 - **B3. The clip**: `select_clip` row 5 as §2.45.d (above hurt; below throw): `BUI1`, rate 64, pose `pos >> 8`, position += 64 per tick from U+1, one-shot hold at `0x5FF`, the finished flag every tick from U+24, clear the state at U+24's end, **U+25 passes the gate and clears at once with no spawn** (test it: count −1, no bubble). Layers: §2.45.d table, each through its chunk's palette slot (slot 0), the helmet overlay (flag slot 1) only while the helmet is worn.
 - **B4. The spawn** at the tick the position word is exactly `0x480` with the clip `BUI1`: (hero x ± 25 by the hero's facing flag at that tick, hero y − 20), class 3, depth index 1, `0x80000` water flag, life 600, bob 0, clip `BUI2`; first update next tick; full second bank (the engine's shared 61-slot child pool, `lemming.pool_used`, as §2.44.m B2) → no bubble, charge stays spent. Known answers §2.45.e/l.
 - **B5. The bubble** as a platform family (`platforms.register_family`): `step(state, support)` runs update §2.45.f in order (clip, life, bob/expiry, claim with `cb`, probe/pop); box (−25, −2, 21, 5); `cb(relx) = trunc(T[pose] · relx / 150)` with `T` = (0, −32, −64, −32) — **C-truncating division, not floor**; table-driven tests: the 14 rows of §2.45.f for both facings, the surface table of §2.45.g (and `relx` = −25 / +21 not claimed), the pop table of §2.45.h with an injected floor function, pause and wheel freezes the bubble, class 0 at n = 600.
@@ -10487,7 +10487,7 @@ Records of `MEDIEVAL.WLD`'s `NMY` [M by `m1.py`; `W_A` flags word, `K` = `(W_A >
 
 **Surface callback `0x426A50(barrel, relx)`**: `(T[|relx|] / 200) − 6` with C `idiv` on the 16-bit table word (`0x426A50`–`0x426A71`), `T` the quarter-wave sine table of §2.39.h [M: 7 of 7 values equal the formula]. With the box top T = −17 the claim surface is `y − 23` at the middle and `y − 13` at relx −21 / `y − 14` at relx +19: an **arch**.
 
-**Ground state `0x426D20`, every tick** [V; M], `pad_held` = `0x464434` and `pad_new` = `0x464438` (both read as 0 while the helicopter flag `0x52C52C` is set; `Right` = `0x2000`, `Left` = `0x8000`, §2.14.b; the handler tests the pair `0xA000` of the held word as one — **left and right are treated alike**):
+**Ground state `0x426D20`, every tick** [V; M], `pad_held` = `0x464434` and `pad_new` = `0x464438` (both read as 0 while the input lock `0x52C52C` is set; `Right` = `0x2000`, `Left` = `0x8000`, §2.14.b; the handler tests the pair `0xA000` of the held word as one — **left and right are treated alike**):
 
 1. `y += 27`, `0x414450(barrel)` (the landing probe, §2.13.c: the floor under a point 27 px below the origin; it sets y and `vy := 0` on a landing and, on a steep cell, reverses vx and returns 2), `y −= 27` (`+0x4A` := y). **No floor** (returns 0): `vy += 0.125` and, if the probe point is **below the water surface** (`y + 27 > 0x59F1C4`): `+0x18 := 0x426A80`, `+0x84 := vx`, `vx := trunc0(vx / 4)`, and the rest of this tick still runs as below (so the first water-state tick's vx is `trunc0(vx/4)` minus the 1/64 decay of step 8) [M: 68608 → 17152 → 16128].
 2. **The hero's speed cap `cap`** (stored to `0x49C4B4` when the hero is claimed) and the barrel's own slope speed, from the floor probe's slope kind `0x52C4C8`: **flat (0): cap 2.0**; **steep (2): `vx := ±1.5`** (`0x52C5A4` = 1 → −1.5, else +1.5) and cap 2.0; **shallow (1)**: the cap depends on the **barrel's own vx sign** and `0x52C5A4` (1 = the surface rises to the right): vx > 0 → **2.5 if `0x52C5A4` = 0 (downhill) else 1.5**; vx ≤ 0 → **1.5 if `0x52C5A4` = 0 else 2.5** (`0x426DEC`–`0x426E28`). On a non-steep floor a **wall probe** `0x412F50(barrel, 1)` that hits sets `vx := 0` (`0x426DB1`–`0x426DC0`).
@@ -10811,7 +10811,7 @@ Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-mileston
 
 | Behaviour at heights above 704 | Grade |
 |---|---|
-| `Pole` does nothing to the hero or to anything else | **[V]** code, **[M]** placements; the register-mask caveat is Q112 a |
+| `Pole` does nothing to the hero or to anything else | **[V]** its own code; **corrected by §2.60.g: the side hook of weapon 0 searches for `0x40000` (pushed at `0x42F104`)**, so the register-mask caveat of Q112 a is answered |
 | Camera follow, clamp, entry value (cam.y = respawn y − 160, clamped) | **[V]** rule; engine = rule **[M]** (§2.59.d) |
 | A fall of any length ends only at a floor or at the pit; nothing depends on the height fallen | **[V]** (the pit test reads `d` and `vy` only, §2.10.d) |
 | The pit fires at feet y = height + 61…66 (engine: height + 63 in the measured 4.0 fall) | **[V]** rule, **[derived]** range, engine **[M]** |
@@ -10913,3 +10913,185 @@ The rule is §2.10.d, unchanged: the death fires when `floor(feet_y) − cam.y >
 #### §2.59.i What stays open (Q112)
 
 See `05-open-questions.md` Q112: (a) `Pole`: a register-held mask test of `+0x58` bit `0x40000`, the purpose of the post and of its adjacency to four `Generator`s, no recording or `DEMOS/` file checked; (b) 4.0's plane 12 and the `Bridge` portals: which plane's camera, pit and backdrop apply after a portal; (c) the Page Up/Down look in tall levels; (d) the 426-px widescreen clamp in x; (e) the keyed `ScrollMap` effect not compared with a frame; (f) the hero below the view in a long fall not seen in a recording; (g) the sealed floors by the engine's classification, no route; (h) lifts at non-constant speed (3.0 has 15 `Mega platform`s); (i) the entry camera of 3.1 (respawn y − 160 = −109 before the first clamp).
+
+### 2.60 Weapon selection 0 (the `p1` = 5 pots): a stretching hook, not a helicopter — the use, the shot, the latch, the pull, the end (2026-12-22, LV-20)
+
+Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) (§3.1, row *Weapon selection 0*, card LV-20) by a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository; method for the handler: use block `0x4107EB`–`0x410A47` of the hero tick, selector rows `0x4114C9`–`0x41157E`, the hook's callback `0x42EC70`, updates `0x42EDD0` / `0x42F0F0`, draws `0x42F020` / `0x42F350`, the target search `0x414280`, the clip machinery `0x416110`/`0x416140`/`0x416210`/`0x4163A0`/`0x4161B0`, and a scan of the whole `.text` for every reader and writer of `0x49C4C0`, `0x46AB74`, the hero's state bits `0x8000`/`0x10000` and the masks `0x40000`/`0x400000`). The **real** callback, both updates, both draws, the search and the clip machinery were then run under Unicorn (`LOMAX.EXE` and `MAIN.WLD` read at run time; sound, allocation, release `0x412C50`, the blit `0x40C270` and the draw primitive `0x40AA70` stubbed and logged; targets are **synthetic entities** with a settable box, flag, position and velocity; sprite headers zeroed, so the segments' own hot-spot offsets are not in the numbers). Grades as §2.10: **[V]** read in the executable (VAs given), **[M]** measured (emulation of the real handlers, or the engine's loader on the user's files), **[derived]** arithmetic on those, **[H]** hypothesis. Only addresses, names and integers are recorded here; no frame, sprite or hash of game data is in the repository. **Nothing was observed in a running `LOMAX.EXE`**, and the hero's own tick `0x40FB70` was not run as a whole.
+
+**Reproduce** (scratch scripts outside the repository in `artifacts/levels-0.3-5.1/lv20/`, not committed; they read the EXE and the `.WLD` files only at run time and print integers and clip names): `census.py`, `census2.py`, `boxes.py` (placements and clip boxes through the repo's loader), `hel_clips.txt` (the nine `HEL*` clips of the `Hero` record through `clips.py` of S0-17), `emu20.py` (the hook scenarios), `clipadv.py` (the real `0x4161B0` on the `HEL*` clips), `edges.py`, `quirk.py` (box edges and the mirrored-latch quirk).
+
+Contents: [a Verdict](#260a-verdict) · [b The use](#260b-the-use-gate-and-trigger) · [c The hero's clips and the event keyframe](#260c-the-heros-clips-and-the-event-keyframe-that-makes-the-hook) · [d The hook entity](#260d-the-hook-entity-creation-and-fields) · [e Up hook A](#260e-the-up-hook-a-update-0x42edd0) · [f Side hook B](#260f-the-side-hook-b-update-0x42f0f0) · [g Targets](#260g-targets-the-search-0x414280-the-masks-and-the-placements) · [h Draw, clips, sounds](#260h-draw-clips-layers-sounds) · [i Interactions and persistence](#260i-interactions-end-and-persistence) · [j Known answers](#260j-known-answers) · [k Corrections](#260k-corrections-to-earlier-sections) · [l Engine and builder list for LV-21](#260l-the-engine-today-and-the-builder-list-for-lv-21) · [m What stays open](#260m-what-stays-open-q113).
+
+#### §2.60.a Verdict
+
+1. **Selection 0 is a grappling hook.** The name "helicopter" in §2.14.f, §2.9 and §2.44.b was a guess [H] from the clip prefix `HEL`; the code shows a chain that is shot from the hero's hand, **stretches 16 px per tick**, and — if it touches a marked object — **pulls the hero to it**. Sounds are `STRETCH1` (`0x2D`), `STRETCH2` (`0x2E`) and `GRAB1` (`0x0E`) (§2.21.a), the clips are `HEL0`–`HEL8` of the `Hero` record. **It is not a flight, a hop or a hover**; there is no helicopter in the code. What `HEL` abbreviates is [H] (Q113 a).
+2. **Two variants, chosen at the press [V]:** **A, the up hook**, when `Up` (`0x1000`) is held and the hero is on the ground (state bit `0x1` clear): a vertical chain from above the hero's head; its targets are **`Mega platform`s with the flag `0x400000`**, which §2.39.g called "a renderer flag, no physics" (Q92 c). **B, the side hook**, otherwise (also in the air): a horizontal chain in the facing direction; its targets are **`Pole`s** (`+0x58` bit `0x40000`), the one fact §2.59.b could not find because the mask is passed in a pushed argument (`0x42F104`), not tested as an immediate (Q112 a).
+3. **Gate [V]:** weapon key newly pressed ∧ selection 0 ∧ count ≠ 0 ∧ **the helmet worn** ∧ state has none of `0x188100` (§2.60.b). **The press costs nothing**: no sound, no count, no hop, no cool-down.
+4. **The count is spent at the latch, not at the press [V; M]:** `dec word [0x49C4C0]` at `0x42EE64` (A) / `0x42F1A8` (B), once, in the tick the chain touches a target. A shot that finds nothing is free and can be repeated at once after it ends. Five pickups' worth (§2.44.b) = five latches.
+5. **Reach and time [V; M]:** the chain grows 16 px per update to 160 px, turns (sound `0x2E`) and shrinks 16 px per update; **20 updates** to the end of a miss. The first update tests the entity's own position, the others the head's position of the previous draw (§2.60.e). The target search is a **box overlap, inclusive** (§2.60.g).
+6. **A latch pulls the hero 6 px per tick** (A: straight up, **plus the target's own velocity**; B: in the facing direction) until the chain length is below 0 (A) or 20 (B); then the hero is **launched**: A with vy = target vy / 2 − 8.0 and vx = target vx / 2 (clip `JMP1`); B with vx = ±2.5 and vy = −5.0.
+7. **Nothing collides [V]:** none of the hook's routines calls a floor, wall or water probe; the chain goes through walls, floors and water. Only the hero's own tick can stop what the pull does to him (not read, Q113 c).
+8. **Placements [M]:** 14 `p1` = 5 pots (3.0 ×8, 3.1 ×5, 4.0 ×1, as plan 56); hook targets in the same levels: **3.0: 15 `Mega platform`s (all with flag bit `0x10`) and 4 `Pole`s; 3.1: 3 and 6; 4.0: 5 and 0** (§2.60.g). Whether a level **requires** the hook is **not read** (no route or solver was run): Q113 d.
+
+#### §2.60.b The use: gate and trigger
+
+The block follows the selection-2 bomb test in the hero tick (`0x4109E4`–`0x410A47`), after the `BUI2` spawn check and the `0x59C70C` countdown (§2.45.b):
+
+| # | Test / effect | VA | Meaning |
+|---:|---|---|---|
+| 1 | `0x52C57C & word [0x464438]` ≠ 0 | `0x410965`–`0x410973`, `0x4109E4` | the weapon mask (default `0x0080`, DIK Q) **newly pressed**; holding does nothing |
+| 2 | `[0x52C58C]` = 0 | `0x4109E8`–`0x4109EF` | selection 0 |
+| 3 | `word [0x49C4C0]` ≠ 0 | `0x4109F1` | a charge is left (16-bit compare) |
+| 4 | **`[0x52C570]` ≠ 0** | `0x4109FB`–`0x410A02` | **the helmet is worn** (as selections 5 and 2; selection 4 needs none, §2.45.b) |
+| 5 | `state & 0x188100` = 0 | `0x410A04`–`0x410A09` | not throwing (`0x100`), not already a hook (`0x8000`), not `BUI1` (`0x80000`) |
+| effect | state \|= `0x8000`; **if** held byte `[0x464435]` bit `0x10` (= `Up`, `0x1000`) **and** state bit `0x1` clear: state \|= `0x10000` (**A**), else state &= ~`0x10000` (**B**); `[0x46AB74]` := 0 | `0x410A10`–`0x410A42` | nothing else: no sound, no count change, no hop, no change of vx/vy, no facing change |
+
+Not tested [V by reading the block]: ducking, `SPIN`, water, a rope, the ground (it only picks A or B). The zeroing of the pad words by the hero's head (§2.45.b: lock, hurt timer, dying, wheel, pause) applies as to every weapon, plus one row of its own: **state `0x8000` with `0x10000` zeroes both pad words** (`0x40FC03`–`0x40FC17`), so during **A** the hero has no control from the tick after the press until the state ends; during **B** the pad is locked only while the hook entity exists (`0x52C52C` := 1 by the hook, §2.60.f; that the lock is re-derived every tick by `0x40EE50`, §2.10.b, makes its effect depend on the order of the hook's update and the hero's tick: [H], Q113 c). A rope's own update consumes the keys first (§2.45.b).
+
+#### §2.60.c The hero's clips and the event keyframe that makes the hook
+
+The selector row (`0x4114C9`–`0x41157E`, row 3 of §2.9's table, below `JPAD`/`WAHL`, **above** the throw and `BUI1`): state `0x8000` with `0x10000` → `HEL8` if state bit `0x1` else `HEL5` (set with `0x416110`, **not** one-shot: they hold until the state ends); without `0x10000` → if the clip tag is not `HEL0`, `HEL4` or `HEL1`: set `HEL0` and `+0x58 |= 1` (one-shot) (`0x411529`–`0x411548`); if it is one of them and the advance reported "finished": **clear `0x8000` when the tag is `HEL4` or `HEL1`** (`0x41154D`–`0x41157E`); a finished `HEL0` clears nothing.
+
+**The hook is made by an event keyframe**, the mechanism of §2.14.d: a keyframe with a sprite and step 0 calls the hero's callback slot `+0x1C + 4·(flags & 7)` with the keyframe's offset applied to the actor's position (mirrored in x by the facing); **slot 6 is `+0x34` = `0x42EC70`** (installed at `0x40F966`). The `Hero` clips with a slot-6 keyframe [M, `clips.py`]: **`HEL0` pose 2, offset (26, −20)**; **`HEL1` poses 0, 1, 2, (26, −20)**; **`HEL5` pose 0 (1, −53)**; **`HEL8` pose 0 (1, −55)**; `HEL2`, `HEL3`, `HEL4`, `HEL6`, `HEL7` have none. Clip facts [M]: all rate 64 (a pose per 4 ticks, §2.45.d); `HEL0` 3 poses (box (−11, −29, 11, −6)), `HEL1` 12 poses (box (−11, −26, 11, −12)), `HEL4` 2 poses (the two frames of `HEL0` in reverse; box (−11, −26, 11, −10)), `HEL5` 1 pose (box (−7, −45, 7, −3)), `HEL8` 1 pose with two more layers (box (−6, −50, 6, −7)). The real advance `0x4161B0` on them [M, `clipadv.py`]: a one-shot clip reports "finished" on update **4 · poses** after the set: `HEL0` 12, **`HEL1` 48**, **`HEL4` 8**; pose 2 is reached on update 8.
+
+So, from the use tick **U** (the selector sets `HEL0` at the end of U; the head's advance runs at the start of each later tick): **B** makes the hook in the draw of **U + 8** (pose 2 of `HEL0`); **A** in the first draw of `HEL5`/`HEL8`, i.e. tick U itself or U + 1. Whether the callback runs in the tick's draw or earlier is [H] (§2.14.d: draw-time vs tick-time), as is the tick of the hook's first update (Q113 c).
+
+The callback **stores the offset in globals every time it is called, before it checks anything** (`0x42EC81`–`0x42EC86`: `[0x59E79C]` := dx, `[0x59E794]` := dy, as absolute positions: the hero's position + the mirrored offset) and returns at once if `[0x46AB74]` ≠ 0. So **while the hook exists, every drawn event keyframe of the hero (`HEL5`/`HEL8` always; `HEL1` poses 0–2) moves the chain's origin to the hero's hand again** (this is why a pulled hero does not leave his chain behind), and `HEL0`/`HEL4` poses do not (B's `HEL1` is held in pose 2, §2.60.f).
+
+#### §2.60.d The hook entity: creation and fields
+
+`0x42EC70(hero, dx, dy)` [V; M]: `0x412800(hero, 0)` allocates an entity copying the hero's record (`Hero`), position, plane (`+0x5E`) and depth (`0x42EC94`–`0x42ECA3`); **if the allocation fails the state bit `0x8000` is cleared and nothing happens, the press is not refunded because nothing was spent** (`0x42ECAE`). Then, by variant (state bit `0x10000`):
+
+| Field | A (up) | B (side) |
+|---|---|---|
+| update `+0x18` / draw `+0x1C` | `0x42EDD0` / `0x42F020` | `0x42F0F0` / `0x42F350` |
+| clip | `HEL6` | `HEL2` |
+| `+0x58` | 0 | `\|= 8` (the hero's facing-left flag `0x59F258` & 8) |
+| depth `+0x60` / class `+0x62` | 2 / 3 (never despawned) | 2 / 3 |
+| `+0x80` length | 0 | 0 |
+| `+0x84` speed | **+16** (`0x10`) | +16 |
+| `+0x88` | the frame of **pose 1** of the clip (`0x4163A0`), the chain link | same |
+| `+0x8C` | `[0x59F1E8]` (the hero's draw word) | same |
+| input lock `[0x52C52C]` := 1 | **no** | **yes** (`0x42EDA4`) |
+| sound | `0x2D` `STRETCH1` at the hook (`0x42EDB1`) | same |
+| `[0x46AB74]` := 1 | yes | yes |
+
+The entity copies the hero's position, so before its first draw it sits **on the hero** [M]. The new entity is in the second bank (§2.13.f) and is not removed by a window.
+
+#### §2.60.e The up hook A (update `0x42EDD0`)
+
+Per update, in this order (`len` = `+0x80`, `spd` = `+0x84`, `T` = the target):
+
+1. **Search** (only while `spd` > 0): `T` := `0x414280(hook, 0x400000)`. If found: sounds **`0x0E` then `0x2E`**; `+0x90` := `T`; `spd` := 0; hero vy := 0, vx := 0, state \|= `0x1`; `Δ` := hook.y − `T`.y − 8 (`+0x40`, a word the **last draw** wrote); hook.y += `Δ`, **`len` += `Δ`** (so the head sits at `T`.y + 8, whichever side it was on); the hook's clip := `HEL7` (`0x416110`); **`0x49C4C0` −= 1**.
+2. **Extend / retract** (`spd` ≠ 0): `len` += `spd`; if `len` > 0x90 (144) and `spd` > 0: `spd` := −16, sound `0x2E`; if `len` < 0x10: **free the hook, state &= ~`0x8000`, `[0x46AB74]` := 0, return** (the end of a miss).
+3. **Release by harm:** hurt timer `0x59E938` ≠ 0 or dying `0x59C708` ≠ 0 → free, state &= ~`0x8000`, `[0x46AB74]` := 0.
+4. **Pull** (`spd` = 0 = latched): hero x16 (`0x59F244`) += `T`.vx (`+0x4C`); y16 (`0x59F248`) += `T`.vy (`+0x50`); the x integer word re-read; vx := vy := 0; **the y integer word −= 6**; `len` −= 6. If `len` < 0: free the hook; state &= ~`0x8000`, `[0x46AB74]` := 0; **launch**: state \|= `0x1` and `0x2`; vy := `T`.vy / 2 (truncating) − 8.0 (`0x80000`); vx := `T`.vx / 2; jump-hold `0x59E94C` := 0; clip `JMP1` set, position word `0x200`, pose recomputed (`0x416210`) (`0x42EEF4`–`0x42EFE3`).
+
+**Known quirk [V; M]:** the end of A clears `0x8000` but **leaves `0x10000` set** (a stale bit; the selector and the zeroing both test `0x8000` first, and the next use writes `0x10000` again, so it has no effect in the code read).
+
+#### §2.60.f The side hook B (update `0x42F0F0`)
+
+Same skeleton, different numbers [V; M]:
+
+1. **Search** (`spd` > 0): `T` := `0x414280(hook, 0x40000)`. Found: sounds **`0x2E` then `0x0E`** (the reverse order of A); `spd` := 0; the hero's clip := **`HEL1`** (restart, `+0x58 |= 1`); hero vy := **−0.125** (`0xFFFFE000`), vx := 0, state \|= `0x1`; `Δ` := `T`.x − hook.x (`+0x3C`); hook.x += `Δ`, `len` += `Δ` (**the same sign for a left-facing hook**; the head is at origin − `len`, so for a left-facing hook the length changes the wrong way and the head ends `|Δ|` px **away** from the target's x instead of on it — a quirk of the original, [V] + [M] `quirk.py`: Δ = −5 gives `len` 69, head x 905 against a pole at 889; at most 10 px, no effect on the pull); the hook's clip := `HEL3`; **`0x49C4C0` −= 1**.
+2. **Extend / retract:** as A (turn at `len` > 144 with sound `0x2E`); at `len` < 0x10: free the hook, `[0x46AB74]` := 0, **the hero's clip := `HEL4`** (restart, one-shot) — the state ends when `HEL4` finishes (8 updates later, §2.60.c).
+3. **Release by harm:** as A (state &= ~`0x8000`, flag := 0).
+4. **Pull** (`spd` = 0): vy := −0.125, vx := 0 **every tick**; hero x (`0x59F23C`, and the word `0x59F246`) **−= 6 if the hero faces left (`0x59F258` & 8), else += 6**; `len` −= 6. If `len` < 0x14 (20): free the hook; **vx := −2.5 (`0xFFFD8000`) facing left, else +2.5 (`0x28000`); vy := −5.0 (`0xFFFB0000`)**; `0x59E94C` := 0; state \|= `0x1`, &= ~`0x2`; the hero's clip position := `0x300` (pose 3 of `HEL1`) and the pose recomputed. **`[0x46AB74]` is not cleared here** (it stays 1 until the next use writes 0, `0x410A38`; harmless because the state ends with the `HEL1` clip). While latched, if the hero's pose byte is 2 the position word is forced back to `0x200` (`0x42F302`–`0x42F30B`): **`HEL1` is pinned on pose 2 during the pull** and then runs poses 3–11 (36 more updates) before it clears the state. **`[0x52C52C]` := 1 on every update that does not release by harm** (including the update that ends the pull and the one that ends a miss).
+
+The pull is **6 px per tick, the hero's x only**; his y is not written (vy −0.125 each tick, gravity and the floor are the hero tick's, Q113 c).
+
+#### §2.60.g Targets: the search `0x414280`, the masks and the placements
+
+`0x414280(self, mask)` [V; M]: for every live entity of the first bank (mask `0x52C5A0`, slots 0–32), then the second (`0x59E768`, slots 33 up), in slot order, the **first** whose `+0x58` has any bit of `mask`, whose plane `+0x5E` equals `self`'s, and whose box overlaps. Positions are the words `+0x3C` / `+0x40`; boxes are the clip's four words (x1, y1, x2, y2); the overlap is **inclusive on all four edges** (`0x414302`–`0x41435E`). `self`'s box is the hook's own clip (`HEL6` (−4, −10, 3, −1), `HEL2` (−5, −6, 5, 1)); the head's position is the hook's `+0x3C`/`+0x40` as the **last draw** left them (§2.60.h), the very first test uses the copy of the hero's position.
+
+| Mask | Set by | Condition | Box (clip) | Meaning |
+|---|---|---|---|---|
+| `0x400000` (A) | `Mega platform` `0x429B91` | record `W_A & 0xF ≥ 5` and placement flag bit `0x10` | `MAIN` (−24, −4, 23, 11) (records 47, 35) or (−39, −5, 40, 12) (records 48, 36); record 23 has `W_A & 0xF` = 3: **never** | an **up-hook anchor**: the hero is drawn up under it and thrown over it |
+| `0x40000` (B) | `Pole` `0x43403D` | always | `POLE` (−5, −22, 5, −14) | a **side-hook anchor** |
+
+The other callers of `0x414280` (`0x4199C2`, `0x41B92E`) use the mask `0x800000` (not this weapon). **Placements [M]** (census through the engine's loader; `W_A` and flags from the placement; all are the placement's x, y in level px):
+
+| Level (world, playfield) | `p1` = 5 pots | `Mega platform`s (all have flag `0x10`, so all are anchors) | `Pole`s |
+|---|---:|---:|---|
+| 3.0 (MEDIEVAL, 6) | 8 | **15** (y 751–1707) | **4**: (353, 960), (483, 960), (224, 960), (548, 240) |
+| 3.1 (MEDIEVAL, 7) | 5 | **3** (y 939–1143) | **6**: (460, 464), (312, 464), (460, 640), (311, 640), (411, 1264), (636, 1264) |
+| 4.0 (VILLAGE, 11) | 1 | **5** (y 976–1349) | 0 |
+| 1.0–2.1, 3.2 | 0 | 0 (the `Mega Platform`s of 0.1 ×3 and 0.2 ×1 are record 23, `W_A & 0xF` = 3: not anchors) | 0 |
+
+(VILLAGE playfield 12 has 6 anchors and 2 `p1` = 5 pots; plan 56 does not name a level for it, so it is **not** counted here: Q113 d.) With the hook box of §2.60.f the side hook reaches a pole when the hero's feet y is **5 px above to 10 px below** the pole's y (`py − 5 ≤ hy ≤ py + 10`, inclusive) [M, `edges.py`]; the up hook reaches a platform whose box overlaps the head box (−4, −10, 3, −1) at x = hero x + 1 (facing left: − 1) for a head length of 0 (the hero) … 144 px above his hand. **That a level requires the weapon is not read**: the hero's own jump, the lifts and the platforms' routes were not solved (Q113 d).
+
+#### §2.60.h Draw, clips, layers, sounds
+
+- **A draw `0x42F020`:** depth 1; one **link** (the pose-1 frame `+0x88`) per 16 px of `len`: for `i` = 0, 1, … while `len` > 16·`i`, at (frame dx + ox, frame dy + oy − 16·`i` − 4) with `+0x8C` OR `(0x416920(hook) << 24)` (the hero's palette word) and the scale argument `0x4E20`; then depth 2, **`+0x3C` := ox, `+0x40` := oy − `len` + 4**, and, when `len` ≥ 16, the head by `0x40C270` (the clip `HEL6`/`HEL7`, scale `0x3E8`). `(ox, oy)` = the stored offsets `[0x59E79C]`, `[0x59E794]`.
+- **B draw `0x42F350`:** links at x = frame dx + ox − `i` (facing left) or frame dx + ox + `i` − 16, y = frame dy + oy − 8; the head at **x = ox ∓ `len`, y = oy + 2** (`+0x3C`/`+0x40`), clip `HEL2`/`HEL3`.
+- **Clips of the hook [M]:** `HEL6` pose 0 = the head (chunk 123, frame 2, offset (−6, −11)), pose 1 = the link (frame 1, (0, −6)); `HEL7` = `HEL6` with the **latched head** (frame 3, (−3, −11)); `HEL2` pose 0 head (chunk 112, frame 1, (−16, −9)), pose 1 link (frame 3, (−8, −2)); `HEL3` latched head (frame 2, (−16, −5)). Both entity clips are held on pose 0: no advance of the hook's clip was found in its update or draw [H]. This closes §2.9's "`HEL3`/`HEL7` consumer not traced".
+- **Hero layers** [M]: `HEL0` poses 0–2 one layer each (chunk 111 frames 1, 2, 3, offsets (−25, −39), (−22, −36), (−21, −32)) and the event marker; `HEL5` one layer (chunk 132) and the marker; `HEL8` three keyframes (chunks 248 marker, 14 flag `0x1`, 13). `HEL1` poses 0–11 chunk 111 frames 4–10 (the last six poses repeat frame 10).
+- **Sounds** [V]: `0x2D` at creation, `0x2E` at the turn and at a latch, `0x0E` at a latch; all positional at the hook (`0x40D5F0(hook, id)`); none at the press.
+
+#### §2.60.i Interactions, end and persistence
+
+| Case | Result | Grade |
+|---|---|---|
+| walls, floors, ceilings, water | **no probe** in the hook or in the pull; the chain passes through everything; the hero's position is written directly (A: x16/y16 += the target's velocity, y −6; B: x ±6) | [V] none of `0x413B90`/the plane probes is called in `0x42EC70`–`0x42F346`; what the hero's own tick does afterwards (a ceiling above the platform's underside, the floor) is [H] |
+| pits | unchanged (§2.10.d: the hero's own rule on his y) | [derived] |
+| moving platforms | A: the hero **rides the anchor's velocity** every tick of the pull (`+0x4C`, `+0x50`), and is launched with half of it; the anchor's own update is §2.39 | [V]; [M] with a synthetic target |
+| landing on the platform | after the launch the hero is airborne above the anchor's top: `Mega` is a one-way top surface (§2.39.b), so he lands on it from above (A ends with his feet ≈ `T`.y + 55 and a −8.0 launch: a rise of ≈ 85 px, derived; the platform's top is `T`.y − 4) | [derived] |
+| hurt, death | any tick with `0x59E938` ≠ 0 or `0x59C708` ≠ 0 frees the hook and clears `0x8000`; a latched count was already spent | [V] |
+| the helmet | needed only at the press; losing it during a hook changes nothing | [V] |
+| a second press during the hook | refused: state `0x8000` ∈ the `0x188100` mask | [V] |
+| the target is freed during the pull | the hook keeps reading the stale `+0x90` slot [H]; the anchors are class 0/1 platforms that a window may despawn (§2.13.f) | [H] |
+| death / respawn / `Exit` / continue | **count and selection kept** (§2.44.i); the hook entity is rebuilt away (every slot is freed on a rebuild) and the hero state word is rebuilt as 0 (`0x40F9A7`), `[0x46AB74]` := 0 (`0x40FA01`) | [V]; [M] |
+| the stale `0x10000` after A | harmless | [V] |
+
+#### §2.60.j Known answers
+
+[M on the real handlers with synthetic targets; the hero at (1000, 500), count 5.]
+
+The origin is the hero's position + the mirrored event offset: **B facing right (1026, 480), facing left (974, 480); A (1001, 447)** (HEL5's (1, −53)). `k` = the update number (1-based); "test" = the position the search reads **before** update `k` (update 1 reads the hero's position (1000, 500); update `k` ≥ 2 the head after the draw of update `k − 1`).
+
+| `k` | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | **10** | 11 | 12 | … | 19 | **20** |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `len` (miss, A or B) | 16 | 32 | 48 | 64 | 80 | 96 | 112 | 128 | 144 | **160** | 144 | 128 | … | 16 | **0, freed** |
+| `spd` | 16 | … | | | | | | | | **−16** (sound `0x2E`) | −16 | | | | |
+| head after the draw, B right (x, y) | (1042, 482) | (1058, 482) | | | | | | | | (1186, 482) | (1170, 482) | | | (1042, 482) | — |
+| head after the draw, A (x, y) | (1001, 435) | (1001, 419) | | | | | | | | (1001, 291) | (1001, 307) | | | (1001, 435) | — |
+
+At `k` = 20 **B** sets `HEL4` and `[0x46AB74]` := 0 (state ends after 8 more updates); **A** clears `0x8000` (state word 0x10000 left).
+
+**B latch, a pole at (1106, 500), box (−5, −22, 5, −14), mask `0x40000`:** the test of update 6 reads head (1106, 482): overlap → sounds `[0x2E, 0x0E]`, count 5 → 4, `Δ` = 0, `len` 80 → 74 (the pull of the same update). Hero x after updates 6, 7, …, 16: **1006, 1012, …, 1066**; `len` 74, 68, …, 14; vy = −8192 every tick, vx 0; at update 16 (`len` 14 < 20): vx = **163840 (+2.5)**, vy = **−327680 (−5.0)**, state `0x8001`, clip position `0x300`, hook freed, `[0x46AB74]` = 1. **Facing left, a pole at (894, 500): hero x 994, 988, …, 934, vx −163840.** Edges: pole y 490…505 latch at update 6, 489 and 506 do not; pole x ≤ 1116 latches at update 6 (|Δx| ≤ 10), 1117 at update 7; the wrong mask (`0x400000` for B, `0x40000` for A) or another plane never latches. **Quirk [M]:** facing left with a pole at 889 (Δ −5): `len` 69, head x 905; with the pole at 899: `len` 79, head 895; the pull and the end are unchanged (ends at update 15 / 16).
+
+**A latch, a platform at (1001, 385), box (−24, −4, 23, 11), mask `0x400000`, still:** the test of update 4 reads head (1001, 403) → sounds `[0x0E, 0x2E]`, count 5 → 4, `Δ` = 403 − 385 − 8 = **10**, `len` 48 + 10 − 6 = **52**; hero y after updates 4, 5, …, 13: **494, 488, …, 440**; `len` 52, 46, …, 4, **−2**; at update 13: vy = **−524288 (−8.0)**, vx 0, state `0x10003`, clip `JMP1` position `0x200`, count 4. Edges: platform x 974…1028 latch at update 4, 973 and 1029 do not; platform y 392 latches at update 4, 413 at update 3, 414 at update 2. **Moving platform (vx +0.5 = `0x8000`, vy −0.25 = `-0x4000` per tick):** hero x 1000, 1001, 1001, 1002, 1002, 1003, 1003, 1004, 1004, 1005 and y 493, 487, 481, 475, 468, 462, 456, 450, 443, 437 (updates 4…13; the fraction carries exactly: y16 += `-0x4000` before the integer −6), **launch vx = `0x4000`, vy = −532480 (−8.125)**.
+
+#### §2.60.k Corrections to earlier sections
+
+- **§2.14.f, §2.44.b, §2.9 (row 3) and the `helicopter` wording of §2.45.a/b:** state `0x8000` is the **hook**, not a helicopter; "`0x49C4C0` − 1 at the use" (§2.14.f's pattern for the other selections) does **not** hold for selection 0 — the count falls at the latch (§2.60.a 4). §2.44.b's "what the selection's use is" for `p1` = 5 now reads "the stretching hook, §2.60".
+- **§2.15.a and §2.45.b / the `0x431B0C` row:** "state `0x20000` (helicopter)" is a mislabel: **`0x20000` is the free-flight toggle** (`0x40FD7F`: the weapon key newly pressed with one of the four low direction bits held and selection 1, while a global `0x4645B8` ≠ 0, whose role is [H]) and is never set by the weapon; the weapon's bits are `0x8000` and `0x10000`. The rope's refusal of a grab in state `0x20000` is therefore a free-flight rule, not a rule of this weapon; whether a hero in state `0x8000` can grab a rope is not read (nothing in `0x413D61`–`0x413D99` tests `0x8000`).
+- **§2.39.g, row `+0x58`** ("a renderer flag … no physics reads it", Q92 c): `0x400000` is also the **up-hook's anchor mask** (§2.60.g); the `0x40634D` test is a separate reader and stays [H].
+- **§2.59.a/b, Q112 a:** a register-held test of `0x40000` **exists**: `0x42F104` pushes it for the side hook, so `Pole` is **not** a thing nothing reads — the hero reaches it with weapon 0. §2.59's "walks through it" remains true of walking; the Pole's own handler is still a clip and a no-op.
+- **Plan 56 §3** row *Weapon selection 0*: "wheel/use side unread" → read, §2.60; **LV-21 builds it**.
+
+#### §2.60.l The engine today and the builder list for LV-21
+
+| Original | Engine today | §2.60 |
+|---|---|---|
+| gate `0x4109E4`–`0x410A47` | none (`WEAPON_ITEM` grants the count; `step_player` handles selections 4 and 5 only) | §2.60.b |
+| hero clips `HEL0`–`HEL8`, selector row 3, event keyframe slot 6 | not built | §2.60.c |
+| the hook entity (A/B) | not built | §2.60.d–f |
+| anchors | `MegaPlatform.flag400000` exists and is "inert (Q92 c)"; `Pole` is not an entity | §2.60.g |
+| count at the latch | `weapon_counts` exists | §2.60.a 4 |
+
+**Builder list (one card, LV-21) with known-answer tests [derived]:**
+
+- **B0.** Synthetic fixtures only; clips from the user's install at run time. World-space; **no `view_w` dependence** (the chain is 160 px at most; at 426 px nothing changes). Default and `--authentic` output at 320 identical except the new weapon; **levels 0.0–2.1 goldens unchanged**.
+- **B1. New module `engine/hook.py`** on the pattern of `engine/bui1.py` (numbers, the entity, the two selector/advance steps; `step_player` calls it). A hook record per use: `variant`, `mirror`, `origin`, `len`, `spd`, `target`, `alive`.
+- **B2. Gate** in `step_player` next to the bomb/`BUI1` tests, in the weapon-block order of §2.60.b: press ∧ selection 0 ∧ `weapon_counts[0]` ≠ 0 ∧ helmet ∧ none of throw / hook / `BUI1`; effects exactly: hook state on, A iff `Up` held ∧ not airborne, **no sound, no count, no hop**. Add "hook active" to the **busy mask of the `BUI1` and bomb gates** (`0x188100`). Test: a press without the helmet or with count 0 does nothing; a press during `BUI1` / throw / hook is refused; the press costs 0 charges.
+- **B3. Clips:** `HEL0`/`HEL1`/`HEL4`/`HEL5`/`HEL8` through `level.py`'s hero clip table; selector row 3 (above the throw and `BUI1`, below `JPAD`/`WAHL`) with the rules of §2.60.c; the hook is made when the hero's drawn pose has the event keyframe: **B at `HEL0` update 8 (U + 8)**, **A on the first tick of `HEL5`/`HEL8`**, origin = hero + mirrored (26, −20) / (1, −53) / (1, −55), refreshed every tick while the clip has its event keyframe (`HEL5`/`HEL8` always, `HEL1` poses 0–2). One-shot ends: `HEL1` 48 updates, `HEL4` 8, clear the state when they finish; `HEL5`/`HEL8` hold.
+- **B4. Updates A and B** as §2.60.e–f, in that order, in integers (`len`, `spd`, positions) and 16.16 for the hero; tests = the table of §2.60.j: the miss table (20 updates, `len` 16…160…0, heads), the latch rows (B: sounds `[0x2E, 0x0E]`, count 4, hero x 1006…1066, release vx +163840 / vy −327680 at update 16; mirrored; A: sounds `[0x0E, 0x2E]`, `Δ` 10, `len` 52…−2, hero y 494…440, release vy −524288; with the moving anchor vx 0x4000 / vy −532480), the edge rows (pole y 490/505 yes, 489/506 no; pole x 1116 → update 6, 1117 → update 7; platform x 974/1028 yes, 973/1029 no), the wrong mask / plane rows, and **the left-facing `Δ` quirk** (len 69 / head 905).
+- **B5. Anchors:** `MegaPlatform.flag400000` becomes the A mask (rename or document: **not inert**), with its x, y, vx, vy (16.16) and the `MAIN` box of its record; **`Pole`** (LV-19's entity) gets the B mask `0x40000` and the box (−5, −22, 5, −14). The search is the inclusive overlap of §2.60.g in slot order, same plane. Tests on the real 3.0 / 3.1 / 4.0 placements: 15 + 4, 3 + 6, 5 + 0 anchors.
+- **B6. End and persistence:** the hurt/death release; the state cleared by a rebuild; counts kept (§2.44.i). A test that the **count falls only at a latch** (a miss ×3 leaves 5; a latch gives 4; a pickup after sets 5).
+- **B7. Draw:** link and head sprites of §2.60.h (depth 1 links, depth 2 head; B mirrored); sounds `0x2D`, `0x2E`, `0x0E` at the hook (`SOUND_TABLE` has them).
+- **B8. Not in LV-21:** the hero tick's reaction to the pull (floor, ceiling, gravity order; Q113 c) — build the plain rule (the hero's position written by the hook) and report; a level's *requirement* of the weapon (Q113 d); VILLAGE playfield 12.
+
+#### §2.60.m What stays open (Q113)
+
+See `05-open-questions.md` Q113: (a) what `HEL` stands for and whether the original's own text or manual names the weapon (the name "helicopter" came from the clip prefix); (b) the **draw-time vs tick-time** of the event keyframe and the tick of the hook's first update; (c) the **hero's own tick** under a pull (vy := −0.125 in B against gravity and the floor probe; A's position writes against walls and ceilings; the lock `0x52C52C` and the order of the hook's update and the hero's tick; the stale `0x10000`); (d) whether any level **requires** the weapon, and VILLAGE playfield 12 (6 anchors, 2 `p1` = 5 pots; level unknown); (e) a stale `+0x90` when the anchor is freed during a pull; (f) the `Mega` anchor's `W_A & 0xF ≥ 5` reading of the record's `+0x1A` and the flag `0x10` meaning (it is the platform's own placement bit, not a weapon bit); (g) **nothing was observed in a running `LOMAX.EXE`**; the entities were synthetic.

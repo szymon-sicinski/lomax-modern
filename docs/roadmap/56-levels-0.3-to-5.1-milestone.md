@@ -169,7 +169,7 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | ScrollMap (variants) | 3 + backdrop line of most levels | `0x42B670`, 2,160 (§2.11.b documented) | S-M | LV-15 → §2.58 | LV-16 |
 | Pole | 10 (3.0, 3.1) | `0x434020`, 39 bytes (read by LV-18: **scenery**, a clip and a no-op update; no hero interaction) | S (a static draw) | LV-18 → §2.59 / Q112 | LV-19 |
 | Tall-level camera, pit and backdrop rules | 3.0, 3.1, 4.0, 5.0 | §2.11.f, §2.10.d | S (read by LV-18: the camera and the pit need **no code** at any height; the one change is the **keyed `ScrollMap`** of 3.0, 3.1, 5.0, §2.59.f) | LV-18 → §2.59 | LV-19 |
-| Weapon selection 0 (`p1` = 5 pots) | 14 pots (3.0 ×8, 3.1 ×5, 4.0 ×1) | wheel/use side unread | M | LV-20 → §2.60 / Q113 | LV-21 |
+| Weapon selection 0 (`p1` = 5 pots) | 14 pots (3.0 ×8, 3.1 ×5, 4.0 ×1) | **read by LV-20**: a stretching hook (up / side), pulls the hero to `Mega platform` / `Pole` anchors; the count falls at the latch (§2.60) | M | LV-20 → §2.60 / Q113 | LV-21 |
 | Magic box | 32 (3.2 ×8, 5.0 ×24) | `0x4221C0`, 1,408 | M | LV-22 → §2.61 / Q114 | LV-23 |
 | Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
 | Lock | 1 (5.1) | `0x41A3D0`, 128 | S | LV-27 → §2.62 / Q115 | LV-30 |
@@ -182,8 +182,8 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 
 **Weapons [M].** `Pots` contents by `p1` in the target: `p1` = 0 (helmet) in every level except 1.1 and 5.1;
 coins (negative) in 1.1, 2.0, 3.2, 4.0, 5.0; `UP` (`p1` = 1) in 3.1, 3.2, 5.0; **`p1` = 3** (selection 4,
-`BUI1`, **already built**) in 1.1, 1.2, 3.0 (3 pots); **`p1` = 5** (selection 0, helicopter, pickup and
-HUD already work, **use unread**) in 3.0 (8), 3.1 (5), 4.0 (1) = **14 pots**. No other weapon `p1` occurs
+`BUI1`, **already built**) in 1.1, 1.2, 3.0 (3 pots); **`p1` = 5** (selection 0, a stretching hook (§2.60), pickup and
+HUD already work, **use read by LV-20, §2.60**) in 3.0 (8), 3.1 (5), 4.0 (1) = **14 pots**. No other weapon `p1` occurs
 in 1.0-5.1. So the milestone needs **one** new weapon (LV-20/LV-21), not four.
 
 **Already modelled and now exercised by new levels (no card, only verification):** `Water` (1.0, 1.1,
@@ -294,7 +294,7 @@ question **Q105**) and in the open PRs (#261 touches neither file): **§2.53-§2
 | LV-17 | t_47fcec78 | builder, verify | section 2 | — | **default `play` goes 0.0 → 2.1** |
 | LV-18 | t_0a65d49b | specialist, docs | Pole, tall camera, pit/backdrop rules | §2.59, Q112 | — |
 | LV-19 | t_d3321a1e | builder | those | — | **3.0 and 3.1 climbable** (weapon use, Magic box still absent) |
-| LV-20 | t_214f812e | specialist, docs | weapon selection 0 (helicopter) | §2.60, Q113 | — |
+| LV-20 | t_214f812e | specialist, docs | weapon selection 0 (the stretching hook) | §2.60, Q113 | — |
 | LV-21 | t_9e386a76 | builder | that weapon | — | **the weapon works** (3.0, 3.1, 4.0) |
 | LV-22 | t_91e09b33 | specialist, docs | Magic box, Bubble | §2.61, Q114 | — |
 | LV-23 | t_529350d0 | builder | Magic box | — | Magic boxes in 3.2, 5.0 |
