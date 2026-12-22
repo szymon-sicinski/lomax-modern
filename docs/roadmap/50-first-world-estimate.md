@@ -171,15 +171,15 @@ Notes on the table.
 | Boulders | 1 | 2 | no | not | `0x428ab0` | 1568 | 0 | S |
 | Bubble | 1 | 4 | no | not | `0x421ca0` | 1312 | 0 | S |
 | Clock | 1 | 1 | no | not | `0x4337e0` | 464 | 0 | S |
-| EndSpikes | 1 | 1 | no | not | `fallback 0x434060` | — | 0 | S |
+| EndSpikes | 1 | 1 | no | not | none: made by the Airship by name (§2.62); the placement is inert | — | 0 | S |
 | Falling tree | 1 | 4 | no | not | `0x4292a0` | 640 | 0 | S |
 | ForceScrolling | 1 | 1 | no | not | `0x41c270` | 448 | 3 | S |
 | Lock | 1 | 1 | no | not | `0x41a3d0` | 128 | 0 | S |
-| Obstacle | 1 | 1 | no | not | `fallback 0x434060` | — | 0 | S |
+| Obstacle | 1 | 1 | no | not | none: made by the Airship by name (§2.62); the placement is inert | — | 0 | S |
 | Pinball | 1 | 1 | no | not | `0x41e190` | 1440 | 0 | S |
 | Turm | 1 | 3 | no | not | `0x432620` | 816 | 0 | S |
 
-**Handlers with no table entry.** `Foreground` (70 placements in 21 levels game-wide, 7 placements in this world), `Obstacle`, `EndSpikes`, `Geld`, `Onmogelijk` do not match the first four letters of any of the 89 handlers, so the original uses its unknown-name fallback `0x434060` (§2.8, "index −1 → `0x434060`") [V reading, M on the names]: they have **no behaviour of their own**. The reading that `Foreground` is a drawn layer and `Obstacle`/`EndSpikes` props that other handlers (the airship, the spikes) test against is [H].
+**Handlers with no table entry.** `Foreground` (70 placements in 21 levels game-wide, 7 placements in this world), `Obstacle`, `EndSpikes`, `Geld`, `Onmogelijk` do not match the first four letters of any of the 89 handlers, so the original uses its unknown-name fallback `0x434060` (§2.8, "index −1 → `0x434060`") [V reading, M on the names]: they have **no behaviour of their own**. The reading that `Foreground` is a drawn layer is [H]. **Corrected by LV-27 (`file-formats.md` §2.62.e):** `Obstacle` and `EndSpikes` are not props that other handlers test: their 5.1 placements carry flag `0x2000` (never spawned) and the **Airship creates both by name** (`0x41B069`, `0x41BC1B`), so the fallback `0x434060` is not reached for them in 5.1.
 
 ### 4.3 What ends each level
 

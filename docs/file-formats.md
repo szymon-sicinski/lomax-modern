@@ -1981,14 +1981,15 @@ different type.)
   16.16 at `+0x88` (`0x41C2AD`–`0x41C2B9`), and sets hero bits `0x28000020`
   (`0x41C2BF`–`0x41C2CB`), whose `0x20` turns off the horizontal follow and its
   clamp. Each tick the speed approaches the target through
-  `0x413A80(speed, target, 0x1000)` (`0x41C2E1`–`0x41C300`; the step size is
-  [H]); unless the death timer `0x59C708`, `0x59F174` or `0x59E75C` is set,
+  `0x413A80(speed, target, 0x1000)` (`0x41C2E1`–`0x41C300`; the step is `0x1000`
+  = 1/16 px/tick per tick, read and run in §2.62.c); unless the death timer `0x59C708`, `0x59F174` or `0x59E75C` is set,
   cam.x advances by exactly 1 px when the speed equals the target, otherwise by
   the speed (`0x41C306`–`0x41C35A`); the hero is pushed to stay within screen x
   16…304 and its vx clamped to the scroll speed at those edges
   (`0x41C35D`–`0x41C3BA`); hero x − cam.x < 20 while `0x59E950` = 2 kills the
-  hero (death timer 300, vy −5.0; `0x41C3BF`–`0x41C428`) — crushed by the scroll
-  is the reading [H]. In `MEDIEVAL` it is placed only in plane 10, with p0 = 100
+  hero (death timer 300, vy −5.0; `0x41C3BF`–`0x41C428`) — crushed against a wall
+  on the right (probe result 2 = blocked right, §2.62.c; the **camera is not
+  clamped to the plane** and the full rule is §2.62.c). In `MEDIEVAL` it is placed only in plane 10, with p0 = 100
   (1 px/tick) [M]; **L1 has no `ForceScrolling`, so no autoscroll** [M].
 
 **What stays open.** [H]: (`Parallax` p6 = the blend byte and what plane 0's
@@ -10917,3 +10918,158 @@ The rule is §2.10.d, unchanged: the death fires when `floor(feet_y) − cam.y >
 #### §2.59.i What stays open (Q112)
 
 See `05-open-questions.md` Q112: (a) `Pole`: a register-held mask test of `+0x58` bit `0x40000`, the purpose of the post and of its adjacency to four `Generator`s, no recording or `DEMOS/` file checked; (b) 4.0's plane 12 and the `Bridge` portals: which plane's camera, pit and backdrop apply after a portal; (c) the Page Up/Down look in tall levels; (d) the 426-px widescreen clamp in x; (e) the keyed `ScrollMap` effect not compared with a frame; (f) the hero below the view in a long fall not seen in a recording; (g) the sealed floors by the engine's classification, no route; (h) lifts at non-constant speed (3.0 has 15 `Mega platform`s); (i) the entry camera of 3.1 (respawn y − 160 = −109 before the first clamp).
+
+
+### 2.62 `Lock`, `ForceScrolling` and `Pinball`, and what `EndSpikes` and `Obstacle` are: a pinned camera, a camera that walks on its own, a swinging ball, and two things only the Airship makes (2026-12-22, LV-27)
+
+Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) (§3 gap table, rows `Lock`, `ForceScrolling`, `Pinball`, `EndSpikes`/`Obstacle`; risk R1) by a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository; name index → `0x4647B8[index]`, as in §2.19/§2.39) and by **running the real handlers under Unicorn** (`LOMAX.EXE` read from `$LOMAX_GAME_DIR` at run time; `0x416140`, `0x4163A0`, `0x40D570`, `0x40D5F0` and `0x42E850` stubbed and logged; a fake camera plane, hero globals and placement written by the script; integers only). Grades as §2.10: **[V]** an instruction carries it, **[M]** measured by that run or by a command on the maintainer's install, **[derived]** arithmetic on graded numbers, **[H]** a guess. Numbers, names and addresses only: nothing of the game is stored. The scripts and outputs are outside Git (`artifacts/levels-0.3-5.1/lv27/`).
+
+#### §2.62.a Verdict
+
+| Name (index → handler) | What it is | Grade |
+|---|---|---|
+| `Lock` (6 → `0x41A3D0`, update `0x41A420`) | an invisible **vertical camera lock**: every tick it sets hero state bit `0x40` (which freezes the camera's vertical follow, §2.11.f step 6) and writes **cam.y := p0** (5.1: **50**) | [V], [M] run |
+| `ForceScrolling` (8 → `0x41C270`, update `0x41C2E0`) | an invisible **autoscroll**: cam.x advances by exactly **1 px per tick** once the speed has ramped to p0 · 655 / 65536 px/tick (5.1: p0 = 100); the hero is held on screen between x 16 and 304; touching the left edge with a wall on the right **kills** the hero. **It never ends itself and never clamps cam.x to the plane** | [V], [M] run |
+| `Pinball` (17 → `0x41E190`, update `0x41E320`, draw `0x41E480`) | **a ball on a chain that swings**: x = x0 − S·p3/16384, y = pivot + C·L/16384 over a phase that oscillates between two extremes (period 202 ticks at p2 = 2, p1 = 100); it **hurts the hero only near the bottom of the swing**. Its init is for placed balls (WEST, ED); **5.1's placement is never spawned** — the Airship builds its own balls by name and gives them this update and draw | [V], [M] run |
+| `Obstacle`, `EndSpikes` (no table entry) | **not props that other handlers test.** They are record names the **Airship creates by name** (`0x412800(airship, "Obstacle"/"EndSpikes")` at `0x41B069`/`0x41BC1B`), each with an update the Airship's code file supplies (`0x41ABD0`, `0x427090`). Their 5.1 placements carry flag `0x2000` ("spawned only by a trigger", §2.12.a) and nothing triggers them: **inert** | [V] code; the effect of the created entities is §2.63/§2.64 |
+
+#### §2.62.b `Lock` (`0x41A3D0`–`0x41A416`, update `0x41A420`–`0x41A440`)
+
+- **Init** [V]: `+0x18 := 0x41A420`; `+0x62 := 3`; `+0x58 |= 4` (**not drawn**); `+0x80 := p0` (`movsx` of the placement's `+0x1A`); then the update's body once. **Update** [V]: hero state `0x49C4C4 |= 0x40`; camera plane (`[0x498F1C]`) `+0x8` (cam.y) `:= (s16)(+0x80)`. No sound, no child, no read of the hero, no clip, no draw.
+- **Run** [M]: `Lock` with p0 = 50, camera y 99 → init leaves cam.y = 50, hero state `0x40`, `+0x58` `0x4304`, `+0x62` 3; a later write of cam.y := 123 is undone by the next update (cam.y = 50).
+- **Effect on the camera** [V + derived]: hero state `0x40` makes the hero tick skip step 6 (cam.y −= v). Step 8 (clamp to [16, plane `+0x32`]) still runs after the entity updates (tick order §2.13.f): in 5.1 `+0x32` = 384 − 240 = **144**, so **50 is never altered by it**. Step 1 (the shake sentinel `0x52C588`) is not touched. So in 5.1 the view is rows **50…289** of the 384-high plane for the whole level, whatever the hero does (Page Up/Down look has no effect: step 4's target is computed but never applied while the bit is set).
+- **Wake** [V]: placement flags `0x4300` → bit `0x4000` spawns it **at the level build** (`0x4123A0`, §2.12.a) and field 3 sets `+0x62 := 3`, which is never despawned (§2.13.f). Because the build runs before `Start`, `Start`'s entry overwrite of the camera's top (`respawn y − 160`, §2.59.h) is undone by the first update. Nothing releases the bit: it is cleared only by the next rebuild (death, section change).
+- 5.1: **one** `Lock` at (69, 86), flags `0x4300`, p0 = **50** [M]. WEST plane 11 and HAUNTED plane 24 carry the same name with p0 = 50 [M].
+
+#### §2.62.c `ForceScrolling` (`0x41C270`–`0x41C42E`)
+
+**Init** (`0x41C270`–`0x41C2D3`) [V]: `+0x18 := 0x41C2E0`; `+0x62 := 3`; `+0x58 |= 4` (not drawn); `+0x80 :=` **target = p0 · 655** (16.16 px/tick; `655` = `(p0 + 64 p0 + 2 (p0 + 64 p0)) · 5` as computed at `0x41C28F`–`0x41C29C`; p0 = 100 → **65,500** = 0.99945 px/tick); `+0x84 :=` **speed = the hero's vx** `0x59F24C` (16.16 px/tick) **at the tick the entity is created**; `+0x88 :=` **cam.x << 16** (the camera's `+0x4` at that tick); hero state `0x49C4C4 |= 0x28000020`.
+
+**What the three hero bits do** [V for the readers, H for the reason]: `0x20` stops the hero tick's horizontal follow (§2.11.f step 3) — **this entity is the only writer of cam.x from now on**; `0x08000000` makes the hero tick skip its own left-edge clamp (`0x4113B2`–`0x4113C4`; the one this entity replaces); `0x20000000` makes the floor probe `0x413BEF` and the wall probe `0x412FE7` **wrap x modulo the plane width** (§2.9.a, line "`x` outside `[0, width·16)`"). Why the bit is needed is [H] (the Airship also wraps the camera, §2.62.e).
+
+**Update** (`0x41C2E0`–`0x41C42E`, in this order) [V], with the numbers [M]:
+
+1. **speed := `0x413A80`(speed, target, `0x1000`)** — move toward the target by at most `0x1000` = **1/16 px/tick per tick**, never past it (`0x413A80`: if cur < target, `min(cur + step, target)`; if cur > target, `max(cur − step, target)`). *(§2.11.f called the step "[H]"; it is `0x1000`, read and run.)*
+2. **Advance cam.x** unless the death timer `0x59C708`, `0x59F174` (set when an `Exit` fires, §2.10.b) or `0x59E75C` (the `Exit` copies a `Music` flag into it, §2.12.b; the last life lost sets it, §2.22.b) is non-zero:
+   - if **speed = target**: **cam.x += 1** (`inc [cam+4]`, `0x41C332`–`0x41C337`) — **the accumulator `+0x88` is not touched**;
+   - else: `+0x88 += speed`; cam.x := **trunc toward zero of `+0x88` / 65,536** (`cdq; and edx,0xFFFF; add; sar 16`).
+   So at the target the camera moves **exactly 1 px per tick for every p0 ≠ 0 whose target is reached** (the 1.0 in §2.11.f is **exact**, not 0.99945). There is **no clamp to the plane** (`+0x30` is not read): in 5.1 (plane 896 wide, `+0x30` = **576**) cam.x keeps growing past 576 until the flags above stop it (§2.62.e shows the Airship relies on that).
+3. **Hold the hero on screen** with `d = hero x (0x59F23C) − cam.x`, the cam.x **after** step 2:
+   - `d ≤ 16`: hero x := cam.x + 16 (both the integer `0x59F23C` and the high word `0x59F246`; the fraction `0x59F244` is kept); **if vx < speed then vx := speed**.
+   - `d ≥ 304` (`0x130`): hero x := cam.x + 304; **if vx > speed then vx := speed**.
+   - (`16 < d < 304`: nothing.) The edges are in the **screen** x of the hero's feet origin.
+4. **Crush** — if `d < 20` (the `d` of step 3 **before** the push), **wall-probe result `0x59E950` = 2** (`0x412F50`: **blocked on the right**, §2.9.c) and the death timer is 0 [V; [M] at d = 16 and 19, not at 20]: `0x59C708 := 300`, `0x59E938 := 1000`, hero vy `0x59F250 := −5.0` (`0xFFFB0000`), hero state `|= 1` (airborne), sound **`0x20`** (`0x40D5F0(0, 0x20)`), the power-up (`0x52C570` ≠ 0) is dropped through `0x42E850`, `0x52C570`, the spin flags `0x59F164` and `0x498F70` := 0. It is the **hero death of §2.10.d without `OHNO`/`OUCH` selection by this entity** — the death timer is the shared one. Any other contact with the left edge only pushes (step 3).
+5. **What ends it**: **nothing in this handler.** No test of the plane's width, of the camera, of the `Airship`, or of a level end. The hero state bits are cleared only by a state reset. The scroll **stops** when `0x59F174` (an `Exit`/`Finish` fired) or `0x59E75C` or the death timer is set; the next rebuild (death, §2.62.a) recreates the entity at the next spawn window. 5.1 has no `Exit`/`Finish` (§2.53.f), so **in 5.1 only the Airship's own end can stop it** [H until LV-29, §2.64].
+
+**Wake and tags** [V]: placement flags `0x0` → **windowed** spawn, 2-bit field 0 → margins (80, 80): x ∈ [cam.x − 80, cam.x + 400], y ∈ [cam.y − 80, cam.y + 320]; after the opening the **inner no-pop box** [cam.x − 40, cam.x + 360] × [cam.y − 30, cam.y + 270] excludes it (§2.13.f). The init sets `+0x62 := 3` → never despawned. For the 5.1 placement (403, 113): x ≥ cam.x + 360 + 1 and ≤ cam.x + 400 → it is created while **cam.x ∈ [3, 42]** [derived]; the spawn phase repeats every 4 ticks and the band is 40 px wide, so the hero (≤ 3 px/tick) cannot skip it [derived; the first spawn tick is not run]. Not drawn (`+0x58 & 4`); no clip; sound `0x20` only at the crush.
+
+**In the engine**: `engine/state.py` `CameraRig` (§2.11.f; "`ForceScrolling` … not implemented") — nothing of this exists. Known answers [M]: §2.62.g.
+
+#### §2.62.d `Pinball` (`0x41E190`–`0x41E729`)
+
+**What it is in 5.1: a shared module, not a placement.** Two clips: `RING` (a link; box (−20, −20, 20, 10), 1 pose) and `BALL` (box (−14, −16, 14, 12), 1 pose) in `MEDIEVAL`'s record `Pinball` (flags 0, `K` = **0**) [M]. The record has **no placement parameters in `MEDIEVAL`** (the reader allocates `0x1C + 2K` bytes per placement and copies `K` words, `0x414D41`–`0x414DB3`), and the init below reads **five** (`+0x1A`…`+0x22`): reading them from the `MEDIEVAL` record would read the next node's bytes (and divide by a zero `p2`). It is **never run for 5.1**: the placement has flag `0x2000` (spawned only by a trigger; the only triggers are `Generator` `0x42D22F`, the build pass and the window, §2.12.a) and **no `Generator` exists in 5.1** [M]. Instead, the **Airship creates its own `Pinball` entities** (`0x41A988`, `0x412800(airship, "Pinball")`): it sets clip `RING` then `BALL`, `+0x18 := 0x41E320`, `+0x1C := 0x41E480`, `+0x60 := 2`, `+0x62 := 3`, fills `+0x80`…`+0xB0` itself (`L` = 72 + 8·(rnd & 3), v0 = 100 + (rnd & 15) rounded to a multiple of `a` = 2, x amplitude −5 − (rnd & 7), y pivot = −200 world px, x0 = a function of the camera, …; the full spawn is §2.63) and so **uses the update and draw of this section**. WEST (planes 5–8) and ED place real `Pinball`s with `K` = 5 [M]; 5.1 does not.
+
+**Placed init** (`0x41E190`–`0x41E314`) [V], parameters p0…p4 = placement `+0x1A`…`+0x22` (s16):
+
+| Field | Set to | Meaning |
+|---|---|---|
+| `+0xA4/+0xA8` | `0x4163A0` image and its flags after clip `RING` | the link image |
+| `+0xAC/+0xB0` | the same after clip `BALL` | the ball image |
+| `+0x80` **L** | `p0 & 0xFFF8` (low byte `& 0xF8`, as s16) | chain length = vertical swing radius, px (multiple of 8) |
+| `+0x88` **a** | p2 | phase acceleration per tick (p2 = 0 → **divide by zero**: never placed) |
+| `+0x84` **v** and `+0x90` **vmax** | `trunc(p1 / p2) · p2` | initial and peak phase speed |
+| `+0x8C` **pos** | 0 | phase, 1/16 of a 1/1024-turn step |
+| `+0x94` **A** | p3 (s16, signed) | horizontal amplitude, px |
+| `+0x9C` **x0**, `+0xA0` **ypiv** | entity x, entity y − L | swing centre: the ball hangs at (x0, y) when pos = 0 |
+| pre-roll | if the record's `K` ≥ 5 **and** p4 ≠ 0: p4 copies of the update's law (below) without sound or hurt flag | start phase |
+
+**Update** (`0x41E320`–`0x41E475`) [V], run [M] (a pure transliteration that agrees with the run is in §2.62.g's rows):
+
+```
+sgn-fix:  if |v| > vmax:  # the speed overshoots by one step
+              if v > 0 and pos >= 0 and a > 0: a := -a ;  if vmax < v: v += a    # (0x41E340–0x41E364)
+              elif v < 0 and pos <= 0 and a < 0: a := -a ; if vmax < |v|: v += a  # (0x41E36A–0x41E39A)
+v += a ;  pos += v                    # (0x41E3A2–0x41E3BC)
+if |pos| < 160: sound 0x12            # 0x40D570(entity, 0x12, 5): the gate counts 5 ticks (the sound channel table)
+idx = ((pos + 7) & 0x3FF0) >> 4       # 0..1023, wraps for negative pos
+x := x0 - trunc((S[idx] * A + 0x3FFF*(neg)) / 16384)   # S = the s16 table 0x4639C0 (§2.39.h)
+y := ypiv + trunc((C[idx] * L + round) / 16384)         # C = the cosine view 0x464400
++0x58 := (idx > 30 and idx < 994) ? +0x58 & ~0x20 : +0x58 | 0x200020   # hurts the hero only within ±30 steps of the bottom
+if +0x58 & 0x100000: remove (0x412B80)  # a bit the Airship sets to retire a ball
+```
+
+(`cdq; and edx,0x3FFF; add; sar 14` is the usual truncation toward zero.) The phase is a **triangle-wave speed** (v rises by `a` while |v| ≤ vmax, then `a` flips at the peak), so pos is a smooth ±2552 swing: peak **pos 2,552 = idx 159 = 55.8°** with p1 = 100, p2 = 2 [M].
+
+**Draw** (`0x41E480`–`0x41E729`) [V code reading; **not run**]: `+0x60` := 2 when pos > 0, else 1 (so the ball passes behind the Airship's layer on one half of the swing — the layers' meaning is the Airship's, §2.63); then for `i` = L − 8 down to 0 step 8 one `RING` link (`0x40AAA0`, scale `0x4E20`, an extra size word `1000 + trunc(S[idx]·i / 6144)` with a floor of 1 before the 1000) at the point `i/L` of the way from the pivot to the ball, then the `BALL` at the end. The exact blit flags are [H] (Q115 d).
+
+**Hero interaction** [V]: **none in the handler** (no call of `0x414390`, `0x413510`, `0x414130`, no read of the hero). It hurts through the shared rule **bit `0x20` of `+0x58`** (§2.12.a) — set only while idx ∈ [0, 30] ∪ [994, 1023]: the bottom ±10.5° of the swing (about **11 ticks per pass** at the default speed) — with the **entity's clip box** (the init leaves the clip `BALL`, box (−14, −16, 14, 12), as the last one set; the update never changes it [V]). The hit's effect (life, knock-back) is the shared contact of §2.10.d. `0x200000` is set with it; its reader is [H] (Q115 e).
+
+**Sounds**: `0x12` (gate 5) at every update with |pos| < 160 (run: ticks 1, 100–102, 201–203, 302–304, … for p1 = 100, p2 = 2). **Tags/layers**: `+0x62` 3 (Airship) or the placement field (WEST 1; never despawned only at 3), `+0x60` = 1/2 as above.
+
+#### §2.62.e `EndSpikes` and `Obstacle`: what reads them, and by what test
+
+| Name | Handler | By what | What it does [V code, not run] | Needs a draw? |
+|---|---|---|---|---|
+| `Obstacle` (record; clip `BOOM`, 6 poses, box (−15, −57, 15, 0)) | **none of its own**; its **placement is inert** (flag `0x2000`, nothing triggers it). **Created by the Airship** at `0x41B069` (`0x412800(airship, "Obstacle")`) when a **camera test** passes: `cam.x mod (plane width) + 350` equals one of four s16 values in the table at `0x466740` + 8 · **variant** (the Airship's `+0x108` = 0, 1 or 2, set at `0x41A47F`–`0x41A4AE` from a per-world byte; row 0: **960, 1200, 590, 700**; row 1: 970, 1130, 355, 620; row 2: 955, 1075, 355, 605 [M]; which row 5.1 selects is [H], Q115 h) | **coordinates**: `0x41B039`–`0x41B067` compare the camera's wrapped x + 0x15E (350) for **equality** | update `0x41ABD0`; clip `BOOM`, `+0x62 := 0`, `+0x60 := 7`, `+0x58 |= 0x800000`; placed at **x = cam.x + 350, y = 216** (`0xD8`); when `+0x58` gets `0x20000` (a hit, `0x414130`) it clears `0x800000`, calls `0x430690(entity, 0x1400)` and creates a child (`0x412800(entity, 0)`, `0x42FD40(child, 0)`): a destructible blocker that is blown up by a hit | **yes**, drawn with the default draw, 6 poses |
+| `EndSpikes` (clip `OUCH`, 2 poses, box (−19, −19, 17, −1)) | **none of its own**; placement inert. **Created by the Airship** at `0x41BC1B` (`0x412800(airship, "EndSpikes")`) in the branch where the variant ≠ 2 (variant 2 creates `Spitze` instead, `0x41BB71`) | the Airship's own state (`+0x84`, `+0x88`, a countdown); no coordinate test of its own | update `0x427090` = `0x4161B0(entity)` (**only advances the clip**); `+0x58 |= 0x200020` (**hurts on contact**, `0x20`); clip = the record's first (`OUCH`); placed at **x = cam.x + 350, y = 224** (`0xE0`); what moves it afterwards is the Airship's code (§2.63), not this table | **yes**, default draw |
+
+So for the builder: **neither needs a placement-driven spawn**; both are **spawned by the Airship** at the right edge of the screen (x = cam.x + 350, i.e. 30 px beyond the view) and must exist as **records** (the clip data) in the world. The fallback `0x434060` of §2.8 is **never reached** for them in 5.1 (it needs a spawned placement); `roadmap/50`'s rows ("fallback `0x434060`") are corrected in the same change. The Airship's other by-name children (string pushes inside `0x41A450`–`0x41D5FF` [V]): `Coffin` (`0x41AC69`, update `0x4227B0`), `Krug` (`0x41AD83`, `0x41AD9B`), `Zombie` (`0x41AE80`), `Cowboy` (`0x41AF4D`), `Explosions` (`0x41B54D`), `Spitze` (`0x41BB71`, update `0x41EA70`, clip `HOUC`) — §2.63.
+
+**The camera test needs the exact 1 px/tick** of `ForceScrolling` (step 2): the equality `cam.x mod 896 + 350 = 960` is hit only if cam.x passes through every integer. With the ramp's early ticks (speed < target) the camera may skip values; at the target it cannot. The values themselves (row 0: 960 → cam.x mod 896 = 610; 1200 → 850; 590 → 240; 700 → 350) imply that **cam.x runs beyond 576 and the plane wraps** [derived, if the test is reachable] — so the draw of tiles and backdrop at cam.x > 576 must wrap the plane in x (hero state `0x20000000` is the probe's side of this) [H for the draw, V for the modulo at `0x41AC2D`–`0x41AC33`]. This is **new** against §2.11.f's "cam.x ∈ [0, plane `+0x30`]" and is Q115 a.
+
+#### §2.62.f Tags, layers, sounds, wake windows — one table
+
+| | `Lock` | `ForceScrolling` | `Pinball` (Airship ball) | `Obstacle` | `EndSpikes` |
+|---|---|---|---|---|---|
+| placement flags in 5.1 | `0x4300` | `0x0` | `0x2000` (inert) | `0x2000` (inert) | `0x2000` (inert) |
+| created by | build pass | window | Airship | Airship | Airship |
+| wake window | (build) | (80, 80) outer, inner no-pop box | n/a | n/a | n/a |
+| despawn | never (`+0x62` 3) | never (`+0x62` 3) | `+0x62` 3: never; retired by `+0x58 & 0x100000` | `+0x62` 0 (despawn phase 0) | `+0x62` 0 |
+| `+0x58` | `4` (hidden) | `4` (hidden) | `0x20` toggled with `0x200000` | `0x800000` | `0x200020` |
+| `+0x60` (draw layer) | — | — | 1 / 2 | 7 | 0 |
+| sounds | none | `0x20` at the crush | `0x12` (gate 5) | by the Airship (§2.63) | by the Airship |
+| hurts the hero | no | only by the crush | near the bottom of the swing | via the Airship (the blast) [H] | yes (`0x20`) |
+
+#### §2.62.g Known answers for synthetic tests [M, run of the real handlers]
+
+**`Lock`** (p0 = 50; camera plane y = 99, hero state 0): after the init **cam.y = 50, hero state `0x40`**, `+0x58` = `0x4304` (placement flags `0x4300` | 4), `+0x62` = 3, update pointer `0x41A420`; with cam.y := 123 and state 0 before an update: **cam.y = 50, state `0x40`**.
+
+**`ForceScrolling`**, p0 = 100: target **65,500**; hero state after init `0x28000020`; `+0x58` = 4; `+0x62` = 3.
+
+| Start (hero vx, cam.x, hero x) | Ticks | cam.x after tick n (n = 1…) | speed after tick n |
+|---|---|---|---|
+| (0, 0, 160) | 1…20 | **0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12** | 4096·n (n ≤ 15), then **65,500 from n = 16** (n = 15: 61,440) |
+| (131,072 = 2.0, 1000, 1160) | 1, 2, 15, 16, 17, 18 | **1001, 1003, 1022, 1023, 1024, 1025** | 126,976, 122,880, 69,632, **65,536 (n = 16, ≠ target: cam.x still moves by the accumulator)**, then **65,500** (n = 17: `+1`) |
+| hero x = cam.x + 10, vx 0 (cam.x 1000) | 1, 2, 3 | cam.x 1000 (speed 4096, 8192, 12288 does not yet move it) | hero x **1016** (= cam.x + 16), hero vx := **4096, 8192, 12288** (= speed) |
+| hero x = cam.x + 330, vx = 196,608 (3.0) | 1, 2, 3 | 1002, 1005, 1008 | hero x **1306** at tick 1 (= 1002 + 304), hero vx **192,512** (= speed after tick 1) |
+| p0 = 50 (target 32,750) | 1 | 0 | speed 4096 |
+| crush: hero x = cam.x + 19 (or + 16), `0x59E950` = 2 | 1 | — | **death timer 300**, `0x59E938` 1000, vy −5.0, sound `0x20` once; with + 20 **no death** |
+
+(`cam.x` is the camera plane's `+0x4`; hero vx is `0x59F24C`.)
+
+**`Pinball`** (placed init, then the update; entity at (300, 200)):
+
+| Params (p0, p1, p2, p3, p4), `K` = 5 | After init: L, v, a, pos, vmax, A, x0, ypiv | Tick n: (n, pos, x, y) |
+|---|---|---|
+| **(100, 100, 2, −30, 0)** | **96**, 100, 2, 0, 100, −30, 300, **104** | (1, 102, 301, 199), (2, 200, 302, 199) [v 98, a −2], (10, 912, 310, 194), (25, 1902, 319, 175), (50 and 51, **2552**, 324, 157), (76, 1902, 319, 175), (101, 2, 300, 200), (126, −1900, 280, 175), (151 and 152, **−2550**, 276, 157), (202, 0, 300, 200) |
+| **(56, 100, 2, 10, 0)** | **56**, 100, 2, 0, 100, 10, 300, **144** | (1, 102, 300, 199), (10, 912, 297, 196), (51, 2552, 292, 175), (101, 2, 300, 200), (152, −2550, 308, 175) |
+| **(100, 100, 2, −30, 120)** | pre-roll: v **−64**, a 2, pos **−1558** | tick 1: v −62, pos −1620, x 283, y 182; tick 2: pos −1680 (x 282, y 180); tick 3: pos −1738 (282, 179) |
+
+Period **202 ticks**; v is ±2 per tick between **−102** and **102**; **a flips sign at ticks 2, 103, 204, 305, 406**; `+0x58` has `0x200020` at ticks **1–5, 96–106, 197–207, 298–308, 399–409** (one pass of the bottom per 101 ticks) and `0x20` is clear in between; the sound `0x12` is requested at ticks **1, 100–102, 201–203, 302–304, 403–405** (|pos| < 160) [M, first row]. The tick-1 values of the first row come from one update from the init state (v 100 ≤ vmax → no flip; v := 102, pos := 102).
+
+**`EndSpikes`, `Obstacle`**: no run (they are created by the Airship's code; §2.63). Known answers are the creation values of §2.62.e: x = cam.x + 350, y = 216 (`Obstacle`), 224 (`EndSpikes`), update pointers `0x41ABD0` / `0x427090`.
+
+#### §2.62.h Builder list for LV-30 (one slice) — "5.1's props"
+
+Engine modules: `engine/state.py` (`CameraRig`: add (1) a **vertical lock** and (2) a **forced-scroll mode**), `engine/level.py` (placement kinds), and **one new module** `engine/finale.py` (suggested name; `Lock`, `ForceScrolling` and the swing). The Airship (LV-31/LV-32) calls into it, so nothing here is drawn or tested through a placement.
+
+1. **`Lock`**: a camera property, not an entity: at the level build (`flags & 0x4000`), `cam.y_locked = p0` and hero state bit `0x40`; each tick `cam.y := p0` **after** the entity pass and **before** the camera clamp (step 8). **Test:** §2.62.g row 1. 5.1: p0 = 50.
+2. **`ForceScrolling`**: created by the windowed spawn (flags `0x0`, margin 80, inner no-pop box, `+0x62` 3), **never despawned**; on creation: target = p0 · 655, speed = the hero's current vx (16.16), accumulator = cam.x << 16, hero bits `0x28000020` (no horizontal follow, no own left clamp, x-wrap probes). Each tick: the 16-step ramp; the **equal-case +1**; the on-screen hold (16/304) with the vx fix-up; the crush (needs the engine's wall-probe result 2, `0x412F50`, which the engine does not have: **build it or skip the crush and say so**); stop on death timer / `0x59F174` / `0x59E75C`. **No clamp of cam.x**; the renderer must accept cam.x > plane width − 320 and wrap tiles and backdrop in x (Q115 a). **Test:** §2.62.g rows 1–5 (the ramp is a table of 20 integers).
+3. **`Pinball` as a swing module**: `Swing(L, v0, a, A, x0, ypiv)` with the update above, a `from_placement(p0..p4, K)` for WEST/ED (**not used by 5.1**), a `hurts` window (idx ≤ 30 or ≥ 994) and the `0x12` request when |pos| < 160. Draw (links every 8 px, ball at the end, z 1 or 2) after the swing's positions are tested. **Test:** §2.62.g rows 1–3; the sine and cosine tables are read from the user's `LOMAX.EXE` (`exe_tables`), unit tests use the triangle fixture of §2.39.h and compare with the table *shapes*, not copied values.
+4. **`EndSpikes` / `Obstacle`**: **records only**: load them (clips `OUCH`, `BOOM`) and keep the placements inert (do not create an entity for a placement with flag `0x2000`; the engine's generic "other type" marker must not draw them as a prop). They are created by LV-31/LV-32 at (cam.x + 350, 224 / 216).
+5. **Placement rule**: a placement with flag `0x2000` is **never** spawned by the window or the build (§2.12.a). The engine already follows that for `Generator` targets; check it also for names without a handler.
+6. **Do not** read the placement parameters of 5.1's `Pinball` (it has none, `K` = 0), and do not run its init.
+
+#### §2.62.i What stays open (Q115)
+
+See `05-open-questions.md` Q115: (a) the **x wrap** of tiles and backdrop at cam.x > plane width − 320 (5.1's Airship reaches cam.x ≥ 850); (b) **what stops `ForceScrolling`** in 5.1 and whether the Airship clears hero bits `0x20`/`0x28000020` (LV-29); (c) the other readers of hero state `0x40` and `0x08000000`; (d) the `Pinball` draw's blit flags and size word, not run; (e) the reader of `+0x58` bit `0x200000`; (f) the `Obstacle`'s blast and `EndSpikes`' rise (Airship, §2.63); (g) WEST plane 11's `Pinball (0, 0, 0, 0, 0)` with `K` = 5 (a divide by zero if ever spawned: flag `0x2000` keeps it inert) and HAUNTED 24's, which look like copies of 5.1's end level; (h) which row of the `0x466740` table (the Airship's variant `+0x108`) 5.1 selects; (i) the first spawn tick of `ForceScrolling` in a real run (derived only).
