@@ -1019,16 +1019,18 @@ def resolve_ballon_art(
     if record is None:
         return None
 
-    def clip(rec, sprites, tag: str, *, per_keyframe: bool = False):
+    def clip(rec, sprites, tag: str, *, per_keyframe: bool = False, keep_flags: bool = False):
         anim = _clip_of(rec, tag)
         if anim is None:
             return None, None
         # a step-0 keyframe is an event / attachment point, not a layer (§2.6.2 d)
         anim = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
-        return anim, _sprite_clip(anim, sprites, per_keyframe=per_keyframe, slot=True)
+        return anim, _sprite_clip(
+            anim, sprites, per_keyframe=per_keyframe, slot=True, keep_flags=keep_flags
+        )
 
     sprites = anim_clip.sprite_map(world)
-    _, ball = clip(record, sprites, "BALL")
+    _, ball = clip(record, sprites, "BALL", keep_flags=True)
     _, bomb = clip(record, sprites, "BOMB")
     if ball is None or bomb is None:
         return None
@@ -1253,6 +1255,7 @@ def _sprite_clip(
     slot: bool = False,
     layer_flip: bool = False,
     bake_mirror: bool = False,
+    keep_flags: bool = False,
 ) -> SpriteClip | None:
     """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
 
@@ -1280,17 +1283,18 @@ def _sprite_clip(
         # Flag 0x10 (vertical mirror) is on no ``Thief`` keyframe: not implemented.
         flips = [layer_flip and bool(kf[4] & 0x08) for kf in kfs]
         baked = [bake_mirror and kf[4] & 0x18 for kf in kfs]
+        kflags = [kf[4] if keep_flags else 0 for kf in kfs]
         paired = sorted(
-            zip(layers, slots, flips, baked),
+            zip(layers, slots, flips, baked, kflags),
             key=lambda ls: anim_clip._content_area(ls[0][2]),
             reverse=True,
         )
         poses.append(
             tuple(
                 HudSprite(
-                    dx, dy, px.width, px.height, _mirror_in_place(px, b), s, f
+                    dx, dy, px.width, px.height, _mirror_in_place(px, b), s, f, fl
                 )
-                for (dx, dy, px), s, f, b in paired
+                for (dx, dy, px), s, f, b, fl in paired
             )
         )
     palette_slot = _keyframe_slot(sprites, anim.frames[0]) if slot else None

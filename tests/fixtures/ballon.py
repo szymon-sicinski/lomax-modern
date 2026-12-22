@@ -22,7 +22,9 @@ def hero_at(feet_x: int, feet_y: int, *, vx: float = 0.0) -> Player:
 
 
 def _pose(*layers):
-    return tuple(HudSprite(dx, dy, w, h, px, slot) for dx, dy, w, h, slot, px in layers)
+    return tuple(
+        HudSprite(dx, dy, w, h, px, slot, False, *fl) for dx, dy, w, h, slot, px, *fl in layers
+    )
 
 
 def ballon_art() -> BallonArt:
@@ -34,7 +36,7 @@ def ballon_art() -> BallonArt:
             _pose(
                 (17, -3, 2, 2, 1, (1, 2, 3, 4)),
                 (-19, -44, 4, 6, 1, tuple(range(1, 25))),
-                (22, 3, 2, 4, 6, (5, 6, 7, 8, 9, 10, 11, 12)),
+                (22, 3, 2, 4, 6, (5, 6, 7, 8, 9, 10, 11, 12), 0x0681),
             ),
         ),
         1,

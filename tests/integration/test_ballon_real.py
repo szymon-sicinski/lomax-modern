@@ -70,3 +70,12 @@ def test_run_near_the_placement_makes_a_balloon_and_renders(level) -> None:
     assert sum(b.made for b in state.entities.ballons) >= 1
     assert len(render_tiles(level, state).pixels) > 0
     assert "ballon:" in ballon_report(state)
+
+
+def test_only_the_bomb_in_the_basket_keeps_the_held_bomb_flag(level) -> None:
+    """§2.52.b: BALL keyframe 3 (flags 0x0681, ``& 7`` == 1) is the one conditional layer."""
+    art = level.ballon_art
+    assert art is not None
+    held = [lay for lay in art.ball.poses[0] if lay.flags & 7 == 1]
+    assert [(lay.width, lay.height, lay.palette_slot) for lay in held] == [(16, 20, 6)]
+    assert [lay.flags for lay in art.ball.poses[0] if lay.flags & 7 != 1] == [0x0100, 0x0100]

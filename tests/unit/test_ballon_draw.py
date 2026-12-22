@@ -122,3 +122,33 @@ def test_explosion_and_debris_are_drawn_in_front_of_the_hero() -> None:
 def test_no_art_or_no_spawner_draws_nothing() -> None:
     state = mini_state([])
     assert _draw(state, FRONT) == []
+
+
+def test_held_bomb_layer_is_drawn_before_the_drop_and_skipped_after() -> None:
+    """§2.52.b: BALL keyframe 3 (flags 0x81, ``& 7`` == 1) is skipped once ``+0x70`` has bit 2."""
+    held = Balloon(100 << 16, 200 << 16, s=1_000_000, depth=0)
+    state, _ = _state_with(held)
+    before = _draw(state, BEHIND)
+    assert (122, 203, 2, 4, ("slot", 6)) in [c[:5] for c in before]
+    held.dropped = True  # the tick the bomb child is born (update runs before draw)
+    after = _draw(state, BEHIND)
+    assert [c[:5] for c in after] == [
+        (117, 197, 2, 2, ("slot", 1)),  # the hand stays
+        (81, 156, 4, 6, ("slot", 1)),  # the envelope stays
+    ]
+
+
+def test_bomb_child_is_three_px_right_and_four_up_of_the_held_layer() -> None:
+    held = Balloon(100 << 16, 200 << 16, s=1_000_000, depth=0)
+    state, b = _state_with(held)
+    (held_call,) = [c for c in _draw(state, BEHIND) if c[4] == ("slot", 6)]
+    held.dropped = True
+    b.bombs.append(Bomb((100 + 31) << 16, (200 + 11) << 16, 0))
+    (bomb_call,) = [c for c in _draw(state, BEHIND) if c[4] == ("slot", 6)]
+    assert (bomb_call[0] - held_call[0], bomb_call[1] - held_call[1]) == (3, -4)
+
+
+def test_a_layer_without_flags_is_never_skipped_after_the_drop() -> None:
+    held = Balloon(100 << 16, 200 << 16, s=1_000_000, depth=0, dropped=True)
+    state, _ = _state_with(held)
+    assert len(_draw(state, BEHIND)) == 2  # hand + envelope (flags 0)
