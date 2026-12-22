@@ -11,7 +11,7 @@ import pytest
 import lomax_modern
 from lomax_modern import cli
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 PYPROJECT = Path(__file__).resolve().parents[2] / "pyproject.toml"
 
 
