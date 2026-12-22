@@ -1518,7 +1518,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     surface_size = settings.surface
 
     if sprite_scale > 1:
-        print(f"sprite scale: {sprite_scale} (nearest)")
+        print(f"sprite scale: {sprite_scale} (EPX)")
     print(controls_hint(args.keys))
     keymap = keymap_for(args.keys)
     # The per-tick poll result and live state reference, shared between the
@@ -2453,8 +2453,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="none",
         metavar="{none,2}",
         help=(
-            "compose the frame at twice the resolution (plain replication for now; "
-            "smoothing follows); only none and 2 exist yet, 4 is refused; "
+            "compose the frame at twice the resolution, art smoothed with EPX; "
+            "only none and 2 exist yet, 4 is refused; "
             "not with --authentic (default: none)"
         ),
     )
