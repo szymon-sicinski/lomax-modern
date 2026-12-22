@@ -558,6 +558,9 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Viss": "the swimming platform is drawn by engine.vissekop (S0-11, §2.41.i) [V]",
     "Ball": "the spawner is invisible; its balloon, bomb and explosion are drawn by engine.ballon (S0-13, §2.42) [V]",
     "Para": "drawn by engine layer (S0-13, §2.42.g)",
+    "Kipp": "the tilting rock is drawn by engine.kippfelsen (LV-04, §2.54.c) [V]",
+    "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
+    "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
 
 #: ``Foreground`` (§2.42.f): name prefix whose record's FIRST clip, pose 0, is drawn at the
@@ -922,7 +925,55 @@ def resolve_tree_art(
 
 
 #: The ``Water`` record's clips (§2.41.b) the engine draws.
-WATER_CLIPS = ("WAV1", "WAV2", "WAV3", "BACK", "SPL2", "SPLA", "BUBL")
+WATER_CLIPS = ("WAV1", "WAV2", "WAV3", "BACK", "SPL2", "SPLA", "BUBL", "SPL3", "SPL4")
+
+
+@dataclass(frozen=True)
+class KippArt:
+    """What a ``Kippfelsen`` placement claims and draws with (§2.54.b, LV-04).
+
+    ``boxes`` / ``layers`` are keyed by the clip tags ``ROT1`` and ``ROT2`` (read from the
+    placement's own record at load); ``layers`` is every layer of the clip's single pose, each
+    through its own palette slot and mirror flag.
+    """
+
+    boxes: dict[str, tuple[int, int, int, int]]
+    layers: dict[str, tuple[MegaLayer, ...]]
+
+
+KIPP_CLIPS = ("ROT1", "ROT2")
+
+
+def resolve_kippfelsen_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, KippArt]:
+    """Per ``Kippfelsen`` placement index: the :class:`KippArt` (LV-04).
+
+    A placement whose record, either clip or either clip's pixels do not resolve is left out
+    (nothing is invented; the family does not create it).
+    """
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, KippArt] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "kippfelsen":
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+        anims = {
+            tag: next(
+                (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
+            )
+            for tag in KIPP_CLIPS
+        }
+        if any(a is None for a in anims.values()):
+            continue
+        layers = {tag: _mega_layers(a, sprites) for tag, a in anims.items()}
+        if not all(layers.values()):
+            continue
+        out[index] = KippArt({tag: a.box for tag, a in anims.items()}, layers)
+    return out
 
 
 def resolve_water_art(
@@ -1860,6 +1911,8 @@ class Level:
     #: S0-07: ``Loose tree`` / ``Falling tree`` placement index -> :class:`TreeArt` (empty when
     #: none resolves).
     tree_art: dict[int, TreeArt] = field(default_factory=dict)
+    #: LV-04: ``Kippfelsen`` placement index -> :class:`KippArt` (empty when none resolves).
+    kipp_art: dict[int, KippArt] = field(default_factory=dict)
     #: S0-10b: the ``Water`` record's clips by tag (``WAV1``, ``WAV2``, ``WAV3``, ``BACK``,
     #: ``SPL2``, ``SPLA``, ``BUBL``), each pose layer with its own chunk's palette slot;
     #: empty when the level has no ``Water`` placement or the record does not resolve.
@@ -2327,6 +2380,7 @@ def load_level(
     revive_poses = resolve_revive_poses(world, gnmy)
     mega_art = resolve_mega_art(world, gnmy)
     tree_art = resolve_tree_art(world, gnmy)
+    kipp_art = resolve_kippfelsen_art(world, gnmy)
     water_art = resolve_water_art(world, gnmy)
     vissekop_art = resolve_vissekop_art(world, gnmy)
     ballon_art = resolve_ballon_art(world, gnmy, source.parent / "MAIN.WLD")
@@ -2365,6 +2419,7 @@ def load_level(
         pad_poses=pad_poses,
         mega_art=mega_art,
         tree_art=tree_art,
+        kipp_art=kipp_art,
         water_art=water_art,
         vissekop_art=vissekop_art,
         ballon_art=ballon_art,

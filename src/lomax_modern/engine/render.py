@@ -87,6 +87,7 @@ from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
+from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .wheel_draw import draw_wheel
@@ -1105,16 +1106,21 @@ def render_tiles(
                         revive_draw_sprites(
                             level,
                             state,
-                            seesaw_draw_sprites(
+                            kippfelsen_draw_sprites(  # LV-04
                                 level,
                                 state,
-                                tree_draw_sprites(
+                                seesaw_draw_sprites(
                                     level,
                                     state,
-                                    mega_draw_sprites(
+                                    tree_draw_sprites(
                                         level,
                                         state,
-                                        pad_draw_sprites(level, state),
+                                        mega_draw_sprites(
+                                            level,
+                                            state,
+                                            pad_draw_sprites(level, state),
+                                            cam_y,
+                                        ),
                                         cam_y,
                                     ),
                                     cam_y,
@@ -1265,6 +1271,7 @@ def render_tiles(
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
+    draw_kippfelsen_children(fb, state, palettes, cam_x, cam_y)  # LV-04: SPL3 + SPL4, 154
     draw_ballons(fb, state, palettes, cam_x, cam_y, FRONT)  # S0-13: explosion 152, big balloon 152/154
     draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158

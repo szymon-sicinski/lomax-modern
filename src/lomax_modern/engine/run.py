@@ -50,7 +50,9 @@ from .pot_hop import pots_report
 from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
+from .kippfelsen import kippfelsen_report
 from .seesaw import seesaw_report
+from .tower import tower_report
 from .sequence import (
     EXIT_RUN_TICKS,
     LevelCursor,
@@ -277,6 +279,9 @@ class SliceReport:
     trees: str = ""
     #: The ``seesaws:`` block (:func:`lomax_modern.engine.seesaw.seesaw_report`, S0-08).
     seesaws: str = ""
+    #: The ``kippfelsen:`` and ``tower:`` blocks (LV-04; Turm / Tumble are modelled, not drawn).
+    kippfelsen: str = ""
+    tower: str = ""
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
     #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
@@ -449,6 +454,10 @@ class SliceReport:
             lines.append(self.trees)
         if self.seesaws:
             lines.append(self.seesaws)
+        if self.kippfelsen:
+            lines.append(self.kippfelsen)
+        if self.tower:
+            lines.append(self.tower)
         if self.finish:
             lines.append(self.finish)
         if self.water:
@@ -915,6 +924,8 @@ def run_slice(
         ballon=ballon_report(state),
         trees=trees_report(state),
         seesaws=seesaw_report(state),
+        kippfelsen=kippfelsen_report(state),
+        tower=tower_report(state),
         finish=finish_report(state),
         water=water_report(state),
         critters=critters_report(state),
