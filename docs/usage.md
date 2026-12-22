@@ -169,7 +169,9 @@ unchanged, the art is smoothed with EPX (`4` applies EPX twice) and the window s
 640x480 (`2`) or 1280x960 (`4`), or that times the widescreen width. Default `none`; not with
 `--authentic`. `4` costs about 2.5x the draw time of `2` in pure Python and may not reach 60 fps
 on a given machine: it prints `sprite scale 4 may not reach 60 fps on this machine` on stderr;
-check with `--perf`. When a frame takes longer than 1/60 s the game itself slows down (every tick
+check with `--perf`. The tile plane and the backdrop layers are drawn once per level and only the
+camera window is copied each frame (same picture; measured about 20 % less frame time at `4` and 30 % at `2`).
+When a frame takes longer than 1/60 s the game itself slows down (every tick
 is drawn and none is skipped, so 30 ms per frame plays at 55 % speed; measured with
 `--sprite-scale 4 --widescreen`, whose first two seconds, the level-entry fade, ran at 27 to 29
 ticks per second). At `4` the source is 1280x960, so on a 1920x1080 display the window is 1x

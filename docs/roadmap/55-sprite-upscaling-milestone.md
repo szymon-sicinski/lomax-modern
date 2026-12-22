@@ -319,3 +319,57 @@ public EPX description, no third-party code).
   use a once-built, cached mirrored index tuple); the k = 1 span path is unchanged. **Art
   that stays nearest:** the lorock text boxes (`lorock_text.py`) and the `lorock.py`
   frames/panels, which are coloured run spans and rectangles rather than sprites.
+
+## 13. UPS-7 as built
+
+Static art at k = 2 and 4 is drawn once and only a camera window is copied per frame
+(`src/lomax_modern/engine/bake.py`; k = 1 and `--authentic` never reach it).
+
+- **Baked: the tile plane.** The playfield `MAP` cells are drawn through the same stamps
+  `blit_tile` uses (`renderer.tile_stamp`, scaled by `_scale_stamp`) into bands of 16 cell
+  columns (256 logical px). A band keeps, per physical row, the merged opaque runs and their
+  words (`array('H')`), so a solid floor is one run, not one per tile. A frame copies the runs
+  that meet the window. Bands are built when first seen, the one beyond the edge the camera
+  moves towards is built 3 cell rows per frame ahead of time, and all but the visible bands
+  plus one are dropped, so memory follows the window, not the level.
+- **Live: everything else**, in the unchanged order: water back, balloons, markers, placed
+  sprites (trees, platforms, the Finish lift), enemies, pots, items, hero, water front, text
+  boxes, HUD, fades. The tile plane sits at the same place in the order, so what is drawn over
+  or under it is unchanged.
+- **Backdrops.** The pre-rendered k x layer bitmaps are as before; `composite_window` indexes
+  each row's runs and copies only those inside the window (two segments when the window
+  crosses the wrap seam). A layer whose period is shorter than the window (the sky) is stored
+  repeated, so it is one slice per row instead of one per period.
+- **What is static (evidence).** `MapPlane`/`MapCell`/`Level.cells`/`TTAB` are frozen
+  dataclasses and tuples (a test pins it) and no engine code assigns to them: moving
+  platforms, trees, doors, the Finish lift, pots and water are placed sprites or entities drawn
+  after the tiles, never tile edits. So there is **no invalidation**: a bake is keyed to
+  `(level object, k)` and dropped with the level; a rebuilt level (restart, next sub-level) is
+  a new object and gets a new bake. Window width (`view_w`) is not part of the bake: bands
+  are the same for 320 and 426, only the bands a frame touches differ. Foreground strips
+  (`draw_parallax_layers`) stay live: they are drawn in front of the hero.
+- **Exactness.** The baked frame equals the plain frame word for word (tests compare the
+  plain path, `bake.ENABLED = False`, with the baked one on the UPS-1 scenes at k = 2 and 4,
+  on the water, Finish lift, moving platform and rotated-tree cases, and on 400-frame runs of
+  0.0, 0.1 and 0.2). Every case stayed bit-exact; none was left on the live path.
+- **Cost, measured** (1-CPU sandbox, `scripts/bench_play.py --ticks 900`, mean frame ms,
+  bake off -> on; fps equivalent = 1000 / mean; RSS = whole-process peak):
+
+  | level | scale / view | frame ms | fps eq. | RSS MiB |
+  |---|---|---|---|---|
+  | 0.0 | x4 wide (1704x960) | 22.3 -> 17.3 | 44.8 -> 57.9 | 162 -> 174 |
+  | 0.0 | x4 narrow | 16.7 -> 13.5 | 59.8 -> 74.2 | 149 -> 163 |
+  | 0.0 | x2 wide | 8.6 -> 6.1 | 116 -> 164 | 103 -> 108 |
+  | 0.1 | x4 wide | 23.4 -> 18.1 | 42.8 -> 55.4 | 164 -> 177 |
+  | 0.2 | x4 wide | 18.5 -> 15.3 | 54.1 -> 65.5 | 147 -> 159 |
+
+  Per frame at 0.0 x4 wide (micro-benchmark, moving camera): backdrop layers 6.8 -> 4.8 ms,
+  tile plane 4.4 -> 2.0 ms. Slice writes per frame (counted, 0.0 x4 wide, same 60 camera
+  positions): backdrop 10679 -> 8759, tile plane 11509 -> 5966 and the 424 `blit_tile` calls
+  per frame (each with a stamp lookup) -> none; at x2 narrow 4357 -> 3397 and 3476 -> 1822.
+  The tile art is fragmented (about 3 runs per row per band), which is why the copy count
+  only halves. Level load: the first frame costs about 40 to 100 ms more (it builds the
+  visible bands); "preparing art" is unchanged (0.8 s).
+- **Not done / left as it was.** The entry fade (`fade_rgb`, about 20 ms per frame at 1704x960,
+  UPS-6) and the live sprite and alpha draws are untouched, so the p99 frame (30-40 ms) is
+  still the fade and the busy scenes. The stamp warm-up UPS-6 measured was not added.
