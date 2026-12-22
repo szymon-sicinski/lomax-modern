@@ -88,7 +88,7 @@ placement: `p1` → disc track → stem ([`../file-formats.md`](../file-formats.
 | **1.1** | MEDIEVAL | 4 (+3) | 4768 × 448 | 34 | MEDI2, 3 (fade) | normal | `Exit` |
 | **1.2** | MEDIEVAL | 5 (+3) | 3728 × 800 | 108 | MEDI3, 4 | normal | `Finish` lift (section end) |
 | **2.0** | VILLAGE | 0 (+3) | 4880 × 384 | 32 | MEDI1, 2 (fade) | normal (sunset look [H]) | `Exit` |
-| **2.1** | VILLAGE | 2 (+10) | 960 × 352 | 10 | MEDI2, 3 | small room, `Pots`+`Generator` only [M] | **neither `Exit` nor `Finish`** (Q86; LV-01) |
+| **2.1** | VILLAGE | 2 (+10) | 960 × 352 | 10 | MEDI2, 3 | plane 2 is the entry room of **nine chained planes** (2-10, §2.53.f) | **`Finish` lift in plane 10** at (574, 145), reached through `Bridge` portals (LV-01, §2.53; corrects the first draft's "neither") |
 | **3.0** | MEDIEVAL | 6 (+3) | **704 × 2112 (tall)** | 112 | AMAZON2, 17 | normal, a column | `Exit` |
 | **3.1** | MEDIEVAL | 7 (+3) | **800 × 1360 (tall)** | 112 | AMAZON2, 17 (fade) | normal, a column | `Exit` |
 | **3.2** | MEDIEVAL | 8 (+3) | 3840 × 640 | 96 | MEDI3, 4 | normal | `Finish` lift |
@@ -96,8 +96,8 @@ placement: `p1` → disc track → stem ([`../file-formats.md`](../file-formats.
 | **5.0** | MEDIEVAL | 9 (+3) | **832 × 2720 (tall)** | 58 | MEDI3, 4 (fade) | normal, a column | `Exit` (into 5.1) |
 | **5.1** | MEDIEVAL | 10 (+2) | 896 × 384 | 10 | **EOL2, 14** | **boss / end of the first group** (cue [V], "boss" [H]) | none found (Q86 half; LV-29) |
 
-Counts: sections 1-5 hold **11 sub-levels**: 3 + 2 + 3 + 1 + 2 [M]. Six end with `Exit`, three with a
-`Finish` lift, two (2.1, 5.1) with neither; no level of the target is a map, hub or bonus screen
+Counts: sections 1-5 hold **11 sub-levels**: 3 + 2 + 3 + 1 + 2 [M]. Six end with `Exit`, four with a
+`Finish` lift (1.2, 2.1, 3.2, 4.0; 2.1's is in plane 10, §2.53.f), one (5.1) with neither; no level of the target is a map, hub or bonus screen
 (those are sections 21-23). Four are tall (3.0, 3.1, 4.0, 5.0: 1,360-2,928 px high and 704-1,200 px wide, so wider than the
 426-px widescreen view too), which makes the vertical camera carry them [derived]. 5.1 is the last sub-level
 of the whole target and the only one with the `EOL2` cue, one of the four end-of-group cues
@@ -124,7 +124,7 @@ spawned things, `Foreground` handled by its own layer, …); "missing" = no hand
 | 1.1 | 34 | 16 | 9 | **9** | Swing 3, Kippfelsen 2, Tonnetje 2, Blowfish 1, Tumble 1 | clean; `game over` at 897 |
 | 1.2 | 108 | 56 | 15 | **37** | Flower 16, Spikes 15, Swing 6 | clean |
 | 2.0 | 32 | 1 | 10 | **21** | Bridge 10, Barrel 6, Boulders 2, Clock 1, ScrollMap 1, Zoom Colors 1 | clean |
-| 2.1 | 10 | 1 | 4 | **5** | Flower 2, Bridge 1, ScrollMap 1, Zoom Colors 1 (+ end rule unknown) | clean |
+| 2.1 | 10 | 1 | 4 | **5** | Flower 2, Bridge 1, ScrollMap 1, Zoom Colors 1 (playfield plane only: planes 3-10 hold 46 more placements, §2.53.f) | clean |
 | 3.0 | 112 | 42 | 45 | **25** | Barrel 13, Spikes 8, Pole 4 | clean |
 | 3.1 | 112 | 33 | 25 | **54** | Spikes 43, Pole 6, Barrel 4, Tonnetje 1 | clean |
 | 3.2 | 96 | 50 | 20 | **26** | Barrel 9, Magic box 8, Spikes 4, Bubble 4, Blowfish 1 | clean; `game over` at 878 |
@@ -160,7 +160,7 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Swing | 14 (1.1, 1.2, 4.0) | `0x425780`, 2,096 | M | LV-07 → §2.56 / Q109 | LV-08 |
 | Spikes | 70 (1.2, 3.0, 3.1, 3.2) | `0x427060`, 64 | S | LV-07 → §2.56 | LV-08 |
 | Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M | LV-07 → §2.56 | LV-09 |
-| Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | M | LV-12 → §2.57 / Q110 | LV-13 |
+| Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | **L** (a plane portal, §2.53.f: the hero changes plane; 2.1 is eight chained rooms) | LV-12 → §2.57 / Q110 | LV-13 |
 | Barrel | 44 (2.0, 3.0, 3.1, 3.2, 5.0) | `0x42DFE0`, 464 | S | LV-12 → §2.57 | LV-14 |
 | Boulders | 2 (2.0) | `0x428AB0`, 1,568 | S-M | LV-12 → §2.57 | LV-14 |
 | Clock | 1 (2.0) | `0x4337E0`, 464 | S | LV-15 → §2.58 / Q111 | LV-16 |
@@ -205,7 +205,7 @@ cheapest by count; the cheapest by *chain position* is 1.0 (LV-06), see [§13](#
 | 1.0, 1.1 | `Exit` (§2.10.b, walk-in §2.38) | next sub-level | wired within a section since S0-02 |
 | 1.2, 3.2, 4.0 | `Finish` lift (banner kind 4: +1 to the story section, return to `MAP`) | **next section's sub-level 0** | `Finish` modelled; **crossing a section is not** (`LevelCursor` stays in one section) → LV-02 |
 | 2.0, 3.0, 3.1, 5.0 | `Exit` | next sub-level (2.0 → 2.1, 3.0 → 3.1, 3.1 → 3.2, 5.0 → 5.1) | as above |
-| 2.1 | **neither** | section 3 (3.0) [H] | unknown: Q86, read by LV-01 (§2.53) |
+| 2.1 | `Finish` lift in plane 10 (§2.53.f), reached by `Bridge` portals | **section 3 (3.0)** [V, §2.53.b] | `Finish` and the section arithmetic modelled; the `Bridge` portal is not (LV-13) |
 | 5.1 | **neither** | story section 6 (HAUNTED, out of scope) | unknown: Q86's other half, read by LV-29 (§2.64) |
 
 Without the map the lift of 1.2, 3.2 and 4.0 hands over to the next section directly (decision Q-L7);
@@ -219,7 +219,7 @@ work-in-progress levels continuously.
 
 | Item | Today | Milestone |
 |---|---|---|
-| Section hand-over | not built | LV-01 reads what the MAP round trip preserves (lives, coins, helmets, weapon counts, music/jingle), the entry of the next section's first level (trapdoor like 0.0, or the walk-in of §2.38.c) and what the loader switches (MEDIEVAL ↔ VILLAGE: 1.2 → 2.0, 2.1 → 3.0, 3.2 → 4.0, 4.0 → 5.0); LV-02 builds it |
+| Section hand-over | not built | LV-01 (§2.53) read it: nothing is written by the MAP round trip, so every carried row of §2.38.f crosses; the first level of a section is the **trapdoor** entry; the loader has no world switch (one `load_level` for all); LV-02 builds it |
 | Music | `play --section` already plays each level's cue; transitions exercised only 0.1 → 0.2 | per level: 1.0/1.1/4.0/2.1 `MEDI2`, 1.2/3.2/5.0 `MEDI3`, 2.0 `MEDI1`, 3.0/3.1 `AMAZON2` (the first non-`MEDI` cue), 5.1 `EOL2`; same-cue no-restart (1.0 → 1.1, 3.0 → 3.1); jingles at section ends per §2.34.f; **no new tracks are built, nothing is composed**; each verification slice lists the cue per level in the checklist (decision Q-L6) |
 | HUD | L1's HUD with the weapon icon/count | unchanged; VILLAGE HUD per §2.53 |
 | Entry | trapdoor on 0.0, walk-in after an `Exit` | per §2.53 for a new section's first level |
@@ -374,7 +374,7 @@ each window.
 | R3 | The VILLAGE art bank draws wrongly (2.0 draws 1 of 32, 2.1 1 of 10, 4.0 25 of 74) and the generalised draw tables break MEDIEVAL | roadmap 50 U5: tables were built from L1 | LV-11 first in section 2 with a census regression and goldens of 0.0-1.2 byte-identical |
 | R4 | The platform family (Kippfelsen, Tumble, Turm, Boot, Tonnetje, Swing, Bridge, Barrel, Pole, Flower) is bigger than "S" | 2 KB handlers (Swing, Flower, Bridge); the hero-on-object hook (§2.39/§2.40) covers some of them only | docs cards cap at three behaviours; builders split (LV-08/09, LV-13/14) and hand back `needs_input` |
 | R5 | Magic box (32 placements, 24 in 5.0) is the least understood name; it may lead to the bonus section | roadmap 50 §5.1 | LV-22 reads it first and the lead decides the stand-in (Q-L4); bonus section 21 stays out |
-| R6 | A level has no end the original shows (2.1; 5.1) | Q86 | LV-01 and LV-29 read the banner callers; the End-of-demo stand-in exists |
+| R6 | A level has no end the original shows (5.1; 2.1 was resolved by LV-01: its `Finish` is in plane 10, §2.53.f) | Q86 (5.1 half) | LV-29 reads the Airship's end; the End-of-demo stand-in exists |
 | R7 | Hidden gaps in "modelled" roles (Water in 1.0, Thief, Henchlemming in VILLAGE) | behaviour is by name and was tested on section 0 only | one verification slice per section; census shows presence, not behaviour (U8), so hand-play reports drive fix cards |
 | R8 | Plan limit stalls the chain | one shared Claude subscription | cards park; the UPS chain (UPS-5 open now) is independent but shares the plan |
 | R9 | Stale roadmap numbers | roadmap 50's per-name table predates S0 | this page re-measured them (§3); `first-world-census.csv` placement counts stay valid, only the engine status column is stale |
