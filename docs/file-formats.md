@@ -8551,7 +8551,7 @@ python3 water1.py; python3 water2.py; python3 water3.py; python3 water4.py; pyth
 | NMY record | Name | `W_A` | `K` | Handler: init / update / draw | Clips (poses · rate): box (L, T, R, B) · art (sprite id, size, palette slot) |
 |---|---|---|---|---|---|
 | 29 | `Vissekop` | `0x01` | 0 | `0x428760` / `0x4287E0` / default | `VIS ` (5 poses, 7 keyframes · 64): (−19, −27, 16, −3); poses 56×55, 64×40, 80×24, 80×24, 64×40 (sprite id 35; id 242 is the attachment keyframe of §2.6.2 d), slot 7 — `BUB ` (5 · 72, replaced by 32 at run time): 8×8, 12×10, 16×14, 16×16, 20×16 (id 36), slot 7 |
-| 32 | `Water` | `0x00` | 0 | `0x4317F0` / `0x431A20` / `0x431D80` | `WAV1` (12 poses · 64; id 46), 68 wide × 21–25, dy −18, −17, −18, −19, −21, −22, −22, −22, −21, −21, −20, −19, slot 5 — `WAV2` (12 · 64; id 47), 68 × 21–28, dy −12, −11, −8, −5, −7, −7, −6, −5, −8, −12, −12, −12, slot 5 — `WAV3` (1; id 48) 68 × 49, dy 5, slot 5 — `BACK` (1; id 55) 68 × 49, dy 5, **slot 6** — `SPL2` (15 poses incl. two empty · 64; id 49), `SPLA` (15 poses, 21 keyframes · 64; ids 50, 51), `SPL3` (5; id 52, unused by the code read), `SPL4` (8 · 76; id 53), `BUBL` (2 · 64; id 54, 8×8 and 12×10), slot 5 (`BUBL`: 7) |
+| 32 | `Water` | `0x00` | 0 | `0x4317F0` / `0x431A20` / `0x431D80` | `WAV1` (12 poses · 64; id 46), 68 wide × 21–25, dy −18, −17, −18, −19, −21, −22, −22, −22, −21, −21, −20, −19, slot 5 — `WAV2` (12 · 64; id 47), 68 × 21–28, dy −12, −11, −8, −5, −7, −7, −6, −5, −8, −12, −12, −12, slot 5 — `WAV3` (1; id 48) 68 × 49, dy 5, slot 5 — `BACK` (1; id 55) 68 × 49, dy 5, **slot 6** — `SPL2` (15 poses incl. two empty · 64; id 49), `SPLA` (15 poses, 21 keyframes · 64; ids 50, 51), `SPL3` (5; id 52; used by the ROT2 `Kippfelsen`'s splash child, §2.54.c — the first version of this row said "unused by the code read"), `SPL4` (8 · 76; id 53), `BUBL` (2 · 64; id 54, 8×8 and 12×10), slot 5 (`BUBL`: 7) |
 
 All other clip words are the filler (−20, −20, 20, 10) of §2.40.b; `Water`'s clips have **no box** (the filler is never read). Key: the **pose count** is the number of keyframes with flag `0x80` (§2.6.2), e.g. `SPLA` 21 keyframes → 15 poses. The keyframe flag words are `0x580` (the crests, `WAV3`, `SPLx`), `0x680` (`BACK`), `0x780` (`VIS `, `BUBL`, `BUB `) and `0x701` for the attachment keyframes.
 
@@ -10183,3 +10183,214 @@ The `Start` of a section-start level is the **first** `Start` with the lifetime 
 #### §2.53.i What stays open (Q106)
 
 (a) The state of the `MAP` round trip was read for the variables of §2.38.f only; any *other* variable the `MAP` build or the second selector touches (the transition/volume words, `0x59F178`) is unread. (b) 2.1 end-to-end: the arrival point and camera after a `Bridge` (the 125-tick animation, the draw order of the planes, how the hero's plane is drawn and scrolled), whether a route exists from each arrival to the next `Bridge` and to the lift, `Bridge` flags `0/1` (`+0xF4`) and its three parameter words (`0x4330F0` draw not read). (c) The `+0x0B` section byte (`plane+0x3C` flag; sections 2 and 4). (d) That `0x4094C0`/`0x409660` spare `MAIN`'s slot (inferred). (e) The bonus flag choice of item 8. (f) Whether the ambience restart at the hand-over is audible (the loops are freed and restarted every section load: `MEDIEV` → `MEDIEV` too) and whether the `MAP`'s own 64-tick fades matter to the stand-in (no). (g) The Airship's end (5.1): LV-29. (h) 2.0's plane 1 and 4.0's plane 12 hold gameplay placements (§2.53.f) that no census counts.
+
+### 2.54 `Kippfelsen`, `Turm` and `Tumble`: a tilting rock the hero stands on, and two pieces of 3-D scenery (2026-12-22, LV-03)
+
+Written for the levels 1.0–5.1 milestone ([`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md), card LV-03) by a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository; line reader over `0x431470`–`0x4317EF` (`Kippfelsen`: init, update, surface callback, draw and its two child entities), `0x432620`–`0x43294B` (`Turm`), `0x432950`–`0x432C1C` (`Tumble`), `0x40B9D0`–`0x40C263` (the quad primitive both draw with), `0x404FF0`–`0x4053E3` (its consumer) and `0x4163A0`–`0x416420`). Grades as in §2.39: **[V]** an instruction carries it, **[M]** measured — the original instructions *executed by an x86 emulator* (Unicorn; the EXE mapped from the user's install at run time; the only glue is a synthetic hero, a placement node, a clip box per entity and stubs for set-clip `0x416140`, entity creation `0x4129B0`, release `0x412B80`/`0x412C50`, clip advance `0x4161B0`, the sound call and the draw), or a number read through the repository's own readers (`anim_nmy`, `load_level`), **[H]** a guess, **[derived]** arithmetic on graded numbers. **Emulated:** `Kippfelsen`'s init, update and both children, `Tumble`'s init and update, the claim `0x413510` with the callback. **Not emulated:** `Turm`'s init (read), both draws, the quad primitive, the hero's own tick. **Nothing below was observed in a running `LOMAX.EXE` or in `play`**, and no recording of 1.0 or 1.1 was available to this card.
+
+**Reproduce** (scratch scripts outside the repository, kept in `artifacts/levels-0.3-5.1/lv03/`, not committed; they read the EXE and the `.WLD` only at run time and write none of their bytes):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/lv03/dis.txt
+python3 -I names.py "$LOMAX_GAME_DIR/LOMAX.EXE"      # name index -> 0x4647B8[index]: Tumb 78 -> 0x432950, Turm 79 -> 0x432620, Kipp 82 -> 0x431470
+python3 -I r.py 431470 4317f0                         # address-range reader over dis.txt (also 432620 432950, 432950 432c20, 40b9d0 40c270, 404ff0 4053e3)
+python3 -I m1.py                                      # NMY records 11 / 13 / 14 / 32 (clips, boxes, art) and the placements of 1.0 and 1.1 (PYTHONPATH-less: src/ on sys.path)
+python3 -I lists.py EXE ; verts.py EXE ; seq.py ; bucket.py EXE   # the static quad lists of Turm / Tumble, their vertex boxes, the draw call sequence, the depth bucket arithmetic
+python3 -I k2.py ; k3.py ; k5.py ; t1.py              # the real Kippfelsen (ROT1, ROT2, children) and Tumble code under Unicorn
+```
+
+#### §2.54.a Verdict
+
+1. **`Kippfelsen` is one platform entity with two modes, chosen by placement flag bit 0** (`0x4314BF`): **ROT1** (flag clear; clip `ROT1`) is a rock that **rocks and slides without ever stopping** — a phase counter runs 0 … 128 … 0 (period 256 ticks), the standing surface tilts by `(phase − 64)/128` px per px, and the whole rock slides ±0.5 px/tick in x; **ROT2** (flag set; clip `ROT2`) **stands still until the hero is on it**, then falls diagonally (+0.5, +0.5 px/tick) for 192 ticks while its surface and its sprite turn, splashes at the water surface (a child entity `SPL3`, droplets `SPL4`), and is **released for good** (it does not come back until the level is rebuilt). In 1.0/1.1 the census has 11 placements: **7 ROT2 (all in 1.0) and 4 ROT1** (1.0 ×2, 1.1 ×2), every `p0` = 0 (§2.54.b).
+2. **The hero's whole interaction with it is the §2.39 hook** — the claim `0x413510(rock, 0x4314F0)` and nothing else (§2.54.c). It is a one-way, top-only surface that **carries** the hero's x by the rock's own dx every tick; it never pushes him, never bumps his head, never hurts him, never kills him, has no sound of its own, writes no hero state and no global [V by a scan of `0x431470`–`0x4317EF`: the only calls are `0x413510`, `0x416140`, `0x40C270`, `0x4129B0`, `0x412B80`, `0x412C50`, `0x4161B0`, `0x43AAD0` and the two local children; no store to an absolute address]. The flag `0x20` the contact loop needs (§2.10.d) is never set.
+3. **`Turm` and `Tumble` are scenery, not obstacles.** Neither calls the claim, none sets a flag of the contact loop, none plays a sound, none reads the hero. Both are drawn as **textured 3-D quads** through one primitive (`0x40B9D0`, whose **only call site** is the shared list drawer `0x4326D0`; the drawer is also called by the handlers of `Hang` (name index 15), `Flue` (16), `Brid` (77, the `Bridge`), `Bret` (72) and `Cloc` (76, the Clock) [V by a scan of the whole listing, owner by the table ranges, §2.54.f] — so the primitive is **not** private to these two objects): `Turm` is a still, never-updated model of **two towers 268 units apart in depth** with two connecting pieces; `Tumble` is a **column of four 64 × 80 × 64 blocks that starts to fall apart when the screen centre reaches it**, spinning about three axes, and is released after ≈ 200 ticks.
+4. **They are not the same size of work.** `Kippfelsen` is a platform of the S0-05/S0-07 kind (small, all of it read, all of it testable with synthetic fixtures). `Turm`/`Tumble` need a **new rendering primitive** — a textured quad under a Direct3D camera the repository has not read (`0x404FF0` hands untransformed vertices to Direct3D; §2.54.f, Q107 a), **which five more handlers (the `Bridge` and the Clock among them) also need**. Their *logic* is trivial (§2.54.e); their *look* is open, and reading it once serves all seven objects. The roadmap's "S" for Turm and Tumble (plan 56 §3) is corrected in this PR (§2.54.h).
+5. **Builder list** (§2.54.i): one slice for LV-04 — `Kippfelsen` in full, `Tumble`/`Turm` as logic with the draw an explicit, documented stand-in decision.
+
+#### §2.54.b Identity, records, parameters, art and the real placements [V; M for the records and placements]
+
+Name-table indices (§2.39.b callers): `Tumb` 78, `Turm` 79, `Kipp` 82. Records of `MEDIEVAL.WLD`'s `NMY` (`W_A` flags word; `K = (W_A >> 4) & 0xF` placement parameters; `W_A & 0xF` flag bits, §2.5; the in-memory record keeps `K` at `+0x18` and the flag-bit count at `+0x1A`, `0x415204`–`0x41521B` [V]):
+
+| NMY record | Name | `W_A` | `K` | Clips and art [M] | Handler: init / update / draw / callback |
+|---|---|---|---|---|---|
+| 11 | `Kippfelsen` | `0x11` | 1 | `ROT1` (rate 64, 1 keyframe): box **(−28, −2, 32, 9)**, sprite 8 sub-frame 1, **124 × 105 at (−66, −13)**, slot 1 — `ROT2` (rate 64, 1 keyframe): box **(−19, −2, 22, 13)**, sprite 9 sub-frame 1, **84 × 104 at (−38, −12)**, slot 1 | `0x431470` / `0x431510` / `0x4315D0` / surface callback `0x4314F0` |
+| 13 | `Turm` | `0x00` | 0 | `SURF` (rate 64, **8 keyframes**: sprite 15, sub-frames 1…8): 50 × 49 at (−23, −48) ×2, 58 × 25 at (−27, −24) ×2, 58 × 5 at (−27, −4), 34 × 25 at (−15, −24), 34 × 33 at (−15, −32), 50 × 65 at (−23, −64); slot 1; the box words are the filler (−20, −20, 20, 10), unused | `0x432620` / **none** / `0x432730` |
+| 14 | `Tumble` | `0x00` | 0 | `SURF` (rate 64, **4 keyframes**: sprite 16, sub-frames 1…4): all 50 × 65 at (−24, −64), slot 1; filler box | `0x432950` / `0x432A20` / `0x432B30` |
+
+(The pose sizes are those of the *textures* the quads carry, §2.54.f; the offsets are not used by that draw.) The children of `Kippfelsen` are made from the **`Water` record** (record 32, §2.41.b; `0x4669C8` is the pointer the spawn helper `0x4129B0` takes): clip `SPL3` (5 keyframes of sprite 52, 36 × 17–19 at (−16, −11/−12), slot 5, rate 64) and clip `SPL4` (8 keyframes, rate 76, §2.41.h).
+
+**Parameters and flags.**
+
+| Object | Source | Meaning [V] |
+|---|---|---|
+| `Kippfelsen` | `p0` (`+0x1A`, the only parameter; read only if `K ≥ 1`, `0x431490`) | **ROT1 start phase**: `phase := (p0 + 0x40) & 0x7F` (`0x431497`–`0x4314A1`; `p0` is a signed word: −1 → 63, 32 → 96, 100 → 36); with `K = 0` the phase is 0x40. **Ignored in ROT2** (the phase is forced to 0x40 after the flag test, `0x4314D3`) |
+| `Kippfelsen` | flags bit 0 (`0x4314BF`) | **0 = ROT1 (rocking), 1 = ROT2 (falling)**. No other flag bit is read |
+| all three | flags bits 8–9 (`+0x62` := the 2-bit field, §2.12.a) | spawn/despawn class (§2.13.f): the real placements have 0 (`Kippfelsen` → margin (80, 80)) or 1 (`Turm`, `Tumble` → (160, 110)) |
+| all three | flags bits 10–12 | depth index `+0x60` = 0 for every real placement → sprite depth **plane + 3** (§2.11.a); the quad draw ignores it (§2.54.f) |
+
+**The real placements** [M, `load_level` of `MEDIEVAL.WLD`, playfield plane 3 for 1.0 and 4 for 1.1; index = position in the placement list]:
+
+| Level | # | Name | (x, y) | flags | Mode / reads as |
+|---|---|---|---|---|---|
+| 1.0 | 1 | `Kippfelsen` | (761, 278) | `0x1` | ROT2, p0 0 |
+| 1.0 | 11 | `Kippfelsen` | (1461, 279) | `0x1` | ROT2 |
+| 1.0 | 13 | `Kippfelsen` | (1910, 277) | `0x1` | ROT2 |
+| 1.0 | 14 | `Kippfelsen` | (2046, 277) | `0x1` | ROT2 |
+| 1.0 | 16 | `Kippfelsen` | (2458, 288) | `0x0` | ROT1, p0 0 |
+| 1.0 | 17 | `Kippfelsen` | (2599, 290) | `0x0` | ROT1 |
+| 1.0 | 24 | `Kippfelsen` | (3771, 278) | `0x1` | ROT2 |
+| 1.0 | 25 | `Kippfelsen` | (3892, 277) | `0x1` | ROT2 |
+| 1.0 | 26 | `Kippfelsen` | (4017, 277) | `0x1` | ROT2 |
+| 1.0 | 23 | `Turm` | (3431, 309) | `0x100` | the model, entity y 319 |
+| 1.0 | 27 | `Turm` | (4015, 310) | `0x100` | entity y 320 |
+| 1.0 | 36 | `Turm` | (5346, 312) | `0x100` | entity y 322 |
+| 1.0 | 38 | `Tumble` | (6045, 281) | `0x100` | falls when the camera x ≈ 5885 |
+| 1.0 | 39 | `Tumble` | (6253, 238) | `0x100` | falls only at the right end of the scroll (§2.54.e) |
+| 1.1 | 8 | `Kippfelsen` | (297, 369) | `0x0` | ROT1 |
+| 1.1 | 9 | `Kippfelsen` | (630, 367) | `0x0` | ROT1 |
+| 1.1 | 11 | `Tumble` | (942, 317) | `0x100` | falls when the camera x ≈ 782 |
+
+(1.0 has `Water` at (6, 334) → surface `0x59F1C4` = **314**; 1.1 has `Water` at (6, 414) → 394, §2.41.b. 1.0 is 6400 × 368, 1.1 is 4768 × 448. The census counts of plan 56 §3 — Kippfelsen 9 + 2, Tumble 2 + 1, Turm 3 — are reproduced exactly.)
+
+#### §2.54.c `Kippfelsen` (`0x431470`–`0x4317EF`) [V; M by emulation of the real code]
+
+**Init (`0x431470`–`0x4314EA`).** Update `+0x18` := `0x431510`, draw `+0x1C` := `0x4315D0`; phase `+0x80` and direction `+0x84` := 1, `+0x88` := 0 (never read again); clip `ROT2` (`0x524F5432`) with the phase forced to 0x40 if flag bit 0, else clip `ROT1` (`0x524F5431`) with the phase of the table above. `+0x4C`, `+0x50` stay 0 from the spawn pass (§2.39.b); `+0x62` and `+0x60` as in §2.54.b. **Surface callback `0x4314F0(e, relx)`** = `trunc((phase − 0x40) · relx / 128)` toward zero (`imul; cdq; and edx, 0x7F; add; sar 7`), `relx` a signed word = hero x − platform x (§2.39.b), added to the box top by the claim (`top += cb`, §2.39.d step 6): at phase 128 the surface falls `relx/2` px to the right and rises on the left, at phase 0 the other way, at phase 64 it is flat.
+
+**Update `0x431510`, ROT1** (the clip's tag word, clip `+0x4`, equals `ROT1`) — in this order:
+1. `phase += dir`; if `phase == 0x80`: `dir := −1`; else if `phase == 0`: `dir := +1` (`0x431523`–`0x431558`). So the phase runs 0 … 128 … 0 with period **256 ticks**; a start phase in 64…127 counts *up* first, one in 0…63 also counts up first (the direction is +1 at init whatever the phase).
+2. `vx := dir << 15` = **±0.5 px/tick** (`+0x4C`, 16.16; `0x431558`–`0x431567`). Because the direction is flipped before it is stored, the tick that reaches phase 128 already moves −0.5.
+3. `0x413510(self, 0x4314F0)`: moves x by `vx` (§2.39.d step 2: `+0x44 += vx; x := +0x46`, a floor for negative fractions), tests and carries the hero. **y never changes.** The callback therefore sees the *new* phase.
+
+So the rock **slides and tilts together**: from the placement x, +31 px at phase 128 (tick 64), back through the origin at phase 64 (tick 128) to −32 at phase 0 (tick 192), and so on; the surface tilts with the phase (the right side down while the phase is above 64, the left side down below it). **It never stops and nothing the hero does changes it.** There is no wobble, no sound.
+
+**Update `0x431510`, ROT2** (any other tag) — in this order:
+1. `0x413510(self, 0x4314F0)` — applies **last tick's** `vx`, `vy` (zero until the trigger) and tests the hero. The callback sees the phase *before* this tick's increment.
+2. **Trigger: if the claim returned 1** (the hero is on it): if `vx == 0` (the first time) call `0x431600(self)` — the splash child below; then `vx := vy := 0x8000` (+0.5, +0.5; y grows downward), **`+0x62 := 3`** (despawn class 3: never despawned by the window, §2.13.f). The trigger needs only the claim — no jump, no landing speed, no weight.
+3. **Fall:** if `vx ≠ 0` (from the trigger tick on, **whether or not the hero is still on it**): `phase += 1`; if `phase > 0x100` (= 257): release the entity with `0x412C50` (**without** clearing the placement's spawned bit, §2.39 note on `0x412B50`; so the rock does not come back until the placement list is rescanned at a level rebuild, §2.53.b).
+
+So with `k` = ticks after the trigger tick (k = 0 is the tick of the first claim): **x(k) = x₀ + ⌊k/2⌋, y(k) = y₀ + ⌊k/2⌋, phase before the increment = 64 + k, the callback phase = 64 + k, release at k = 192** (the claim of tick 192 still runs and carries the hero; the entity is gone from tick 193). The rock has moved **96 px right and 96 px down** by then; its surface at relx has slope `k/128` (0 at the trigger, 1.5 at the end).
+
+**Draw `0x4315D0`:** `0x40C270(self, 1000, 0x40 − phase, 0)` — scale 1000, **rotation = `0x40 − phase`** in 1/1024 turn (the unit is [V], §2.40.k; sign and pivot are [H] exactly as for the trees: positive = counter-clockwise, pivot = the entity origin), blend 0. ROT1 turns from +64 to −64 (±22.5°) while the surface slope runs ±0.5 (±26.6°); ROT2 turns from 0 to −193 (−67.8°) while the surface slope reaches 1.5 (56.3°) [derived]: the drawn tilt and the walkable tilt are **not the same angle**. Neither clip is ever advanced (one keyframe each; `0x4161B0` is called only by the children).
+
+**The splash child `SPL3` (`0x431600`, update `0x431660`, draw `0x4316B0`) [V; M].** Made at the trigger tick by `0x4129B0(rock, 0x4669C8)` — a clone of the `Water` record in the dynamic bank (§2.41.h; both pools can be full: then nothing is made, no error): clip `SPL3`, update `0x431660`, draw `0x4316B0`, **`y := 0x59F1C4`** (the water surface *S*, §2.41.b: the `Water` placement's y − 20), `+0x60 := 3` (depth index 3 → plane depth + 10 = **154** on plane 0), `+0x80 :=` the rock, `+0x84 := 0`. Each update: `+0x84 += 1`; **every 8th update (`+0x84 & 7 == 0`) `0x431700(rock)` makes one `SPL4` droplet** (identical to the fish's: x = rock x + (r & 31) − 16, y = *S*, vx = (r & 31)/16 − 1.0, vy = −1.75 − (r & 15)/16, gravity +0.125/tick, 27 ticks, §2.41.h — the *same routine*, `0x431700`, that `Vissekop` calls); advance the child's clip (`0x4161B0`); **release the child when the rock's integer y is greater than *S* + 30** (`0x59F1C4 + 0x1E`, `jle` skips; `0x43168F`–`0x4316A4`). Draw: the child's x is set to **rock x − 11**, `SPL3` is drawn, then to **rock x + 17** and drawn again (two splashes flanking the rock at the water line), both at scale 1000, no rotation, blend 0. No sound anywhere in the family.
+
+**What this means for the six hero cases** [V code; the hero's own tick is not emulated]:
+
+| Interaction | Behaviour |
+|---|---|
+| **Stand** | claim `0x413510` exactly as §2.39.d with the clip's box: x window **strict**, ROT1 `x − 28 < hx < x + 32` (hx − x ∈ −27 … 31), ROT2 `x − 19 < hx < x + 22` (−18 … 21); surface = `y + T + cb` with `T = −2` for both (flat at 2 px above the origin); one-way, rising gate, best-surface and water rules unchanged. **In the water the claim refuses a descending platform** (step 13: hero state `0x200` and platform `vy > 0`): a *falling ROT2* does not carry a swimming hero; a ROT1 (`vy = 0`) does |
+| **Carry** | the rider's x is moved by the rock's dx each tick (§2.39.d step 7): ±0.5 px/tick on ROT1 (one pixel every second tick), +0.5 on ROT2; y by the 18-px ground follow (§2.39.e): the surface under a *standing* hero moves by at most 0.5 px/tick (ROT2's own descent) plus |relx|/128 ≤ 0.25 px/tick (the tilt), i.e. ≤ 1 px/tick in both modes, so he is never dropped [derived] |
+| **Jump off / walk off** | as §2.39.e: no velocity inheritance; the carry continues through the jump lockout |
+| **Bump (head/side)** | none — `0x4131C0` / `0x4136B0` are not called |
+| **Hurt / kill** | none; the contact loop skips the entity (no `0x20`, §2.10.d) |
+| **Sound** | none |
+
+**Spawn / despawn.** ROT1 and an untouched ROT2: class 0, spawned by the window `(80, 80)` (§2.13.f) and **despawned (`0x412B80`, spawned bit cleared) when outside it** — a re-spawn re-runs the init (phase := `(p0 + 64) & 127`, x := the placement x, a fresh ROT2 untouched). A triggered ROT2 is class 3 and is **never** despawned by the window; it ends only by its own release at k = 192. A hero death rebuilds the level (§2.53.b rescan) and restores every rock.
+
+#### §2.54.d Known answers for `Kippfelsen` [M by emulation; numbers only]
+
+Hero standing at his feet origin on the surface, `relx` fixed (the claim carries him); the entity pass of tick `t` runs before the hero's tick (§2.39.c); `t = 1` is the first update after the spawn.
+
+*ROT1, placement (297, 369), p0 = 0, K = 1* (1.1 #8; the series is the same for every ROT1 placement with its own x₀; y never changes):
+
+| t | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 16 | 32 | 63 | 64 | 65 | 66 | 100 | 127 | 128 | 129 | 130 | 192 | 193 | 194 | 255 | 256 | 257 | 258 | 320 | 384 | 385 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| phase | 65 | 66 | 67 | 68 | 69 | 70 | 72 | 80 | 96 | 127 | **128** | 127 | 126 | 92 | 65 | 64 | 63 | 62 | **0** | 1 | 2 | 63 | 64 | 65 | 66 | 128 | 64 | 63 |
+| x − x₀ | 0 | 1 | 1 | 2 | 2 | 3 | 4 | 8 | 16 | 31 | **31** | 30 | 30 | 13 | −1 | −1 | −2 | −2 | **−32** | −32 | −31 | −1 | 0 | 0 | 1 | 31 | −1 | −2 |
+
+(`vx` = +32768 up to tick 63, −32768 from tick 64 to tick 192, +32768 from 193; tick 64 already moves −0.5, so x peaks at +31 at ticks 63–64; period 256: t ≡ t + 256.) With a hero standing at `relx` = +20 (feet y given by the claim): surface at t = 1: **367** (= 369 − 2), t = 32: **372**, t = 64: **377**, t = 65: 376, t = 100: 371, t = 127: 367, t = 140: 366; at `relx` = −20: t = 32: 362, t = 64: 357, t = 100: 363, t = 140: 368; the hero's x follows `x₀ + (x − x₀) + relx` (t = 64: 348 for relx +20, 308 for relx −20). Start phase: p0 = 32 → phase 96 (t = 1: 97; the direction flips at t = 32, x peaks at x₀ + 15), p0 = 100 → 36, p0 = −1 → 63, K = 0 → 64 [M].
+
+*ROT2, placement (761, 278), the hero on it from t = 1 at relx 0* (1.0 #1; the trigger tick is t = 1, k = t − 1):
+
+| k | 0 | 1 | 2 | 3 | 4 | 8 | 15 | 31 | 63 | 95 | 127 | 159 | 191 | 192 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| (x, y) | (761, 278) | (761, 278) | (762, 279) | (762, 279) | (763, 280) | (765, 282) | (768, 285) | (776, 293) | (792, 309) | (808, 325) | (824, 341) | (840, 357) | (856, 373) | (857, 374) → **released** |
+| hero feet y (relx 0) | 276 | 276 | 277 | 277 | 278 | 280 | 283 | 291 | 307 | 323 | 339 | 355 | 371 | 372 |
+
+`vx` = `vy` = 32768 from k = 1, `+0x62` = 3 from k = 0, phase after the tick = 65 + k (257 at k = 192, the release). Hero at relx = +20: feet y at k = 63: **316**, 127: **358**, 191: **400**, 192: **402** (= y − 2 + ⌊k · 20 / 128⌋); at relx = −15 the surface is `y − 2 − ⌊k · 15 / 128⌋` (truncation toward zero): feet y at k = 63: **300**, 127: **325**, 191: **349**, 192: **350**. A hero who steps on at t = 11 instead (the rock untouched until then, x, y, phase constant): the series is the same shifted by 10; the release is at t = 203. The trigger needs no more than the claim: **a hero landing for a single tick starts the whole fall**.
+
+*Children, ROT2 with `Water` at placement y 334 (S = 314)* (1.0): the `SPL3` child exists from k = 0; the first `SPL4` is made at the child's 8th update (k = 8 when the child's first update is at k = 1, as the emulation drives it; one tick earlier if the child is updated in its spawn tick [H], §2.54.j), then every 8th; the child is released when the rock's y > 344, i.e. at **k = 2 · (345 − y₀)**: **134** for y₀ = 278 ((761, 278), (3771, 278)), **132** for 279 ((1461, 279)), **136** for 277 ((1910, 277), (2046, 277), (3892, 277), (4017, 277)) — always before the rock's own release at k = 192, because every 1.0 rock falls from y ≈ 277–279 to 373–375. (With `Water` at y 600 the child would never be released by this test: the rock ends first and the child stays [H, untested in the game].)
+
+#### §2.54.e `Turm` and `Tumble` — the logic
+
+**`Turm` init `0x432620`–`0x4326C3` [V; not emulated]:** draw `+0x1C := 0x432730`, **no update is installed**; `+0x58 |= 0x2` — the object pass skips every entity whose `+0x58` has bit `0x2` unless the pause flag or `0x4000000` says otherwise (§2.39.c step 7), so **a `Turm` is never updated**; `+0x62 := max(+0x62, 1)` (class 1 → the window (160, 110) both for spawn and for despawn; a despawn re-runs the init, which has no effect to see); **`+0x40 += 10`** — the entity's integer y is the placement's + 10 (the 16.16 high word `+0x4A` is not changed; nothing else reads it); clip `SURF`; model base `+0x80` (three words: x, y, **z := −120**) and rotation `+0x88` (three words) := 0; then for each of the clip's keyframes (the record's `+0xA`, **8**): `0x4163A0(self)` stores the pose's sprite pointer pair at `+0x90 + 8·i` and `+0x6A += 0x100` (the pose counter). Known answers: placement (3431, 309) → entity y **319**; `+0x58` = `0x102`; `+0x62` = 1. It has no hero interaction at all.
+
+**`Tumble` init `0x432950`–`0x432A15` [V; M]:** update `0x432A20`, draw `0x432B30`; `+0x62 := max(+0x62, 1)`; base (0, 0, **+150**), rotation (0, 0, 0); **`+0xF0 := 0`** (the trigger flag); then three draws of the runtime random source (`0x43AAD0`, §2.13.h), in this order: **`+0xF4 := −(r & 0x40)`** (0 or −64), **`+0xF8 := r & 7`**, **`+0xFC := r & 0x20`** (0 or 32) — the initial *spin rates* about the three axes; clip `SURF`; the same 4-keyframe pose loop as `Turm`.
+
+**`Tumble` update `0x432A20` [V; M]:**
+- *Not triggered* (`+0xF0 == 0`): **trigger when `|x − cam_x − 0xA0| < 16`** (`abs` by `cdq; xor; sub`; `jge` leaves), with `cam_x` the entity's plane's camera x (the plane record `0x49B880 + 156 · plane`, camera x at `+4`, camera y at `+8`; the entity's plane `+0x5E`): then **`+0xF0 := 1`, `+0x62 := 3`** (class 3: never despawned by the window). The tick that triggers does nothing else. The test uses the literal **160** = half of 320, so the trigger is the moment the *320-wide* screen centre passes the object (a wide view must keep the 320 reference, not `view_w / 2`; the original never had one). A camera that skips more than 31 px between two updates could jump over the window [derived; the scroll is ≤ a few px/tick].
+- *Triggered*, every tick after the trigger tick (n = 1, 2, …): `y += 1` (`+0x40`; **1 px/tick, linear, no gravity**); each spin rate steps by an asymmetric rule: `+0xF4`: `+4` if > 0 else `−2`; `+0xF8`: `+1` if > 0 else `−2`; `+0xFC`: `+4` if > 0 else `−2` (`0x432A43`–`0x432A83`); then the rotation words (`+0x88`, `+0x8A`, `+0x8C`, **16-bit, wrapping**) get `+= F4 >> 5`, `+= F8 >> 6`, `+= FC >> 5` (**arithmetic shifts**, so a negative rate adds at least −1 per tick, `0x432A89`–`0x432ABD`). With the three initial values `(a, b, c)`, `a ∈ {0, −64}`, `b ∈ 0..7`, `c ∈ {0, 32}`: `F4(n) = a − 2n`; `F8(n) = b + n` if `b > 0` else `−2n`; `FC(n) = c + 4n` if `c = 32` else `−2n`. Only a 0 or −64 first rate and the `b`/`c` branches matter, so **32 combinations**, no other state. Rotation words are 1/4096 turn (the quad primitive divides by 4, §2.54.f).
+- **Release** `0x412C50` (spawned bit **kept**: it never returns until the level is rebuilt) when **`y > cam_y + 0x15E` (350)** (`cmp eax, ebp; jge` skips; `cam_y` the plane's camera y, read every tick).
+
+Hero: none. The `Tumble` is not a platform and does not push; **the hero walks through it**.
+
+**Known answers** (placement (6045, 281), camera (5885, 128) so that the object is at the screen centre; `n` = ticks after the trigger tick; rotation words `(A0, A1, A2)`; M):
+
+| initial `(F4, F8, FC)` | n = 1 | 2 | 3 | 4 | 5 | 7 | 15 | 31 | 63 | 99 | 149 | 189 | 197 | 198 (release) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| (−64, 7, 32) | (−3, 0, 1) | (−6, 0, 2) | (−9, 0, 3) | (−12, 0, 4) | (−15, 0, 5) | (−21, 0, 7) | (−45, 0, 23) | (−108, 0, 79) | (−282, 7, 287) | (−555, 43, 675) | (−1068, 122, 1481) | (−1590, 207, 2351) | (−1707, 231, 2549) | (−1722, 234, 2574) |
+| (0, 0, 0) | (−1, −1, −1) | (−2, −2, −2) | (−3, −3, −3) | (−4, −4, −4) | (−5, −5, −5) | (−7, −7, −7) | (−15, −15, −15) | (−46, −31, −46) | (−156, −94, −156) | (−357, −204, −357) | (−770, −425, −770) | (−1212, −654, −1212) | (−1313, −707, −1313) | (−1326, −714, −1326) |
+
+`y(n) = 281 + n`; the release is at **n = 198** (y = 479 > 128 + 350 = 478); in general **n = cam_y + 350 − y₀ + 1** for a still camera. (First triple: `F4`, `F8`, `FC` at n = 1 are −66, 8, 36 — the update of the trigger tick left them at (−64, 7, 32); (−64, 3, 0) at placement (6253, 238): n = 1: (−3, 0, −1), n = 63: (−282, 3, −156), release at n = 241 for camera y 128.) **Trigger window:** `x − cam_x − 160` ∈ [−15, 15] triggers, ±16 does not (emulated at −17, −16, −15, 0, 15, 16, 17). So for the real placements [derived; camera x clamped to 0 … width − 320 assumed, §2.11.f]: 1.0 #38 triggers at camera x 5870…5900, **1.0 #39 (6253) only for camera x ≥ 6078 — i.e. only when the scroll reaches its right limit 6080** (13 px from the centre); 1.1 #11 at camera x 767…797.
+
+#### §2.54.f The quad primitive `Turm` and `Tumble` draw with — and five other handlers (`0x4326D0` → `0x40B9D0` → `0x404FF0`) [V structure; the camera is [H]]
+
+**Who else uses it** [V by a scan of the listing for `call 0x4326D0`; owners by the name/handler tables, `owners.py`]: besides the 14 + 4 calls of `Turm` and `Tumble`, the drawer is called from the handlers of **`Hang` (index 15, `0x41D8B0`; call `0x41DE5F`), `Flue` (16, `0x41DF70`; `0x41E17B`), `Brid` (77, `0x432C20` — the `Bridge`; `0x4331BB`–`0x4331F1`), `Bret` (72, `0x4332D0`; `0x4337C7`) and `Cloc` (76, `0x4337E0` — the Clock; `0x433926`–`0x433992`)** (a call just after a handler's start can belong to a helper placed between two table entries; the owner is the nearest table address below the call). `0x40B9D0` is called from nowhere else: **this is the engine's only 3-D draw**. A reading of its Direct3D camera is therefore shared work for seven placed objects (plan 56 §3: `Bridge` 23 placements, the Clock, …).
+
+**Draws.** `Turm`'s draw `0x432730` and `Tumble`'s `0x432B30` first compute the model base from the plane's camera (`0x49B880 + 156 · plane`: x at `+4`, y at `+8`, `0x464424` = 240): **`Turm`: base = (x − cam_x − 110, y − cam_y − 232, −120)** (the 232 = 120 + 112; `y` is the entity's, already +10); **`Tumble`: base = (x − cam_x − 160, y − cam_y − 120 + 140, +150)**; they store it at `+0x80` (the rotation words at `+0x88` were left by init / the update), point the globals `0x52C578` / `0x52C5B4` at them, and call the list drawer **`0x4326D0(flag, list, poses, 0)`** several times. `Tumble` also adds **13 to `0x59C714` for the whole draw** (a depth bias) and clears it at the end. A list is `n`, then `n` quads of `(m = 4, pose, 4 pointers to (x, y, z) word triples)`; for each, `0x40B9D0(0, sprite pointer of the pose, its bank word, vertex pointers)` is called (the pose pair is `+0x90 + 8·pose`). `flag ≠ 0` would reset the latch `0x461CBC` (never used; the draws reset it explicitly, below).
+
+**`Turm`: 14 list calls, 12 distinct quads** [V; `seq.py`, `lists.py`] (the base y/z offsets are added to the model base between calls; 3 quads per list):
+
+| Call group | Lists (VA) | Offsets from the base | Quads (pose) | Model vertex box (x, y, z) |
+|---|---|---|---|---|
+| front tower body | `0x4650A8`, `0x465138`, `0x4651C8` at (0, 0, 0); then `0x4650A8` again at **dy +48, +96, +144** | z −120 | `0x4650A8`: poses 0, 1, 1 (a 48 × 48 × 48 box: front + two sides); `0x465138`: 2, 3, 3 (x ±28, y −72…−48, z −4…52); `0x4651C8`: 4 ×3 (y −48, z −4…52) | box x ±24, y −48…0, z 0…48 |
+| two connecting pieces | `0x465258` at (0, 0, 0) and at **dz +110** | z −120, −10 | poses 5, 6, 5 (x ±16, y −32…0, z 48…158) | |
+| back tower | the front tower's six calls repeated at **dz +268** | z +148 | as above | |
+
+So `Turm` is **two identical towers 268 units apart in depth with a piece 110 units in front of the back one**; the latch `0x461CBC` is reset to −1 before the first call, before each `0x465258` call and before the back tower, so each of those four groups takes **one depth bucket from its first quad**. **`Tumble`: 4 list calls** (`0x4652E8`, `0x465390`, `0x465438`, `0x4654E0`) of 4 quads each (the first three: poses 0, 1, 0, 1 — front, side, back, side of a block; the last: poses 2, 3, 2, 3 — the top block), each list a box x ±32, z ±32, y −80…0 / −160…−80 / −240…−160 / −320…−240: **a column of four blocks 64 × 80 × 64, 320 high, standing on the entity's y**; one latch reset (before the first call), one bucket for the whole column.
+
+**`0x40B9D0` (the only call site is `0x432717` in the drawer)** [V]: allocates a node in the draw queue (the bucket list `0x471B24`), copies the 4 vertices as words, **rotates each about three axes by the entity's `+0x88` words** — `angle = word / 4` (truncating toward zero, `cdq; and 3; add; sar 2`; 1/1024 turn; `neg; and 0x3FF`) through the sine table `0x4639C0` and the cosine table behind `0x464400`, each product `(sin · v + 0x3FFF·sign) >> 14` — in the order **word 2 turns (x, y), word 0 turns (y, z), word 1 turns (x, z)** (`0x40BAD2`–`0x40BCCC`, `0x40BCD0`–`0x40BECE`, `0x40BED2`–`0x40C0D1`; an angle that is a multiple of 1024 skips its rotation); then **adds the translation**: x + `0xA0` + base x, y + base y + `0x78` + `47 · W / −1000`, z + base z + `53 · W / 100` with `W` the word `0x52C5C4` (`0` after every level build, `0x40FA42`; also written by the `TITLE`, `MAP`, `Exit` and `Finish` code — so 0 in play) ; z is then scaled by `29/100` and the node is typed 2 (`+0x44`), alpha byte `+0x46` := 0xFF, texture coordinates and the pose from the caller (`+0x48`, `+0x4C`), and **`0x461C88 := 1`** (the frame has a 3-D node). The **depth bucket** is `8 − trunc(Σz · 288 / 4000) + (+13 for `Tumble`) + 144` over the four vertices' z (before the 29/100 scale), taken from the *first* quad after a reset and reused for the following ones (the `0x461CBC` latch), and **a quad is dropped unless the bucket is in 78…199** (`0x40C1B0`–`0x40C1BE`). The drawing is also skipped on the catch-up ticks (`0x461C8C`, set by the logic loop `0x404C8D`), like every draw.
+
+**Depth buckets** [derived: the port of the arithmetic with `W = 0`, an unrotated first quad; `bucket.py`]: `Turm` front tower **186**, front connecting piece **156**, back connecting piece **126**, back tower **110**; `Tumble` **132** (first quad: z 118 for all four vertices; it changes as the column rotates). Against §2.11.a (plane 0 tiles 144, its sprites 144 + 2…14, the hero 150, the plane's own `Parallax` 154): **the front `Turm` tower is in front of everything including the hero, the back tower behind the playfield tiles, `Tumble` between plane 11 (64) and the playfield (144)** [H until a recording confirms].
+
+**`0x404FF0`** (the draw-queue consumer for a type-2 node) [V partial]: builds four **untransformed vertices** (the Direct3D `D3DLVERTEX` layout: `x − 160`, `120 − y`, `z` as floats at a 32-byte stride from `0x469E30`, colour `0xFFFFFF | alpha << 24` at `+0x10`, texture coordinates at `+0x18`/`+0x1C`) and hands them to Direct3D. **The camera/projection, the texture binding, the primitive type and the alpha blend are set elsewhere and not read** — that is Q107 a. The retail game's Direct3D path is also the one that draws the water body as a blended quad (§2.47); whether the original looked the same without it is open.
+
+#### §2.54.g Interaction summary and what the engine has today
+
+| | `Kippfelsen` ROT1 | `Kippfelsen` ROT2 | `Turm` | `Tumble` |
+|---|---|---|---|---|
+| What it is | platform (rocks, slides) | platform (falls once stood on) | scenery, two 3-D towers | scenery, a 3-D column of 4 blocks |
+| Stand / carry | yes, §2.54.c | yes, until the fall ends (k = 192) | no | no |
+| Bump / hurt / kill | no | no | no | no |
+| Motion | phase 0…128…0, x ±0.5/tick, tilt | still, then (+0.5, +0.5)/tick, turning | none | trigger at the screen centre, then y +1/tick and spinning |
+| Sound | none | none | none | none |
+| Layer / depth | sprite, plane depth + 3, rotated | same | quad bucket 110 / 126 / 156 / 186 [derived] | quad bucket ≈ 132 [derived] |
+| Window | class 0 (80, 80) | class 0, then 3 | class 1 (160, 110) | class 1, then 3 |
+| Ends | never | released at k = 192, not re-spawned | never | released at n = cam_y + 350 − y + 1, not re-spawned |
+| Existing engine | `platforms.claim` + `platforms.register_family`; `trees.py` (`FallingTree`: spawned/fallen bits, window loop), `rotate.blit_rotated` (the rotated draw), `vissekop.py` (`SPL4` droplets) | the same | no draw primitive for textured quads; nothing to extend | the same |
+
+The placements are `other` / "not" in the census (`first-world-census.csv`); no engine code mentions the three names.
+
+#### §2.54.h Corrections to earlier sections
+
+1. **§2.41.b / §2.41.h, the `Water` record's clip list** says `SPL3` is "unused by the code read": it **is used — by `Kippfelsen`'s ROT2 child** (§2.54.c, `0x43161A`), two flanking draws at the water line. The §2.41 reading covered `0x4317F0`–`0x432172` and the fish, and did not include `Kippfelsen`'s children, which sit just before it.
+2. **[`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) §3 (gap table)** priced `Tumble` and `Turm` "S". The *logic* of both is S; both need the **textured-quad primitive of §2.54.f** (not in the engine, camera unread, Q107 a) — which `Bridge` (LV-12, "L") and the Clock need too — so the two rows now read M with the decision recorded for LV-04, and the table gains a row for the primitive itself. `Kippfelsen` stays S.
+3. **[`roadmap/50`](roadmap/50-first-world-estimate.md) §4.2/§5.1** list the three under the platform family C5 (`0x413510` users): only `Kippfelsen` is a platform (§2.39.b already listed `Kipp` 82 with two claim sites — the ROT1 and ROT2 branches); `Turm` and `Tumble` call neither `0x413510` nor `0x4134D0` and belong to the draw family, not C5.
+4. **§2.5 / §2.12.a** — no change: the placement fields and the generic `+0x58`/`+0x60`/`+0x62` copy are as described; `Turm` is the first handler read whose init sets `+0x58 |= 0x2` without installing an update (`0x40EE50` step 7, §2.39.c).
+
+#### §2.54.i Builder list for LV-04 (one slice, safest first) [derived]
+
+The slice is *1.0's 14 placements of the three types* (census 1.0: 9 + 3 + 2) plus 1.1's 3. Every item ends with its known answers.
+
+K0. **Synthetic fixtures only.** The sizes and boxes of §2.54.b as test constants; the real clips come from the user's install at run time (`anim_nmy`), as for the Mega platform and the trees. No game bytes.
+K1. **`engine/kippfelsen.py`** — modelled on `engine/trees.py` (`FallingTree`: per-placement `spawned` / `spent` bits that survive the window and are reset by a level rebuild; `register_family`; the spawn/despawn loop with the class from the placement's 2-bit field) and `engine/platforms.py` (`Platform`, `claim(support, state, platform, cb)`, `ObjectSupport`). Add the role `Kippfelsen` to `PLACEMENT_ROLES`. `new_kippfelsen(level)` from the placements; `init` (§2.54.c: phase from `p0` only when `K ≥ 1`, direction +1, clip by flag bit 0, the ROT2 phase forced to 0x40); `update_rot1` (phase, direction flip at 128 and 0, `vx = dir << 15`, **then** the claim); `update_rot2` (**claim first**, trigger on the claim, `vx = vy = 0x8000`, class 3, phase +1 afterwards, release at phase 257 *spent*); the callback `cb(e, relx) = trunc((phase − 64) · relx / 128)` toward zero (not `>>`; test a negative `relx`). Every other rule — the carry, the water refusal of a descending platform — comes from the existing foundation and must not be re-derived (§2.39.j B1/B2).
+K2. **The draw:** `rotate.blit_rotated` of the clip's single keyframe (ROT1 124 × 105 at (−66, −13), ROT2 84 × 104 at (−38, −12), slot 1) at rotation `0x40 − phase`, pivot = the entity origin (sign and pivot [H] as for the trees: use the trees' convention and say so, Q93 b), depth plane + 3 (behind the hero).
+K3. **The splash child:** `SPL3` (clip of the `Water` record's `SPL3`), made at the ROT2 trigger, y = the level's water surface (`water.py`; none → [H] no child), two draws at `rock.x − 11` and `rock.x + 17`, depth 154, droplets `SPL4` every 8th child update through the routine `vissekop.py` already has (`0x431700` is the same routine), released when `rock.y > S + 30`. The first update at the spawn tick or the next is [H] (Q107 c): choose the next tick and say so.
+K4. **`Tumble` and `Turm` logic** (`engine/tower.py`, no platform family): `Turm`: spawn class 1, `y += 10`, never updated; `Tumble`: init with the three random draws (the engine's own LCG, as for the other random draws, §2.13.h), trigger `|x − cam_x − 160| < 16` (a literal 160, not `view_w // 2`), class 3 after the trigger, the rates and rotation words as §2.54.e (16-bit wrap, arithmetic shifts), `y += 1`, release at `y > cam_y + 350`, spent. Snapshot/restore of every field.
+K5. **The draw decision (Q107 a) — for the LV-04 brief to settle with the maintainer before work starts:** (a) *recommended* — model `Turm`/`Tumble` as logic only, draw **nothing**, mark them "modelled, not drawn" in the census (`engine_status`) and in the PR, and give the quad primitive its own docs card (the camera and the Direct3D state of §2.54.f are the unread part); (b) a **flat stand-in**: orthographic projection of the quads' x/y with the model base of §2.54.f, nearest-neighbour fill with the `SURF` pose of each quad, depth by the bucket above — labelled [H] everywhere, never described as the original's look. Not both.
+K6. **Tests (synthetic):** the ROT1 table and the three start-phase cases of §2.54.d; the ROT2 table (positions, hero feet at relx 0 and +20, the claim on the trigger tick only, release at k = 192, **spent after the release and back after a level rebuild**); the splash child's release ticks for a synthetic water surface (e.g. S = 314, y₀ = 278: k = 134) and the 8-tick droplet cadence; `Tumble`: the trigger window edges (−15/15 trigger, ±16 not), the two spin tables, the release tick `cam_y + 350 − y₀ + 1`; `Turm`: entity y = placement y + 10. **Mutation checks, each must fail a test:** swap claim and phase advance in ROT1 / ROT2; `>>` for truncating division in the callback; flip the strict x window; drop the `+0x62 := 3`; clear the spawned bit on the ROT2 release; drop the direction flip at 0 or at 128; `<` for `<=` in the trigger window; `>>` of a negative rate as truncation instead of floor. A `realgame` test: the 17 placements decode to §2.54.b's table and the sprite sizes of the clips match; a 1.0 frame shows the rocks.
+K7. **Not in LV-04:** the Direct3D camera, any look of `Turm`/`Tumble` beyond K5, the `Boot`/`Tonnetje`/`Blowfish` (LV-06), `Swing`/`Spikes`/`Flower` (LV-08/09). Widescreen: only the literal 160 of the `Tumble` trigger is a 320 reference (K4); every other window is relative to `state.view_w`.
+
+#### §2.54.j What stays open (Q107)
+
+(a) **The Direct3D camera and the quad's blend** (`0x404FF0` onward, the D3D set-up): projection, viewport, whether the texture is filtered, the vertex order and winding, the alpha; without it `Turm`/`Tumble` cannot be drawn as the original did. (b) The **rotation sign and pivot** of the `Kippfelsen` draw (shares Q93 b; a recording of 1.0's first rock settles both). (c) The **child's first update** (the spawn tick or the next: ±1 tick of the droplet cadence), whether `SPL3` wraps or holds its last pose, and `0x59F1C4` in a level without a `Water` placement (all seven ROT2 placements are in 1.0, which has one). (d) The **depth buckets** of §2.54.f are derived with `W = 0` and an unrotated first quad; the real ordering of the front tower against the hero is [H]. (e) The hero's own tick on a **tilted** surface and on a falling rock (the ground follow is [V by reading]; the slope term `0x410C97`, Q92 d, applies to a rider with a slope kind that is 0 on a platform). (f) What `Tumble` looks like once its rotation words pass ±4096 (a full turn); the real column is released with words below ±2600, so this is not reached by the 1.0/1.1 placements. (g) The census' "1.0 #39 triggers only at the end of the scroll" assumes the camera clamp of §2.11.f. (h) No recording of 1.0 / 1.1 was available: nothing here was seen in the running game.

@@ -151,9 +151,10 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 
 | Name | Placements (levels) | Handler VA, span ≤ | Class | Docs card → section | Builder card |
 |---|---|---|:-:|---|---|
-| Kippfelsen | 11 (1.0 ×9, 1.1 ×2) | `0x431470`, 896 | S | LV-03 → §2.54 / Q107 | LV-04 |
-| Tumble | 3 (1.0, 1.1) | `0x432950`, 720 | S | LV-03 → §2.54 | LV-04 |
-| Turm | 3 (1.0) | `0x432620`, 816 | S | LV-03 → §2.54 | LV-04 |
+| Kippfelsen | 11 (1.0 ×9, 1.1 ×2) | `0x431470`, 896 | S (read by LV-03: a tilting platform, 7 falling + 4 rocking, `0x413510` hook only) | LV-03 → §2.54 / Q107 | LV-04 |
+| Tumble | 3 (1.0, 1.1) | `0x432950`, 720 | **M** (LV-03: logic S; its draw is the 3-D quad primitive below) | LV-03 → §2.54 | LV-04 (logic) |
+| Turm | 3 (1.0) | `0x432620`, 816 | **M** (LV-03: no update at all; draw as Tumble) | LV-03 → §2.54 | LV-04 (logic) |
+| **3-D quad primitive** (`0x4326D0` → `0x40B9D0` → `0x404FF0`, Direct3D camera) | used by Turm, Tumble, Bridge (2.0, 2.1, 4.0), Clock (2.0) and the `Hang`, `Flue`, `Bret` handlers (Pinball area, 5.1) | `0x40B9D0`–`0x40C263`, `0x404FF0`–`0x4053E3` | **M-L** (found by LV-03: the engine has no textured-quad draw; the Direct3D camera is unread, Q107 a) | **not yet carded** — proposed docs card before LV-12/LV-15 (reserves §2.65 / Q118 if the lead agrees) | LV-04 draws nothing for Turm/Tumble until it exists |
 | Boot | 5 (1.0) | `0x432180`, 720 | S | LV-05 → §2.55 / Q108 | LV-06 |
 | Tonnetje | 6 (1.0, 1.1, 3.1) | `0x426A10`, 1,616 | S-M | LV-05 → §2.55 | LV-06 |
 | Blowfish | 3 (1.0, 1.1, 3.2) | `0x425FB0`, 464 | S | LV-05 → §2.55 | LV-06 |
