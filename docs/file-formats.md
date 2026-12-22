@@ -10365,7 +10365,7 @@ So `Turm` is **two identical towers 268 units apart in depth with a piece 110 un
 
 **Depth buckets** [derived: the port of the arithmetic with `W = 0`, an unrotated first quad; `bucket.py`]: `Turm` front tower **186**, front connecting piece **156**, back connecting piece **126**, back tower **110**; `Tumble` **132** (first quad: z 118 for all four vertices; it changes as the column rotates). Against §2.11.a (plane 0 tiles 144, its sprites 144 + 2…14, the hero 150, the plane's own `Parallax` 154): **the front `Turm` tower is in front of everything including the hero, the back tower behind the playfield tiles, `Tumble` between plane 11 (64) and the playfield (144)** [H until a recording confirms].
 
-**`0x404FF0`** (the draw-queue consumer for a type-2 node) [V partial]: builds four **untransformed vertices** (the Direct3D `D3DLVERTEX` layout: `x − 160`, `120 − y`, `z` as floats at a 32-byte stride from `0x469E30`, colour `0xFFFFFF | alpha << 24` at `+0x10`, texture coordinates at `+0x18`/`+0x1C`) and hands them to Direct3D. **The camera/projection, the texture binding, the primitive type and the alpha blend are set elsewhere and not read** — that is Q107 a. The retail game's Direct3D path is also the one that draws the water body as a blended quad (§2.47); whether the original looked the same without it is open.
+**`0x404FF0`** (the draw-queue consumer for a type-2 node) [V partial]: builds four **untransformed vertices** (the Direct3D `D3DLVERTEX` layout: `x − 160`, `120 − y`, `z` as floats at a 32-byte stride from `0x469E30`, colour `0xFFFFFF | alpha << 24` at `+0x10`, texture coordinates at `+0x18`/`+0x1C`) and hands them to Direct3D. **The camera/projection, the texture binding, the primitive type and the alpha blend are set elsewhere and not read** — that is Q107 a. The retail game's Direct3D path is also the one that draws the water body as a blended quad (§2.47); whether the original looked the same without it is open. *(LV-03b: the camera, the render states, the texture and the frame order are read in §2.65, with a software formula and known answers; Q107 a is answered there.)*
 
 #### §2.54.g Interaction summary and what the engine has today
 
@@ -11073,3 +11073,160 @@ Engine modules: `engine/state.py` (`CameraRig`: add (1) a **vertical lock** and 
 #### §2.62.i What stays open (Q115)
 
 See `05-open-questions.md` Q115: (a) the **x wrap** of tiles and backdrop at cam.x > plane width − 320 (5.1's Airship reaches cam.x ≥ 850); (b) **what stops `ForceScrolling`** in 5.1 and whether the Airship clears hero bits `0x20`/`0x28000020` (LV-29); (c) the other readers of hero state `0x40` and `0x08000000`; (d) the `Pinball` draw's blit flags and size word, not run; (e) the reader of `+0x58` bit `0x200000`; (f) the `Obstacle`'s blast and `EndSpikes`' rise (Airship, §2.63); (g) WEST plane 11's `Pinball (0, 0, 0, 0, 0)` with `K` = 5 (a divide by zero if ever spawned: flag `0x2000` keeps it inert) and HAUNTED 24's, which look like copies of 5.1's end level; (h) which row of the `0x466740` table (the Airship's variant `+0x108`) 5.1 selects; (i) the first spawn tick of `ForceScrolling` in a real run (derived only).
+
+### 2.65 The 3-D quad primitive under Direct3D: the camera, the render states and a software formula for `Turm`, `Tumble`, `Bridge`, the Clock, `Hang`, `Flue` and `Bret` (2026-12-22, LV-03b)
+
+Written for the levels 1.0–5.1 milestone ([`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md), card LV-03b; answers Q107 a). Method as §2.54: a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository) — the frame's queue consumer `0x404B90`–`0x404FC5`, the quad consumer `0x404FF0`–`0x4055BF`, the Direct3D set-up `0x406B80`–`0x407600` (objects, matrices, viewport, render states, the main execute buffer) and its release `0x407840`–`0x407930`, the texture builder `0x408E80`–`0x4094B8` and its alpha pass `0x408D40`–`0x408E7F`, the fade grid `0x4057B0`–`0x405981`, the pose-pair stores of all seven callers, plus the static matrices `0x461BA0`–`0x461C5F` read with `objdump -s`. Grades: **[V]** an instruction (or a static `.data` value it reads) carries it; **[M]** measured — the original `0x432730` (`Turm` draw), `0x432B30` (`Tumble` draw), `0x4326D0` and `0x40B9D0` *executed by Unicorn* (the EXE mapped from the user's install at run time; glue: a fake entity, plane camera record, one fake sprite record per pose and a zeroed draw queue; every other call target traps); **[D]** the documented meaning of a value the EXE passes to Direct3D/DirectDraw (DirectX 5 SDK: render-state numbers, opcodes, flags, the viewport and the defaults of states the game never sets); **[derived]** arithmetic on graded numbers — every screen position below is the [M] node words put through the [V]/[D] transform of §2.65.d, not something Direct3D was run to produce; **[H]** a guess. **Nothing here was observed in a running `LOMAX.EXE` or compared with a recording** (none of 1.0 near `Turm`/`Tumble` exists in the repository).
+
+**Reproduce** (scratch outside the repository, `artifacts/levels-0.3-5.1/lv03b/`; the probe reads the EXE only at run time, writes numbers only):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/lv03b/dis.txt
+objdump -s --start-address=0x461ba0 --stop-address=0x461c60 "$LOMAX_GAME_DIR/LOMAX.EXE"   # the three matrices
+python3 -I r.py 404ff0 4055c0 ; r.py 406b80 407600 ; r.py 408d40 4094b9   # address-range reader over dis.txt
+env PYTHONUSERBASE=<ub> python3 quad_probe.py     # Unicorn: synthetic S1-S9, Turm at 4 cameras, Tumble at 7 states
+                                                  # gates: Turm buckets {186,156,126,110}, Tumble n=0 bucket 132 (§2.54.f) -> GATE OK
+```
+
+#### §2.65.a Verdict
+
+1. **The camera is a fixed perspective with its eye 160 units in front of the sprite plane, chosen so that z = 0 lands exactly on the 2-D screen.** World = identity, view = scale y by 1.33 and move z by +160, projection = `w := z` (and `z := z − 1`), viewport 320 × 240 with scale (160, 120): **`sx = 160 + 160·X/(Z + 160)`, `sy = 120 − 159.6·Y/(Z + 160)`** with `X = x − 160`, `Y = 120 − y`, `Z = z` the words `0x40B9D0` leaves in the node (§2.65.d). A quad at z = 0 is drawn at its 2-D coordinates (y to 0.25 %), negative z is nearer and bigger, positive z farther and smaller: **`Turm`'s front tower (z ≈ −34) moves 1.27 × as fast as the playfield and its back tower (z ≈ 42) 0.79 × as fast** [derived, §2.65.g]. All of it is static data set once at start-up [V].
+2. **The quad is two triangles, culled by winding, mapped affinely with nearest-neighbour texels, opaque with a colour key, depth-tested against the other 3-D quads only.** Triangles (v0, v2, v3) and (v0, v1, v2) [V]; `CULLMODE` is never set, so the Direct3D default (cull counter-clockwise) removes faces whose screen winding is counter-clockwise [D] — which is exactly back-face culling for these models (the box side facing the screen centre is the one drawn, §2.65.g) [derived]; `TEXTUREPERSPECTIVE` off, `TEXTUREMAG`/`MIN` nearest [V]; the texture is the pose's own sprite, transparent where the sprite is transparent [V + D]; vertex alpha is 0xFF for every caller [V]; z-buffer `≤`, written, cleared once per frame, enabled only for these nodes [V].
+3. **The interplay with the 2-D queue is per depth bucket.** The consumer walks buckets 0 → 255; inside a bucket it blits every 2-D node as it meets it and *collects* the 3-D quads, then executes them after the bucket's last 2-D node [V]. So a 3-D quad in bucket b covers every 2-D sprite of buckets ≤ b and is covered by every 2-D sprite of buckets > b, while 3-D quads hide each other by depth across buckets [derived]. `Turm`'s front tower (186) is drawn over the hero (150); its back tower (110), `Tumble` (132) under the playfield tiles (144) [derived from §2.54.f buckets, unchanged].
+4. **A builder can implement it without Direct3D** (§2.65.f–§2.65.i): an integer node pipeline (a literal port of `0x40B9D0`, known answers [M]), the projection above, a 320 × 240 affine textured-triangle rasteriser with a depth buffer, and a hook in the bucket loop. What Direct3D leaves to the driver (texel rounding, fill rule, the z write of a keyed texel) is Q118 a; nothing in it changes a position by more than a pixel.
+
+#### §2.65.b The Direct3D objects and the one-time set-up (`0x406B80`–`0x407600`) [V; the meaning of each number D]
+
+The game uses **Direct3D Immediate Mode with execute buffers** (the DirectX 3/5 `IDirect3DDevice` interface): a device `0x46A8C8`, a viewport `0x46AA50`, three matrix handles, a material `0x469EC0`, and one reusable execute buffer `0x469FA4`.
+
+| What | Where | Value |
+|---|---|---|
+| World matrix (handle `0x46AB00`) | `SetMatrix(…, 0x461C20)` at `0x407086` | identity |
+| View matrix (`0x46A21C`) | `0x461BE0`, set at `0x406FF4` | rows (1, 0, 0, 0), (0, **1.33**, 0, 0), (0, 0, 1, 0), (0, 0, **160**, 1) — y × 1.33 (float `0x3FAA3D71`), z + 160 |
+| Projection matrix (`0x469ED8`) | `0x461BA0`, set at `0x40703D` | rows (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, **1**), (0, 0, **−1**, 0) — `w' = z`, `z' = z − 1` |
+| Viewport | `SetViewport` at `0x406FB3` (`D3DVIEWPORT`, 0x2C bytes) | x 0, y 0, **320 × 240**, `dvScaleX` **160.0**, `dvScaleY` **120.0**, `dvMaxX`/`dvMaxY` 1.0, `dvMinZ`/`dvMaxZ` 0 |
+| Material | `CreateMaterial` `0x40743D`, `SetMaterial` `0x40745E`, handle → `0x46A090` | diffuse/ambient (1, 1, 1), `hTexture` field `0x46A8B0` re-set to each frame's first quad's texture (`0x405459`; used by the ramp driver) |
+| Z buffer | `CreateSurface` caps `0x24000` when the device flag `0x469F20[i]` ≠ 0 (a hardware device [H]) else `0x20800`, depth from the device caps (32/24/16/8), attached `0x406D43` | must exist: no depth bit → an error message and the set-up returns 0 (`0x406D78`) |
+
+The matrices are never written after start-up (the only other references are the three `DeleteMatrix` calls at `0x4078B3`–`0x4078F5`) [V]. Composed (row vectors, D3D convention): `(X, Y, Z, 1) → (X, 1.33·Y, Z + 159, Z + 160)`, then the viewport: `sx = 0 + 320/2 + 160·X/(Z+160)`, `sy = 0 + 240/2 − 120·1.33·Y/(Z+160)` [D for the viewport formula], clip volume `|X| ≤ w`, `|1.33·Y| ≤ w`, `0 ≤ Z + 159 ≤ w` (so a near plane at Z = −159, no far plane) [D]. The **fade grid** `0x4057B0` (a 10 × 8 grid of 32 × 32 type-1 quads with z = 0 starting at y −8, alpha `255 − 4·step`) goes through the same transform and therefore lands on screen pixels — the camera was built for that identity [V + derived].
+
+**Render states of the set-up execute buffer** (`0x407135`–`0x4072D4`; `STATERENDER`, 15 states, executed once with `D3DEXECUTE_UNCLIPPED`):
+
+| State (number) | Value | Note |
+|---|---|---|
+| `SHADEMODE` (9) | `GOURAUD` (2) if alpha blending is available and `0x4699F4` = 0, else `FLAT` (1) | no visible effect: every vertex is white |
+| `TEXTUREPERSPECTIVE` (4) | **0 — off** | **affine** texture interpolation in screen space |
+| `ZENABLE` (7) | 0 at set-up; **1 for type-2 nodes**, 0 for others, switched per node by `0x404FF0` (only when a z buffer exists, `0x469F14`) | |
+| `ZWRITEENABLE` (14) | 1 | |
+| `ZFUNC` (23) | `LESSEQUAL` (4) | |
+| `TEXTUREMAG` (17), `TEXTUREMIN` (18) | `NEAREST` (1) | no filtering |
+| `SRCBLEND` (19), `DESTBLEND` (20) | `SRCALPHA`/`INVSRCALPHA` (5/6) when `0x46AAA8` (device can blend), else `ONE`/`ZERO` (2/1) | |
+| `TEXTUREMAPBLEND` (21) | `COPY` (7) when `0x46AA48` (8-bit display + ramp), else `MODULATE` (2) | white vertex × texel = texel |
+| `BLENDENABLE` (27) | 1 | |
+| `FILLMODE` (8) | `SOLID` (3) | |
+| `DITHERENABLE` (26), `SPECULARENABLE` (29), `ANTIALIAS` (2) | 0 | |
+
+Never set anywhere (the EXE has three `STATERENDER` emitters — `0x40713B` (this block), `0x4054C2` (texture handle) and `0x40550D` (`ZENABLE`) — found by scanning for opcode-byte-8 stores): `CULLMODE` (22) → default **`D3DCULL_CCW`** [D]; `ALPHATESTENABLE` (15), `COLORKEYENABLE`, `FOGENABLE` (28) → defaults [D]. The same buffer then loads the three matrices (`STATETRANSFORM` 3 entries, `0x40728F`). The **main execute buffer** is laid out once (`0x40757A`–`0x4075F4`): 0x4000 bytes of vertex space (**512 vertices = 128 quads**, hence the `cmp ecx, 0x80` guard of `0x404FF0`), then `STATELIGHT` (material handle), `PROCESSVERTICES` (`D3DPROCESSVERTICES_TRANSFORM`: transform, no lighting — the vertices are `D3DLVERTEX`), and the per-frame instruction area at `0x46A9D8`.
+
+#### §2.65.c The frame: buckets, 2-D blits and 3-D batches (`0x404BA1`–`0x404EB3`) [V]
+
+1. `0x461C88` ("this frame has a 3-D node") is cleared at the frame's start (`0x404BAE`); `0x40B9D0` sets it.
+2. If a z buffer exists and `0x461C88` is set: viewport `Clear(1 rect (0, 0, 320, 240), D3DCLEAR_ZBUFFER)` (`0x404D95`) — **once per frame, not per bucket**.
+3. For bucket `b` = 0 … 255 (`edi` += 4 up to 0x400): walk the list from its head. A node with type `+0x44` = 0 is a 2-D sprite: `Blt` to the back buffer immediately (`DDBLT_WAIT | DDBLT_KEYSRC`, or `| DDBLT_DDFX` with the node's effects, `0x404DDC`–`0x404E01`). A node with type ≠ 0 goes to `0x404FF0(node, k)` with `k` = the bucket's quad counter, which appends its four vertices and instructions to the execute buffer; `k` counts the successes.
+4. After the bucket's list, if `k` > 0: only when the device flag `0x469F20[i]` is 0 (the software device [H]) one extra degenerate quad (1 unit, alpha 0, built on the frame's stack) is appended (`0x404E23`; invisible) [V; why it is there is H]; then `SetExecuteData` (vertex count `4k`), `BeginScene`, **`Execute(…, D3DEXECUTE_CLIPPED)`**, `EndScene`.
+5. Lists are LIFO: `0x40B9D0` pushes its node at the head of the bucket (`0x40C1C4`–`0x40C1D9`), so **inside a bucket the 3-D quads are rasterised in reverse insertion order** (the last quad `0x4326D0` queued is drawn first) [V]. With `ZFUNC ≤` a tie in depth goes to the later-drawn quad, i.e. the one queued earlier [derived].
+
+There is **one** queue consumer in the EXE (the only code that walks the buckets of `0x471B24` and dispatches on the type word `+0x44` is `0x404DAB`–`0x404E09`) and `0x404FF0` dereferences the execute buffer without a null test, so the retail game draws these objects only through Direct3D; no software-only look exists to compare with [V for the code; derived for the conclusion].
+
+#### §2.65.d One quad: the vertices and the instructions (`0x404FF0`–`0x4055BF`) [V]
+
+- **Vertices** (`D3DLVERTEX`, 32 bytes, built at `0x469E30` then copied to the buffer at `128·k`): `x = float(node x − 160)`, `y = float(120 − node y)`, `z = float(node z)` (words `+0x2C`… for v0, `+0x32`… v1, `+0x38`… v2, `+0x3E`… v3); `+0x0C` reserved; colour `0x00FFFFFF | alpha << 24` with `alpha` = word `+0x46`; specular 0; `tu, tv` from the node's `+0x48` (u-max) and `+0x4C` (v-max): **v0 (0, 0), v1 (u-max, 0), v2 (u-max, v-max), v3 (0, v-max)** for every node made by `0x40B9D0` (its `+0x08` is 0; the u-mirrored layout belongs to nodes whose `+0x08` is `0x46A908`, made elsewhere).
+- **Instructions**: `PROCESSVERTICES` count := `4k + 4` (all quads of the batch so far); a `STATERENDER TEXTUREHANDLE` := node `+0x04` when it differs from the last one (`0x46A8B8`); a `STATERENDER ZENABLE` := (type == 2) when it differs from the last one (`0x46AB34`); **`TRIANGLE` × 2: (v0, v2, v3) and (v0, v1, v2)**, flags `0x700` (edge flags, wireframe only); `EXIT`; `Unlock`.
+- **Alpha**: `0x40B9D0` takes `(arg3 >> 16) & 0xFF` as the alpha, 0 meaning 0xFF. `0x4326D0` passes the pose pair's second dword, which **all seven callers** store from `0x59F1E8` right after `0x4163A0` (`Turm` `0x4326AF`, `Tumble` `0x4329F9`, `Brid` `0x432D09`, `Bret` `0x4333B5`, `Cloc` `0x433864`, `Hang` `0x41D99D`, `Flue` `0x41DFEC`/`0x41E1C3`/`0x41E1EF`) — a word zero-extended by `0x4163D7`–`0x4163DD` (`xor eax, eax; mov ax, [kf + 6]`). **So the alpha is always 0xFF: the 3-D objects are opaque** [V].
+
+#### §2.65.e The texture of a pose (`0x408E80`, called by `0x40B9D0` with flag 1 the first time a sprite is used) [V]
+
+A pose's sprite record (W at `+0x0C`, H at `+0x0E`, its DirectDraw surface at `+0x18`) gets a texture once; the handle is kept at `+0x28` (−1 = none), the surfaces at `+0x20`/`+0x24`.
+
+- **Size**: if the device demands powers of two (`0x46A7D0`), each side becomes `2^(bit length)` — **strictly greater** than W, so 50 → 64 but 64 → 128 — else W, H; then both sides take the larger value: a square texture of side `S` [V].
+- **Texture extent**: `+0x30 := (W − 3)/S`, `+0x34 := (H − 3)/S` with the flag (`0x40B9D0`'s call), `(W − 1)/S`, `(H − 1)/S` without (the fade sprite). In texel units the quad therefore spans **columns 0 … W − 3 and rows 0 … H − 3 of the sprite** (the last two columns and rows are never reached except at the very edge) — independent of `S` [V; the rounding of the sample position is Q118 a].
+- **Pixels**: GDI `BitBlt` (`SRCCOPY`) of W × H from the sprite surface to a system-memory staging texture at (0, 0) (fallback `0x408980`), palette attached in 8-bit mode; when blending is available `0x408D40` ORs the format's alpha mask into **every pixel that is not the key** (16- and 32-bit formats); the final texture gets **source colour key = `0x469ED4`** (`SetColorKey(DDCKEY_SRCBLT)`, `0x4093F8`) and is loaded from the staging copy (`IDirect3DTexture::Load`). The key is the format's R | G | B masks — **white** — or index 0xFF in 8-bit mode, the same white the 2-D sprites are keyed on (`0x46A8BC` → `0x469FA8`, `0x408272`) [V; the 8-bit equality needs white = index 255, Q118 g].
+- So a texel is transparent exactly where the sprite is transparent; on a blending device it has alpha 0 *and* the key, on a non-blending one (`ONE`/`ZERO`) only the key does the work — which means **a keyed texel is not drawn at all** on both [derived; whether it writes the z buffer is Q118 a].
+
+#### §2.65.f The software formula [derived from V and D; the H choices are named]
+
+Inputs: the node of `0x40B9D0` — four vertices `(x, y, z)` as signed words after the rotation, translation and `z := trunc(z · 29 / 100)` (§2.54.f), the pose's sprite (W × H, its transparent pixels), the bucket `b`.
+
+1. **Project** each vertex: `X = x − 160`, `Y = 120 − y`, `w = z + 160`; `sx = 160 + 160·X/w`, `sy = 120 − (120 · 1.33f)·Y/w` (`1.33f` = 1.33000004…, so 159.600005); keep `1/w` (or the depth `d = (z + 159)/w`, monotonic in z) per vertex. Clip at w ≥ 1 (z ≥ −159) [D]; the real models never come near it (z −36 … +60).
+2. **Texel corners**: v0 (0, 0), v1 (W − 3, 0), v2 (W − 3, H − 3), v3 (0, H − 3).
+3. **Triangles** (v0, v2, v3) then (v0, v1, v2). For each, `A = (sx1 − sx0)(sy2 − sy0) − (sx2 − sx0)(sy1 − sy0)` with y down; **draw only if A > 0** (clockwise on screen; Direct3D's default culls the rest) [D]. A = 0 draws nothing.
+4. **Rasterise** inside the 320 × 240 rectangle: interpolate the texel coordinates **linearly in screen space** (affine, per triangle — so the two triangles of a non-planar-on-screen quad bend at the v0–v2 diagonal) and `d` linearly; sample the sprite at `(floor(u), floor(v))` [H: Q118 a] with no filtering; a transparent sprite pixel → no write at all [derived, §2.65.e]; otherwise test `d ≤ depth[pixel]`, write the pixel and the depth.
+5. **Order**: run the frame's bucket loop as the original does — at the end of bucket b's 2-D sprites, rasterise that bucket's quads in reverse insertion order; clear the depth buffer once per frame before the first bucket if any quad exists; 2-D sprites neither test nor write depth.
+6. **Wide view** [H: Q118 d]: the original's viewport is 320 × 240 with the centre of projection at (160, 120) of the 320-wide window; a builder needs a rule for where that window sits in a wider view (proposal: the window the original would show, i.e. `cam_x + (view_w − 320)/2`, so the centre stays at the view centre, and clip to the whole view instead of 320).
+
+The node words of step 0 are integer and exactly reproducible (§2.65.g); steps 1–4 are float in the original (x87 single precision in the vertex fill, then whatever the driver does) and the answers below are to 0.01 px.
+
+#### §2.65.g Known answers (numbers only)
+
+**Synthetic quads** — one call of `0x40B9D0` [M] with the vertices (−24, −48, 0), (24, −48, 0), (24, 0, 0), (−24, 0, 0) (a 50 × 49 pose, so texel corners up to (47, 46)), latch reset, `W` = 0; then the formula [derived]. Rotation words are in 1/4096 turn (§2.54.f):
+
+| Case | base | rotation words (0, 1, 2) | bucket | node words v0 … v3 (x, y, z) | screen v0 … v3 (sx, sy) | A (both triangles) |
+|---|---|---|---|---|---|---|
+| S1 | (0, 0, 0) | (0, 0, 0) | 152 | (136, 72, 0) (184, 72, 0) (184, 120, 0) (136, 120, 0) | (136.00, 72.12) (184.00, 72.12) (184.00, 120.00) (136.00, 120.00) | +2298.24 drawn |
+| S2 | (0, 0, −120) | 0 | 186 | z −34 (−120 · 0.29 truncated), x/y as S1 | (129.52, 59.20) (190.48, 59.20) (190.48, 120.00) (129.52, 120.00) | +3705.90 |
+| S3 | (0, 0, 148) | 0 | 110 | z 42 | (140.99, 82.08) (179.01, 82.08) (179.01, 120.00) (140.99, 120.00) | +1441.89 |
+| S4 | 0 | (1024, 0, 0) | 158 | (136, 120, −13) (184, 120, −13) (184, 120, 0) (136, 120, 0) | edge-on: all sy 120.00 | 0 — nothing drawn |
+| S5 | 0 | (0, 1024, 0) | 152 | (160, 72, 6) (160, 72, −6) (160, 120, −6) (160, 120, 6) | edge-on: all sx 160.00 | 0 |
+| S6 | 0 | (0, 0, 1024) | 152 | (208, 96, 0) (208, 144, 0) (160, 144, 0) (160, 96, 0) | (208.00, 96.06) (208.00, 143.94) (160.00, 143.94) (160.00, 96.06) | +2298.24 |
+| S7 | 0 | (0, 2048, 0) | 152 | (184, 72, 0) (136, 72, 0) (136, 120, 0) (184, 120, 0) | mirror of S1 | −2298.24 culled |
+| S8 | 0 | (0, 256, 0) | 152 | (138, 72, 2) (182, 72, −2) (182, 120, −2) (138, 120, 2) | (138.27, 72.71) (182.28, 71.51) (182.28, 120.00) (138.27, 120.00) | +2081.04 / +2133.72 |
+| S9 | 0 | 0, vertices given v3, v2, v1, v0 | 152 | S1's words reversed | S1's corners reversed | −2298.24 culled |
+
+Read-offs: z = 0 is the 2-D screen (S1: x unchanged, y off by 0.12 at 48 px); word 2 turns in the screen plane, **a positive word turning the quad clockwise on screen** (S6: the top-left corner goes to the top right); a half turn about the vertical axis shows the back face, which is culled (S7); the bucket of a rotated first quad moves (S4: 158).
+
+**`Turm`, 1.0 #23** (placement (3431, 309), entity y 319, plane 3, rotation 0, base z −120 from the init; the draw writes only the base x/y, here `(x − cam_x − 110, y − cam_y − 232)`) [M node words; derived screen]. 42 quads at every camera (14 lists × 3), buckets {186: 18, 156: 3, 126: 3, 110: 18}; the gate {186, 156, 126, 110} of §2.54.f holds [M]. "Front face" = the pose-0 quad queued first in the bucket (the tower's first block, list offset dy 0); bboxes are over drawn triangles only:
+
+| Camera (x, y) | base (x, y) | front tower (186): front face corners | front tower drawn bbox sx / sy | back tower (110): front face corners | back tower drawn bbox sx / sy | side drawn (both towers) | quads drawn of 42 |
+|---|---|---|---|---|---|---|---|
+| (3271, 128) | (50, −41) | (193.02, 7.27) (253.97, 7.27) (253.97, 68.07) (193.02, 68.07) | 184.96 … 259.84 / −24.28 … 250.47 | (180.59, 49.68) (218.61, 49.68) (218.61, 87.61) (180.59, 87.61) | 176.15 … 222.09 / 30.27 … 201.38 | left | 30 |
+| (3191, 128) | (130, −41) | (294.60, 7.27) … (355.56, 68.07) | 275.74 … 362.24 / same | (243.96, 49.68) … (281.98, 87.61) | 234.86 … 285.77 / same | left | 30 |
+| (3351, 128) | (−30, −41) | (91.43, 7.27) … (152.38, 68.07) | 85.76 … 157.73 / same | (117.23, 49.68) … (155.25, 87.61) | 113.83 … 158.53 / same | **right** | 30 |
+| (3271, 64) | (50, 23) | (193.02, 88.33) … (253.97, 149.13) | 184.96 … 259.84 / 57.44 … 331.53 | (180.59, 100.25) … (218.61, 138.17) | 176.15 … 222.09 / 81.09 … 251.95 | left | 28 |
+
+The pieces: bucket 156 (front) drawn bbox 191.81 … 235.43 / 36.78 … 81.73 and bucket 126 (back) 186.93 … 221.75 / 51.87 … 87.61 at camera (3271, 128), 2 of 3 quads each (the third side is a back face). **Parallax** [derived]: moving the camera 80 px left moves the front face +101.58 px (= 80 · 160/126) and the back face +63.37 px (= 80 · 160/202), the 2-D playfield +80; 64 px of camera y moves them 81.06 and 50.57 px. The visible side of each box is the one that faces the screen centre (left of centre → right side drawn and vice versa), which is what back-face culling of a perspective view should give [derived].
+
+**`Tumble`, 1.0 #38** (placement (6045, 281), plane 3, camera (5885, 128) — the trigger position — base z +150 from the init, depth bias 13 during the draw; base `(x − cam_x − 160, y − cam_y + 20)` = (0, y − 108)) [M node words; derived screen]. 16 quads in one bucket; at n = 0 all in **132** (the §2.54.f gate holds) and `0x59C714` is 0 after the draw [M]. Lists 0 … 3 are the blocks bottom … top; "drawn" = (pose, position in its list):
+
+| State (rates; n; y; rotation words) | first quad (bottom block, front) corners | drawn quads per list (0 / 1 / 2 / 3) | drawn bbox sx / sy (all lists) |
+|---|---|---|---|
+| n = 0, y 281, (0, 0, 0) | (133.61, 196.51) (186.39, 196.51) (186.39, 262.32) (133.61, 262.32) | (0,0) / (0,0) / (0,0) / (2,0) | 133.61 … 186.39 / 4.43 … 262.32 |
+| (−64, 7, 32); n = 1, y 282, (−3, 0, 1) | (133.61, 197.33) … (133.61, 263.15) | same | 133.61 … 186.39 / 5.21 … 263.15 |
+| n = 31, y 312, (−108, 0, 79) | (142.22, 215.92) (192.49, 221.27) (185.57, 285.36) (134.43, 282.07) | same | 134.43 … 209.91 / 38.74 … 285.36 |
+| n = 63, y 344, (−282, 7, 287) | (162.35, 234.22) (208.32, 254.32) (183.21, 313.50) (137.14, 292.63) | (0,0) (1,1) / (0,0) (1,1) / (0,0) (1,1) / (2,0) | 137.14 … 270.51 / 93.96 … 317.60 |
+| n = 149, y 430, (−1068, 122, 1481) | (222.50, 361.06) (183.87, 373.07) (142.22, 353.76) (177.61, 342.98) | (0,0) (1,1) ×3 / (2,0) (3,1) | 141.32 … 420.14 / 342.98 … 531.09 |
+| (0, 0, 0); n = 63, y 344, (−156, −94, −156) | (122.64, 250.43) (170.40, 238.10) (187.76, 301.59) (138.45, 314.33) | (0,0) (1,3) ×3 / (2,0) | 77.44 … 187.76 / 69.19 … 314.33 |
+| n = 149, y 430, (−770, −425, −770) | (108.39, 371.41) (102.18, 334.12) (160.77, 336.38) (170.83, 372.70) | (0,0) (1,3) ×3 / (2,0) (3,3) | −119.29 … 170.83 / 329.42 … 414.09 |
+
+Read-offs [derived]: at rest the column is a flat 53-px-wide strip from sy ≈ 4 to ≈ 262 — **its foot is 22 px below the 240-line screen** (the draw's base is 140 units below the entity and the column stands at node z 34 … 52); it tumbles out of the bottom of the screen before its release at n = 198 — at n = 149 every drawn triangle is below line 329.
+
+#### §2.65.h Corrections to earlier sections
+
+1. **§2.54.f** said the camera, texture binding, primitive type and blend were "set elsewhere and not read" and graded the draw "[V structure; the camera is [H]]": they are read here (§2.65.b–e). §2.54.f's vertex description (`x − 160`, `120 − y`, z, colour, tu/tv) is right; the vertices are `D3DLVERTEX` **transformed by Direct3D's matrices** (`PROCESSVERTICES_TRANSFORM`), not pre-transformed screen vertices.
+2. **§2.54.f** "they store it at `+0x80`": the draws store only the base **x and y**; the base z (−120 / +150) is the init's and stays (a run that left it 0 put every bucket 34 / 42 off; the probe now checks the word is unchanged after each draw) [M].
+3. **§2.54.f** "the front `Turm` tower is in front of everything including the hero, the back tower behind the playfield tiles, `Tumble` between plane 11 and the playfield [H until a recording confirms]": the *mechanism* is now [V] (a bucket's quads follow its 2-D sprites; §2.65.c); the conclusion stays unconfirmed by a recording.
+4. **Q107 (a)** is answered (→ Q118 for the driver-level remainder); Q107 (d)'s "order against the hero" is now mechanism-[V], recording-[H].
+5. **[`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) §3**: the primitive's row now points to this card (LV-03b → §2.65 / Q118) and a builder card; class stays **M-L** (a small software rasteriser plus the bucket hook).
+
+#### §2.65.i Builder list (one card: `engine/quad.py`; replaces LV-04's "modelled, not drawn" for `Turm`/`Tumble`)
+
+Q1. **Node pipeline** (pure, integer): a literal port of `0x40B9D0` (§2.54.f): words, the three rotations in the order word 2 (x, y) → word 0 (y, z) → word 1 (x, z), angle `a = (−trunc(word/4)) & 0x3FF`, sine `T[a]` and cosine `T[a + 256]` from the 1280-entry `s16` table at `0x4639C0` (the cosine pointer `0x464400` holds `0x463BC0` = `0x4639C0 + 512 bytes`; extend `exe_tables` to read 1280 entries), each product `trunc(t·v / 16384)`, rotation skipped when `a` = 0; then `x += 160 + base x`, `y += base y + 120`, `z += base z` (`W` = 0 in play); bucket from the first quad after a latch reset `8 − trunc(Σz · 288 / 4000) + bias + 144`, dropped outside 78 … 199; `z := trunc(z · 29 / 100)`. *Answers*: S1–S9 node words and buckets; `Turm` buckets {186, 156, 126, 110}; `Tumble` n = 0 bucket 132; the corner words behind §2.65.g (in the probe's JSON).
+Q2. **Projection and rasteriser** (pure, float): §2.65.f steps 1–4 into an RGBA or index buffer with a per-frame depth buffer. *Answers*: every screen corner and every A sign of §2.65.g to 0.01; S4/S5 draw nothing; S7/S9 draw nothing; at camera (3351, 128) the right sides are drawn.
+Q3. **Textures**: each pose's sprite decoded with the record's palette slot (the `SURF` clips are slot 1, §2.54.b), sampled over columns 0 … W − 3, rows 0 … H − 3; transparent pixels skipped. No game pixels in tests — synthetic 50 × 49 sprites.
+Q4. **Hook in `render.py`**: at the end of each depth bucket's 2-D draws, rasterise that bucket's quads in reverse insertion order; clear depth once per frame. `Turm`/`Tumble` (`engine/tower.py`) build their lists from the static tables (`0x4650A8` … `0x4654E0`, read at run time like `exe_tables`) and call Q1 with the draw's base and list offsets (§2.54.f); `Tumble` adds its bias 13. The wide-view placement (§2.65.f step 6) is a named [H] constant.
+Q5. Census/RULES_LINE: `Turm`/`Tumble` become "drawn [derived: §2.65]"; the [H] list: texel rounding, keyed texels write no depth, the wide-view window.
+
+`Bridge` (LV-12/13), the Clock (LV-15/16) and the Pinball area handlers (LV-27) reuse Q1–Q4 unchanged; their model lists, bases and rotation words are their own docs cards' work.
+
+#### §2.65.j What stays open (Q118)
+
+See `05-open-questions.md` Q118: (a) the driver-level details Direct3D does not fix (texel centre and rounding of nearest sampling, fill rule and sub-pixel precision, whether a colour-keyed texel writes the z buffer, the effect of `dvMinZ = dvMaxZ = 0`, the cull default being documentation rather than an instruction); (b) which device the retail game ends up on (HAL / RGB / ramp, `0x469F20`, `0x46AAA8`, `0x46AA48`) and the 8-bit `COPY` path's palette; (c) no recording: nothing in §2.65.g was compared with a frame of 1.0 (`Turm` near x 3431, `Tumble` near 6045); (d) the wide-view rule; (e) the other five callers' own models (only their path and their alpha were read); (f) the type-1 quad emitters (`0x40A8C6` … `0x40B9B0`, z off, the u-mirrored `0x46A908` layout) other than the fade grid; (g) in 8-bit mode the texture key (index 255) equals the 2-D key only if white is index 255.
