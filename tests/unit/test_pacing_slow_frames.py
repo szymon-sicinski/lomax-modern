@@ -1,5 +1,8 @@
 """UPS-6: when a frame takes longer than 1/60 s the GAME slows down; no draw is dropped.
 
+This is the behaviour at ``--sprite-scale none`` (and ``--authentic``); at 2/4 ``play`` runs
+catch-up ticks without a draw instead (UPS-6b, ``test_catch_up_ticks.py``).
+
 ``play`` runs one tick, then one draw, then ``FramePacer.wait()``, in that order and once
 per tick (``run_slice``'s loop).  So the tick rate is the frame rate while frames are slow:
 slow motion, not skipped pictures.  Fake clock and a synthetic level only (no game data, no

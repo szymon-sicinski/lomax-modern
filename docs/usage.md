@@ -169,10 +169,17 @@ unchanged, the art is smoothed with EPX (`4` applies EPX twice) and the window s
 640x480 (`2`) or 1280x960 (`4`), or that times the widescreen width. Default `none`; not with
 `--authentic`. `4` costs about 2.5x the draw time of `2` in pure Python and may not reach 60 fps
 on a given machine: it prints `sprite scale 4 may not reach 60 fps on this machine` on stderr;
-check with `--perf`. When a frame takes longer than 1/60 s the game itself slows down (every tick
-is drawn and none is skipped, so 30 ms per frame plays at 55 % speed; measured with
-`--sprite-scale 4 --widescreen`, whose first two seconds, the level-entry fade, ran at 27 to 29
-ticks per second). At `4` the source is 1280x960, so on a 1920x1080 display the window is 1x
+check with `--perf`. At `2` and `4` a late frame no longer slows the game: when the 60 Hz
+schedule is a whole tick or more behind after a frame, `play` runs up to 2 extra ticks without
+drawing them (the original does the same, up to 5 ticks per drawn frame), so the picture drops
+and the speed does not. An extra tick repeats the keys held at the last poll; a one-tick key
+press is applied once, not repeated. Measured on `--sprite-scale 4 --widescreen`, level 0.0,
+first 10 s: ticks per second `28, 30, 57, 58, 60, 57, 61, 60, 60, 59` before and
+`58, 62, 60, 59, 60, 60, 61, 60, 60, 60` after, with draws per second `30, 59, 58, 59, 59, 59,
+61, 60, 60, 60` after (the first second draws about 30 pictures). At `none` and with
+`--authentic` nothing changed: one tick and one draw per frame, so a slow frame still slows the
+game. `--perf` shows `ticks` and `tps` next to `frames` at `2` and `4`.
+At `4` the source is 1280x960, so on a 1920x1080 display the window is 1x
 letterboxed (`--filter sharp` stretches it to 1.125x), and `--scanlines` needs a window of 3x the
 source (3840x2880), so it is refused there with a note.
 
