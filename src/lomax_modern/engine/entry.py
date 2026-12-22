@@ -505,6 +505,10 @@ def apply_fade(fb: Framebuffer, state: GameState) -> None:
     if entry is None or entry.fade <= 0:
         return
     red, green, blue = _fade_tables(FADE_TICKS - entry.fade)
+    fade_rgb = getattr(fb, "fade_rgb", None)
+    if fade_rgb is not None:  # the k x buffer: byte-plane fade, same words (UPS-3)
+        fade_rgb(red, green, blue)
+        return
     # A frame holds few distinct words, so fade each once and map the pixels.
     faded = {
         w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(fb.pixels)
@@ -524,6 +528,10 @@ def apply_exit_fade(fb: Framebuffer, state: GameState) -> None:
     if c >= 0:
         return
     red, green, blue = _fade_tables(-c)
+    fade_rgb = getattr(fb, "fade_rgb", None)
+    if fade_rgb is not None:
+        fade_rgb(red, green, blue)
+        return
     faded = {
         w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31] for w in set(fb.pixels)
     }

@@ -164,10 +164,14 @@ stderr and leaves the picture alone. Off by default; not with `--authentic`.
 multiple of 16). A wider window pillarboxes; it never shows more world. Off by default; not
 with `--authentic`.
 
-`play --sprite-scale none|2` composes the frame at twice the resolution (`2`): the simulation is
-unchanged, the art is plainly replicated for now (EPX smoothing follows), and the window source
-becomes 640x480 (or twice the widescreen width). Default `none`; `4` is refused for now; not with
-`--authentic`.
+`play --sprite-scale none|2|4` composes the frame at 2x or 4x the resolution: the simulation is
+unchanged, the art is smoothed with EPX (`4` applies EPX twice) and the window source becomes
+640x480 (`2`) or 1280x960 (`4`), or that times the widescreen width. Default `none`; not with
+`--authentic`. `4` costs about 2.5x the draw time of `2` in pure Python and may not reach 60 fps
+on a given machine: it prints `sprite scale 4 may not reach 60 fps on this machine` on stderr;
+check with `--perf`. At `4` the source is 1280x960, so on a 1920x1080 display the window is 1x
+letterboxed (`--filter sharp` stretches it to 1.125x), and `--scanlines` needs a window of 3x the
+source (3840x2880), so it is refused there with a note.
 
 **Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all
 are off by default and none is part of the faithful game: `--debug-lives` (a death still

@@ -46,7 +46,7 @@ from ..renderer import (
     head_palette565,
     new_framebuffer,
 )
-from ..upscale import epx2
+from ..upscale import epx_passes
 from .backdrop_geom import (
     DRIFT_16_16,
     _params,
@@ -654,12 +654,15 @@ class _Bitmap:
     def scaled(self, k: int, wrap_x: bool = False, wrap_y: bool = False) -> _Bitmap:
         """This bitmap ``k`` times bigger (``array('H')`` rows; ``_CLEAR`` -> 0, runs mark opacity).
 
-        ``k == 2`` is EPX; on a wrapping axis the bitmap's far edge is the near edge's
+        ``k == 2`` is EPX, ``k == 4`` EPX twice; on a wrapping axis the bitmap's far edge is the near edge's
         neighbour, so a periodic layer equals the whole-map result with no seam.
         """
-        if k == 2:
-            big = epx2(self.rows, self.width, self.height, _CLEAR, wrap_x=wrap_x, wrap_y=wrap_y)
-            out = _Bitmap(self.width * 2, self.height * 2, big)  # runs from the _CLEAR marks
+        if k in (2, 4):
+            passes = 1 if k == 2 else 2
+            big = epx_passes(
+                self.rows, self.width, self.height, _CLEAR, passes, wrap_x=wrap_x, wrap_y=wrap_y
+            )
+            out = _Bitmap(self.width * k, self.height * k, big)  # runs from the _CLEAR marks
             out.rows = [array("H", [0 if w == _CLEAR else w for w in r]) for r in big]
             return out
         out = _Bitmap.__new__(_Bitmap)
