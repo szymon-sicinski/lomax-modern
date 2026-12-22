@@ -10917,3 +10917,139 @@ The rule is §2.10.d, unchanged: the death fires when `floor(feet_y) − cam.y >
 #### §2.59.i What stays open (Q112)
 
 See `05-open-questions.md` Q112: (a) `Pole`: a register-held mask test of `+0x58` bit `0x40000`, the purpose of the post and of its adjacency to four `Generator`s, no recording or `DEMOS/` file checked; (b) 4.0's plane 12 and the `Bridge` portals: which plane's camera, pit and backdrop apply after a portal; (c) the Page Up/Down look in tall levels; (d) the 426-px widescreen clamp in x; (e) the keyed `ScrollMap` effect not compared with a frame; (f) the hero below the view in a long fall not seen in a recording; (g) the sealed floors by the engine's classification, no route; (h) lifts at non-constant speed (3.0 has 15 `Mega platform`s); (i) the entry camera of 3.1 (respawn y − 160 = −109 before the first clamp).
+
+### 2.61 `Magic box` and `Bubble`: a barrel-cannon the hero drops into and is fired from, and a spawner of rising bubbles the hero can ride (2026-12-22, LV-22)
+
+Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) (§3 gap table, rows `Magic box` and `Bubble`; risk R5, question Q-L4). Grades are those of §2.10 (**[V]** an instruction read in `LOMAX.EXE`; **[M]** a measurement or an emulation of the real handler; **[H]** hypothesis; **[derived]** computed from the others). Method as §2.19 and §2.39: name index → `0x4647B8[index]` → disassembly; both handlers were also **run unmodified under Unicorn** (stubs: sounds and the star burst `0x42B330` logged, entity creation, the `0x43AAD0` random source, the landing probe `0x414450` and the record lookup `0x4162D0`; the clip machinery, the approach function `0x413A80` and every line of the two handlers are the real code). Nothing of the game is in the repository: addresses, names and integers only. Parts: [verdict](#261a-verdict) · [the Magic box](#261b-magic-box-fields-and-the-update) · [what it gives](#261c-magic-box-what-it-holds-gives-and-triggers) · [the placements](#261d-the-placements-of-32-and-50-measured) · [the Bubble](#261e-bubble-the-spawner-the-bubble-the-ride-the-pop) · [known answers](#261f-known-answers-for-synthetic-tests) · [builder lists](#261g-builder-lists-lv-23-lv-24) · [open](#261h-what-stays-open-q114).
+
+#### §2.61.a Verdict
+
+1. **`Magic box` (name index 32, `0x4221C0`–`0x42273B`, record 45 of `MEDIEVAL.WLD`) is a cannon, not a container and not a bonus trigger [V].** The hero **drops into its mouth**, sinks 53 px below its anchor, is **aimed** by a rotating box (angle ±128 in 1/1024 of a turn, §2.11.c) and, on a **new jump press**, is **fired** with vy −6.0 and vx = −angle × 0.046875 (so −6.0, 0 or +6.0 at the limits). It holds nothing, gives nothing (no coin, pot, weapon or life), reads no `Pots`/weapon/bonus global and never changes the section: its only writes are to the hero's globals, its own fields and the star children (§2.61.b–3). **The bonus flag is not involved, so Q-L4's "Magic box leading to the bonus section" is answered: it does not; no stand-in is needed [V by reading the whole handler].** (The census also finds `Magic box` in 11.0, 13.1, 15.0, 15.1 and the bonus section 21.3, §2.61.d: the same cannon.)
+2. **`Bubble` (name index 31, `0x421CA0`–`0x4221B8`, record 46) is not a bubble: it is a spawner of rising bubbles [V].** Every `p0` ticks it makes one child (clip `EINS`) at its own x ± 32 and **40 px below the bottom of the screen** (its own y is not used), rising at 1.0 px/tick and swaying ±1.0 px/tick. The **child is a ride**: the hero that touches it airborne is carried (state `0x800000` = the `DROW` clip, §2.6.2 row 12), the bubble slows by 1/32 px/tick² and sinks, and it **pops** on a jump press, on the water surface or on a floor, with a launch of −6.0 (jump held) or −5.0. It is not the `BUI1` platform of §2.45 (which is made by the hero's weapon 4 and is a platform the hero stands on); the two share nothing but the word.
+3. **Both are pure hero-state objects (no hit box, `0x20`/`0x10000` never set):** neither hurts, neither is hit by the helmet, neither reads the weapon, the pot count or the bonus flag [V].
+
+#### §2.61.b Magic box: fields and the update
+
+Record **45** in `MEDIEVAL.WLD`'s `NMY`: `W_A` = `0x3` → **0 placement parameters and 3 flag bits** (`flags & 7`), clip `BOX ` (1 keyframe, rate 64, 1 pose) [M]. Spawn class: init writes `+0x62` := 1 (`0x422209`), margins 160 × 110 (§2.13.f): outside cam x −160…+480, cam y −110…+350 the box is released and **re-created at its placement** (angle, occupancy and step reset). Draw index `+0x60` = 0 (not written).
+
+| Field | Meaning | VA |
+|---|---|---|
+| `+0x18` / `+0x1C` | update `0x4222C0` / draw `0x422720` | `0x4221CB`–`0x4221D2` |
+| `+0x80` | age counter (bob phase) | `0x4222EB`–`0x4222F2` |
+| `+0x84` | **occupied** (the hero is inside) | `0x42238A` |
+| `+0x88` / `+0x8C` | the hero's **own vx / vy** while inside (16.16): captured from the hero, then driven by the box | `0x422394`–`0x4223A5`, `0x4224A3`–`0x4224BD` |
+| `+0x90` | **tunnel flag**: 1 from the launch until the hero is 20 px above the box | `0x42256A`, `0x422619`–`0x42265A` |
+| `+0x94` | **rest line** = the placement's y + 0x35 (**53**), fixed at init (not the bobbing y) | `0x4221E3`–`0x4221FB` |
+| `+0x98` / `+0x9C` | **angle** (the draw's rotation) / **step** | `0x4223F9`–`0x422472` |
+| `+0xA0` | the placement's flags word, as read (`word [placement+0x10]`) | `0x422215`–`0x42221D` |
+| `+0x62` | 1 | `0x422209` |
+
+**Update, in order (every tick, from the first) [V; M]:**
+
+1. **Bob.** `age += 1`; `vy := +0x4000` if `age & 0x10` else `−0x4000`; `y16 += vy`; `y := high word` (`0x4222F2`–`0x42231F`). A triangle of ±4 px, period 32; y is **not** re-anchored (it returns to the anchor every 32 ticks, exactly at `age` = 32, 64, …: the +0.25 of the first half-period cancels).
+2. **Capture** (only when `+0x84` = 0; `0x42232C`–`0x4223E4`). All of: hero y `0x59F240` **<** y − 16 and **>** y − 100 (strict, using this tick's y); \|hero x `0x59F23C` − x\| **< 20**; hero state `0x49C4C4` bit `0x1` (airborne) set and `0x20000` (helicopter) clear; hero vy `0x59F250` **> 0**; hero plane `0x59F25E` = the box's `+0x5E`. (**Not tested:** the hurt timer `0x59E938`, the death timer `0x59C708`, the Exit freeze. [M: a hurt timer of 100 does not stop it]). On success: `+0x84` := 1; `+0x88`/`+0x8C` := the hero's vx / vy; hero state \|= `0x10` (held, as a rope: the hero tick zeroes its own input copy and moves nothing, §2.15.b); the **step** from the flags word: `flags & 1` → 4; then `flags & 2` → 4 (and stop) else `flags & 4` → **−4** (so flags 0 → 0, 1 → 4, 2 → 4, 4 → −4, 3 → 4, 5 → −4, 6 → 4).
+3. **Rotation** (`0x4223E4`–`0x422472`). It runs when (`+0x84` ≠ 0 **and** hero y ≥ rest line) **or** angle ≠ 0 (so it never starts on its own and, once started, a free box keeps turning until the angle reaches exactly 0). If angle ≥ 128: with `flags & 6` and occupied → **hold** (no change), else step := −\|step\|; if angle ≤ −128: with `flags & 6` and occupied → hold, else step := +\|step\|; then angle += step. **Flag 1 swings ±128 for ever while the hero is inside; flags 2 and 4 turn to +128 / −128 and hold there while he is inside; flag 0 never turns** (step 0).
+4. **The hero inside** (`+0x84` ≠ 0; `0x422474`–`0x422619`). Each tick: hurt timer `0x59E938` := **−1**; `+0x88` := `approach(+0x88, (x − hero_x) << 11, 0x4000)` (`0x413A80`; it pulls the hero's x towards the box's at up to 0.25 px/tick²); `+0x8C += 0x4000` (gravity 0.25); hero x16 `0x59F244` += `+0x88`, hero y16 `0x59F248` += `+0x8C`; hero x/y := their high words (`0x59F23C`, `0x59F240`); **hero clip line `0x59F27C` := y − 13** (the sprite is cut below the box's mouth, §2.45.i). When hero y ≥ the rest line: state \|= **`0x2000000`** (the camera looks up 40 px, §2.11.f), `+0x8C` := 0, hero y := the rest line (his y = anchor + 53), `0x59F164` := `0x498F70` := 0 (no SPIN).
+5. **The launch** (only at rest, `0x52C52C` = 0, and the jump mask `0x4777CC` ∧ the **new-press** word `0x464438` ≠ 0; `0x42254C`–`0x422616`): `+0x90` := 1, `+0x84` := 0; hero **vy := −6.0** (`0xFFFA0000`), **vx := −(angle << 10) × 3** (16.16: **−angle × 0.046875 px/tick**), jump-hold `0x59E94C` := `0xC800`, state: clear `0x10`, \|= `0x403` (airborne, straight jump, pad bit), clear `0x2000000`; sounds `0x40D570(0, 0x35, 0x28)` (WOOAAH, lock 40) and `0x40D570(0, 0x2F, 0x0A)` (TDOREXPL, lock 10); then the step is turned **towards 0** (angle > 0 → step < 0; angle < 0 → step > 0; angle 0 untouched) and `0x42B330(self)` is called **4 times** (the star burst of §2.18.c). The flight after it is the hero's own tick (the engine's jump-pad path).
+6. **The tunnel** (`+0x90` ≠ 0; `0x422619`–`0x42265A`): hurt timer := −1 each tick; as soon as y − 20 > hero y: hurt timer := **0**, `+0x90` := 0, clip line := 20000 (off).
+7. **Sparkles** (`+0x84` = 0 and `0x52C564 & 3` = 0; `0x42265A`–`0x42270F`): one child `0x4129B0(box, "Trapdoor")` per 4 ticks, §2.61.c.
+
+**Draw `0x422720`:** `0x40C270(e, 1000, +0x98, 0)`: scale 1000, **rotation = the angle**, blend 0, at the box's integer (x, y) (the bob moves it) [V]. The rotation unit is 1/1024 of a turn (§2.16.b): ±128 = ±45°. Its sign (is positive clockwise?) and pivot were not read [H] (Q114 a).
+
+#### §2.61.c Magic box: what it holds, gives and triggers
+
+- **Holds / gives:** the hero, for 26–30 ticks, and nothing else. No `Pots`, weapon, coin or life is read or written; no section or bonus flag is touched (§2.61.a). The only globals written: `0x59F23C`/`0x59F244`/`0x59F240`/`0x59F248`/`0x59F24A` (hero position), `0x59F24C`/`0x59F250` (hero vx/vy), `0x49C4C4` (state), `0x59E94C`, `0x59F164`, `0x498F70`, `0x59E938`, `0x59F27C`.
+- **Triggers:** the **jump press** while seated (launch), the 4-star burst and the puff sound at the launch. A launch needs a *new* press; the jump held on arrival does nothing.
+- **Hero interaction:** only by falling into it from above (§2.61.b step 2): walking into it, standing on it, a helicopter or a climbing hero do nothing. While inside the hero is **invulnerable to contact** (the contact loop skips a non-zero hurt timer, §2.10.d) [V rule; whether he also blinks, as a negative timer does in the engine, was not read, [H]], his input is zeroed except for the box's own reads, and the camera is biased up 40 px at rest.
+- **Sparkle children (`0x422230`)** [V; M]: a `Trapdoor` (`MAIN`) clone with clip `STE1`…`STE4` (3 keyframes each, rates 59, 64, 67, 74) chosen by `r1 & 3`; x := box x + (`r2 & 0x7F`) − 0x40; y := box y − ((`r3 & 0x1F`) + 0x40); vy := ((`r4 & 0x1F`) << 10) + 0x4000 (0.25…0.734 px/tick); `+0x60` := 1, `+0x62` := 0, `+0x84` := box y + 16 (fixed at the spawn), `+0x80` := the box (`r` = four `0x43AAD0` calls in this order). Each tick: **released** if `+0x84` < its y (tested before the move), or the box's `+0x60` = `0x4D2` or its update is no longer `0x4222C0`; else clip line := box y − 13, `vx := (box_x − x) << 11`, `vy += 0x1000` (1/16 px/tick²), move, advance the clip. They are pulled into the box and vanish at its mouth (48–50 ticks for a spawn 64–95 px above it) — **decor only**.
+- **Sounds:** `0x35` WOOAAH (40) and `0x2F` TDOREXPL (10) at the launch; none at capture or in flight [V].
+- **Draw order / art:** the box's art is the single `BOX ` keyframe (rotated); the hero is drawn **under the clip line** (his sprite is cut below y − 13), so he looks swallowed to the waist or to the chest while he sinks 53 px [derived from the clip-line rule].
+
+#### §2.61.d The placements of 3.2 and 5.0 (measured)
+
+Numbers only, from `MEDIEVAL.WLD` (`level.gnmy`; the flags word is node `+0x10`, only bits 0–2 are used, bits 8–9 are 0):
+
+| Level | Magic boxes | by flags | Notes |
+|---|---|---|---|
+| 3.2 (playfield 8, 3840 × 640) | **8** | flag 1 ×4, flag 4 ×3, flag 2 ×1 | (3207, 234) 1 · (1407, 512) 4 · (2206, 513) 4 · (2524, 374) 1 · (2354, 207) 4 · (3424, 491) 1 · (3424, 339) 1 · (1088, 356) 2 |
+| 5.0 (playfield 9, 832 × 2720) | **24** | flag 1 ×12, flag 2 ×5, flag 4 ×6, **flag 0 ×1** | a column from y 2554 up to y 369 between x 110 and 611 (e.g. (291, 2554) 1, (549, 2553) 1, (424, 2464) 1 …); the flag-0 box is (163, 1794) |
+| 3.2 `Bubble` | **4** | `p0` = 180, 180, 180, 120 | (374, 599), (626, 588), (822, 581), (1045, 580); flags 0; 5.0 has none |
+
+Also in the census (out of this milestone): 11.0 ×3, 13.1 ×3, 15.0 ×11, 15.1 ×11 and the bonus section 21.3 ×5 [M, `first-world-census.csv`]. In 5.0 a flag-2 box fires left, a flag-4 box right, a flag-1 box where the angle is when the jump is pressed, a flag-0 box straight up: a **ladder of cannons**, 24 of them for a 2,720-px level. Whether each launch can reach the next box was not solved (Q114 d).
+
+#### §2.61.e Bubble: the spawner, the bubble, the ride, the pop
+
+Record **46**: `W_A` = `0x10` → **1 parameter, `p0`** (placement `+0x1A`), 0 flag bits; clip `EINS` (1 keyframe, rate 64) [M].
+
+**Spawner** (init `0x421CA0`, update `0x421CD0`) [V; M]: `+0x58` \|= 4 (meaning [H]); `+0x80` := `p0` (the period), `+0x84` := 0. `+0x62` is **not** written, so it keeps the placement's 2-bit field (0 for all four) → spawn class 0, margins 80 × 80 (§2.13.f) [derived]: the spawner exists only while its placement is within cam x −80…+400, cam y −80…+320 (y 580–599 → the camera must be at y ≥ 260–280); each time it re-enters it spawns at once. Each tick: if `+0x84` > 0, `+0x84 −= 1`; if it is now ≠ 0, return; else `0x412800(spawner, 0)` makes a child (a free slot is required, else nothing and the countdown stays 0), then `+0x84` := `+0x80`: **one child at update 1 and every `p0` updates after** (`p0` = 180 → ticks 1, 181, 361 [M]).
+
+**Child, at creation** (`0x421D06`–`0x421DDA`): update `0x421DF0`, draw `0x4220B0`, `+0x62` := 1 (margins 160 × 110), clip `EINS`, `+0x60` := 2; **x** := spawner x + (((`v ^ hero_y ^ hero_x ^ tick`) & 0x3F) − 0x20), where `g` is the shared seed `0x498F24`, `v` := sign-kept `(|g + tick| & 0xFF)` and `g := v` (the seed is shared with other handlers' reads and writes and reset to `0x7B` at `0x40FA2D`; so the offset is **not reproducible without the whole game's sequence**: a builder uses the engine's own `rng`, range −32…+31) [V; M]; **y** := `0x49B888[plane × 156]` (the plane's camera y) + `0x118` (**camera y + 280, 40 px below the screen**; the spawner's own y is unused) [V; M]; vx := 0, **vy := −1.0** (`0xFFFF0000`).
+
+**Free bubble, each tick** (`+0x84` = 0): age `+0x80 += 1`; move; vx := `approach(vx, target, 0x800)` with target **+1.0 when age & 0x40, else −1.0** (a triangle of period 128: vx = −2048·age until −1.0 at age 32, hold to 64, climb to +1.0 at 128, …); vy stays −1.0. No hit box. Released silently outside its window (class 1).
+
+**Capture** (before the move, `0x421E15`–`0x421EC4`) — all of: the hero's plane = the bubble's; death timer `0x59C708` = 0; hurt timer `0x59E938` ≤ 0; \|hero x − x\| **< 12**; \|hero y − y − 20\| **< 16**; hero state bit `0x1` set and `0x20000` clear [M: x 489…511 and y 605…635 for a bubble at (500, 600)]. Then: `+0x84` := 1; bubble vx := hero vx / 2 (truncated toward 0); hero state \|= `0x10`; `0x59F164` := `0x498F70` := 0; offsets `+0x88` := hero x − x, `+0x8C` := hero y − y − 20.
+
+**Carried, each tick** (`0x421EFF`–`0x421FDB`): each offset steps 1 toward 0 (|off| −= 1); hero x := bubble x + `+0x88` (and the x16 high word), hero y := bubble y + `+0x8C` + 20; bubble vx := `approach(vx, 0, 0x80)`, **vy += 0x800 (1/32)** (so it rises 16.5 px, stops at age ≈ 33 and then **sinks** at an increasing speed); hero state \|= `0x800000` (the **`DROW`** clip, §2.6.2 row 12) each tick. Pop test: the landing probe `0x414450(bubble with y + 25)` ≠ 0, **or** the water surface `0x59F1C4` ≤ y + 25 (3.2 has a `Water` at y 618, so the surface is ≈ 598 [derived: §2.41, surface = placement y − 20] and a carried bubble that sinks to y ≥ 573 pops; with no water it is 20000, never), **or** the hurt timer > 0, **or** (`0x52C52C` = 0 and a new jump press).
+
+**Pop** (`0x421FE1`–`0x42206B`): hero state: clear `0x800000` and `0x10`, \|= `0x3`; if the jump is **held** (`0x4777CC` ∧ held word `0x464434`): **vy := −6.0**, `0x59E94C` := `0x9800`, sound `0x40D5F0(0, 0x16)` (HUP); else **vy := −5.0**, `0x59E94C` := 0, no sound. The hero's vx is not written (it is 0: the hero was held). The bubble becomes record `Lemming` (`0x4162D0` of the string at `0x464B70`), clip `PLOP`, update `0x42FD20` (advance, release at the wrap, §2.18.c), draw 0: a puff that vanishes. **The bubble is never a platform**: the hero does not stand on it; `0x413510` is not called.
+
+**Draw `0x4220B0`** [V code; M table]: `0x40B2B0` with scale x := 1000 + `sin[(age & 31) × 32] / 128`, scale y := 1000 + `sin[((age + 16) & 31) × 32] / 128` (the 1024-entry sine of amplitude 16384 at `0x4639C0`, so **872…1128** in a period of 32 ticks), at the keyframe's box, with the layer's flags and depth key; the hero's state bit `0x800000` is cleared in the draw (`0x422100`–`0x422112`) so it holds only between the update and the draw [V]. The art of the bubble itself is the clip `EINS` of `Bubble` (a sprite, not read here, [H] a transparent bubble).
+
+#### §2.61.f Known answers for synthetic tests
+
+All integers from the real handlers under Unicorn (§2.61 intro); positions are integers, `y16` is 16.16.
+
+**Magic box** (anchor (1000, 500), plane 0, hero plane 0, `0x52C52C` = 0, jump mask `0x40`):
+
+| # | Case | Result |
+|---|---|---|
+| MB1 | init | update `0x4222C0`, draw `0x422720`, clip `BOX `, `+0x62` = 1, `+0xA0` = flags, `+0x94` = 553, `+0x84` = 0, angle 0, step 0 |
+| MB2 | bob (no hero), y at ticks 1…32 | 499 ×4, 498 ×4, 497 ×4, 496 ×5 (ticks 13–17), 497 ×4 (18–21), 498 ×4, 499 ×4 (26–29), 500 at 30, 31, 32; tick 33 → 499; the pattern repeats every 32 ticks; minimum y16 = 496.25 at tick 15, then 496.5 at 16 |
+| MB3 | capture window (box y after this tick's move = 499; a hero with state `0x1`, vy = +0.5, same plane) | hero y **400…482** and hero x **981…1019** capture; 399, 483, x 980, 1020 do not; grounded, state `0x20001`, vy 0, vy −1.0, a different plane: no; hurt timer 100: **captured** |
+| MB4 | fall: hero (1000, 455) vy +0.5 captured at tick 1 | hero y by tick 1…26 = 455, 456, 458, 459, 461, 463, 465, 468, 470, 473, 477, 480, 484, 488, 492, 497, 501, 506, 512, 517, 523, 529, 535, 542, 548, **553** (rest at tick 26: state \|= `0x2000000`, `+0x8C` = 0); x stays 1000; hurt timer −1 from tick 1; clip line 486 (tick 1) then y − 13 |
+| MB5 | x pull: hero (1015, 440) | x 1014, 1014, 1013, … 1006 (not centred: rest at tick 28; hero vx `+0x88` = −16384, −28672, −28672, −26624, …); hero (985, 420): rest at tick 31, x → 994 |
+| MB6 | angle after rest R (flags 1) | R: 0, R+1: 4, R+2: 8 … R+32: **128**, R+33: 124 … R+64: **−128** … (turns at ±128, period 128 ticks) |
+| MB7 | angle (flags 2 / 4), seated | 128 / −128 at R+32 and held (`+0x9C` stays 4 / −4) |
+| MB8 | flag 0 | angle 0, step 0 for ever; launch gives vx 0 |
+| MB9 | launch (jump newly pressed at tick R+44 = 70, flags 1: angle 80, step −4) | hero vx **−245760** (−3.75), vy **−393216** (−6.0), state `0x403`, `0x59E94C` = `0xC800`, `+0x84` = 0, `+0x90` = 1, sounds (0, 0x35, 40) then (0, 0x2F, 10), star burst ×4 |
+| MB10 | launch, flag 2 (angle 128) / flag 4 (−128) / flag 0 (0) | vx −393216 / +393216 / 0; vy −393216 |
+| MB11 | angle after the launch | steps toward 0: flag 2: 128, 124, 120 … 4, 0 (stays 0); flag 4: −128 … 0; flag 1 from 80: 80, 76 … 0; an angle of 0 never restarts without a new capture |
+| MB12 | launch before rest (a press at tick 10 of MB4) | ignored: the launch code is only reached once hero y ≥ the rest line |
+| MB13 | sparkle child: `r` = (0, 0x40, 0, 0), box at 499, spawn tick | child at **(1000, 435)**, vy 16384, `+0x84` = 515, clip `STE1`; update #1 y 435 vy 20480 …; **released at update 48** (y 517); `r` = (3, 0x7F, 0x1F, 0x1F): (1063, 404), vy 48128, released at 50 (x 1013); `r` = (1, 0, 0x10, 0x10): (936, 419), released at 49 (x 986) |
+| MB14 | spawn rhythm | one child at each tick with `0x52C564 & 3` = 0 while `+0x84` = 0; none while occupied; none when `0x4129B0` finds no slot |
+
+**Bubble** (spawner at (374, 599), `p0` = 180, plane 0, camera y 300, hero at (500, 300) airborne, `g` = 0):
+
+| # | Case | Result |
+|---|---|---|
+| BU1 | init | update `0x421CD0`, `+0x58` = 4, `+0x80` = 180, `+0x84` = 0 |
+| BU2 | spawns | at updates **1, 181, 361**; child at y **580** (= camera 300 + 280), x **366** at tick 1 (`v` = 1, offset −8), **369** at tick 181 (`g` = 1 → `v` = 182, offset −5), vy −65536, vx 0, `+0x62` = 1, `+0x60` = 2, update `0x421DF0`, draw `0x4220B0` |
+| BU3 | free drift (no hero near; spawn y 580) | vx −2048 at age 1, −4096 at 2 … **−65536 at age 32**, held to age 63; −63488 at 64 … **0 at 96**, +2048 at 97 … **+65536 at age 127**, 63488 at 128 (period 128); y = 580 − age (579 at age 1); vy −65536 throughout |
+| BU4 | capture window (bubble (500, 600)) | hero x **489…511**, hero y **605…635** capture (tested before the move); 488, 512, 604, 636 do not; grounded (state 0), state `0x20001`, hurt timer 1, death timer 5: no; hurt timer −1 or 0: yes |
+| BU5 | carry (bubble (500, 600), hero (500, 620), no input) | bubble y for ticks 2…: 599, 598, 597, 596, 595, 594, 593, 592, 592, 591, 590, 590, 589 … **apex 583 from tick 28 to 38** (vy 0 at tick 33), 584 at 40, 587 at 50, 594 at 60, 600 at 66, 607 at 73, 650 at 99; hero y = bubble y + 20; state `0x800011` |
+| BU6 | hero offset decay | hero (510, 612), vx 2.0 at the capture: bubble vx **65408** after the tick (= 1.0 − 128), offsets (9, −7) → (8, −6) → … → (0, 0) at tick 11; hero x = bubble x + off |
+| BU7 | pop, new press with the jump held at tick 10 | hero vy **−393216**, `0x59E94C` = **38912** (`0x9800`), state `0x3`, sound (0, 0x16), update becomes `0x42FD20` |
+| BU8 | pop, press with the jump **not** held / probe ≠ 0 / hurt timer > 0 | vy **−327680** (−5.0), `0x59E94C` = 0, no sound; state `0x3` |
+| BU9 | pop by the water | `0x59F1C4` ≤ y + 25: surface 610 pops at tick 2 (y 599); surface 625 does not (624 < 625) |
+
+#### §2.61.g Builder lists (LV-23, LV-24)
+
+**LV-23 — Magic box.** New module **`engine/magicbox.py`** (not `bubble.py`, which is the `BUI1` platform of §2.45), hooked like `jumppad.py`/`rope.py` (object pass before the hero in `GameState.tick`).
+1. `new_magic_boxes(level)` from `gnmy` entries named `Magic box`: x, y, flags (word), plane; fields as §2.61.b; **spawn class 1** (160 × 110 window; re-created at the placement when it leaves and re-enters).
+2. `step_magic_boxes(state)`: bob (MB2), capture (MB3), rotation (steps 3), sink and pull (MB4, MB5), the launch (MB9–MB11), the tunnel (hurt timer −1 → 0, clip line), sparkles (MB13–MB14, decor; a port may draw a few `STE` stars or none, but the hero's behaviour must not depend on them).
+3. **Hero hold:** reuse the rope's "state `0x10`" input zeroing (`Player` flag), but with the position written by the box; set the engine's hurt timer to −1 while inside and 0 at the tunnel's end (check how `step_player` treats a negative timer: Q114 b); camera bias −40 at rest (`0x2000000`, §2.11.f — the engine has no bias yet; a documented gap, Q114 c).
+4. **Launch** = the jump-pad launch with other numbers: `state.emit_sound(0x35, 0, 40)` and `(0x2F, 0, 10)`, vy −6.0, **vx = −angle × 3072 (16.16)**, hold `0xC800`, pad bit, straight jump; reuse `jumppad._launch`'s writes, not its pad fields.
+5. Tests: MB1–MB14 as synthetic (no game bytes): every row above is an integer sequence.
+6. The census row `Magic box` goes from "unmapped" to modelled; **no bonus-section stand-in is needed** (Q-L4 closed).
+
+**LV-24 — Bubble.** New module **`engine/risingbubble.py`** (not `bubble.py`, not `water.Bubble`).
+1. `new_bubble_spawners(level)` from `gnmy` entries named `Bubble`: x, `p0`, plane; **spawn class 0** (80 × 80 window; spawns at once on (re)entry).
+2. `step_bubbles(state)`: countdown (BU2), the child (BU2–BU3, x offset from the engine's `rng`, range −32…+31), capture (BU4), carry (BU5–BU6), pop (BU7–BU9; the hero's `PLOP`-puff child is decor), release outside the 160 × 110 window.
+3. **Hero:** state `0x10` (input zeroed, no motion) plus the drawn `DROW` clip while carried; the hero **does not stand** on the bubble and `0x413510` is not used. Use the water surface (`water.py`: `0x59F1C4`) and `Level.floor_probe(x, y + 25, 4)` for the pop (as §2.45.f for `BUI1`).
+4. Tests: BU1–BU9 (integers). For 3.2's four spawners the first child is at update 1 and x within ±32 of the placement.
+
+#### §2.61.h What stays open (Q114)
+
+See `05-open-questions.md` Q114: (a) the **rotation's sign and pivot** and the exact art of `BOX `/`EINS` (not decoded here); (b) whether the hero **blinks** in the box (a negative hurt timer) and which clip the selector draws while state `0x10` is held and `0x2000000` set; (c) the **−40 px camera look** of the seated hero (§2.11.f) is a documented rule the engine does not have; (d) whether each of the 24 cannons of 5.0 and the 8 of 3.2 **reaches the next** one (flight after the launch is the hero tick's, not solved) and the design intent of the flag-0 box; (e) the **window and class** of the spawner (`+0x58` bit 4 and class 0 are read, not tested in play); (f) the capture's **death-timer gap** (a dying hero is not excluded by the Magic box); (g) no recording or `DEMOS/` file was compared with a ride or a launch.
+
+**Contradictions fixed in the same change:** `roadmap/50` §5.1 ("the least understood … may couple to C13") and `roadmap/56` R5 / Q-L4 now point here; the census CSV's "unmapped name" note for `Magic box` is generated data and is left (listed in the PR).

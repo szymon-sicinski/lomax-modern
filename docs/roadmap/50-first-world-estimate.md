@@ -257,7 +257,7 @@ Reading the table.
 - **The platform family** (`Mega platform`, the three `… tree` handlers, `Bridge`, `Swing`, `Kippfelsen`, `Boot`, `Turm`, `Tumble`, `Tonnetje`, `Barrel`, `Pole`, `Flower`: 14 names, 205 placements, 12 of the 14 levels [M]) is the bulk of the work and shares one prerequisite, **C5 — the hero standing on, carried by or pushed by an object**. L1 has none (its ground is tile collision, the `Jumppad` and `Rope` only launch or hold). The original's movement row 8 ("pushing an object") is already noted as unmodelled in `entities.py`. Doing C5 once, first, is what keeps the 14 names from costing 14 L cards.
 - **`Airship` + `Pinball` + `Lock` + `Obstacle` + `EndSpikes` + `ForceScrolling` (5.1)** is one level that exercises the camera rule (`ForceScrolling`, documented in §2.11.f) with a 7.7 KB handler: treat it as one L subsystem.
 - **`Water`** has a documented death rule (§2.10.d: feet 30 px below the view while state `0x200` is set, clip `DROW`) but the placement's own behaviour (2,448-byte handler) is unread.
-- **`Magic box`** (32 placements, 24 of them in 5.0 and 8 in 3.2) is the least understood: the name suggests a container or bonus trigger, which would couple it to C13 (the bonus section).
+- **`Magic box`** (32 placements, 24 of them in 5.0 and 8 in 3.2) was the least understood name. **Read by LV-22 (§2.61, 2026-12-22): it is a cannon the hero drops into and is fired from, not a container or a bonus trigger; it does not couple to C13 (the bonus section).**
 
 ### 5.2 Cross-cutting work
 

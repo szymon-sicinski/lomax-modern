@@ -374,7 +374,7 @@ each window.
 | R2 | The four tall levels expose camera, pit and backdrop-scroll rules the engine only has for ≤ 704 px | 3.0 is 2112 px, 4.0 2928 px; roadmap 50 C4 | LV-18 compares the engine with the instructions with numbers before LV-19 builds; 0.0-2.1 goldens must stay identical |
 | R3 | The VILLAGE art bank draws wrongly (2.0 draws 1 of 32, 2.1 1 of 10, 4.0 25 of 74) and the generalised draw tables break MEDIEVAL | roadmap 50 U5: tables were built from L1 | LV-11 first in section 2 with a census regression and goldens of 0.0-1.2 byte-identical |
 | R4 | The platform family (Kippfelsen, Tumble, Turm, Boot, Tonnetje, Swing, Bridge, Barrel, Pole, Flower) is bigger than "S" | 2 KB handlers (Swing, Flower, Bridge); the hero-on-object hook (§2.39/§2.40) covers some of them only | docs cards cap at three behaviours; builders split (LV-08/09, LV-13/14) and hand back `needs_input` |
-| R5 | Magic box (32 placements, 24 in 5.0) is the least understood name; it may lead to the bonus section | roadmap 50 §5.1 | LV-22 reads it first and the lead decides the stand-in (Q-L4); bonus section 21 stays out |
+| R5 | ~~Magic box (32 placements, 24 in 5.0) is the least understood name; it may lead to the bonus section~~ **Closed by LV-22 (§2.61): it is a cannon the hero is fired from and never leads to the bonus section** | roadmap 50 §5.1 | no stand-in needed (Q-L4); bonus section 21 stays out |
 | R6 | A level has no end the original shows (5.1; 2.1 was resolved by LV-01: its `Finish` is in plane 10, §2.53.f) | Q86 (5.1 half) | LV-29 reads the Airship's end; the End-of-demo stand-in exists |
 | R7 | Hidden gaps in "modelled" roles (Water in 1.0, Thief, Henchlemming in VILLAGE) | behaviour is by name and was tested on section 0 only | one verification slice per section; census shows presence, not behaviour (U8), so hand-play reports drive fix cards |
 | R8 | Plan limit stalls the chain | one shared Claude subscription | cards park; the UPS chain (UPS-5 open now) is independent but shares the plan |
@@ -397,7 +397,7 @@ Asked once, in one numbered comment on card t_638dc4bd; work proceeds on the def
 | Q-L1 | The target is **1.0 … 5.1** (11 levels), because there is no 0.3 | yes, 11 levels |
 | Q-L2 | Order | play order (1.0 first), grouped so each section is playable; the cheaper level by count is 2.1 |
 | Q-L3 | The Airship boss fight in scope, last | in scope, last (LV-27…LV-32); stopping at 5.0 is a cut the maintainer may order after LV-26 |
-| Q-L4 | Magic box leading to the bonus section: bonus out; stand-in per LV-22 | out |
+| Q-L4 | Magic box leading to the bonus section: bonus out; stand-in per LV-22 | out; **answered by LV-22 (§2.61): it does not lead there, no stand-in** |
 | Q-L5 | Release after each section? | no release, no version bump, no tag; the maintainer decides; the verification slices end at "ready" points (after LV-10, LV-17, LV-25, LV-26, LV-33) |
 | Q-L6 | Music per level | the cue per level as the section table says; no more music work now |
 | Q-L7 | Flow without the map: after a `Finish` straight into the next section; End-of-demo dialog after 5.1 | yes |
