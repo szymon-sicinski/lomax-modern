@@ -945,3 +945,20 @@ def exit_summary(code: int, lines: Sequence[str], keep: int = 5) -> str:
         return "Game closed."
     tail = [line.rstrip() for line in lines if line.strip()][-keep:]
     return "\n".join([f"Game exited with code {code}.", *tail])
+
+
+_EXAMPLE_FILES = {"none": "none.png", "2": "x2.png", "4": "x4.png"}
+
+
+def examples_dir() -> Path:
+    """The package folder holding the sprite-scaling example screenshots (UPS-5)."""
+    return Path(__file__).resolve().parent.parent / "assets" / "upscale-examples"
+
+
+def example_image(choice: str, base: Path | None = None) -> Path | None:
+    """Example PNG for a ``sprite_scale`` value, or None if unknown or missing."""
+    name = _EXAMPLE_FILES.get(choice)
+    if name is None:
+        return None
+    path = (examples_dir() if base is None else Path(base)) / name
+    return path if path.is_file() else None

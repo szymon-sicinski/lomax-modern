@@ -20,6 +20,12 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   — validates the `changelog.d/` fragments and, at release, folds them into
   `CHANGELOG.md`. See [`changelog.d/README.md`](../changelog.d/README.md).
 
+- `make_upscale_examples.py [game_dir]` — UPS-5: renders level 0.0 idle at sprite
+  scale None / x2 / x4 and writes the three example screenshots into
+  `src/lomax_modern/assets/upscale-examples/` (the only folder it accepts). Takes
+  the game folder from the argument or `$LOMAX_GAME_DIR`; never writes in it.
+  See [`docs/usage.md`](../docs/usage.md#sprite-scaling).
+
 Planned:
 
 - `check_no_game_data.sh` — fail if a staged file looks like game data

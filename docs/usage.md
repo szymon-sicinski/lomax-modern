@@ -351,6 +351,16 @@ is separate from the top-level one used by `present`.
 
 Pick **None**, **x2** or **x4** (hint in the window: smooths sprite edges, no new colours). It passes `play --sprite-scale 2` or `4`; with **None** nothing is passed and the output is the same as before. x2 and x4 draw the art with EPX smoothing at twice or four times the size; the simulation does not change. **x4 may not reach 60 fps on slower machines.** The choice is saved as `sprite_scale` and is not passed with the authentic profile, which keeps the art untouched. The window's *what will run* summary lists it (for example `sprite scaling x2`).
 
+**Example images.** The launcher's *Examples* area shows the same scene of level 0.0 at None, x2 and x4 (shipped as `src/lomax_modern/assets/upscale-examples/none.png`, `x2.png`, `x4.png`, 640 × 480 each; the README shows all three). They are ordinary gameplay screenshots made from the maintainer's own copy. If an image is missing the launcher says "No example image available."
+
+**Regenerate (maintainers).**
+
+```sh
+LOMAX_GAME_DIR=<folder> python scripts/make_upscale_examples.py
+```
+
+It runs level 0.0 idle (no input, level entry kept) three times, at None, x2 and x4, and keeps the frame of tick 420 (0-based: the trapdoor entry holds the hero 240 ticks, then he drops and stands on the floor). From each frame it cuts the same window in source pixels (x 20, y 48, 160 × 120; the camera keeps the hero's feet at two thirds of the 240-pixel view) and enlarges it by a whole number to 640 × 480. It writes only the three PNGs into the package folder above and prints their names and sizes. It exits with 2 and writes nothing when there is no valid game folder, when `--out` is anything but that folder, or when `--out` is inside the game folder. The budget (at most those three files, each at most 400 KiB, 1 MiB in all, at most 1280 × 960) is checked by `tests/unit/test_upscale_examples_budget.py`, which reads only file names, sizes and the PNG header. No test reads the pixels or the game.
+
 #### Start at
 
 The **Start at** list shows every level of the chosen game folder, read from its
