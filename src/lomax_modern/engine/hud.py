@@ -58,6 +58,8 @@ class HudSprite:
     palette_slot: int | None = None
     #: keyframe flag ``0x08``: pre-mirrored layer, XOR-ed with the actor's mirror bit (§2.6.2).
     flip: bool = False
+    #: keyframe flag word, kept only where a layer is conditional (``BALL``, §2.52.b); else 0.
+    flags: int = 0
 
 
 Pose = tuple[HudSprite, ...]

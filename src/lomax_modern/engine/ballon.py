@@ -488,10 +488,18 @@ def scaled_layer(layer, per_mille: int):
     return out, w, h, layer.dx * per_mille // 1000, layer.dy * per_mille // 1000
 
 
-def _blit_scaled(fb, clip, pose: int, palettes, x: int, y: int, per_mille: int) -> None:
+#: a layer whose ``flags & 7`` == 1 is skipped once ``+0x70`` has bit 2 (the drop; §2.52.b)
+HELD_BOMB_MASK = 0x7
+
+
+def _blit_scaled(
+    fb, clip, pose: int, palettes, x: int, y: int, per_mille: int, dropped: bool = False
+) -> None:
     if clip is None or not clip.poses or per_mille <= 0:
         return
     for layer in clip.poses[min(max(pose, 0), len(clip.poses) - 1)]:
+        if dropped and layer.flags & HELD_BOMB_MASK == 1:  # 0x40C72A-0x40C740
+            continue
         slot = clip.palette_slot if layer.palette_slot is None else layer.palette_slot
         indices, w, h, dx, dy = scaled_layer(layer, per_mille)
         fb.blit_sprite(indices, w, h, palettes(slot), x + dx, y + dy)
@@ -512,7 +520,14 @@ def draw_ballons(
             for e in b.balloons:
                 if depth == (8 if e.depth >= 8 else e.depth):
                     _blit_scaled(
-                        fb, art.ball, 0, palettes, e.x - cam_x, e.y - cam_y, e.s // 1000
+                        fb,
+                        art.ball,
+                        0,
+                        palettes,
+                        e.x - cam_x,
+                        e.y - cam_y,
+                        e.s // 1000,
+                        e.dropped,
                     )
             if depth == BOMB_DEPTH and bucket == BEHIND:
                 for bomb in b.bombs:
