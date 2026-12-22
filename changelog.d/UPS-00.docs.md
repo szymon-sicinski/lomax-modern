@@ -1,0 +1,1 @@
+**Sprite upscaling (plan).** A new roadmap page, `docs/roadmap/55-sprite-upscaling-milestone.md`, plans the next milestone: EPX smoothing of the art, chosen in the launcher as None, x2 or x4, with the measured frame cost, the design, a five-card chain and the open questions. Docs only; nothing changes in the game.
