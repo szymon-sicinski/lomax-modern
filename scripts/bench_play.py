@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from lomax_modern.cli import _planes_present, _resolve_section_arg
+from lomax_modern.cli import _planes_present, _resolve_section_arg, parse_widescreen
 from lomax_modern.engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH
 from lomax_modern.engine.run import run_slice
 from lomax_modern.install import check_install, is_inside_tree, resolve_world
@@ -48,10 +48,11 @@ def format_table(result: dict) -> str:
     return "\n".join(lines)
 
 
-def _open_window(k: int = 1) -> Window | None:
+def _open_window(k: int = 1, view_w: int = VIEWPORT_WIDTH) -> Window | None:
     os.environ["SDL_VIDEODRIVER"] = "dummy"  # never opens a real window
     try:
-        return Window((VIEWPORT_WIDTH * k, VIEWPORT_HEIGHT * k), (1280, 960))
+        source = (view_w * k, VIEWPORT_HEIGHT * k)
+        return Window(source, (max(1280, source[0]), max(960, source[1])))
     except (SDL2MissingError, SDL2Error):
         return None
 
@@ -67,6 +68,13 @@ def main(argv: list[str] | None = None) -> int:
         choices=("none", "2", "4"),
         default="none",
         help="compose the frame at k x resolution (timings only; default none)",
+    )
+    parser.add_argument(
+        "--widescreen",
+        type=parse_widescreen,
+        default=None,
+        metavar="W",
+        help="widen the view like play --widescreen (16:9, 16:10 or a width; default 320)",
     )
     parser.add_argument("--json", metavar="FILE", help="also write the numbers here")
     args = parser.parse_args(argv)
@@ -100,10 +108,11 @@ def main(argv: list[str] | None = None) -> int:
 
     perf = PerfClock(keep=True)
     k = 1 if args.sprite_scale == "none" else int(args.sprite_scale)
-    window = _open_window(k)
+    view_w = args.widescreen if args.widescreen is not None else VIEWPORT_WIDTH
+    window = _open_window(k, view_w)
     if window is not None:
         window.perf = perf
-    size = VIEWPORT_WIDTH * k * VIEWPORT_HEIGHT * k * 2
+    size = view_w * k * VIEWPORT_HEIGHT * k * 2
     pixels = ctypes.create_string_buffer(size)
 
     def on_frame(_tick: int, frame) -> None:
@@ -130,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
             perf=perf,
             warm_up=True,
             sprite_scale=k,
+            view_w=view_w,
         )
     finally:
         if window is not None:
