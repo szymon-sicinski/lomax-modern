@@ -50,7 +50,13 @@ from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
 from .sections import ResolvedLevel
 from .seesaw import seesaw_report
-from .sequence import EXIT_RUN_TICKS, LevelCursor, begin_walk_in, build_next_state
+from .sequence import (
+    EXIT_RUN_TICKS,
+    LevelCursor,
+    begin_walk_in,
+    build_next_section_state,
+    build_next_state,
+)
 from .state import (
     POSE_PHASE,
     GameState,
@@ -689,6 +695,7 @@ def run_slice(
     start_helmet = start_helmet or debug.helmet
     start_spare = start_spare or debug.spare
     state.has_next = cursor is not None and cursor.has_next()
+    state.has_next_section = cursor is not None and cursor.has_next_section()
     transition_events: list[str] = []
     spawn_pos = (
         (float(level.spawn[0]), float(level.spawn[1]))
@@ -769,6 +776,33 @@ def run_slice(
                 music.build(level)  # a sub-level advance: no stop (§2.38.g)
             if on_frame is not None:  # the next frame is the new level's
                 captured = None
+        if cursor is not None and state.section_end and state.has_next_section:
+            # LV-02 (§2.53.d/e): the Finish lift's hand-over to sub-level 0 of the next section.
+            # The old Level is simply dropped: every per-level cache is keyed by Level identity
+            # (render ``_CACHES`` weakref), so the plane list, banks, palettes and NMY records
+            # are rebuilt from the new world file; HUD and hero art come from MAIN.WLD through
+            # the new level's load, as at start-up.
+            old = state
+            level, state, resolved = build_next_section_state(
+                old, cursor, _load_resolved, skip_entry=skip_entry
+            )
+            transition_events.extend(old.events)
+            transition_events.append(
+                f"finish at tick {old.tick_count}: section {resolved.section - 1} -> "
+                f"{resolved.section} (world {resolved.world_file})"
+            )
+            playfield, world_name = resolved.playfield, resolved.world
+            if level.spawn is not None:
+                spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
+            prepare_scaled_art(level, sprite_scale)
+            if music is not None:
+                load_section = getattr(music, "load_section", None)
+                if load_section is not None:
+                    load_section(level)
+                else:
+                    music.build(level)
+            if on_frame is not None:
+                captured = None
         if stop_on_end and (state.level_over or state.game_over):
             break
         if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:
@@ -779,6 +813,8 @@ def run_slice(
     if final_frame is None:
         final_frame = render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)
     next_level = worlds[1] if state.complete and len(worlds) > 1 else None
+    if cursor is not None and (label := cursor.next_label()) is not None:
+        next_level = label
     gnmy_roles = collections.Counter(
         role if (role := placement_role(e.name)) in ("start", "exit", "moneybag") else "other"
         for e in level.gnmy

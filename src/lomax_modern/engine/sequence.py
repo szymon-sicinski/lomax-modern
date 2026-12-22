@@ -27,6 +27,7 @@ from .entry import (
     HERO_FLOOR_PROBE_ROWS,
     PHASE_DONE,
     _start_entry,
+    fast_forward_entry,
 )
 from .sections import ResolvedLevel, resolve_level
 
@@ -40,6 +41,53 @@ TRANSITION_TICKS = 64  # [V] counter -64 .. -1
 WALK_IN_START_X = -100  # [V] 0x42AA04-0x42AA15
 WALK_IN_FLOOR_PROBE_ROWS = 100  # [V] 0x42A98D: row count of the walk-in floor probe
 WALK_IN_BANNER_TICK = 10  # [V] +0x90 := 10 (0x42AA88-0x42AA9F)
+
+#: LV-02: where the End-of-demo dialog appears by default (the last level the session carries
+#: through).  The ONE place: each section's verification card moves it later.
+MODELLED_THROUGH = (0, 2)
+#: LV-02: the highest value ``--modelled-through`` accepts (milestone end; sections beyond are
+#: other worlds).
+MODELLED_LIMIT = (5, 1)
+
+
+@dataclass(frozen=True)
+class SectionAudio:
+    """§2.53.d/h item 2: the ambience name and the jingle slot a section hand-over loads."""
+
+    ambience: str | None
+    jingle_slot: int
+
+
+#: [V] names and numbers only (§2.53.d/h item 2).  The engine has no ambience audio: this is data
+#: for the event line and tests, not an audio path.
+SECTION_HANDOVER: dict[int, SectionAudio] = {
+    0: SectionAudio("MEDIEV", 1),
+    1: SectionAudio("MEDIEV", 1),
+    2: SectionAudio("MEDIEV", 1),
+    3: SectionAudio("AMAZON", 1),
+    4: SectionAudio("MEDIEV", 1),
+    5: SectionAudio("MEDIEV", 2),
+}
+
+
+def parse_modelled_through(text: str, table: SectionTable | None = None) -> tuple[int, int]:
+    """Parse ``--modelled-through S.M`` (strictly digits, one dot); ``ValueError`` otherwise.
+
+    The value must lie in ``MODELLED_THROUGH .. MODELLED_LIMIT`` and, with a ``table``, name an
+    existing sub-level.
+    """
+    parts = text.split(".")
+    if len(parts) != 2 or not all(p.isascii() and p.isdigit() for p in parts):
+        raise ValueError(f"{text!r} is not of the form S.M (section.sub-level, e.g. 1.0)")
+    value = (int(parts[0]), int(parts[1]))
+    low, high = MODELLED_THROUGH, MODELLED_LIMIT
+    if value < low or value > high:
+        raise ValueError(f"{text} is outside {low[0]}.{low[1]} .. {high[0]}.{high[1]}")
+    if table is not None:
+        section, sublevel = value
+        if section >= len(table.entries) or sublevel >= len(table.entries[section].sublevels):
+            raise ValueError(f"{text} is not a level of the section table")
+    return value
 
 
 class LevelCursor:
@@ -55,17 +103,52 @@ class LevelCursor:
         section: int,
         sublevel: int,
         world_path: Callable[[ResolvedLevel], Path],
+        *,
+        limit: tuple[int, int] | None = None,
     ) -> None:
         self.table = table
         self.section = section
         self.sublevel = sublevel
         self.world_path = world_path
+        #: LV-02: the explicit ``--modelled-through``; ``None`` = the default cap (section hops
+        #: stop at :data:`MODELLED_THROUGH`, the Exit hop inside a section is unbounded).
+        self.limit = limit
 
     def current(self) -> ResolvedLevel:
         return resolve_level(self.table, self.section, self.sublevel)
 
     def has_next(self) -> bool:
-        return self.sublevel + 1 < len(self.table.entries[self.section].sublevels)
+        """The Exit hop inside the section (bounded by ``limit`` when one is given)."""
+        if self.sublevel + 1 >= len(self.table.entries[self.section].sublevels):
+            return False
+        return self.limit is None or (self.section, self.sublevel + 1) <= self.limit
+
+    def next_section_target(self) -> tuple[int, int] | None:
+        """``(section + 1, 0)`` when it exists and is within the cap, else ``None``."""
+        target = (self.section + 1, 0)
+        cap = self.limit if self.limit is not None else MODELLED_THROUGH
+        if target[0] < len(self.table.entries) and target <= cap:
+            return target
+        return None
+
+    def has_next_section(self) -> bool:
+        return self.next_section_target() is not None
+
+    def advance_section(self) -> ResolvedLevel:
+        """Move to sub-level 0 of the next section (``IndexError`` when there is none)."""
+        target = self.next_section_target()
+        if target is None:
+            raise IndexError(f"no section after {self.section}.{self.sublevel} within the cap")
+        nxt = resolve_level(self.table, *target)
+        self.section, self.sublevel = target
+        return nxt
+
+    def next_label(self) -> str | None:
+        """``"S.M"`` of the next level (the hop first, else the section target) or ``None``."""
+        if self.has_next():
+            return f"{self.section}.{self.sublevel + 1}"
+        target = self.next_section_target()
+        return None if target is None else f"{target[0]}.{target[1]}"
 
     def advance(self) -> ResolvedLevel:
         """Move to the next sub-level and return it (``IndexError`` when there is none)."""
@@ -216,11 +299,49 @@ def build_next_state(
         level, view_w=old.requested_view_w
     )  # fresh streams [H], see carry
     new.has_next = cursor.has_next()
+    new.has_next_section = cursor.has_next_section()
     new.debug = old.debug  # DBG-1: a session setting, not part of the carry table
     begin_walk_in(new)
     carry_across_exit(old, new)
     new.apply_debug_start()  # DBG-1: a sub-level entry is a level start
     return level, new, resolved
+
+
+def build_next_section_state(
+    old: GameState,
+    cursor: LevelCursor,
+    load: Callable[[Path, ResolvedLevel], Level],
+    *,
+    skip_entry: bool = False,
+) -> tuple[Level, GameState, ResolvedLevel]:
+    """LV-02 (§2.53.e): the hand-over after the ``Finish`` lift to sub-level 0 of the next section.
+
+    The new level is the FRESH trapdoor entry, not the walk-in.  The original's MAP round trip is
+    replaced by an atomic unload / load / build [H]; the second hero build is skipped [H].
+    ``skip_entry`` fast-forwards the entry like the very first level.  ``tick_count`` restarts.
+    """
+    from .state import new_game_state
+
+    resolved = cursor.advance_section()
+    level = load(cursor.world_path(resolved), resolved)
+    new = new_game_state(level, entry=True, view_w=old.requested_view_w)
+    new.debug = old.debug
+    new.has_next = cursor.has_next()
+    new.has_next_section = cursor.has_next_section()
+    carry_across_section(old, new)
+    if skip_entry and new.entry is not None:
+        fast_forward_entry(new)
+    new.apply_debug_start()
+    return level, new, resolved
+
+
+def carry_across_section(old: GameState, new: GameState) -> None:
+    """§2.53.h: what crosses a section hand-over = :func:`carry_across_exit` plus the bonus flag
+    cleared (the stand-in clears it at the hand-over; the bonus cursor ``0x59F178`` is not
+    modelled [H]).  The pending 100-coin life needs nothing here: the engine grants it at the
+    100th coin (coins 0, lives + 1 below 30), so no coin total is pending at a hand-over."""
+    carry_across_exit(old, new)
+    new.bonus_flag = False
 
 
 def carry_across_exit(old: GameState, new: GameState) -> None:
@@ -255,12 +376,19 @@ def swap_floor_x(state: GameState) -> int:  # pragma: no cover - tiny helper for
 __all__ = [
     "EXIT_RUN_TICKS",
     "HERO_FLOOR_PROBE_ROWS",
+    "MODELLED_LIMIT",
+    "MODELLED_THROUGH",
+    "SECTION_HANDOVER",
     "ExitRun",
     "LevelCursor",
+    "SectionAudio",
     "begin_walk_in",
+    "build_next_section_state",
     "build_next_state",
     "carry_across_exit",
+    "carry_across_section",
     "forced_run_step",
+    "parse_modelled_through",
     "start_exit_run",
     "step_exit_run",
 ]
