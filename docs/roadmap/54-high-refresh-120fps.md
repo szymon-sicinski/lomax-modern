@@ -137,6 +137,11 @@ None of this can be observed here; it follows from the loop above.
   between two pictures. It never drew *more* than once per tick on its 1996 hardware, and
   it had no interpolation (positions are 16.16 fixed point and every blit truncates to
   whole pixels: `int(player.x)` in `render.py`, `e.x >> 16` for enemies).
+- **Re-read for UPS-6b [V, objdump of `LOMAX.EXE`, `0x404C1F`–`0x404CA6`]:** the ticks owed are
+  clamped to 5; each tick polls the input (`0x416660`) again; every tick but the last calls the
+  draw handler (`0x40F040`) with the catch-up flag `0x461C8C` = 1, which the blit routines read
+  (that this skips the pixels is **[H]**, `file-formats.md` §2.6.2), and the last tick draws. `play --sprite-scale 2/4` copies the rule with a cap of
+  2 extra ticks (**[H]**, our choice) and skips the draw entirely.
 - **Prior art:** `Lomax+` (unlicensed, `docs/research/03-prior-art.md` §3.2) lists a
   "high frame rate / VSync override" and `02-resolution.md` says it "genuinely needs
   engine hooks for >60 FPS logic" **[S3]**. Facts only; no code was read or used, and its

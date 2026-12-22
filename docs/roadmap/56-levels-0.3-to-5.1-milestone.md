@@ -158,9 +158,9 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Boot | 5 (1.0) | `0x432180`, 720 | S (read by LV-05: a tilting platform that sinks for good once stood on, cork + droplets) | LV-05 → §2.55 / Q108 | LV-06 |
 | Tonnetje | 6 (1.0, 1.1, 3.1) | `0x426A10`, 1,616 | **M** (read by LV-05: ground + water state, speed cap, side push; the rider arithmetic is Q108 a) | LV-05 → §2.55 | LV-06 |
 | Blowfish | 3 (1.0, 1.1, 3.2) | `0x425FB0`, 464 | S (read by LV-05: a harmful follower, class 3, chase integrated twice) | LV-05 → §2.55 | LV-06 |
-| Swing | 14 (1.1, 1.2, 4.0) | `0x425780`, 2,096 | M | LV-07 → §2.56 / Q109 | LV-08 |
-| Spikes | 70 (1.2, 3.0, 3.1, 3.2) | `0x427060`, 64 | S | LV-07 → §2.56 | LV-08 |
-| Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M | LV-07 → §2.56 | LV-09 |
+| Swing | 14 (1.1, 1.2, 4.0) | `0x425780`, 2,096 | M (read: a pendulum platform; 11 self-swinging, 3 hero-driven in 4.0) | LV-07 → §2.56 / Q109 | LV-08 |
+| Spikes | 70 (1.2, 3.0, 3.1, 3.2) | `0x427060`, 64 | S (read: a hit box on the hurt path; **hurts a spinning hero too**, `0x200000`) | LV-07 → §2.56 | LV-08 |
+| Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M (read: the largest of the three; 3 frail placements in 1.2; LV-08 builds the shared vine helper) | LV-07 → §2.56 | LV-09 |
 | Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | **L** (a plane portal, §2.53.f: the hero changes plane; 2.1 is eight chained rooms) | LV-12 → §2.57 / Q110 | LV-13 |
 | Barrel | 44 (2.0, 3.0, 3.1, 3.2, 5.0) | `0x42DFE0`, 464 | S | LV-12 → §2.57 | LV-14 |
 | Boulders | 2 (2.0) | `0x428AB0`, 1,568 | S-M | LV-12 → §2.57 | LV-14 |
