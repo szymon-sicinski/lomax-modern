@@ -44,6 +44,7 @@ from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
+    CatchUp,
     default_script,
     parse_input_script,
     parse_input_ticks,
@@ -57,7 +58,7 @@ from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
-from .pacing import FramePacer
+from .pacing import MAX_EXTRA_TICKS, FramePacer
 from .perf import PerfClock, ProfileCapture
 from .presenter import (
     PresentationError,
@@ -1428,6 +1429,27 @@ def _mixer_volume(text: str) -> int:
     return value
 
 
+def _pacer_for(sprite_scale: int) -> FramePacer:
+    """UPS-6b: ``play``'s pacer; the old one (no extra-tick allowance) at ``--sprite-scale 1``."""
+    return FramePacer(extra_ticks=MAX_EXTRA_TICKS if sprite_scale > 1 else 0)
+
+
+def _catch_up_for(sprite_scale: int, pacer: FramePacer, keymap, poll_cell: dict, counter: list):
+    """UPS-6b: the ``run_slice`` catch-up wiring of ``play``; ``None`` at ``--sprite-scale 1``.
+
+    An extra tick repeats the HELD keys of the last poll; a one-tick press (a key in ``pressed``
+    that is no longer held) is not repeated.  ``counter[0]`` counts the extra ticks run.
+    """
+    if sprite_scale <= 1:
+        return None
+
+    def held_input() -> Input:
+        counter[0] += 1
+        return keymap.update(poll_cell["held"], ())
+
+    return CatchUp(take=lambda: pacer.take_extra_ticks(MAX_EXTRA_TICKS), held_input=held_input)
+
+
 def _cmd_play(args: argparse.Namespace) -> int:
     """Play a level live: the keyboard drives the engine's 60 Hz tick (P4).
 
@@ -1566,13 +1588,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
     # The per-tick poll result and live state reference, shared between the
     # pre-tick script and the post-tick sink without copying the window's key
     # state or the whole game state every frame.
-    poll_cell: dict = {"quit": False, "pressed": frozenset()}
+    poll_cell: dict = {"quit": False, "pressed": frozenset(), "held": frozenset()}
     state_cell: list = [None]
     end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
     end_cell: list = [None]  # the cached dialog frame (frozen backdrop)
     frame_count = 0
     started: float | None = None
-    pacer = FramePacer()
+    pacer = _pacer_for(sprite_scale)
+    extra_counter = [0]  # UPS-6b: undrawn ticks run (sprite scale 2/4 only)
+    catch_up = _catch_up_for(sprite_scale, pacer, keymap, poll_cell, extra_counter)
     last_hud: float | None = None
     hud_frames = 0  # frames already counted by the last HUD interval
     announced: set[str] = set()
@@ -1595,6 +1619,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 director.toggle_pause()
         poll_cell["quit"] = quit_
         poll_cell["pressed"] = pressed
+        poll_cell["held"] = held
         state_cell[0] = state
         inp = keymap.update(held, pressed)
         if debug is not None:
@@ -1740,6 +1765,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             debug=qa,
             cursor=cursor,
             sprite_scale=sprite_scale,
+            catch_up=catch_up,
         )
     except (_WindowQuit, KeyboardInterrupt):
         pass
@@ -1764,8 +1790,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
         elapsed = 0.0
         mean_fps = 0.0
     window_layout = window.layout
+    ticks_note = f"; {frame_count + extra_counter[0]} ticks" if sprite_scale > 1 else ""
     print(
-        f"play: {frame_count} frames in {elapsed:.2f}s (mean fps {mean_fps:.1f}); "
+        f"play: {frame_count} frames in {elapsed:.2f}s (mean fps {mean_fps:.1f}){ticks_note}; "
         f"keyboard input -> source {source_size[0]}x{source_size[1]} -> "
         f"{surface_size[0]}x{surface_size[1]} at {window_layout.scale}x"
     )

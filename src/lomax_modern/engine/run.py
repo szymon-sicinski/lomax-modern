@@ -80,6 +80,14 @@ InputScript = Callable[[int, GameState], Input]
 FrameSink = Callable[[int, Frame], None]
 
 
+@dataclass(frozen=True)
+class CatchUp:
+    """Ticks run without a draw after a slow frame (UPS-6b; ``play`` at ``--sprite-scale`` 2/4)."""
+
+    take: Callable[[], int]  # extra ticks owed now, already capped; called after each drawn frame
+    held_input: Callable[[], Input]  # the Input of one extra tick
+
+
 class SoundSink(Protocol):
     """Plays a tick's ``state.sounds`` (``lomax_modern.audio.SoundMixer``)."""
 
@@ -574,6 +582,7 @@ def run_slice(
     cursor: LevelCursor | None = None,
     walk_in: bool | None = None,
     sprite_scale: int = 1,
+    catch_up: CatchUp | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -616,6 +625,8 @@ def run_slice(
     (palettes, backdrops) are built before the first ``on_frame``.
 
     ``sprite_scale`` k (UPS-1) composes every rendered frame at k x resolution (``play`` only).
+    ``catch_up`` (UPS-6b) lets a slow frame be followed by up to ``catch_up.take()`` ticks that are
+    not drawn (input: ``held_input()``); ``max_ticks`` counts them, ``frames`` is the draws.
     ``text_box`` (FL58) is the Lorock box style of every rendered frame and of the report.
 
     ``view_w`` (FL68) is the logic view's width, 320 as in the original; the frames are that wide too.
@@ -708,8 +719,18 @@ def run_slice(
         render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
     if perf is not None:
         perf.start()
+    pending = 0  # undrawn catch-up ticks still to run
+    batch = 0  # undrawn ticks since the last draw
+    drawn = 0
     for tick in range(max_ticks) if max_ticks is not None else itertools.count():
-        state.tick(script(tick, state))
+        undrawn = pending > 0
+        if undrawn:
+            assert catch_up is not None
+            state.tick(catch_up.held_input())
+            pending -= 1
+            batch += 1
+        else:
+            state.tick(script(tick, state))
         if perf is not None:
             perf.lap("tick")
         ticks += 1
@@ -726,13 +747,19 @@ def run_slice(
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks and not state.player.hidden:  # FL35: a hidden hero draws no clip
             clip_ticks[tag] += 1
-        if on_frame is not None:
+        if on_frame is not None and not undrawn:
             if perf is not None:
                 perf.lap("other")
             captured = render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)
             if perf is not None:
                 perf.lap("draw")
+                if catch_up is not None:
+                    perf.ticks(1 + batch)
+            drawn += 1
+            batch = 0
             on_frame(ticks - 1, captured)
+            if catch_up is not None:
+                pending = catch_up.take()
         if state.advance_due and cursor is not None:
             old = state
             exit_tick = old.tick_count - EXIT_RUN_TICKS  # F; the counter is already F + 94
@@ -833,7 +860,7 @@ def run_slice(
         spawn=spawn_pos,
         spawn_name=spawn_name,
         ticks=ticks,
-        frames=ticks,
+        frames=drawn if catch_up is not None and on_frame is not None else ticks,
         complete=state.complete,
         final_position=(state.player.x, state.player.y),
         coins_report=coins_line(state),

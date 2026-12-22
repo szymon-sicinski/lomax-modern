@@ -1521,7 +1521,7 @@ handler 42 → `0x424500`.
   `0x4100B2`–`0x4100C9`). An entity counts when its flags `+0x58` have bit
   `0x20`, it is on the hero's plane, and the hero's clip is not `SPIN` or
   `TUMB` (unless the entity has `0x200000`) (`0x40FF07`–`0x40FF3C`), and its
-  box overlaps the hero's (entity box mirrored when its flag `0x8` is set,
+  box overlaps the hero's — **closed on all four edges** (§2.56.c), entity box mirrored when its flag `0x8` is set,
   `0x40FF42`–`0x41004F`). The loop is skipped while a death is in progress,
   while `0x59E938` ≠ 0 or `0x52C568` ≠ 0 (`0x40FE8F`–`0x40FEC9`). If the
   entity has flag `0x10000` and the hero is airborne, falling, and its feet
@@ -2655,7 +2655,7 @@ every `spawned`, non-`static_fallback` enemy is tested against the hero (§2.13.
   `OUCH` (rate 34), input cleared for the 180 ticks, no life lost.
 - Knockback is ±2.5 away from the enemy. No random number is drawn (R9).
 
-`[H]` items (Q59): the open-interval edge convention; the `STA1` fallback box for clips without a
+`[H]` items (Q59): ~~the open-interval edge convention~~ (**read by LV-07: the original's contact test is closed, §2.56.c, §2.56.i**; `contact.boxes_overlap` still tests open intervals); the `STA1` fallback box for clips without a
 read row; knockback persistence (applied while airborne, cleared on landing and at the end of the
 hurt window); every placement is rebuilt after a lost life, as in the original (§2.31, FL49); the stomp's `PLO2` effect (7 ticks) and sound 2 are
 not drawn/played; the `SPIN`/`TUMB` clips, in which the original makes no contact, do not exist yet
@@ -10398,3 +10398,207 @@ K7. **Not in LV-04:** the Direct3D camera, any look of `Turm`/`Tumble` beyond K5
 #### §2.54.j What stays open (Q107)
 
 (a) **The Direct3D camera and the quad's blend** (`0x404FF0` onward, the D3D set-up): projection, viewport, whether the texture is filtered, the vertex order and winding, the alpha; without it `Turm`/`Tumble` cannot be drawn as the original did. (b) The **rotation sign and pivot** of the `Kippfelsen` draw (shares Q93 b; a recording of 1.0's first rock settles both). (c) The **child's first update** (the spawn tick or the next: ±1 tick of the droplet cadence), whether `SPL3` wraps or holds its last pose, and `0x59F1C4` in a level without a `Water` placement (all seven ROT2 placements are in 1.0, which has one). (d) The **depth buckets** of §2.54.f are derived with `W = 0` and an unrotated first quad; the real ordering of the front tower against the hero is [H]. (e) The hero's own tick on a **tilted** surface and on a falling rock (the ground follow is [V by reading]; the slope term `0x410C97`, Q92 d, applies to a rider with a slope kind that is 0 on a platform). (f) What `Tumble` looks like once its rotation words pass ±4096 (a full turn); the real column is released with words below ±2600, so this is not reached by the 1.0/1.1 placements. (g) The census' "1.0 #39 triggers only at the end of the scroll" assumes the camera clamp of §2.11.f. (h) No recording of 1.0 / 1.1 was available: nothing here was seen in the running game.
+
+### 2.56 `Swing`, `Flower` and `Spikes`: a swinging log on a V of vines, a bending stalk with a head to stand on, and a spike strip that hurts (2026-12-22, LV-07)
+
+Written for the levels 1.0–5.1 milestone ([`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md), card LV-07) by a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository; line reader over `0x424F30`–`0x425FB0` (`Flower` `0x424F30`: init, update `0x4250B0`, surface callback `0x425080`, draw `0x4253C0`; `Swing` `0x425780`: init, update `0x4259B0`, callback `0x425980`, draw `0x425BB0`, its two rope drawers `0x425D40` and `0x425EC0`), `0x427060`–`0x4270A0` (`Spikes`), `0x40FE80`–`0x4100FF` (the hero's contact loop, §2.10.d), `0x4126A0`–`0x4127FD` (spawn), `0x416140`/`0x4163A0`/`0x416560`–`0x4165A0`/`0x416920` (clip setter, keyframe fetch, random numbers, depth) and `0x42D0D0`–`0x42D2B0` (`Generator`)), the repository's own loader over `MEDIEVAL.WLD` and `VILLAGE.WLD` (names and integers only) and **the original instructions executed by an x86 emulator** (Unicorn; the EXE mapped from the user's install; the only glue is a synthetic placement, the clip boxes and keyframe words measured from the `NMY` record, and a hero whose globals the script writes — the shared claim `0x4134D0`/`0x413510`, the random numbers `0x416570` and the handlers ran as they are). The emulator is not the game: nothing below was observed in a running `LOMAX.EXE` or in `play`. Grades as in §2.39: **[V]** an instruction carries it, **[M]** measured (loader integers; or the emulated original), **[derived]** arithmetic on graded numbers, **[H]** a guess. **New here: a pure-Python port of each update law and of the two draw routines was checked tick by tick against the emulated code** (74,600 update ticks in 177 scenarios, 0 differences; the draw lists of 5 `Flower` and 10 `Swing` states, 0 differences), so the pseudo-code below is the code and not a reading of it.
+
+**Reproduce** (scratch scripts outside the repository, kept in `artifacts/levels-0.3-5.1/lv07/`, not committed; they read the EXE and the `.WLD` only at run time and write none of their bytes):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/lv07/lomax.asm
+python3 -I names.py "$LOMAX_GAME_DIR/LOMAX.EXE"   # name index -> 0x4647B8[index]: Flow 45 -> 0x424F30, Swin 46 -> 0x425780, Spik 51 -> 0x427060
+python3 -I r.py 425780 425fb0                       # address-range reader over lomax.asm (also 424f30 425780, 427060 4270a0, 40fe80 410100)
+python3 -I m1.py ; m2.py ; ka2.py                   # NMY records (clips, boxes, art) and every real placement of 1.1, 1.2, 2.1, 3.x, 4.0 (repository loader)
+python3 -I emu7.py (module) + run7.py + s1..s7.py   # the real init/update/draw under Unicorn: free runs, hero landings, kicks, tipping flowers
+python3 -I ports.py + verify7.py                    # the Python ports vs the emulated code: 74,600 ticks, 0 mismatches
+python3 -I p1.py p5.py p6.py                        # the random generator and the two draw routines as ports vs the emulated draw lists
+python3 -I ka.py ; ka3.py                           # the known answers of §2.56.h
+```
+
+#### §2.56.a Verdict
+
+1. **`Spikes` is a hit box and nothing else** (64 bytes): init sets the entity flags `+0x58 |= 0x200020` and the record's first (only) clip `OUCH` (a tag, not the hero's hurt clip); update only advances that one-keyframe clip. **It touches no hero state**: the hurt comes from the hero's contact loop (§2.10.d), which treats bit `0x20` as "hurts on contact" and bit `0x200000` as "also while the hero is `SPIN` or `TUMB`". So a spike strip hurts a walking, jumping, **spinning and tumbling** hero alike, cannot be stomped (no `0x10000`), and the hurt is the normal one: helmet lost (180 ticks of immunity, hop, knock-back 2.5 px/tick away from the spike's x) or, without a helmet, a death (§2.56.c).
+2. **`Swing` is a pendulum platform** (§2.56.d): a log hanging from a pivot `p0` px above its placement point on a V of two vines. It swings **by itself** when `p1` ≠ 0 (the three 1.1 and six 1.2 placements: amplitude ±1262 / ±1056 units = ±27.7° / ±23.2°, period 142 / 106 ticks, never damped, the hero cannot change it) and **only when the hero lands on it** when `p1` = 0 (three of the five 4.0 placements; none in 1.1/1.2: the landing kicks it, the swing then dies out). The hero stands on it through the shared claim `0x4134D0`; the surface tilts with the rope, `trunc(relx · ((θ+7)>>4) / −150)` px. No hurt, no sound, no head bump, no side push.
+3. **`Flower` is a stalk that bends under the hero** (§2.56.e): a head the hero stands on, at the top of a stalk `p0` px long that leans by `p1` · 16 units at rest (7°–21° in the real placements). It sits still (±3 units) until the hero **lands**, which kicks it with a velocity of 60–100 units/tick that depends on the hero's own speed; it then sways with a constant-magnitude restoring force and is **back at rest 226 ticks after the landing** (whether the hero stays or leaves), and asks for sound `0x51` (`POTBNCE1` at rate 180/256) while it passes the middle fast. **A placement with flag bit 0 (three in 1.2, all the small head) is frail**: a hero who stands on it bends it at a constant 16 units/tick until it tips beyond ±1920 units (±42°) — **100 ticks after the landing, or 141 when the hero ran left** — and from then on it can no longer be stood on (§2.56.e.4).
+4. **Which is the largest: `Flower`, by a short head.** `Swing` and `Flower` share one code shape (angle → sine table → pivot + length → claim → hero effect; the same rope/leaf draw, the same random generator, the same surface callback with a different sign), and each is about 2.1 KB; `Flower` has the most distinct behaviours (a second mode, the tip-over, the sound, the lean-dependent kick, a mirrored second draw branch), `Swing` the most arithmetic in its draw (three rope layouts, the V). `Spikes` is the smallest by far. **The plan's split stands** (LV-08 = `Swing` + `Spikes`, LV-09 = `Flower`); the one thing the lead should add is that **LV-08 must also build the shared vine helper** (the random generator, the ring/leaf lists, the callback, §2.56.f) so that LV-09 only adds the second sign and the second mode.
+5. **Two corrections** (§2.56.i): the contact loop's box test is **closed** (`≤`/`≥`), not open — this settles Q59's edge-convention half and shows `engine/contact.py`'s strict `boxes_overlap` is one pixel short; and the engine's **global** SPIN/TUMB exemption of `step_contact` is the wrong place for it — it is per entity (`0x200000`), and `Spikes` is the entity that opts out of the exemption.
+6. **Builder lists** (§2.56.j): LV-08 (`Swing`, `Spikes`) and LV-09 (`Flower`), with known-answer values (§2.56.h). Unread things are **Q109**.
+
+#### §2.56.b Identity, records, art and the real placements
+
+Name-table indices (§2.39.b callers): `Flow` 45 → `0x424F30`, `Swin` 46 → `0x425780`, `Spik` 51 → `0x427060`. Records of `MEDIEVAL.WLD` / `VILLAGE.WLD` `NMY` [M] (`W_A` flags word; `K = (W_A >> 4) & 0xF` placement parameters; `W_A & 0xF` flag bits, §2.5; the record keeps `K` at `+0x18`, §2.54.b). Clip boxes are (left, top, right, bottom) relative to the entity origin; art is the keyframe's sprite size at its offset:
+
+| Name | Records (MEDIEVAL / VILLAGE) | `W_A`, `K` | Clips [M] |
+|---|---|---|---|
+| `Swing` | 53, 54 / 41, 42 | `0x50`, **5** | `TREE` (rate 64, 1 keyframe; the clip the entity keeps): rec 53/41 box **(−48, −6, 40, 7)** / (−47, −6, 38, 7), 96 × 24 at (−48, −10); rec 54/42 box **(−28, −5, 27, 4)** / (−26, −5, 22, 4), 58 × 17 at (−27, −8); slot 1, flags `0x180`. `RING` (1 keyframe): 12 × 10 at (−4, −5), slot 7, flags `0x780`. `BLAD` (2 keyframes): 32 × 17 at (−15, −5) and 24 × 12 at (−11, −3), slot 7, flags `0x780` |
+| `Flower` | 51, 52 / 38, 39 | `0x21`, **2**, one flag bit | `STAY` (1 keyframe; the clip the entity keeps): rec 51/38 box **(−42, −3, 40, 11)**, 92 × 44 at (−44, −16); rec 52/39 box **(−22, −1, 22, 6)**, 48 × 22 at (−21, −8); slot 6, flags `0x680`. `RING` and `BLAD` exactly as `Swing`'s |
+| `Spikes` | 37, 38, 39 (floor) and 56, 57, 58 (ceiling) / 27, 28, 29 and 43, 44, 45 | `0x00`, **0** | `OUCH` (rate 64, 1 keyframe; the only clip). Floor: rec 37 box **(−23, −20, 24, −1)**, art 52 × 41 at (−23, −40); rec 38 box **(−16, −20, 14, −1)**, 40 × 33 at (−23, −32); rec 39 box **(−12, −20, 11, −1)**, 32 × 33 at (−12, −32); flags `0x680` (slot 6). Ceiling (flags `0x690`: **vertical mirror** `0x10`, §2.6.2): rec 56 box **(−23, −14, 23, 3)**, 52 × 41 at (−24, −18); rec 57 box **(−9, −14, 10, 2)**, 32 × 33 at (−11, −18); rec 58 box **(−10, −14, 11, 2)**, 40 × 33 at (−21, −18) |
+
+The hurt box is narrower than the art (rec 37: art 52 wide, box 48; rec 38: 40 against 31). No record of the three has a mirror bit in its placements: every real `Spikes`/`Flower`/`Swing` placement has `flags & 0x8` = 0 [M], so the entity is never mirrored.
+
+**Parameters** (placement `+0x1A`…`+0x22`, signed words; `K` of them are present):
+
+| Object | Param | Meaning [V; values M] |
+|---|---|---|
+| `Swing` | `p0` (`+0x1A`) | **vine length** in px = pivot height above the placement point; the platform hangs at the placement point at rest (real: 100, 64, 48, 120) |
+| `Swing` | `p1` (`+0x1C`) | **swing speed**: `v₀ = trunc(p1 / p2) · p2`, also the speed limit `vmax`. **`p1` = 0: the swing hangs still until a hero lands** (real: 70, 80, 0) |
+| `Swing` | `p2` (`+0x1E`) | **acceleration step** `a` (units/tick²), also the grid every speed is rounded to; **never 0** (the init divides by it) (real: 2, 3) |
+| `Swing` | `p3` (`+0x20`) | **hanger**: `> 0` the log tilts with the rope and hangs on a **V** of two vines drawn at `idx ± p3` (`p3` in 1/1024 turn); `0` one vine, no tilt, flat surface; `< 0` **two parallel vines** `|p3|` px either side, no tilt (real: 48, 40, always `> 0`; the other two branches are read, [V] code only) |
+| `Swing` | `p4` (`+0x22`) | **pre-roll**: when the record has `K ≥ 5` and `p4 ≠ 0` the init runs the integration step `p4` times at once, so the swing starts `p4` ticks into its cycle (real: 0 and one 30, at 1.1 #27) |
+| `Flower` | `p0` (`+0x1A`) | **stalk length** in px; the pivot is `p0` px **below** the placement point, the head sits at the placement point when upright (real: 64–144) |
+| `Flower` | `p1` (`+0x1C`) | **rest lean**, `base = p1 · 16` units (16 384 per turn, 1 sine-table step = 16): `+` leans right, `−` left (real: ±20…60, i.e. 7°…21°) |
+| `Flower` | flags bit 0 (`+0x10 & 1`) | **frail** (§2.56.e.4): step 5 instead of 3, the stalk bends under a standing hero and tips over (real: the three small-head placements of 1.2) |
+| all | flags bits 8–9 | spawn field (`0x464540`, §2.13.f); the init raises the **despawn class** `+0x62` by one when it is ≤ 1 (`Swing`/`Flower`, `0x4258A8`–`0x4258B4`, `0x425048`–`0x42505D`); **`Spikes` leaves it at the field** |
+| all | flags bits 10–12 | depth index `+0x60` = 0 in every real placement (§2.11.a); other flag bits (`0x100`, `0x2000`, `0x8000`, …) have no handler read (§2.13.f, §2.53.i) |
+
+**The real placements** [M, `load_level`, playfield plane 4 for 1.1 and 5 for 1.2; `#` = position in the placement list; the surface is `y + box.top`]:
+
+| Level | # | Object (record) | (x, y) | flags | Params | Spawn / despawn windows |
+|---|---|---|---|---|---|---|
+| 1.1 | 22 | `Swing` (53) | (3146, 352) | `0x100` | 100, 70, 2, 48, 0 | (160,110) / **(340,140)** |
+| 1.1 | 26 | `Swing` (53) | (3505, 330) | `0xA100` | 100, 70, 2, 48, 0 | `0x2000`: spawned by a `Generator` chain only (§2.12.b); extra word → 27 |
+| 1.1 | 27 | `Swing` (53) | (3667, 349) | `0x2100` | 100, 70, 2, 48, **30** | chain child of #26 (the two `Generator`s at (3931, 341), (3246, 294) target #26) |
+| 1.2 | 75, 76, 77, 79, 80 | `Swing` (54) | (2528, 629), (2399, 612), (2271, 575), (2524, 489), (2400, 435) | `0x0` | 64, 80, 3, 40, 0 | (80,80) / (160,110) |
+| 1.2 | 78 | `Swing` (54) | (2400, 532) | `0x0` | **48**, 80, 3, 40, 0 | as above |
+| 1.2 | 5, 6, 55, 56, 63, 68, 70, 81, 83, 88, 89, 90, 92 | `Flower` (51) | (1162, 609) (96, 30); (1074, 607) (88, −40); (527, 600) (120, −40); (357, 647) (64, 30); (926, 654) (64, 40); (1294, 600) (96, 40); (1912, 597) (96, 50); (2112, 258) (120, 40); (1916, 263) (80, −40); (2575, 119) (64, −40); (2680, 144) (96, 40); (2812, 179) (96, 40); (3048, 282) (80, 30) | `0x0` | `(p0, p1)` as listed | (80,80) / (160,110) |
+| 1.2 | 71, 82, 91 | `Flower` (52), **frail** | (1796, 627) (64, 20); (1996, 265) (80, 20); (2906, 216) (96, 20) | `0x1` | `(p0, p1)` as listed | (80,80) / (160,110) |
+| 1.2 | 60, 61, 64, 65, 66, 67, 69, 94, 95, 97, 98, 99, 100, 101, 102 | `Spikes` | rec 38: (596, 704), (1214, 736), (1437, 736), (2679, 251), (2787, 273), (2920, 340); rec 39: (623, 704), (1241, 736), (1512, 736), (2750, 256), (2814, 287), (2995, 352); rec 37: (1475, 735), (2713, 256), (2958, 352) | `0x0` | — | (80,80) / **(80,80)** |
+
+(Other levels, counts only: `Spikes` 3.0 ×8 (recs 37, 38, 39, 56 ×1, 57 ×2, 58 ×2), 3.1 ×43 (37 ×10, 38 ×7, 39 ×8, 56 ×2, 57 ×8, 58 ×8), 3.2 ×4 (38 ×2, 39 ×2); `Flower` 2.1 ×2, 4.0 ×10; `Swing` 4.0 ×5 — three of them hero-driven, `p1` = 0, at flags `0x100`; the two self-swinging ones at flags `0x0`. All have flags `0x0`/`0x100`/`0x1` apart from the 1.1 pair. The census of 1.1 and 1.2 is the plan's: 1.1 Swing 3; 1.2 Flower 16 (13 + 3 frail), Spikes 15, Swing 6.) The `VILLAGE` records are the same art (sprite numbers 60–62, 47) and boxes.
+
+#### §2.56.c `Spikes`: a hit box on the hero's hurt path
+
+- **Handler** [V by the whole body `0x427060`–`0x42709D`]: `+0x58 |= 0x200020`; set the clip whose tag is the record's **first clip** (`mov ebx,[record]; mov eax,[ebx+4]`, `0x427079`–`0x427080`: `OUCH`); update `0x427090` = the clip advance `0x4161B0` (one keyframe: nothing moves). No draw routine of its own (the default draw of the clip, §2.11), no sound, no read of the placement, the hero, a timer or a global, no write but `+0x18`, `+0x58` and the clip.
+- **The contact** [V, §2.10.d `0x40FED7`–`0x41009A`, re-read]: every tick, in the hero's own tick (after every entity update, §2.39.c), the loop visits each entity whose `+0x58` has `0x20`, on the hero's plane. **Skipped while** a death is in progress (`0x59C708` ≠ 0), the hurt timer `0x59E938` ≠ 0 (any sign: the 180 ticks of §2.27, positive then negative after touchdown), or `0x52C568` ≠ 0. An entity with `0x200000` is **not** exempted by the hero's clip `SPIN`/`TUMB` (`0x40FF20`: `test edx,0x200000; jne 0x40FF42` jumps over the two clip compares), so **spinning or tumbling does not protect against `Spikes`** (it protects against every other `0x20` entity, §2.13.g). The box test (`0x41000C`–`0x41004F`, unmirrored entity) is **closed on all four edges**: no contact only if `ent.left > hero.right`, `ent.right < hero.left`, `hero.bottom < ent.top` or `ent.bottom < hero.top` — i.e. contact when the intervals touch. The entity box is the clip box of §2.56.b at the entity's integer `(x, y)`; the hero's is the current clip's box at his integer feet (§2.13.e, §2.14.c).
+- **No stomp**: the stomp branch (`0x40FFB6`) needs `0x10000`, which `Spikes` lacks, so a hero landing on the strip from above is **hurt**, not bounced.
+- **The hurt** `0x412E30(entity x)` [V, §2.10.d, unchanged]: ignored while dying, while `0x59E938` ≠ 0, with `0x59F174` set or state `0x20000`. With the helmet worn (`0x52C570` or `0x59E944`): the helmet is lost, sound `0x22` (`OUCH`), `0x59E938` := 180, hero vy := −5.0, knocked **2.5 px/tick away from the spike's x** (`entity x` vs the hero's), unless the hero is in water. Without: sound `0x20` (`OHNO`), death timer 300, `0x59E938` := 1000, vy := −4.0, the 214-tick death-to-respawn sequence (§2.10.d). Both paths were read once for every `0x20` source; `Spikes` adds nothing.
+- **Where the strips are.** Floor strips (recs 37–39) sit on the floor line (box bottom −1: one px above the placement y); ceiling strips (56–58, drawn mirrored vertically) hang from a ceiling (box −14…+3 around the placement y). 70 placements: 1.2 ×15, 3.0 ×8, 3.1 ×43, 3.2 ×4 (§2.56.b).
+- **Known answers** [derived from the closed box and the §2.13.e hero box `STA1` = (−9, −41, 9, −1), M]: rec 37 at (X, Y), hero feet at (hx, hy): contact iff `X−23 ≤ hx+9 ∧ X+24 ≥ hx−9 ∧ Y−20 ≤ hy−1 ∧ Y−1 ≥ hy−41`, i.e. `hx ∈ [X−32, X+33]` and `hy ∈ [Y−19, Y+40]`. So (X, Y) = (1475, 735): feet (1443, 735) hurt, (1442, 735) not; (1508, 735) hurt, (1509, 735) not; feet (1475, 716) hurt, (1475, 715) not (the open test of the engine would miss the first three edge cases). With a `SPIN` clip at the same feet: **hurt** (unlike a `Henchlemming`).
+
+#### §2.56.d `Swing`: the pendulum platform
+
+**Entity fields** [V] (`+0x3C`/`+0x40` integer position, `+0x44`…`+0x50` the 16.16 position and velocity of §2.39.b): `+0x80` vine length `ln` (`p0`); `+0x84` speed `v`; `+0x88` step `a` (signed; the sign flips); `+0x8C` angle `θ` in **1/16384 turn** (16 per sine-table step); `+0x90` speed limit `vmax`; `+0x94` "the hero is on it / has been kicked" flag; `+0x98` `p3`; `+0x9C`/`+0xA0` the pivot (`x`, `y − p0`); `+0xA4`… the keyframe records of `RING` and the two `BLAD` keyframes (pointer, flags word, dx, dy) that the init fetched with `0x4163A0` (`+0xA4`: `RING` pointer, `+0xA8` its flags; `+0xAC`/`+0xB0`/`+0xB4`/`+0xB8` `BLAD` keyframe 0; `+0xBC`/`+0xC0`/`+0xC4`/`+0xC8` keyframe 1). Init order: update `+0x18` := `0x4259B0`, draw `+0x1C` := `0x425BB0`, clips `RING`, `BLAD` (`+0x6A += 0x100` between the two fetches), then `TREE` last — **the entity's clip, and so its claim box, is `TREE`** [V].
+
+**Init** [V `0x425780`–`0x425975`]: `ln := p0`; `a := p2`; `v := trunc(p1 / p2) · p2` (`idiv`; **`p2` = 0 faults**); `vmax := v`; `θ := 0`; `on := 0`; `p3 := p3`; pivot := (x, y − p0); `+0x62 := +0x62 + 1` if it is ≤ 1; then, if the record's `K ≥ 5` and `p4 ≠ 0`, `p4` integration steps (below) without a claim.
+
+**Update, once per tick before the hero** [V `0x4259B0`–`0x425BA6`; port verified]:
+
+```
+integrate():
+    if vmax < |v|:
+        if v > 0 and θ >= 0 and a > 0:  a := -a ; if vmax < v:   v += a      # 0x4259D1-0x4259F5
+        elif v < 0 and θ <= 0 and a < 0: a := -a ; if vmax < |v|: v += a      # 0x4259F9-0x425A2B
+    v += a ; θ += v                                                           # 0x425A33-0x425A55
+tick():
+    integrate()
+    idx := ((θ + 7) & 0x3FF0) >> 4                      # 0..1023, rounds half down
+    x := pivx + trunc(S[idx]  · ln / 16384)             # S = the sine table 0x4639C0 (§2.39.h)
+    y := pivy + trunc(S[(idx+256) & 1023] · ln / 16384) # the cosine view 0x464400 = 0x463BC0
+    claimed := 0x4134D0(self, cb, x, y)                 # moves the entity to (x, y), then the claim of §2.39.d
+    if not claimed:  on := 0 ; return
+    if on != 0 or vmax != 0:  return                    # a self-swinging swing never reacts to the hero
+    e := trunc(hero_vx / 2048)  +  (30 if x >= hero_x else -30)   # hero_vx = 0x59F24C (16.16); x = the NEW platform x,
+                                                        # hero_x = 0x59F23C as it is at the claim (a hero who lands now is not yet carried)
+    if |e| < 40:  e := 40 if e >= 0 else -40
+    if θ > 80 or θ < -80:  e := trunc(e / 2)
+    if -128 < θ < 128:  v := clamp(v + e, -80, 80)      # no kick when the swing is already wide
+    v := trunc(v / |a|) · |a| ; on := 1
+cb(self, relx):  return trunc(relx · ((θ + 7) >> 4) / -150) if p3 > 0 else 0     # 0x425980: added to the box top, §2.39.d step 6
+```
+
+- **The three motions.** *Self-swinging* (`p1` ≠ 0): the speed ramps by `a` per tick, `a` flips when the speed has gone **past** the limit on the side the angle is on, so `θ` follows a constant-force oscillation that never decays (the hero changes nothing: the real 1.1 `#22` with a hero on it from tick 5 matches the free run tick for tick, 0 differences in 196 claimed ticks [M]). *Idle* (`p1` = 0, no hero): `θ` flickers between 0 and 2 and `v` between ±`a`; the position never changes (`idx` = 0). *Hero-driven*: a landing with the swing within ±128 units of the bottom kicks `v` by ≥ 40 toward **the side the hero is not on** (hero left of the platform's x → `v` > 0 → the platform swings right), by more with a running start (`hero_vx ≥ 2.0` px/tick saturates at 80), halved when the swing is already past ±80; the swing then **damps** by itself (the restoring force is constant while the speed limit is 0): a standing kick (`v` = 40) is dead after ≈ 250 ticks (peak ±380 units = 8°), a running kick (`v` = 80) after ≈ 860 ticks (peak ±1484 = 32.6°). The hero staying on or leaving changes nothing after the landing tick; a **new landing** (the claim failed for at least one tick) kicks again.
+- **Standing** [V, §2.39.d]: the claim box is `TREE`'s, axis-aligned and **not rotated**: stand window `x − 48 < hero_x < x + 40` (rec 53; `x − 28 … x + 27` rec 54), surface `y − 6 + cb` (rec 53; `y − 5 + cb` rec 54), top surface only, one way; the hero's x is **carried by the platform's dx each tick** (§2.39.d step 7), his y follows through the ordinary ground follow (≤ 18 px a tick). `cb` tilts the surface by up to ±21 px at the log's ends (`idx` 79, `relx` = ±40 at the extreme of 1.1's swing): `cb(relx = ±40)` at `θ` = 1022 is ∓17 [M: surfaces 322 / 355 at the centre 338, K4]. **No hurt, no helmet effect, no knock-back, no kill, no sound, no head bump, no side push** (a scan of `0x425780`–`0x425FAF` finds no write to a hero variable; its only calls are `0x416140`, `0x4163A0`, `0x4134D0`, `0x40C270`, `0x40AA70`, `0x425EC0`/`0x40B620`, `0x416560`/`0x416570`, `0x416920`) [V].
+- **Spawn/despawn** [V, §2.13.f]: spawn field = flags bits 8–9, despawn class = field + 1 (≤ 1) — see §2.56.b; a despawn re-runs the init (angle 0, pre-roll again, on 0).
+
+#### §2.56.e `Flower`: the stalk that bends
+
+**Fields** [V]: `+0x80` stalk length `ln`; `+0x84` **sway** `s`; `+0x88` rest lean `base = p1 · 16`; `+0x8C` angle `θ = base + s`; `+0x90` sway speed `u`; `+0x94` step `a` (±3; ±5 when frail); `+0x98` `on` (the hero stood on it last tick); `+0x9C`/`+0xA0` pivot (`x`, `y + p0`); `+0xA4` the frail flag (`flags & 1`); `+0xAC`… the keyframe records of `RING` and `BLAD` (as §2.56.d, shifted by 8). Init order: update `+0x18` := `0x4250B0`, draw `+0x1C` := `0x4253C0`, clips `RING`, `BLAD`, `STAY` last (**the claim box is `STAY`'s**). Init [V `0x424F30`–`0x425071`]: `s := 0`, `u := 0`, `a := 3` (5 when frail), `on := 0`, `base := p1 << 4`, pivot := (x, y + p0), class `+0x62` := +1 if ≤ 1. It does **not** set `θ`: the first update does.
+
+**Update** [V `0x4250B0`–`0x4253A9`; port verified]:
+
+```
+tick():
+    if frail and on:   s += u                                   # bending: constant speed, no restoring force
+    else:
+        if |u| > 0:                                              # same flip rule as the Swing, on s and u, limit 0
+            if u > 0 and s >= 0 and a > 0:  a := -a ; u += a
+            elif u < 0 and s <= 0 and a < 0: a := -a ; u += a
+        u += a ; s += u
+        if |s| < 160 and |u| > 30:  sound(0x51, lock 15)         # 0x425194: 0x40D570(self, 0x51, 0xF), positional
+    θ := base + s ; idx := ((θ + 7) & 0x3FF0) >> 4
+    x := pivx + trunc(S[idx] · ln / 16384)
+    y := pivy - trunc(S[(idx+256) & 1023] · ln / 16384)           # up from the pivot
+    if frail and (θ > 1920 or θ < -1920):                         # 0x42520E-0x42521C
+        on := 0 ; set the position to (x, y) directly ; return    # tipped: no claim, drawn where it is
+    claimed := 0x4134D0(self, cb, x, y)
+    if not claimed:  on := 0 ; return
+    if on == 0:                                                   # a fresh landing kicks
+        if frail:   u := 16 if hero_vx > 65536 else -16 if hero_vx < -65536 else (16 if θ > 0 else -16)
+        elif |θ| < 1024:
+            u := trunc(hero_vx / 2560) + u + (20 if θ > 0 else -20)
+            if |u| < 60:  u := -60 if u < 0 else 60 ; elif u > 100: u := 100 ; elif u < -100: u := -100
+            u := trunc(u / |a|) · |a|
+    on := 1
+cb(self, relx):  return trunc(((θ + 7) >> 4) · relx / 150)       # 0x425080: the surface is LOWER on the side the stalk leans to
+```
+
+1. **Idle**: from the first update the sway flickers between `s` = 0 and `s` = ±`a` (e.g. θ = 480 ↔ 483), well below one sine-table step: **the head does not visibly move** until a hero lands [M, derived].
+2. **Landing kick (normal)**: `u := hero_vx/2560 + u + (±20)` with the sign of `θ` (the stalk's lean, not the hero's side), then ±60 minimum, ±100 maximum, rounded toward 0 to a multiple of 3. So a hero landing without running on a stalk that leans right (`θ` > 0) kicks it to **+60** (right), on one leaning left to **−60**; running right at 2.0 px/tick gives +72, at 5.0 +99; a hero running **against** the lean (−2.0 on a right lean) still gets −60 (the sum is −28 → the minimum, sign of the sum). Not kicked when `|θ| ≥ 1024`.
+3. **Sway** [M]: after a +60 kick (1.2 #5): `s` = 57, 108, 156, 201, 243 … reaches **+516** (θ = 996) around tick 23, comes back through the middle at tick ≈ 60 (θ = −33), the periods shrink 72 → 58 → 42 ticks and the amplitude falls (max |s| per 50 ticks: 516, 513, 363, 234, 63, 3): **at rest from tick 231** (|s| ≤ 3 for good; the landing was tick 5), identical whether the hero stays or leaves at tick 40. A new landing kicks again. Sound requests: ticks 6–8 after a landing at tick 5, then a burst of 3–7 ticks at every pass through the middle; the engine of §2.21 (lock counter 15) makes the audible rate about one per 15–40 ticks. The sound's own parameters: id `0x51` is the alias of `0x3F POTBNCE1` at **volume 100, rate 180/256** (§2.21.a table), positional on the flower.
+4. **Frail** (flags bit 0; step 5): a landing sets `u := ±16` (hero running faster than 1.0 px/tick right/left, else toward the lean's side) and while the hero stays, `s += u` every tick, the restoring force is off: **16 units (one sine step, 0.35°) per tick**. It tips when `|θ|` passes 1920 and is **never claimed again while beyond** (the hero falls); from then on it hovers at ≈ ±1920–1950 units — **it can be claimed again on the odd tick whose `θ` is back at exactly ±1920** [M; whether a hero can use that is Q109]. Known answers (1.2 #71, `(64, 20)` at (1796, 627), landing at tick 5, hero stays, `hero_vx` = 0 or +2.0): tipped at **tick 105** (`θ` = 1925, platform frozen at **(1838, 644)**); landing with `hero_vx` = −2.0: `u = −16`, tipped at **tick 146** (`θ` = −1931, (1753, 644)). #82 (1996, 265) and #91 (2906, 216) tip at the same ticks (105 / 146) at (2049, 286) / (2970, 241) and, running left, (1942, 287) / (2842, 242). A hero who steps off before the tip lets it spring back by the normal law (step 5, `u` = ±16 at that moment): leaving after tick 25, the sway peaks at 348 units (θ = 661 on the first tick without the hero), and it is at rest (jitter ≤ 7 units) from about tick 200.
+5. **Hero effects**: stand / carry / jump-off exactly §2.39; **no hurt, no knock-back, no kill, no head bump, no side push**; the only sound is item 3. The platform's own velocity is read by nothing but the slope term (§2.39.e).
+
+#### §2.56.f The draw, shared by both [V code; M by the emulated draw lists; the blit internals are Q109]
+
+Both handlers draw, in this order: the **head** (the entity's own clip), then for each rope/stalk a list of **leaves** (`BLAD`) and of **rings** (`RING`). The random numbers are the shared linear generator `0x416560(seed)` / `0x416570()`: `state := (seed + 0x3039) as s16`; `next(): q := trunc(32517 · state / 178); state := sign(q) · (|q| & 0xFF); return state` (a 16-bit state; a seed below 20 423 starts it positive and a positive state stays positive, which every real seed — `pivy xor pivx` < 8192 — satisfies). The seed is **`pivy xor pivx`** (16-bit), so **the leaf layout of a placement is fixed** and only the angle moves it (e.g. seed 3254 → 85, 167, 43, 175, 224, 216, 34, 67 [M]).
+
+- **Head** — `Swing`: `0x40C270(self, 1000, rot, 0)` with `rot = idx` when `p3 > 0` else 0; `Flower`: `rot = −idx`, with the depth index `+0x60` temporarily 0. `rot` is in 1/1024 turn (the blit's `and ax, 0x3FF` at `0x40C2D1`, §2.16.b; the sign and the pivot of the blit are Q93 b / Q109): the `Swing`'s surface tilt `−relx·idx/150` (right end up for `idx > 0`) and the `Flower`'s `+relx·idx/150` (right end down) are consistent with a **counter-clockwise** positive `rot` [derived].
+- **A rope** (`0x425D40`; `Swing` calls it for each vine, `Flower` has the same two loops inline): `leaves`: `r := 10 + (next() & 31)`; while `r < ln − 10`: `variant := next() odd`; leaf at the point `r` px along the rope, angle `idx`; `r += 20 + (next() & 31)`. `rings`: for `i` = 0, 8, 16, … `< ln`: a ring at the point `i` px along the rope. The **leaves of a rope are drawn before its rings**; the rng state runs on from the first rope to the second. The leaf sprite is `BLAD` keyframe 1 (24 × 12) when `variant` is odd, keyframe 0 (32 × 17) when even (the record pointer passed is `BLAD0 + 16 · (rand % 2)` with the signed remainder; a negative odd value would point before the record and never happens with these seeds). **Ring**: a 12 × 10 `RING` sprite whose top-left is `point − (6, 5)` — half the frame's width and height, `0x425D70`–`0x425D95`, so the keyframe's own (−4, −5) is not used — passed to `0x40AA70` with the constant 20000 as its last argument (meaning unread, Q109 a); its depth word is the leaves'.
+- **`Swing`'s ropes** by `p3` (`0x425BC0`–`0x425D31`): `p3 > 0`: two vines from the **pivot**, at angles `idx + p3` and `idx − p3` (the second drawn after the first), point = `pivot + (S[a]·r/16384, S[a+256]·r/16384)`; `p3 = 0`: one vine at `idx`; `p3 < 0`: two vines at `idx` with the pivot x moved to `pivx − p3` then `pivx + p3` (parallel). Layers: depth word = `0x416920(self)` (plane + 3 for depth index 0 [M]) for the head and every leaf and ring, head first.
+- **`Flower`'s stalk** (`0x4253C0`): the stalk **bends**: the direction at distance `r` is `k = trunc(m · r / ln)` with `m = idx` (leaning right, `idx ≤ 512`) or `m = 1024 − idx` (left), point = `pivot + (S[k]·r/16384, −S[k+256]·r/16384)` for the right lean and `pivot + (−S[k]·r/16384, −S[k+256]·r/16384)` for the left; the leaf angle is `−k` (right) or `+k` (left); leaves first, then rings (the same two loops); the stalk's depth word is **one less than the head's** (`0x416920 − 1`: 2 against 3 for depth index 0 [M]; bucket order inside the depth lists is §2.11.a); the head is the call at `0x425490`, before the seed, so **the head is queued first**.
+- **Known answers** (real 1.1 #22, `Swing` at (3146, 352), θ = 0, pivot (3146, 252), `p3` = 48; the leaf and ring **points**, tops-left are `point − (6, 5)` for rings): vine 1 (`idx + 48`): leaves (3154, 281) odd, (3163, 311) odd, (3169, 330) even; rings at (3146, 252), (3148, 259), (3150, 267), (3152, 274), (3155, 282), …, (3173, 343) (13); vine 2 (`idx − 48`, angle 976): leaves (3143, 264) odd, (3131, 304) odd, (3124, 324) even; rings (3146, 252), (3144, 259), …, (3119, 343) (13). Real 1.2 #5 `Flower` at (1162, 609), θ = 483 (tick 1), pivot (1162, 705), seed 1611: leaves (1162, 690, −5) even, (1167, 649, −17) even, (1173, 629, −24) odd; 12 rings from (1162, 705) up to (1176, 619). Real 1.2 #75 `Swing` at (2528, 629), θ = 0, pivot (2528, 565), `p3` = 40: vine 1 leaves (2531, 580), (2540, 613) both even, vine 2 leaves (2526, 574), (2521, 594), (2516, 613).
+
+#### §2.56.g Wake windows, sounds, snapshots, tick order
+
+- **Tick order** [V, §2.39.c]: the entity pass runs `Swing`/`Flower` before the hero's tick, so the claim, the carry and the kick use the hero's globals **of the previous tick** (`0x59F24C` is last tick's `vx`); they stand still while the game is paused or the hero has state `0x80`/`0x4000000` (§2.39.c).
+- **Windows** (§2.13.f, flags bits 8–9 → `0x464540` = (80,80), (160,110), (340,140), (340,140)): `Swing` field 0 → spawn (80,80), despawn class 1 → (160,110); field 1 → spawn (160,110), despawn class 2 → (340,140). `Flower` field 0 only → (80,80) / (160,110). `Spikes` field 0, class 0 → (80,80) / (80,80). The windows are about the placement `(x, y)`; the pivot of a `Swing` is `p0` px above, so a tall vine can be on screen before its platform is spawned [derived]. Flag `0x2000` placements (1.1 #26, #27) spawn only from their `Generator` (§2.12.b).
+- **Sounds**: `Flower` `0x51` only (§2.56.e.3); `Swing` and `Spikes` none; the hero's `0x22`/`0x20` on a spike hurt are the hurt routine's.
+- **State to snapshot** (§2.38.f rebuild: all of it is rebuilt by the level rebuild, the placement is respawned): `Swing`: `v, a, θ, vmax, on` and the position; `Flower`: `s, u, a, θ, on` and the position (and whether it is tipped: `θ`).
+
+#### §2.56.h Known-answer values (all [M] on the emulated original; the 1.1/1.2 placements are real, the others are labelled)
+
+| # | Fixture | Value |
+|---|---|---|
+| K1 | `Swing`, 1.1 #22 (3146, 352), `(100, 70, 2, 48, 0)`, no hero | init: `v` 70, `a` 2, `θ` 0, pivot (3146, 252). Tick (θ, v, a, x, y): 1 (72, 72, 2, 3148, 351); 2 (140, 68, −2, 3151, 351); 3 (206, 66, −2, 3153, 351); 4 (270, 64, −2, 3156, 351); 10 (612, 52, −2, 3169, 349); 20 (1022, 32, −2, 3184, 344); 31 (1242, 10, −2, 3192, 340); 71 (2, −70, −2, 3146, 352); 100 (−1218, −14, 2, 3101, 341); **142 (0, 70, 2, 3146, 352)**. θ ∈ [−1260, 1262], x ∈ [3100, 3192], y ∈ [340, 352]; **period 142**. Surfaces at tick 20: 338 centre |
+| K2 | `Swing`, 1.2 #75 (2528, 629), `(64, 80, 3, 40, 0)` | init `v` 78 (= trunc(80/3)·3), `a` 3, pivot (2528, 565). Ticks: 1 (81, 81, 3, 2529, 628); 2 (156, 75, −3, 2531, 628); 3 (228, 72, −3, 2533, 628); 10 (648, 51, −3, 2543, 627); 20 (993, 21, −3, 2551, 624); 30 (1038, −9, −3, 2552, 623); 53 (3, −78, −3, 2528, 629); **106 (0, 78, 3, 2528, 629)**; θ ∈ [−1053, 1056], dx ±25, dy 0…−6. 1.2 #78 (length 48): dx ±18, dy 0…−4, same θ and period |
+| K3 | pre-roll, 1.1 #27 (3667, 349), `(100, 70, 2, 48, 30)` | init **after the pre-roll**: `v` 12, `a` −2, `θ` 1232, pivot (3667, 249); tick 1: (θ 1242, v 10, x 3713, y 337) = tick 31 of #22's cycle |
+| K4 | hero standing on #22 from tick 5, `relx` −40 / 0 / +40 | surfaces tick 5: 350 / 345 / 340; tick 20 (θ 1022): 355 / 338 / 322; tick 30 (θ 1232): 356 / 336 / 316; hero x moves with the log (3116 → 3142 → 3149 for −40) |
+| K5 | hero-driven `Swing` `(100, 0, 2, 48, 0)` (synthetic origin; 4.0 has the real ones), landing at tick 5, hero vx = 0, relx −20 / 0 / +20 | `v` after the landing tick **+42 / +42 / −38** (θ 2); tick 8: v 34 θ 110 dx +4 dy −1 / v −32 θ −100 dx −3; hero_vx +0.5 → v 48; **+2.0 → 80**; −2.0 → −38; relx +30 with vx +4.0 → 80. Re-landing at |θ| ≥ 128 (tick 100, θ −200): v unchanged (+2 from the step) |
+| K6 | `Flower` 1.2 #5 (1162, 609), `(96, 30)`, hero lands at tick 5 (relx 0, vx 0) | init: `s` 0, `base` 480, `a` 3, pivot (1162, 705). Idle ticks: (θ, s, u, x, y) 1 (483, 3, 3, 1179, 611), 2 (480, 0, −3), 3 (483, 3, 3), 4 (480, 0, −3). Landing tick 5: θ 483, **u 60**, claimed, surface **608**. 6 (537, 57, 54, 1181, 612) sound; 7 (588, 108, 51) sound; 8 (636, 156, 48) sound; 9 (681, 201, 45); 10 (723, 243, 42, 1188, 613); 20 (978, 498, 12, 1197, 616); 40 (588, 108, −48) sound; 60 (−33, −513, −3, 1161, 610). Surfaces tick 5 at relx −25 / 0 / +25: **603 / 608 / 613**; tick 20 (θ 978): 603 / 613 / 623 |
+| K7 | landing kick, `Flower` `(96, 30)` (θ > 0), `u` after the landing tick | hero_vx 0, +1.0, +1.5: **+60**; +2.0: **+72**; +5.0: **+99**; −1.0, −1.5, −2.0: **−60**. `(96, −40)` (θ < 0): vx 0 → **−60**; +2.0 → **+60**; −2.0 → **−66** |
+| K8 | frail `Flower`, 1.2 #71 (1796, 627), `(64, 20)`, flags 1, hero lands at 5 and stays | init: `base` 320, `a` 5, pivot (1796, 691). Tick 5: θ 325, **u 16**, claimed; 6 (341, s 21, x 1804, y 628); 7 (357); 50 (1045, x 1820, y 633); 100 (1845, 1837, 643); 104 (1909, 1838, 644) claimed; **105 (1925): tipped, unclaimed, (1838, 644)**. vx −2.0: u −16, tipped at **146** (θ −1931, (1753, 644)). #82 and #91: the same ticks, frozen at (2049, 286) / (2970, 241), and (1942, 287) / (2842, 242) running left |
+| K9 | draws | §2.56.f |
+| K10 | `Spikes` | §2.56.c: contact at feet (1443, 735) not (1442, 735) for rec 37 at (1475, 735) |
+
+#### §2.56.i Corrections and contradictions fixed in this change
+
+- **Q59, the overlap edge convention** (`05-open-questions.md`; §2.13.g's `[H]` list): the hero's contact loop is **closed** (`≤`/`≥`), [V] `0x41000C`–`0x41004F` / `0x40FF61`–`0x40FFB0`; `engine/contact.py` `boxes_overlap` ("open interval, the original's edge convention is unread [H]") is therefore one pixel short at each edge. This card does not change `src/`; the LV-08 builder fixes it (and `hits.py`'s comment) together with `Spikes`, with the test of §2.56.c.
+- **The SPIN/TUMB exemption is per entity** (§2.10.d already says `0x200000`; the engine's `step_contact` returns early on `spin_seen_by_targets`/`tumb_seen_by_targets` for **every** source). `Spikes` carries `0x200000`, so the exemption must move into the per-source test.
+- The plan's size row for `Spikes` ("S, probably only a hit box on the hurt path") is **confirmed**; for `Swing` and `Flower` ("M") confirmed, `Flower` the larger.
+
+#### §2.56.j Builder lists
+
+**LV-08 — `Swing` and `Spikes`** (engine module to extend: `engine/platforms.py` — `Platform`, `claim`, `move_to`, `register_family`, `Family`, as `engine/megaplatform.py` does; `engine/rotate.py` for the tilting head; `engine/contact.py` for the hurt; the sine table through `exe_tables.SINE_TABLE_VA`):
+
+1. **`engine/vines.py` (shared with LV-09)**: the generator of §2.56.f (`seed`, `next`; tests: seed 3254 → 85, 167, 43, 175, 224, 216, 34, 67; seed 1611 first value 33 → leaf at r 11), `rope_points(pivot, idx, ln, a_of_r)` → leaves and rings, the cosine view of the sine table (`S[(i + 256) & 1023]`).
+2. **`engine/swing.py`**: state and `integrate`/`tick` of §2.56.d with the claim `0x4134D0` through `platforms.claim`/`move_to`, the callback, the kick (hero x as at the claim, hero vx of the previous tick), the pre-roll, the wake windows by field/class, snapshot of `v, a, θ, vmax, on`; the head through `rotate.blit_rotated` with `rot = idx` (`p3 > 0`), the two vines of §2.56.f; box from the `TREE` clip of the world's record at load time (never a constant from this document).
+3. **`engine/spikes.py`** + `contact.py`: a list of hurting boxes with a per-source `ignores_spin_exemption` (`Spikes` = true), the closed box test, no stomp, `contact.hurt_hero(state, feet, source_x, …)`; role `Spikes` in `anim_nmy.PLACEMENT_ROLES`; ceiling records drawn with the vertical mirror (`flags & 0x10`); recs 37–39 / 56–58 boxes from the `OUCH` clip box.
+4. **Tests on synthetic placements** with the values of K1–K5 and §2.56.c (the 1.1 and 1.2 numbers may be used as parameters of a synthetic fixture, never read from game data); asymmetric fixtures (θ > 0 vs < 0, relx < 0 vs > 0, hero_vx ±); real-game (opt-in): 120 ticks per real placement of 1.1/1.2, `Swing` positions equal K1/K2, the census of 1.1 and 1.2 (`Swing` 3 + 6, `Spikes` 15) becomes `missing` 0 for these names.
+5. **Frame time** of 1.1 and 1.2 (`scripts/bench_play.py`): each `Swing` draws ≈ 33 sprites a tick; goldens of 0.0–0.2 and 1.0 byte-identical.
+
+**LV-09 — `Flower`** (the same `platforms.py` / `vines.py`): state and `tick` of §2.56.e (normal, kick, sway, frail mode, tip-over, callback with the opposite sign), the sound request `0x51` (alias `0x3F` at 100/180; lock 15), wake windows, the draw of §2.56.f with both lean branches (`idx ≤ 512` and `> 512`), the head `rot = −idx` and the stalk one plane step behind; tests with K6–K8 (both leans, frail, sound ticks 6–8 after a landing at tick 5), asymmetric fixtures (lean ±, vx ±, relx ±), real-game 120 ticks per placement of 1.2, census `Flower` 16 → `missing` 0 (**1.2 fully modelled**); 2.1 and 4.0's twelve flowers use records 38/39 with the same numbers.
+
+#### §2.56.k What stays open (Q109)
+
+See `05-open-questions.md` Q109: (a) the blit internals (`0x40B620`, `0x40AA70`/`0x40AAA0`): the leaf sprite's anchor and the keyframe's own dx/dy, the rotation pivot and sign of `0x40C270`'s `rot`, how the zoom branch of `0x425EC0` (plane `+0x3C` ≠ 0) behaves; (b) the **flag `0x100`/`0x2000`/`0x8000` bits** of the `Swing` placements and whether anything outside the `Generator` chain reads `+0x4` of #26; (c) a frail flower hovering at ±1920: whether a hero can stand on it again, and what the original shows; (d) none of this was observed in a running game or in a demo recording (`DEMOS/` not scanned for a `Swing`/`Flower` ride); the kick's sign (toward the side the hero is *not* on) and the tilt look are code-read and emulated only; (e) the hero's ground follow on the tilting surface (18 px, §2.39.e) was not emulated for a hero who walks across the log; (f) a despawn while the hero rides; (g) `p2` = 0 (a fault in the original) and `p3` ≠ real values are code-read only; (h) the VILLAGE `Spikes` records 27–29, 43–45 exist but no placement of 2.1/4.0 uses them.

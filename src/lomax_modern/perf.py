@@ -53,10 +53,15 @@ def format_line(frames: Sequence[Phases], elapsed: float) -> str:
 
     costs = [1000.0 * frame_cost(f) for f in frames]
     fps = len(frames) / elapsed if elapsed > 0 else 0.0
+    ticks_part = ""
+    if any("ticks" in f for f in frames):
+        total = sum(f.get("ticks", 0.0) for f in frames)
+        tps = total / elapsed if elapsed > 0 else 0.0
+        ticks_part = f" ticks {total:g} tps {tps:.1f}"
     parts = " ".join(f"{name} {ms(name):.2f}" for name in PRESENT_PHASES)
     present = sum(ms(name) for name in PRESENT_PHASES)
     return (
-        f"perf: fps {fps:.1f} frames {len(frames)} | ms/frame "
+        f"perf: fps {fps:.1f} frames {len(frames)}{ticks_part} | ms/frame "
         f"tick {ms('tick'):.2f} draw {ms('draw'):.2f} "
         f"present {present:.2f} ({parts} scale sdl) "
         f"audio {ms('audio'):.2f} other {ms('other'):.2f} "
@@ -131,6 +136,10 @@ class PerfClock:
         now = self.clock()
         self._current[phase] = self._current.get(phase, 0.0) + now - self._last
         self._last = now
+
+    def ticks(self, n: int) -> None:
+        """Book ``n`` simulation ticks (the drawn one plus undrawn extras) to this frame."""
+        self._current["ticks"] = n
 
     def end_frame(self) -> None:
         frame, self._current = self._current, {}
