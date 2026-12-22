@@ -28,6 +28,8 @@ __all__ = [
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
     "MODELLED_SECTIONS",
+    "SPRITE_SCALES",
+    "SPRITE_SCALE_FLAG_AVAILABLE",
     "START_FLAGS",
     "START_FLAG_AVAILABLE",
     "VIA_CHOSEN",
@@ -76,6 +78,8 @@ EXPECTED_SFX = 67
 WIDESCREEN_FLAG_AVAILABLE = True
 FULLSCREEN_FLAG_AVAILABLE = True
 FILTER_FLAG_AVAILABLE = True
+# UPS-4: `play --sprite-scale none|2|4` exists (UPS-1..3); passed only when not "none".
+SPRITE_SCALE_FLAG_AVAILABLE = True
 # FL98: the starting level. `play` has had --section/--sublevel since S0-02; they are passed
 # in both profiles (starting elsewhere is not a modernisation).
 START_FLAG_AVAILABLE = True
@@ -129,6 +133,8 @@ TEXTBOX_LABELS = {
 }
 WIDESCREEN_MODES = ("off", "16:9", "16:10")
 FILTERS = ("nearest", "sharp")
+#: Sprite scaling choices, stored as text so the file reads ``"2"``; ``none`` is the default.
+SPRITE_SCALES = ("none", "2", "4")
 #: Window source width per widescreen mode (height is always 240).
 _SOURCE_WIDTH = {"off": 320, "16:9": 426, "16:10": 384}
 
@@ -177,6 +183,7 @@ class LauncherSettings:
     widescreen: str = "off"
     fullscreen: bool = False
     filter: str = "nearest"
+    sprite_scale: str = "none"
     debug_lives: bool = False
     debug_helmet: bool = False
     debug_spare: bool = False
@@ -205,6 +212,7 @@ class LauncherSettings:
             ("textbox", TEXTBOX_STYLES),
             ("widescreen", WIDESCREEN_MODES),
             ("filter", FILTERS),
+            ("sprite_scale", SPRITE_SCALES),
         ):
             value = getattr(self, name)
             if value not in choices:
@@ -236,6 +244,7 @@ class LauncherSettings:
             "widescreen",
             "fullscreen",
             "filter",
+            "sprite_scale",
             *(key for key, _label, _flag in DEBUG_OPTIONS),
         ):
             if data[name] == self.__dataclass_fields__[name].default:
@@ -766,6 +775,11 @@ def _output_summary(settings: LauncherSettings) -> str:
     parts = [text]
     if settings.modern and settings.filter == "sharp":
         parts.append("filter sharp")
+    if settings.modern and settings.sprite_scale != "none":
+        text = f"sprite scaling x{settings.sprite_scale}"
+        if settings.sprite_scale == "4":
+            text += " (may not reach 60 fps on slower machines)"
+        parts.append(text)
     if settings.fullscreen:
         parts.append("fullscreen")
     return ", ".join(parts)
@@ -897,6 +911,10 @@ def play_argv(
             argv += ["--widescreen", settings.widescreen]
         if FILTER_FLAG_AVAILABLE and settings.filter == "sharp":
             argv += ["--filter", "sharp"]
+        # `play --authentic` (untouched art) refuses --sprite-scale, so only the modern
+        # profile passes it.
+        if SPRITE_SCALE_FLAG_AVAILABLE and settings.sprite_scale != "none":
+            argv += ["--sprite-scale", settings.sprite_scale]
     if FULLSCREEN_FLAG_AVAILABLE and settings.fullscreen:
         argv.append("--fullscreen")
     # `play --authentic` means the original box; the look is passed only in the

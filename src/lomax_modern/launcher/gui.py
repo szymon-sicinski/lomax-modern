@@ -80,6 +80,7 @@ class Launcher:
         self.widescreen = tk.StringVar(value=s.widescreen)
         self.fullscreen = tk.BooleanVar(value=s.fullscreen)
         self.filter = tk.StringVar(value=s.filter)
+        self.sprite_scale = tk.StringVar(value=s.sprite_scale)
         self.debug_vars = {
             key: tk.BooleanVar(value=getattr(s, key))
             for key, _label, _flag in core.DEBUG_OPTIONS
@@ -191,6 +192,25 @@ class Launcher:
         ).pack(side="left", padx=4)
         ttk.Label(box, text="Modern profile only").pack(side="left")
 
+        # UPS-4: three radio buttons; disabled with a visible reason in the authentic profile.
+        _, box = labelled("Sprite scaling")
+        self.sprite_radios = []
+        for value, text in (("none", "None"), ("2", "x2"), ("4", "x4")):
+            radio = ttk.Radiobutton(
+                box, text=text, value=value, variable=self.sprite_scale
+            )
+            radio.pack(side="left", padx=4)
+            self.sprite_radios.append(radio)
+        self.sprite_reason = ttk.Label(box, text="")
+        self.sprite_reason.pack(side="left", padx=4)
+        full(
+            ttk.Label(
+                frame,
+                text="Smooths sprite edges, no new colours; "
+                "x4 may not reach 60 fps on slower machines.",
+            )
+        )
+
         # DBG-1: developer options, set apart in their own frame; off by default.
         debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
         full(debug_frame)
@@ -234,6 +254,7 @@ class Launcher:
             self.widescreen,
             self.fullscreen,
             self.filter,
+            self.sprite_scale,
             *self.debug_vars.values(),
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
@@ -260,6 +281,7 @@ class Launcher:
             widescreen=self.widescreen.get(),
             fullscreen=self.fullscreen.get(),
             filter=self.filter.get(),
+            sprite_scale=self.sprite_scale.get(),
             **{key: var.get() for key, var in self.debug_vars.items()},
         )
 
@@ -315,6 +337,12 @@ class Launcher:
         self.volume_text.configure(text=str(self.settings.music_volume))
         self.four_check.state(["!disabled" if self.settings.sound else "disabled"])
         self.volume_scale.state(["!disabled" if self.settings.music else "disabled"])
+        # Authentic means untouched art: the sprite scaling control is off, with the reason shown.
+        for radio in self.sprite_radios:
+            radio.state(["!disabled" if self.settings.modern else "disabled"])
+        self.sprite_reason.configure(
+            text="" if self.settings.modern else "off: the authentic profile keeps the art untouched"
+        )
         for check in self.debug_checks:  # the authentic profile drops all four
             check.state(["!disabled" if self.settings.modern else "disabled"])
 
