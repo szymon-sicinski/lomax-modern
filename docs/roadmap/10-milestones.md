@@ -264,6 +264,11 @@ abandoned).
 - **Effort.** 10–20 agent-days. **Confidence:** low (a spike with a kill
   criterion: "more than viewport + tile + sprite + fade" means stop and publish).
 
+> **Update 2026-12-22.** The per-asset 2×/4× render that the M9 spike asked about is now
+> planned as the *sprite upscaling* milestone, with EPX art generated on the player's
+> machine (no art pack shipped): see
+> [55-sprite-upscaling-milestone.md](55-sprite-upscaling-milestone.md).
+
 ## M10 — Password tool
 
 - **Goal.** A correct password word codec (LMX-7) from the documented layout, so
