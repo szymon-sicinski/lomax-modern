@@ -134,26 +134,24 @@ villain standing on the right; a small blue shape in the bottom-left corner.
 **[M] `MAP.WLD` read with the repository's own loader (names and integers only).** One playfield plane,
 **960 × 240 px**, 37 placements: `Little Hero` ×21 (`p1` = 1 … 21, x = 88 … 661, y = 154 … 181; NMY
 record 8, a two-frame `HERO` clip), `Mapforeground` ×9 (clips `PARA`, `ZOOM`, `ATEM`/`RAUG`), `Message` ×2
-(`p1` 2 and 3, at (20, 220) and (300, 220): the hat-and-sparkles object of §2.18.b), `Music` ×1,
+(`p1` 2 and 3, at (20, 220) and (300, 220); both remove themselves on the map, §2.66.f), `Music` ×1,
 `MapTrapdoor` ×1 (53, 53), `Zoom Colors` ×1, `Map Control` ×1 (143, 34), `Start` ×1 (211, 22). Ten `ANIM`
-chunks, none named; 17 NMY records. **What they do is unread** (no handler read for `Little Hero`,
-`Map Control`, `Mapforeground`, `MapTrapdoor`; §2.53.i (a) says the map round trip was read for the
-carried variables only).
+chunks, none named; 17 NMY records. What they do was read by MAP-R1: `file-formats.md` §2.66.
 
-**Readings that are [H] until MAP-R1 / MAP-R2 report:**
+**Answered by MAP-R1 (§2.66, 2026-12-23; these were [H] when the plan was written):**
 
-- The **21 `Little Hero` placements are the 21 journey positions** (story sections 0 … 20; node `k + 1` =
-  section `k`). Supported by: 21 placements with consecutive `p1`, the section table has 21 story sections
-  (0 … 20) before `BONUS`/`MAP`/`TITLE`. Not read.
-- The **picture is wider than the 320- or 426-px view** (960 px, [derived]) so the screen scrolls or
-  shows only part of the journey; the maintainer's screenshots show one view. How the original scrolls is
-  unread (`Map Control`?).
-- The **crate top left is `MapTrapdoor`** (the entry-trapdoor art of §2.20, drawn on the map) — a guess
-  from the record name and the placement (53, 53).
-- The **small blue shape bottom left is the `Message` hat** at (20, 220) of §2.18.b. A twin sits at
-  (300, 220) and is not in the screenshot. What the map does with them is unread.
-- The **password panel and its eight pad symbols are not among the 17 NMY records** of `MAP.WLD`: they are
-  drawn by the text routine `0x4243C0` or come from another bank (MAP-R2).
+- The **21 `Little Hero` placements are the 21 journey positions**: node `p1` = story section + 1, one
+  miniature at a time, no unlock or visited state (§2.66.b, §2.66.e) [V, M].
+- The **original shows a 320-px view of the 960-px picture**. `Map Control` starts it at the far right end,
+  zoomed in, and pans and zooms out to the miniature (§2.66.c) [V, M]. A wider view is a port decision
+  (Q120 d).
+- The **crate top left is `MapTrapdoor`**, the entry trapdoor of §2.20; it drops the full-size hero on to
+  the tree beside it (§2.66.d) [V, M].
+- The **small blue shape bottom left is not a `Message`** (this plan first took it for the hat of §2.18.b):
+  both `Message` placements delete themselves in the build (§2.66.f) [V, M]. What the shape is stays [H]
+  (Q120 b).
+- The **password panel and its eight pad symbols are drawn by `0x4243C0`**; the frame is a separate call
+  from the symbols (§2.66.g) [V, M]. How the empty frame looks is MAP-R2's question (Q120 i).
 
 ## 4. Scope and non-scope
 
