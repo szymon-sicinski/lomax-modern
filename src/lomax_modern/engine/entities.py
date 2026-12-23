@@ -11,6 +11,7 @@ numbers, and each carries its measured virtual address next to the value.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 #: Simulation rate: the original runs a 60 Hz logic tick (``WINMM.timeSetEvent``,
 #: ``docs/roadmap/15-strategy-report.md`` §6).
@@ -508,6 +509,17 @@ class Player:
     bui1_fin: bool = False
     bui1_spawn_tick: bool = False
     bui1_started: bool = False
+    #: LV-21 (§2.60): selection 0's hook: state bit ``0x8000`` (running), ``0x10000`` (the up hook
+    #: A; left stale by A's end like the original), the hero's ``HEL*`` clip tag ("" = none), its
+    #: position word and last "finished", ``0x46AB74`` (the one-hook flag) and the hook entity
+    #: (:class:`lomax_modern.engine.hook.Hook` or ``None``).
+    hook_active: bool = False
+    hook_a: bool = False
+    hook_tag: str = ""
+    hook_pos: int = 0
+    hook_fin: bool = False
+    hook_flag: bool = False
+    hook: Any = None
 
     @property
     def on_rope(self) -> bool:
@@ -534,6 +546,11 @@ class Player:
         self.throw_clip = ""
         self.throw_phase = 0
         self.throw_released = False
+
+    def cancel_hook(self) -> None:
+        """A rebuild / respawn sets the state word to 0 and frees the hook (§2.60.i)."""
+        self.hook_active = self.hook_a = self.hook_fin = self.hook_flag = False
+        self.hook_tag, self.hook_pos, self.hook = "", 0, None
 
     def cancel_bui1(self) -> None:
         """A rebuild / respawn sets the state word to 0 (§2.45.d): the bit and the clip go."""
