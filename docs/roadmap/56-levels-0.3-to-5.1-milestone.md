@@ -174,9 +174,9 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
 | Lock | 1 (5.1) | `0x41A3D0`, 128 | S | LV-27 → §2.62 / Q115 | LV-30 |
 | ForceScrolling | 1 (5.1) | `0x41C270`, 448 (§2.11.f) | S | LV-27 → §2.62 | LV-30 |
-| Pinball | 1 (5.1) | `0x41E190`, 1,440 (5.1's placement is never spawned; the Airship builds its balls with the update `0x41E320`/draw `0x41E480`, §2.62.d) | S-M | LV-27 → §2.62 | LV-30 |
+| Pinball | 1 (5.1) | `0x41E190`, 1,440 (5.1's placement is never spawned and **5.1's Airship builds no ball either** — its step table never selects the ball form, §2.63.d (LV-28); only HAUNTED/WEST do) | S-M | LV-27 → §2.62 | LV-30 |
 | EndSpikes, Obstacle | 1 + 1 (5.1) | none; inert placements (flag `0x2000`), created by the Airship by name (§2.62.e, LV-27) | S (read) | LV-27 → §2.62 | LV-30 |
-| **Airship** | 1 (5.1) | `0x41A450`, **7,712** | **L** | LV-28, LV-29 → §2.63 / Q116, §2.64 / Q117 | LV-31, LV-32 |
+| **Airship** | 1 (5.1) | `0x41A450`, **7,712** (**read in full by LV-28**: two forms in 5.1, `BOSS` and `BIG`, alternating; §2.63) | **L** | LV-28, LV-29 → §2.63 / Q116, §2.64 / Q117 | LV-31, LV-32 |
 | Level sequencing across sections, world switch, 2.1 end | — | §2.10.a-b, §2.38 | M | LV-01 → §2.53 / Q106 | LV-02 |
 | VILLAGE loaders (existing roles with the second bank) | 2.0, 2.1, 4.0 | — | M | — (measured) | LV-11 |
 
@@ -371,7 +371,7 @@ each window.
 
 | # | Risk | Why | Mitigation |
 |---|---|---|---|
-| **R1** | **The Airship (5.1) is bigger than two docs and two builder cards** | the biggest unread handler (≤ 7,712 bytes, four times a typical one; roadmap 50 U3 priced 3-4 + 3-5 cards); 5.1 has no `Exit`/`Finish`, so its end is unread; the "boss" reading of `EOL2` is [H] | LV-28/LV-29 list what stays [H]; LV-31/LV-32 hand back `needs_input` with the part left and the lead adds a card; Q-L3 lets the maintainer stop at 5.0 and decide on the fight later; **largest single uncertainty: +3 to +8 cards, +1 window** |
+| **R1** | **The Airship (5.1) is bigger than two docs and two builder cards** | the biggest unread handler (≤ 7,712 bytes, four times a typical one; roadmap 50 U3 priced 3-4 + 3-5 cards); 5.1 has no `Exit`/`Finish`, so its end is unread; the "boss" reading of `EOL2` is [H] | **LV-28 read the whole handler** (§2.63): in 5.1 it is a sequencer of two forms (a bomber and a crushing hull), two reading cards suffice, §2.64 holds the damage/defeat region; LV-28/LV-29 list what stays [H]; LV-31/LV-32 hand back `needs_input` with the part left and the lead adds a card; Q-L3 lets the maintainer stop at 5.0 and decide on the fight later; **largest single uncertainty: +3 to +8 cards, +1 window** |
 | R2 | The four tall levels expose camera, pit and backdrop-scroll rules the engine only has for ≤ 704 px | 3.0 is 2112 px, 4.0 2928 px; roadmap 50 C4 | LV-18 compares the engine with the instructions with numbers before LV-19 builds; 0.0-2.1 goldens must stay identical |
 | R3 | The VILLAGE art bank draws wrongly (2.0 draws 1 of 32, 2.1 1 of 10, 4.0 25 of 74) and the generalised draw tables break MEDIEVAL | roadmap 50 U5: tables were built from L1 | LV-11 first in section 2 with a census regression and goldens of 0.0-1.2 byte-identical |
 | R4 | The platform family (Kippfelsen, Tumble, Turm, Boot, Tonnetje, Swing, Bridge, Barrel, Pole, Flower) is bigger than "S" | 2 KB handlers (Swing, Flower, Bridge); the hero-on-object hook (§2.39/§2.40) covers some of them only | docs cards cap at three behaviours; builders split (LV-08/09, LV-13/14) and hand back `needs_input` |
