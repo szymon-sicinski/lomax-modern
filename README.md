@@ -5,16 +5,17 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**A demo.** Levels **0.0** to **1.2** play: the first section of the first world,
-MEDIEVAL (0.0, 0.1, 0.2), and the second section (1.0, 1.1, 1.2). The game ends
-there, with an "End of demo" screen after the lift at the end of 1.2. The other
-levels of the original are not part of the game yet. The released 0.6.0 archive
-still ends after 0.2; running from this source goes on to 1.2.
+**A demo.** Levels **0.0** to **2.1** play: the first section of the first world,
+MEDIEVAL (0.0, 0.1, 0.2), the second section (1.0, 1.1, 1.2), and the third,
+in the VILLAGE world (2.0, 2.1). The game ends there, with an "End of demo"
+screen after the lift at the end of 2.1. The other levels of the original are
+not part of the game yet. The released 0.6.0 archive still ends after 0.2;
+running from this source goes on to 2.1.
 
 ## What you can do in the demo
 
-- Play levels 0.0 to 1.2 with the keyboard, one after the other: the `Exit` at
-  the end of 0.0, 0.1, 1.0 and 1.1 and the lift at the end of 0.2 lead to the
+- Play levels 0.0 to 2.1 with the keyboard, one after the other: the `Exit` at
+  the end of 0.0, 0.1, 1.0, 1.1 and 2.0 and the lifts at the end of 0.2 and 1.2 lead to the
   next level, and your lives, coins, helmets and weapon charges carry over.
 - Hear the original's sound effects and the CD music, both taken from your own
   copy of the game.
@@ -22,8 +23,11 @@ still ends after 0.2; running from this source goes on to 1.2.
 
 ## What plays
 
-- **Levels 0.0 to 1.2, end to end.** The hero walks into each level, and the
-  lift at the end of 1.2 ends the demo.
+- **Levels 0.0 to 2.1, end to end.** The hero walks into each level, and the
+  lift at the end of 2.1 ends the demo. Section 2 (2.0, 2.1) is in the VILLAGE
+  world: the barrels, the boulders and the bridge portals; 2.1 is nine small
+  rooms joined by bridges, with the lift in the last. The clock of 2.0 and the
+  3-D footbridges are modelled but **not drawn** yet.
 - **What is in the levels:** the moving, sinking and column platforms, the
   loose, falling and seesaw trees, the water (you can drown), the fish you can
   stand on, the bomber balloon with its bomb, the signs and the foreground
@@ -36,15 +40,15 @@ still ends after 0.2; running from this source goes on to 1.2.
 - **Section 3 (3.0, 3.1, 3.2), from the source only, not in the normal run.**
   Start it with `play <game folder> --section 3 --sublevel 0`: two tall levels,
   the first hook weapon pots, the magic boxes and the rising bubbles, ending
-  with a lift. Section 2 (2.0, 2.1) is not finished, so the normal run still
-  stops after 1.2. Scripts show that 3.0 to 3.2 load, run and have no missing
+  with a lift. The normal run stops after 2.1 (`--modelled-through 3.0` goes
+  on to section 3). Scripts show that 3.0 to 3.2 load, run and have no missing
   object; nobody has played them through yet.
-- **Left out:** the map screen, saving, section 2 and every level after 3.2.
+- **Left out:** the map screen, saving, and every level after 3.2.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels
-1.0 to 1.2 have been run by scripts but not played through by the maintainer
-yet; levels 1.0 and 1.1 ran slower than 60 frames a second on the one
+1.0 to 2.1 have been run by scripts but not played through by the maintainer
+yet; levels 1.0 and 1.1 ran slower than 60 frames a second, and level 2.1 had slow single frames, on the one
 test machine measured (not your machine). If you see a difference, please
 report it (see "Reporting bugs" below).
 

@@ -2495,9 +2495,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="S.M",
         default=None,
         help=(
-            "work in progress: keep the session going past 1.2 (instead of the End-of-demo "
-            "dialog) through level S.M of the section table, e.g. 2.0; sections beyond 1.2 "
-            "still need engine work (default: stop after 1.2)"
+            "work in progress: keep the session going past 2.1 (instead of the End-of-demo "
+            "dialog) through level S.M of the section table, e.g. 3.0; sections beyond 2.1 "
+            "still need engine work (default: stop after 2.1)"
         ),
     )
     play_profile = p_play.add_mutually_exclusive_group()

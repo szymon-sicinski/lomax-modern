@@ -36,6 +36,7 @@
 14. [Reproduce every number](#14-reproduce-every-number)
 15. [Verification (section 1)](#15-verification-section-1)
 16. [Verification (section 3)](#16-verification-section-3)
+17. [Verification (section 2)](#17-verification-section-2)
 
 ---
 
@@ -554,3 +555,62 @@ machine is not measured.
 | B15 | widescreen | only 3.2 benchmarked at 426 px (it runs, no seam checked); tall levels not run at 426 | maintainer check |
 | B16 | checklist and README match what runs | **written**; whether they match the game is the hand-play | maintainer check |
 | B5, B6, B10, B11 | sections 1, 2, 4, 5 | out of this slice | LV-17, LV-26 |
+
+## 17. Verification (section 2)
+
+Run 2026-12-24 by LV-17 on `main` after PR #300 (LV-16), in the 1-CPU sandbox, against the
+maintainer's install, read-only. Nothing was observed in a running `LOMAX.EXE`; the maintainer's
+hand-play ([`../levels-playtest.md`](../levels-playtest.md), block *Section 2*) is the real proof. No
+release, tag or version bump. **`MODELLED_THROUGH` is now `(2, 1)`**: plain `play` flows 0.0 → … →
+1.2 → 2.0 → 2.1 and the End-of-demo dialog appears after the lift of 2.1 (`--modelled-through`
+accepts values from `2.1` up; with `3.0` the lift hands over to 3.0). The only edits to existing
+code are that constant and the help text of `--modelled-through`; the tests that pinned the old
+default were moved (`test_lv09_chain.py`, `test_sections_chain.py`, `test_sections_chain_real.py`,
+`test_levels_section1_verify_real.py` now pinned to a cap of 1.2, `test_levels_section3_verify_real.py`).
+No engine behaviour was added and no check forced a fix. The default and `--authentic` output of
+0.0–1.2 is unchanged by construction (the realgame suite with its goldens ran green; not re-measured byte
+for byte beyond that).
+
+**What was run.** `compileall` ok; `pytest -m "not realgame"` and `pytest -m realgame` (Xvfb `:98`,
+dummy audio): see the PR for the final counts. The new opt-in tests are in
+`tests/integration/test_levels_section2_verify_real.py` (10 tests). `slice --section 2 --sublevel
+{0,1} --ticks 900 --skip-entry` ran 899 (2.0, game over at tick 898) and 900 (2.1) frames, exit 0,
+"run exit: clean". The default script (walk right, jump) is not a player: in 2.0 it lost a life to
+barrel contact at ticks 98, 448 and 798, always at the respawn point; in 2.1 at ticks 184, 530 and 890;
+neither reached an exit. Two mutation checks: with `MODELLED_THROUGH = (1, 2)` the cap test and the
+default-chain test fail.
+
+**Scripted witness.** The chain test puts the hero under 1.2's lift, into 2.0's `Exit` zone and into
+plane 10 under 2.1's lift (the nine chained rooms are skipped by `enter_plane`); no input script walks
+2.0 or 2.1 from `Start` to the end, and `solve` was not run on them.
+
+**Frame time** (`scripts/bench_play.py`, 900 ticks, no pacing or audio, dummy SDL video, 1 CPU, ms per
+frame of the whole frame; measured with nothing else running):
+
+| Level | mean | p50 | p99 | max | fps equivalent |
+|---|---:|---:|---:|---:|---:|
+| 2.0 | 6.16 | 5.96 | 9.30 | 9.77 | 162.4 |
+| 2.1 | 12.83 | 13.62 | 18.05 | 18.87 | 77.9 |
+| 2.0 at 16:9 (426) | 7.33 | 7.02 | 12.56 | 13.17 | 136.4 |
+| 2.1 at 16:9 (426) | 15.55 | 15.77 | 21.90 | 23.30 | 64.3 |
+
+2.0 is well inside the 16.7 ms budget. **2.1 is inside it on average but its p99 (18 ms) and max are
+over it** (the draw phase is 11.3 ms mean; at 426 px the mean is 15.6 ms and p99 21.9 ms). The cause is
+not investigated here; recommend a performance card (debug-first) if the maintainer sees stutter in
+2.1. The maintainer's machine is not measured. (A first measurement taken while the realgame suite
+shared the CPU gave larger, noisy numbers and was discarded.)
+
+| # | Item | Status | Evidence / what is left |
+|---|---|---|---|
+| B1\* | `play` flows 1.2 → 2.0 → 2.1 → End of demo; with `--modelled-through 3.0` the lift hands over to 3.0 | **proven by test for the glue only** (hero teleported to 1.2's lift, 2.0's `Exit` zone and plane 10 under 2.1's lift; default cursor and cap 3.0); not proven for playing through | `test_the_default_chain_1_2_to_2_1_by_teleport_ends_in_the_end_of_demo`, `test_with_a_cap_of_3_0_the_lift_of_2_1_hands_over_to_section_3`, `test_the_chain_1_2_to_2_1_by_teleport_ends_in_the_end_of_demo`; maintainer check |
+| B2 | carry-over over the hand-over and the `Exit`; a lost life rebuilds one level | existing tests only; not proven for a played run | maintainer check |
+| B3\* | census `missing == 0` | **proven for 2.0 and 2.1** (32 and 10 placements, also on the hero planes of 2.1) | `test_census_has_no_missing_placement[2.0/2.1]` (both files) |
+| B4\* | 900 ticks, clean, frame time | **900 ticks and clean: proven for 2.0 and 2.1**; frame time **measured**: 2.1's p99 and max over the budget (above) | `test_smoke_900_ticks_headless_ends_clean[0/1]`, the `slice` and bench runs |
+| B5, B7, B9, B10, B11 | sections 1, 3, 4, 5 | out of this slice | other slices |
+| B6 | `Bridge`, `Barrel`, `Boulders`, `Clock`, `Zoom Colors`, `ScrollMap` as §2.57–§2.58; 2.0 and 2.1 can be finished by hand; 2.1 ends as §2.53 says | per-family tests exist; **not proven that either level can be finished**; the `Clock` and the 3-D footbridge are not drawn; the lift of 2.1 ending the session is proven by teleport only | maintainer check; Q107, Q110 |
+| B8\* | weapon `p1` = 5 | out of this slice (no such pot in 2.0 or 2.1: `p1` values -5 ×2 and 0 ×2 in 2.0, 0 ×1 in 2.1, measured) | LV-26 |
+| B12 | cue per level, no restart where it repeats, jingles | cue **numbers** proven (2.0 `p1` 1 = track 2 `MEDI1`, fade on exit; 2.1 `p1` 2 = track 3 `MEDI2`); nothing heard; MEDIEVAL → VILLAGE hand-over audio not proven | `test_the_music_cue_per_level`; maintainer check |
+| B13\* | palette slots | existing tests re-run in the full suite, **not re-audited** (LV-11 audited the VILLAGE bank) | maintainer check |
+| B14\* | default and `--authentic` of 0.0–1.2 byte-identical | **by construction** (a constant, a help string and tests); the full realgame suite with its goldens ran green | maintainer check |
+| B15 | widescreen | 2.0 and 2.1 benchmarked at 426 px (they run; no seam checked) | maintainer check |
+| B16 | checklist and README match what runs | **written**; whether they match the game is the hand-play | maintainer check |
