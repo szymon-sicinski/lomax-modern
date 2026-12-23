@@ -11087,6 +11087,8 @@ At `k` = 20 **B** sets `HEL4` and `[0x46AB74]` := 0 (state ends after 8 more upd
 | anchors | `MegaPlatform.flag400000` exists and is "inert (Q92 c)"; `Pole` is not an entity | §2.60.g |
 | count at the latch | `weapon_counts` exists | §2.60.a 4 |
 
+**Built by LV-21 (2026-12-23):** `engine/hook.py` (gate in `step_player`, selector row 3, the entity, updates A/B, the search, draw, snapshot); `MegaPlatform.flag400000` is the up-hook anchor mask, **not inert**; `Pole` placements get a minimal anchor record (`hook.PoleAnchor`, box (−5, −22, 5, −14), mask `0x40000`; their static draw is unchanged). Unread things the engine had to choose (Q113): the hero tick's reaction to the pull is the plain rule (position written by the hook, no floor/ceiling probe), the order of the hook update before the hero tick, the hook link spacing `16 k` for B's draw, and `plane_ok` of a `Mega` (the engine has one plane [H]).
+
 **Builder list (one card, LV-21) with known-answer tests [derived]:**
 
 - **B0.** Synthetic fixtures only; clips from the user's install at run time. World-space; **no `view_w` dependence** (the chain is 160 px at most; at 426 px nothing changes). Default and `--authentic` output at 320 identical except the new weapon; **levels 0.0–2.1 goldens unchanged**.

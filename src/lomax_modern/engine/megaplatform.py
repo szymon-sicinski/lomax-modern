@@ -65,10 +65,21 @@ class MegaPlatform(Platform):
     spacing: int = 0
     wobble: bool = False
     wobble_cnt: int = 0
-    flag400000: bool = False  # inert (Q92 c)
+    #: The up-hook anchor mask ``0x400000`` (§2.60.g): **not inert** since LV-21 — selection 0's
+    #: hook A latches on a platform that has it.
+    flag400000: bool = False
     spawned: bool = False
     released: bool = False
     rides: int = 0  # report: ticks on which the hero was claimed
+
+    @property
+    def hook_mask(self) -> int:
+        """The ``+0x58`` bits the hook search reads: ``0x400000`` for an up-hook anchor."""
+        return 0x400000 if self.flag400000 else 0
+
+    @property
+    def hook_key(self) -> list:
+        return ["mega", self.index]
 
 
 def _s16(v: int) -> int:

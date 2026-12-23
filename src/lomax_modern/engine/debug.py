@@ -50,7 +50,7 @@ NO_DEBUG = DebugOptions()
 #: list) is missing.  A real pot pickup *sets* the count to 5, 5, 5, 10, 5, 10 for slots 0..5
 #: (§2.44.b); the 99 here is the debug grant only, the most the HUD can show (count mod 100).
 WEAPON_GRANTS: tuple[tuple[int, str, int], ...] = (
-    (0, "helicopter (state 0x8000)", 99),
+    (0, "stretching hook (state 0x8000, §2.60)", 99),
     (1, "glide / high jump (0x59F1E0)", 99),
     (2, "bomb throw (state 0x900)", 99),
     (3, "slot 3 (consumer not identified)", 99),
