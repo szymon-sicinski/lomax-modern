@@ -33,7 +33,13 @@ still ends after 0.2; running from this source goes on to 1.2.
   of 1.0 and 1.1 draw nothing yet.
 - **Weapons:** `Tab` opens the weapon wheel, and the pot in 0.2 gives the
   bubble weapon, used with `Q`.
-- **Left out:** the map screen, saving and every level after 1.2.
+- **Section 3 (3.0, 3.1, 3.2), from the source only, not in the normal run.**
+  Start it with `play <game folder> --section 3 --sublevel 0`: two tall levels,
+  the first hook weapon pots, the magic boxes and the rising bubbles, ending
+  with a lift. Section 2 (2.0, 2.1) is not finished, so the normal run still
+  stops after 1.2. Scripts show that 3.0 to 3.2 load, run and have no missing
+  object; nobody has played them through yet.
+- **Left out:** the map screen, saving, section 2 and every level after 3.2.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels

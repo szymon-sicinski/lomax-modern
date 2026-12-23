@@ -35,6 +35,7 @@
 13. [Maintainer decisions and their defaults](#13-maintainer-decisions-and-their-defaults)
 14. [Reproduce every number](#14-reproduce-every-number)
 15. [Verification (section 1)](#15-verification-section-1)
+16. [Verification (section 3)](#16-verification-section-3)
 
 ---
 
@@ -497,3 +498,59 @@ and ran on to 900; the test run of 1.0 reached game over at tick 896. Both are c
 | B14\* | Default and `--authentic` of 0.0–0.2 byte-identical | **by construction** (only a constant, a help string and tests changed; the full realgame suite with its goldens passed); not re-measured byte for byte | maintainer check |
 | B15 | Widescreen | only 1.2 benchmarked at 426 px (it runs, no seam checked); not proven | maintainer check |
 | B16 | `docs/levels-playtest.md` and a README that states exactly what plays | **written**; whether they match the game is the hand-play | maintainer check |
+
+## 16. Verification (section 3)
+
+Run 2026-12-23 by LV-25 on `main` after PR #291 (LV-24), in the 1-CPU sandbox, against the
+maintainer's install, read-only. Nothing was observed in a running `LOMAX.EXE`; the maintainer's
+hand-play ([`../levels-playtest.md`](../levels-playtest.md), block *Section 3*) is the real proof. No
+release, tag or version bump. **`MODELLED_THROUGH` stays `(1, 2)`** (coordinator decision, 2026-12-23,
+replacing item (e) of the card): section 2 is not verified (LV-15, LV-16 and LV-17 have not run;
+`Clock`, `ScrollMap` and `Zoom Colors` are unbuilt, `Boulders` is in the open PR #292), so raising it
+would send plain `play` into section 2. The raise to 3.2 waits for LV-17. Section 3 is reached with
+`play --section 3 --sublevel 0`; the `Exit` hops then run 3.0 → 3.1 → 3.2 and the lift of 3.2 ends the
+session (a cap of 4.0 or more, `--modelled-through 4.0`, hands over to 4.0). No engine code was
+changed and no check forced a fix; `main` of the engine is untouched. The README and the checklist
+say this. The card text called selection 0 "the helicopter weapon"; §2.60 corrects that to a
+grappling hook, and the checklist says hook.
+
+**What was run.** `slice --section 3 --sublevel {0,1,2} --ticks 900 --skip-entry`: 900 frames,
+exit 0, "run exit: clean" on all three; the default script (walk right, jump) is not a player: it
+lost two lives on each (3.0 at ticks 153 and 528, 3.1 at 240 and 645, 3.2 at 198 and 607, mostly barrel
+contact, in 3.2 a blowfish and then drowning), had one life left at tick 900 and reached no exit.
+The new opt-in tests are in `tests/integration/test_levels_section3_verify_real.py` (15 tests, all
+passed). Counts measured at run time: pots by `p1` (3.0: five helmets, one `p1` = 3, eight `p1` = 5;
+3.1: five helmets, one `UP`, five `p1` = 5; 3.2: three helmets, two `UP`, one coin pot), so the plan's
+"`p1` = 3 in 3.0 (3 pots)" in §3.2 meant one pot in each of 1.1, 1.2 and 3.0, not three in 3.0;
+`Music` `p1` 16 (fade off) in 3.0, 16 (fade on) in 3.1, 3 in 3.2.
+
+**Frame time** (`scripts/bench_play.py`, 900 ticks, no pacing or audio, dummy SDL video, 1 CPU, ms per
+frame of the whole frame):
+
+| Level | mean | p50 | p99 | max | fps equivalent |
+|---|---:|---:|---:|---:|---:|
+| 3.0 | 6.33 | 5.99 | 9.20 | 9.76 | 157.9 |
+| 3.1 | 5.89 | 5.49 | 8.71 | 9.89 | 169.7 |
+| 3.2 | 12.21 | 9.66 | 22.15 | 39.33 | 81.9 |
+| 3.2 at 16:9 (426) | 15.13 | 11.07 | 29.27 | 39.59 | 66.1 |
+
+3.0 and 3.1 are well inside the 16.7 ms budget; **3.2 is inside it on average but its p99 (22 ms) and max
+(39 ms) are over it** (the draw phase is 10.3 ms mean, 37.7 max). The cause is not investigated here;
+recommend a performance card (debug-first) if the maintainer sees stutter in 3.2. The maintainer's
+machine is not measured.
+
+| # | Item | Status | Evidence / what is left |
+|---|---|---|---|
+| B1\* | `play` flows 2.1 → 3.0 → 3.1 → 3.2 → section 4 | **proven by test for the glue only** (hero put in plane 10 under 2.1's lift, teleported into each `Exit` zone and under 3.2's lift; with a cap of 3.2 the run ends, with a cap of 4.0 it hands over to 4.0); not proven for playing through; **plain `play` does not reach it (cap 1.2)** | `test_the_chain_2_1_to_3_2_by_teleport_ends_in_the_section_end`, `test_the_chain_with_a_cap_of_4_0_hands_over_to_section_4`; maintainer check |
+| B2 | carry-over over `Exit`s and the hand-over | existing tests only; not proven for a played run | maintainer check |
+| B3\* | census `missing == 0` | **proven for 3.0, 3.1, 3.2** (112, 112, 96 placements) | `test_census_has_no_missing_placement[3.x]` |
+| B4\* | 900 ticks, clean, frame time | **900 ticks and clean: proven for 3.0-3.2**; frame time **measured**: inside the budget on average, 3.2's p99 and max over it | `test_smoke_900_ticks_headless_ends_clean`, the `slice` and bench runs above |
+| B7 | tall levels 3.0, 3.1: camera, pole, climbable to the `Exit` | camera rule and `Pole` exist (§2.59, `test_tall_levels_real.py`); **not proven that either level can be climbed** (no input script reaches an `Exit`) | maintainer check |
+| B8\* | `p1` = 5 pots grant and use the hook | pot counts **proven by test** (3.0 ×8, 3.1 ×5); pickup and use exist (`test_hook_real.py`); use in a played level **not proven**; "hero unchanged without it (golden)" not re-run beyond the full suite | maintainer check |
+| B9 | `Magic box`, `Bubble`; 3.2 can be finished | both exist (`test_magicbox_real.py`, `test_bubble_rising_real.py`); **not proven that 3.2 can be finished**; the lift hand-over is proven by teleport | maintainer check |
+| B12 | cue per level | cue **numbers** proven (3.0, 3.1 `p1` 16 = AMAZON2, 3.2 `p1` 3 = MEDI3, fade on 3.1); nothing heard, restart-free hand-over not proven | `test_the_music_cue_per_level`; maintainer check |
+| B13\* | palette slots | not re-audited | maintainer check |
+| B14\* | default and `--authentic` of 0.0-1.2 byte-identical | **by construction**: only a test, docs, README and a changelog fragment were added; no source changed | maintainer check |
+| B15 | widescreen | only 3.2 benchmarked at 426 px (it runs, no seam checked); tall levels not run at 426 | maintainer check |
+| B16 | checklist and README match what runs | **written**; whether they match the game is the hand-play | maintainer check |
+| B5, B6, B10, B11 | sections 1, 2, 4, 5 | out of this slice | LV-17, LV-26 |
