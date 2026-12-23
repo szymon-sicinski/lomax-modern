@@ -212,6 +212,7 @@ from .jumppad import (
 )
 from .boot import capture_boots, new_boots, restore_boots
 from .spikes import new_spikes
+from .flower import capture_flowers, new_flowers, restore_flowers
 from .swing import capture_swings, new_swings, restore_swings
 from .tonnetje import capture_tonnetjes, new_tonnetjes, restore_tonnetjes
 from .magicbox import (
@@ -2256,6 +2257,7 @@ class GameState:
                 ents.magic_boxes,
                 ents.swings,
                 ents.spikes,
+                ents.flowers,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -2358,6 +2360,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "magic_boxes": new_magic_boxes(level),
         "swings": new_swings(level),
         "spikes": new_spikes(level),
+        "flowers": new_flowers(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
         "moneybags": new_moneybags(level),
@@ -2624,6 +2627,8 @@ class Snapshot:
     #: LV-08: per ``Swing`` its fields (:func:`swing.capture_swings`); a ``Spikes`` strip has no
     #: state.  Defaults let old saves load.
     swings: tuple[tuple[int, ...], ...] = ()
+    #: LV-09: per ``Flower`` its fields (:func:`flower.capture_flowers`).  Defaults let old saves load.
+    flowers: tuple[tuple[int, ...], ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
@@ -2799,6 +2804,7 @@ class Snapshot:
             "tonnetjes": [[*b[:14], [list(c) for c in b[14]]] for b in self.tonnetjes],
             **({"magic_boxes": [list(b) for b in self.magic_boxes]} if self.magic_boxes else {}),
             "swings": [list(t) for t in self.swings],
+            "flowers": [list(t) for t in self.flowers],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
             "wheel": list(self.wheel),
@@ -2962,6 +2968,7 @@ class Snapshot:
             ),
             magic_boxes=tuple(tuple(b) for b in data.get("magic_boxes", ())),
             swings=tuple(tuple(t) for t in data.get("swings", ())),
+            flowers=tuple(tuple(t) for t in data.get("flowers", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
             wheel=tuple(data.get("wheel", ())),
@@ -3108,6 +3115,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_tonnetjes(state),
         **capture_magic_boxes(state),
         **capture_swings(state),
+        **capture_flowers(state),
         **capture_finishes(state),
         **capture_water(state),
         **capture_moneybags(state),
@@ -3245,6 +3253,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_tonnetjes(state, snapshot)
     restore_magic_boxes(state, snapshot)
     restore_swings(state, snapshot)
+    restore_flowers(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)
     restore_support(state, snapshot.support)

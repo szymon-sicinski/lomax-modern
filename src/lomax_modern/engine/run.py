@@ -54,6 +54,7 @@ from .blowfish import blowfish_report
 from .boot import boot_report
 from .magicbox import magic_boxes_report
 from .spikes import spikes_report
+from .flower import flower_report
 from .swing import swing_report
 from .tonnetje import tonnetje_report
 from .kippfelsen import kippfelsen_report
@@ -297,6 +298,7 @@ class SliceReport:
     #: The ``swing:`` and ``spikes:`` blocks (LV-08).
     swing: str = ""
     spikes: str = ""
+    flower: str = ""  # LV-09
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
     #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
@@ -485,6 +487,8 @@ class SliceReport:
             lines.append(self.swing)
         if self.spikes:
             lines.append(self.spikes)
+        if self.flower:
+            lines.append(self.flower)
         if self.finish:
             lines.append(self.finish)
         if self.water:
@@ -959,6 +963,7 @@ def run_slice(
         magic_boxes=magic_boxes_report(state),
         swing=swing_report(state),
         spikes=spikes_report(state),
+        flower=flower_report(state),
         finish=finish_report(state),
         water=water_report(state),
         critters=critters_report(state),

@@ -98,6 +98,7 @@ from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
+from .flower import flower_draw_sprites
 from .swing import swing_draw_sprites
 from .tonnetje import draw_tonnetje_children, tonnetje_draw_sprites
 from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
@@ -1109,7 +1110,10 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        swing_draw_sprites(  # LV-08: after every other placed sprite
+        flower_draw_sprites(  # LV-09: after the swings
+            level,
+            state,
+            swing_draw_sprites(  # LV-08: after every other placed sprite
             level,
             state,
             thief_draw_sprites(
@@ -1164,6 +1168,8 @@ def render_tiles(
                 ),
                 state,
             ),
+        ),
+            cam_y,
         ),
             cam_y,
         ),

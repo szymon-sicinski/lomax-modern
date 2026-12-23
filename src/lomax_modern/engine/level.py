@@ -573,6 +573,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Tonn": "the rolling barrel is drawn by engine.tonnetje (LV-06, §2.55.d) [V]",
     "Magi": "the cannon is drawn by engine.magicbox (LV-23, §2.61.b) [V]",
     "Swin": "the swinging log and its vines are drawn by engine.swing (LV-08, §2.56.d) [V]",
+    "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
@@ -1130,11 +1131,25 @@ def resolve_swing_art(
 ) -> dict[int, SwingArt]:
     """Per ``Swing`` placement index: the :class:`SwingArt` (LV-08); a placement whose record,
     ``TREE`` clip or head layers do not resolve is left out (nothing is invented)."""
+    return _resolve_vine_art(world, entries, "swing", "TREE")
+
+
+def resolve_flower_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, SwingArt]:
+    """Per ``Flower`` placement index: the :class:`SwingArt` of its ``STAY`` clip (LV-09, §2.56.b);
+    the ``RING`` and ``BLAD`` clips are the ``Swing``'s."""
+    return _resolve_vine_art(world, entries, "flower", "STAY")
+
+
+def _resolve_vine_art(
+    world: wld.World, entries: Sequence[GnmyEntry], role: str, head_tag: str
+) -> dict[int, SwingArt]:
     records = _records_for(world)
     sprites = anim_clip.sprite_map(world)
     out: dict[int, SwingArt] = {}
     for index, entry in enumerate(entries):
-        if placement_role(entry.name) != "swing":
+        if placement_role(entry.name) != role:
             continue
         record = _record_of(records, entry)
         if record is None:
@@ -1145,7 +1160,7 @@ def resolve_swing_art(
                 (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
             )
 
-        tree = clip("TREE")
+        tree = clip(head_tag)
         head = _mega_layers(tree, sprites)
         if tree is None or not head:
             continue
@@ -2164,6 +2179,8 @@ class Level:
     #: ``OUCH`` clip box (the hurt box, read from the world's record, §2.56.b).
     swing_art: dict[int, SwingArt] = field(default_factory=dict)
     spikes_box: dict[int, tuple[int, int, int, int]] = field(default_factory=dict)
+    #: LV-09: ``Flower`` placement index -> :class:`SwingArt` (the head is the ``STAY`` clip).
+    flower_art: dict[int, SwingArt] = field(default_factory=dict)
     #: S0-10b: the ``Water`` record's clips by tag (``WAV1``, ``WAV2``, ``WAV3``, ``BACK``,
     #: ``SPL2``, ``SPLA``, ``BUBL``), each pose layer with its own chunk's palette slot;
     #: empty when the level has no ``Water`` placement or the record does not resolve.
@@ -2637,6 +2654,7 @@ def load_level(
     tonn_art = resolve_tonn_art(world, gnmy)
     magic_art = resolve_magic_art(world, gnmy)
     swing_art = resolve_swing_art(world, gnmy)
+    flower_art = resolve_flower_art(world, gnmy)
     spikes_box = resolve_spikes_boxes(world, gnmy)
     water_art = resolve_water_art(world, gnmy)
     vissekop_art = resolve_vissekop_art(world, gnmy)
@@ -2688,6 +2706,7 @@ def load_level(
         tonn_art=tonn_art,
         magic_art=magic_art,
         swing_art=swing_art,
+        flower_art=flower_art,
         spikes_box=spikes_box,
         water_art=water_art,
         vissekop_art=vissekop_art,

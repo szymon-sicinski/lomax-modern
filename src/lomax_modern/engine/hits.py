@@ -38,6 +38,7 @@ from .moneybag import (
 from .pot_hop import spawn_lid, start_hop
 from .pot_items import HELM, UP, WEAPON, WEAPON_ITEM, spawn_item
 from .rock import spawn_rock
+from .flower import spawn_by_generator as spawn_flower_by_generator
 from .sound import (
     SND_HELMHIT1,
     SND_POTBREAK,
@@ -160,6 +161,7 @@ def _spawn_placement(state: GameState, index: int) -> None:
     spawn_mega_by_generator(state, index)  # S0-05: a 0x2000 Mega platform (§2.39.h)
     spawn_trees_by_generator(state, index)  # S0-07: a 0x2000 Loose tree (§2.40.d)
     spawn_swing_by_generator(state, index)  # LV-08: a 0x2000 Swing (§2.56.g)
+    spawn_flower_by_generator(state, index)  # LV-09: a 0x2000 Flower (§2.56.g)
 
 
 def step_generators(state: GameState) -> None:
