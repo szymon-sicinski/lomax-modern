@@ -500,6 +500,9 @@ class Player:
     #: ``wheel_phase`` (1/256-pose position, rate 47, 30 poses; reset at creation).
     wheel_shown: bool = False
     wheel_phase: int = 0
+    #: LV-13 (§2.57.d): ``IN`` / ``OUT`` while crossing a ``Bridge`` ("" = none), 1/256-pose position.
+    door_clip: str = ""
+    door_phase: int = 0
     throw_started: bool = False  # transient: this step_player call began a throw
     throw_release_now: bool = False  # transient: the event keyframe fired this call
     #: S0-20 (§2.45.c/d): selection 4's ``BUI1``: state bit ``0x80000`` (running), whether the
@@ -684,6 +687,8 @@ class Entities:
     #: placement with a resolved hurt box (:mod:`spikes`).
     swings: list = field(default_factory=list)
     spikes: list = field(default_factory=list)
+    #: LV-13: one per ``Bridge`` placement (:mod:`bridge`); static, the crossing is on the state.
+    bridges: list = field(default_factory=list)
     #: LV-09: one per ``Flower`` placement with resolved art (:mod:`flower`).
     flowers: list = field(default_factory=list)
     tumbles: list = field(default_factory=list)

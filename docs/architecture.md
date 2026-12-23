@@ -296,8 +296,10 @@ in is frozen until he returns, so today's output of 2.0, 2.1 and 4.0 does not ch
 drawn while the hero is in a plane above the first is a guess `[H]`: that plane's tiles over
 the backdrops numbered above it. Both are listed in Q110.
 
-Nothing in play calls `enter_plane` yet, apart from respawning and loading a save state: the
-`Bridge` that does is LV-13.
+The `Bridge` (`engine/bridge.py`, LV-13b, `file-formats.md` §2.57.l) is the one object that calls
+`enter_plane` in play, apart from respawning and loading a save state. It keeps the running
+crossing on `GameState.crossing`, not on the object, because the object lives in the plane the
+hero has just left, and that plane is frozen.
 
 ## 5. Future components and where they sit
 

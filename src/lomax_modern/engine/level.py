@@ -119,6 +119,9 @@ PLAYER_CLIMB_SETTLE_ANIM = "CLI4"
 #: :data:`PLAYER_PUSH_ANIM` it is not in :data:`PLAYER_CLIP_TAGS`; :func:`load_level` loads it.
 PLAYER_WHEEL_ANIM = "WAHL"
 
+#: The hero's ``Bridge`` crossing clips (LV-13, §2.57.d, selector row 36); loaded beside the table.
+PLAYER_DOOR_ANIMS = ("IN", "OUT")
+
 #: Selection 4's hero clip (S0-20, §2.45.d, selector row 5): 6 poses of 2-4 layers, rate 64.
 #: Per pose like ``WAHL`` (every layer through its own chunk's palette slot); loaded beside the
 #: table by :func:`load_level`.
@@ -552,6 +555,7 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Loos": ("TREE",),  # S0-07, §2.40.d: the static pose; the live tree replaces it
     "Fall": ("TREE",),  # S0-07, §2.40.e: always TREE; the live tree replaces it
     "Sees": ("TREE",),  # S0-08, §2.40.f: the static pose; the live seesaw replaces it
+    "Brid": ("EINS",),  # LV-13, §2.57.d: the 2-D marker; the 3-D footbridge needs engine/quad.py
     "Spik": ("OUCH",),  # LV-08, §2.56.c: a spike strip is its one static clip (never animated)
 }
 
@@ -2784,6 +2788,7 @@ def load_level(
                 PLAYER_PUSH_ANIM,
                 PLAYER_WHEEL_ANIM,
                 PLAYER_BUI1_ANIM,
+                *PLAYER_DOOR_ANIMS,
                 *PLAYER_HOOK_ANIMS,
             ),
         ),
