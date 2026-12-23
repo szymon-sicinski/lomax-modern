@@ -37,7 +37,7 @@ CENSUS = (
 COUNTS = {("2.0", 0): 6, ("2.0", 1): 7, ("3.0", 6): 13, ("3.1", 7): 4, ("3.2", 8): 9, ("5.0", 9): 12}
 #: Names each level still misses once ``Barrel`` is built.
 MISSING = {
-    "2.0": {"Clock", "ScrollMap", "Zoom Colors"},
+    "2.0": set(),  # LV-16 built Clock, ScrollMap and Zoom Colors
     "3.0": set(),
     "3.1": set(),
     "3.2": set(),  # LV-24 built the Bubble

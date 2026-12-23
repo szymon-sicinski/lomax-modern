@@ -990,7 +990,9 @@ def backdrop_report(level: Level) -> str:
     if not level.backdrops:
         return ""
     lines: list[str] = []
-    fixed = variants = keyed = False
+    fixed = variants = False
+    keyed_planes: list[int] = []
+    removed_planes: list[int] = []
     for plane in reversed(level.backdrops):
         n = plane.plane
         slots = backdrop_tile_slots(level, n)
@@ -1014,7 +1016,9 @@ def backdrop_report(level: Level) -> str:
             e.name == "ScrollMap" and e.flags & 1 and _params(e)[6] == level.variant_key
             for e in plane.scroll
         ):
-            keyed = True
+            keyed_planes.append(n)
+        elif p is None and any(e.name == "ScrollMap" for e in plane.gnmy):
+            removed_planes.append(n)  # §2.58.b: a keyed placement that does not match is not built
         lines.append(f"backdrop plane {n}: {tiles}")
         for sprite in plane.parallax:
             q = _params(sprite.entry, 6)
@@ -1031,15 +1035,26 @@ def backdrop_report(level: Level) -> str:
             )
     if fixed:
         lines.append("backdrop: plane without ScrollMap stays fixed at (0, 0) [H]")
-    if keyed:
+    key = level.variant_key
+    if keyed_planes:
         lines.append(
-            f"backdrop: keyed ScrollMap variant (key {level.variant_key}) selected "
-            "(sub-level + 10 * section + 11) [V]; W_A & 0xF condition not checked [H]"
+            f"backdrop: keyed ScrollMap variant (key {key}) selected on planes "
+            f"{', '.join(str(n) for n in sorted(keyed_planes))} "
+            "(sub-level + 10 * section + 11) [V, §2.58.b]"
         )
-    if variants:
+    elif key is not None:
         lines.append(
-            "backdrop: several ScrollMap placements -> default (flags bit 0 "
-            "clear) used; variant-key rule not implemented [H]"
+            f"backdrop: no keyed ScrollMap variant matches key {key}: defaults used [V, §2.58.b]"
+        )
+    elif variants:
+        lines.append(
+            "backdrop: no variant key given: the default ScrollMap (flags bit 0 clear) is used"
+        )
+    if removed_planes:
+        lines.append(
+            "backdrop: keyed ScrollMap that does not match key "
+            f"{key} removed (no default to take its place) on planes "
+            f"{', '.join(str(n) for n in sorted(removed_planes))} [V, §2.58.b]"
         )
     lines.append(
         "backdrop: palette set = playfield HEAD (original's mask A not threaded "

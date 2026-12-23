@@ -30,6 +30,7 @@ from ..anim_nmy import (
 )
 from .backdrop_geom import select_scroll_variants
 from .hud import Hud, HudSprite, load_hud
+from .zoomcolors import zoom_colors_of
 
 #: A ``MAP`` cell is a 16x16-pixel block (``docs/file-formats.md`` §2.4).
 CELL_PX = 16
@@ -588,6 +589,9 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Obst": "inert placement (flag 0x2000); the Airship makes the obstacle by name (LV-30, §2.62.e) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
+    "Cloc": "modelled, not drawn: a static 3-D column, the quad primitive is unread (LV-16, §2.58.f, Q107 a)",
+    "Zoom": "three words stored and never read: a census role, no effect (LV-16, §2.58.e) [V]",
+    "Scro": "the backdrop scroll: nothing to build on a playfield plane, it follows the hero's plane elsewhere (LV-16, §2.58.a, d) [V]",
 }
 
 #: ``Foreground`` (§2.42.f): name prefix whose record's FIRST clip, pose 0, is drawn at the
@@ -2396,6 +2400,11 @@ class Level:
     home_plane: int | None = field(default=None, compare=False)
     #: Every hero plane's view, the same dict object in each view; empty for one plane.
     planes: dict[int, Level] = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def zoom_colors(self) -> tuple[int, int, int] | None:
+        """The ``Zoom Colors`` words of this plane (§2.58.e): stored, read by nothing."""
+        return zoom_colors_of(self.gnmy)
 
     @property
     def hero_planes(self) -> tuple[int, ...]:

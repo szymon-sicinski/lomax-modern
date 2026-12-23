@@ -54,19 +54,22 @@ EXPECTED_DRAWN = {
 }
 #: Hidden by design, by name (drawn by their own module, spawned later, or invisible).
 EXPECTED_HIDDEN = {
-    "2.0": {"Music": 1, "Pots": 4, "Generator": 4, "Start": 1, "Barrel": 6, "Boulders": 2},
-    "2.1": {"Music": 1, "Flower": 2, "Start": 1, "Pots": 1, "Generator": 1},
+    "2.0": {
+        "Music": 1, "Pots": 4, "Generator": 4, "Start": 1, "Barrel": 6, "Boulders": 2,
+        "Clock": 1, "Zoom Colors": 1, "ScrollMap": 1,
+    },
+    "2.1": {
+        "Music": 1, "Flower": 2, "Start": 1, "Pots": 1, "Generator": 1,
+        "ScrollMap": 1, "Zoom Colors": 1,
+    },
     "4.0": {
         "Generator": 7, "Pots": 6, "Henchlemming": 1, "Music": 1, "Ufos": 2, "Flower": 10,
         "Swing": 5, "Start": 1, "Ballon": 1, "Finish": 1,
+        "ScrollMap": 1, "Zoom Colors": 1,
     },
 }  # fmt: skip
-#: Still missing, by name: the objects of LV-12..LV-16, none of the roles modelled before LV-11.
-EXPECTED_MISSING = {
-    "2.0": {"Zoom Colors": 1, "ScrollMap": 1, "Clock": 1},
-    "2.1": {"ScrollMap": 1, "Zoom Colors": 1},
-    "4.0": {"ScrollMap": 1, "Zoom Colors": 1},
-}  # fmt: skip
+#: Still missing, by name: nothing since LV-16 built Clock, Zoom Colors and the ScrollMap census role.
+EXPECTED_MISSING: dict[str, dict[str, int]] = {"2.0": {}, "2.1": {}, "4.0": {}}
 
 
 def _rows(level_id: str) -> list[dict]:
