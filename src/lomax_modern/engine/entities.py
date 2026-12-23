@@ -685,6 +685,8 @@ class Entities:
     #: ``Turm`` / ``Tumble`` placement (:mod:`tower`; modelled, not drawn).
     kippfelsen: list = field(default_factory=list)
     turms: list = field(default_factory=list)
+    #: LV-16: one per ``Clock`` placement (:mod:`clock`; modelled, not drawn).
+    clocks: list = field(default_factory=list)
     #: LV-06: one per ``Blowfish`` (:mod:`blowfish`) / ``Boot`` (:mod:`boot`) placement with
     #: resolved art.
     blowfish: list = field(default_factory=list)

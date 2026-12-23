@@ -349,6 +349,7 @@ from .thief import (
     restore_thieves,
     step_thieves,
 )
+from .clock import capture_clocks, new_clocks, restore_clocks
 from .tower import capture_towers, new_tumbles, new_turms, restore_towers
 from .trees import (
     FALL_VEL,
@@ -2544,6 +2545,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "seesaws": new_seesaws(level),
         "kippfelsen": new_kippfelsen(level),
         "turms": new_turms(level),
+        "clocks": new_clocks(level),
         "tumbles": new_tumbles(level),
         "blowfish": new_blowfish(level),
         "boots": new_boots(level),
@@ -2813,6 +2815,8 @@ class Snapshot:
     kippfelsen: tuple[tuple, ...] = ()
     turms: tuple[tuple[int, ...], ...] = ()
     tumbles: tuple[tuple[int, ...], ...] = ()
+    #: LV-16: per ``Clock`` ``(spawned,)``.  The default lets old saves load.
+    clocks: tuple[tuple[int, ...], ...] = ()
     #: LV-06: per ``Blowfish`` its fields (:func:`blowfish.capture_blowfish`), per ``Boot`` its
     #: fields and children (:func:`boot.capture_boots`).  Defaults let old saves load.
     blowfish: tuple[tuple[int, ...], ...] = ()
@@ -3013,6 +3017,7 @@ class Snapshot:
             "kippfelsen": [[*k[:14], [list(c) for c in k[14]]] for k in self.kippfelsen],
             "turms": [list(t) for t in self.turms],
             "tumbles": [list(t) for t in self.tumbles],
+            "clocks": [list(t) for t in self.clocks],
             "blowfish": [list(t) for t in self.blowfish],
             "boots": [
                 [*b[:12], [list(c) for c in b[12]], [list(c) for c in b[13]]]
@@ -3192,6 +3197,7 @@ class Snapshot:
             ),
             turms=tuple(tuple(t) for t in data.get("turms", ())),
             tumbles=tuple(tuple(t) for t in data.get("tumbles", ())),
+            clocks=tuple(tuple(t) for t in data.get("clocks", ())),
             blowfish=tuple(tuple(t) for t in data.get("blowfish", ())),
             boots=tuple(
                 (
@@ -3377,6 +3383,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         **capture_seesaws(state),
         **capture_kippfelsen(state),
         **capture_towers(state),
+        **capture_clocks(state),
         **capture_blowfish(state),
         **capture_boots(state),
         **capture_tonnetjes(state),
@@ -3548,6 +3555,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_seesaws(state, snapshot)
     restore_kippfelsen(state, snapshot)
     restore_towers(state, snapshot)
+    restore_clocks(state, snapshot)
     restore_blowfish(state, snapshot)
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)
