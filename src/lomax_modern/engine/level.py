@@ -576,6 +576,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Boot": "the sinking platform is drawn by engine.boot (LV-06, §2.55.c) [V]",
     "Tonn": "the rolling barrel is drawn by engine.tonnetje (LV-06, §2.55.d) [V]",
     "Magi": "the cannon is drawn by engine.magicbox (LV-23, §2.61.b) [V]",
+    "Bubb": "the spawner draws nothing; its bubbles are drawn by engine.risingbubble (LV-24, §2.61.e) [V]",
     "Swin": "the swinging log and its vines are drawn by engine.swing (LV-08, §2.56.d) [V]",
     "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
     "Barr": "the walking barrel is drawn by engine.barrel (LV-14a, §2.57.c) [V]",
@@ -1200,6 +1201,32 @@ def resolve_spikes_boxes(
         if record is None or not record.anims:
             continue
         out[index] = tuple(record.anims[0].box)  # type: ignore[assignment]
+    return out
+
+
+def resolve_bubble_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, FishArt]:
+    """Per ``Bubble`` placement index: its ``EINS`` clip (the rising bubble's art, LV-24,
+    §2.61.e) in the :class:`FishArt` shape; unresolved = the bubbles still work, nothing drawn."""
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, FishArt] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "risingbubble":
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+        anim = next(
+            (a for a in record.anims if anim_tag_name(a.tag).strip() == "EINS"), None
+        )
+        clip = _sprite_clip(
+            anim, sprites, per_keyframe=False, slot=True, bake_mirror=True
+        )
+        if anim is None or clip is None or not clip.poses:
+            continue
+        out[index] = FishArt(anim.box, clip)
     return out
 
 
@@ -2275,6 +2302,8 @@ class Level:
     tonn_art: dict[int, TonnArt] = field(default_factory=dict)
     #: LV-23: ``Magic box`` placement index -> its ``BOX `` layers (:class:`TonnArt` shape).
     magic_art: dict[int, TonnArt] = field(default_factory=dict)
+    #: LV-24: ``Bubble`` placement index -> its ``EINS`` clip (the rising bubble's art).
+    bubble_art: dict[int, FishArt] = field(default_factory=dict)
     #: LV-08: ``Swing`` placement index -> :class:`SwingArt`; ``Spikes`` placement index -> the
     #: ``OUCH`` clip box (the hurt box, read from the world's record, §2.56.b).
     swing_art: dict[int, SwingArt] = field(default_factory=dict)
@@ -2791,6 +2820,7 @@ def _plane_fields(
         fish_art=resolve_fish_art(world, gnmy),
         tonn_art=resolve_tonn_art(world, gnmy),
         magic_art=resolve_magic_art(world, gnmy),
+        bubble_art=resolve_bubble_art(world, gnmy),
         swing_art=resolve_swing_art(world, gnmy),
         flower_art=resolve_flower_art(world, gnmy),
         spikes_box=resolve_spikes_boxes(world, gnmy),

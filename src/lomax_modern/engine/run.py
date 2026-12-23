@@ -53,6 +53,7 @@ from .sections import ResolvedLevel
 from .blowfish import blowfish_report
 from .boot import boot_report
 from .magicbox import magic_boxes_report
+from .risingbubble import rising_bubbles_report
 from .spikes import spikes_report
 from .barrel import barrels_report
 from .boulders import boulders_report
@@ -298,6 +299,8 @@ class SliceReport:
     tonnetje: str = ""
     #: LV-23: the ``magic boxes:`` block (:func:`lomax_modern.engine.magicbox.magic_boxes_report`).
     magic_boxes: str = ""
+    #: LV-24: the ``bubbles:`` block (:func:`lomax_modern.engine.risingbubble.rising_bubbles_report`).
+    bubbles: str = ""
     #: The ``swing:`` and ``spikes:`` blocks (LV-08).
     swing: str = ""
     spikes: str = ""
@@ -487,6 +490,8 @@ class SliceReport:
             lines.append(self.tonnetje)
         if self.magic_boxes:
             lines.append(self.magic_boxes)
+        if self.bubbles:
+            lines.append(self.bubbles)
         if self.swing:
             lines.append(self.swing)
         if self.spikes:
@@ -969,6 +974,7 @@ def run_slice(
         boot=boot_report(state),
         tonnetje=tonnetje_report(state),
         magic_boxes=magic_boxes_report(state),
+        bubbles=rising_bubbles_report(state),
         swing=swing_report(state),
         spikes=spikes_report(state),
         flower=flower_report(state),

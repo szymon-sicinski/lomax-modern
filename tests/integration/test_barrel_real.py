@@ -40,7 +40,7 @@ MISSING = {
     "2.0": {"Clock", "ScrollMap", "Zoom Colors"},
     "3.0": set(),
     "3.1": set(),
-    "3.2": {"Bubble"},
+    "3.2": set(),  # LV-24 built the Bubble
     "5.0": set(),
 }
 #: The barrels a Generator creates, as (x, y) per level: 9 / 1 / 7 (§2.57.b).

@@ -128,7 +128,7 @@ spawned things, `Foreground` handled by its own layer, …); "missing" = no hand
 | 2.1 | 10 | 2 | 6 | **2** | ScrollMap 1, Zoom Colors 1 (playfield plane only: planes 3-10 hold 46 more placements, §2.53.f) | clean |
 | 3.0 | 112 | 54 | 58 | **0** | — (Barrel built by LV-14a) | clean |
 | 3.1 | 112 | 82 | 30 | **0** | — (Barrel built by LV-14a) | clean |
-| 3.2 | 96 | 54 | 38 | **4** | Bubble 4 | clean; `game over` at 878 |
+| 3.2 | 96 | 54 | 42 | **0** | — (Bubble built by LV-24) | clean; `game over` at 878 |
 | 4.0 | 74 | 37 | 35 | **2** | ScrollMap 1, Zoom Colors 1 | clean |
 | 5.0 | 58 | 5 | 53 | **0** | — (Barrel built by LV-14a) | clean |
 | 5.1 | 10 | 0 | 4 | **6** | Airship, Lock, Pinball, ForceScrolling, EndSpikes, Obstacle (1 each) | clean |
@@ -184,7 +184,7 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Tall-level camera, pit and backdrop rules | 3.0, 3.1, 4.0, 5.0 | §2.11.f, §2.10.d | S (read by LV-18: the camera and the pit need **no code** at any height; the one change is the **keyed `ScrollMap`** of 3.0, 3.1, 5.0, §2.59.f) | LV-18 → §2.59 | LV-19 |
 | Weapon selection 0 (`p1` = 5 pots) | 14 pots (3.0 ×8, 3.1 ×5, 4.0 ×1) | **read by LV-20**: a stretching hook (up / side), pulls the hero to `Mega platform` / `Pole` anchors; the count falls at the latch (§2.60) | M | LV-20 → §2.60 / Q113 | LV-21 |
 | Magic box | 32 (3.2 ×8, 5.0 ×24) | `0x4221C0`, 1,408 | M | LV-22 → §2.61 / Q114 | LV-23 |
-| Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
+| Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61; **built in LV-24** (`engine/risingbubble.py`) | LV-24 |
 | Lock | 1 (5.1) | `0x41A3D0`, 128 | S | LV-27 → §2.62 / Q115 | LV-30 |
 | ForceScrolling | 1 (5.1) | `0x41C270`, 448 (§2.11.f) | S | LV-27 → §2.62 | LV-30 |
 | Pinball | 1 (5.1) | `0x41E190`, 1,440 (5.1's placement is never spawned and **5.1's Airship builds no ball either** — its step table never selects the ball form, §2.63.d (LV-28); only HAUNTED/WEST do) | S-M | LV-27 → §2.62 | LV-30 |

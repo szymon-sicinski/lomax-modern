@@ -235,6 +235,12 @@ from .magicbox import (
     step_hero_in_box,
     step_magic_boxes,
 )
+from .risingbubble import (
+    capture_rising_bubbles,
+    new_bubble_spawners,
+    restore_rising_bubbles,
+    step_rising_bubbles,
+)
 from .kippfelsen import capture_kippfelsen, new_kippfelsen, restore_kippfelsen
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
@@ -1802,7 +1808,7 @@ class GameState:
         self.support = ObjectSupport()
         player.rope = player.pad_platform = player.push_tree = -1
         player.push_shown, player.push_phase = False, 0
-        player.in_box = False
+        player.in_box = player.in_bubble = False
         player.cancel_hook()
         self.view_w = fit_view_w(self.level, self.requested_view_w)
         self.camera.cam_x = _clamp_cam_x(self.level, _feet(player)[0], self.view_w)
@@ -1858,6 +1864,7 @@ class GameState:
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_magic_boxes(self, inp)  # LV-23: the cannon, before the hero (§2.61.b)
+            step_rising_bubbles(self, inp)  # LV-24: the Bubble spawners and their bubbles (§2.61.e)
             self.pad = inp  # LV-06: the barrel reads the held keys (the input after the locks)
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
@@ -1890,6 +1897,9 @@ class GameState:
             elif self.player.in_box:
                 bui1_idle_tick(self.player)
                 step_hero_in_box(self, inp)  # LV-23: state 0x10, the box wrote his position
+            elif self.player.in_bubble:
+                bui1_idle_tick(self.player)
+                step_hero_in_box(self, inp)  # LV-24: state 0x10, the bubble wrote his position
             else:
                 free = True
                 # §2.45.b rows 1-3; ``inp.weapon`` is False wherever the hero's input was zeroed
@@ -2344,6 +2354,7 @@ class GameState:
         self.player.water_lock, self.player.water_age = False, 0  # 0x59F174 (§2.41.f)
         self.player.cancel_bui1()  # the state word is rebuilt as 0 (§2.45.d)
         self.player.in_box = False  # LV-23: the boxes are re-created empty
+        self.player.in_bubble, self.player.bubble_age = False, 0  # LV-24: so are the bubbles
         self.player.cancel_hook()  # likewise, and the hook entity is freed (§2.60.i)
         self.support = ObjectSupport()
         self.death_burst = None
@@ -2370,6 +2381,7 @@ class GameState:
                 ents.boots,
                 ents.tonnetjes,
                 ents.magic_boxes,
+                ents.bubble_spawners,
                 ents.swings,
                 ents.spikes,
                 ents.flowers,
@@ -2501,6 +2513,8 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "boots": new_boots(level),
         "tonnetjes": new_tonnetjes(level),
         "magic_boxes": new_magic_boxes(level),
+        "bubble_spawners": new_bubble_spawners(level),
+        "rising_bubbles": [],
         "swings": new_swings(level),
         "spikes": new_spikes(level),
         "bridges": new_bridges(level),
@@ -2770,6 +2784,10 @@ class Snapshot:
     tonnetjes: tuple[tuple, ...] = ()
     #: LV-23: per ``Magic box`` its fields (:func:`magicbox.capture_magic_boxes`); additive.
     magic_boxes: tuple[tuple[int, ...], ...] = ()
+    #: LV-24: per ``Bubble`` spawner its fields and the bubbles it made
+    #: (:func:`risingbubble.capture_rising_bubbles`); additive.
+    bubble_spawners: tuple[tuple[int, ...], ...] = ()
+    rising_bubbles: tuple[tuple[int, ...], ...] = ()
     #: LV-08: per ``Swing`` its fields (:func:`swing.capture_swings`); a ``Spikes`` strip has no
     #: state.  Defaults let old saves load.
     swings: tuple[tuple[int, ...], ...] = ()
@@ -2963,6 +2981,16 @@ class Snapshot:
             ],
             "tonnetjes": [[*b[:14], [list(c) for c in b[14]]] for b in self.tonnetjes],
             **({"magic_boxes": [list(b) for b in self.magic_boxes]} if self.magic_boxes else {}),
+            **(
+                {"bubble_spawners": [list(b) for b in self.bubble_spawners]}
+                if self.bubble_spawners
+                else {}
+            ),
+            **(
+                {"rising_bubbles": [list(b) for b in self.rising_bubbles]}
+                if self.rising_bubbles
+                else {}
+            ),
             "swings": [list(t) for t in self.swings],
             **({"crossing": list(self.crossing)} if self.crossing else {}),
             **({"prev_up_raw": True} if self.prev_up_raw else {}),
@@ -3137,6 +3165,8 @@ class Snapshot:
                 (*b[:14], tuple(tuple(c) for c in b[14])) for b in data.get("tonnetjes", ())
             ),
             magic_boxes=tuple(tuple(b) for b in data.get("magic_boxes", ())),
+            bubble_spawners=tuple(tuple(b) for b in data.get("bubble_spawners", ())),
+            rising_bubbles=tuple(tuple(b) for b in data.get("rising_bubbles", ())),
             swings=tuple(tuple(t) for t in data.get("swings", ())),
             crossing=tuple(data.get("crossing", ())),
             prev_up_raw=data.get("prev_up_raw", False),
@@ -3310,6 +3340,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         **capture_boots(state),
         **capture_tonnetjes(state),
         **capture_magic_boxes(state),
+        **capture_rising_bubbles(state),
         **capture_swings(state),
         **capture_crossing(state),
         prev_up_raw=state.prev_up_raw,
@@ -3479,6 +3510,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)
     restore_magic_boxes(state, snapshot)
+    restore_rising_bubbles(state, snapshot)
     restore_swings(state, snapshot)
     restore_flowers(state, snapshot)
     restore_barrels(state, snapshot)
