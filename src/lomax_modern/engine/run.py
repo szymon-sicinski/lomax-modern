@@ -789,6 +789,21 @@ def run_slice(
     slope_peaks: dict[str, float] = {}  # FL41: class -> peak |vx| seen on the ground
     tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
     edge_lines: list[str] = []  # FL56
+
+    def prepare_level_art(new_level, new_state) -> None:
+        """UPS-8: a level change prepares its art like the first level, before its first frame.
+
+        At k > 1 this is the one 'preparing art' line, the scaled backdrops, and (with
+        ``warm_up``) a discarded draw of the new level's first frame.  Nothing at k == 1.
+        """
+        warm = None
+        if warm_up:
+
+            def warm() -> None:  # a read of the state; discarded
+                render_tiles(new_level, new_state, text_box=text_box, sprite_scale=sprite_scale)
+
+        prepare_scaled_art(new_level, sprite_scale, warm)
+
     if warm_up:
         render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
     if perf is not None:
@@ -846,6 +861,7 @@ def run_slice(
             playfield, world_name = resolved.playfield, resolved.world
             if level.spawn is not None:
                 spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
+            prepare_level_art(level, state)  # UPS-8: before the first frame of the new level
             if music is not None:
                 music.build(level)  # a sub-level advance: no stop (§2.38.g)
             if on_frame is not None:  # the next frame is the new level's
@@ -868,7 +884,7 @@ def run_slice(
             playfield, world_name = resolved.playfield, resolved.world
             if level.spawn is not None:
                 spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
-            prepare_scaled_art(level, sprite_scale)
+            prepare_level_art(level, state)  # UPS-8: before the first frame of the new level
             if music is not None:
                 load_section = getattr(music, "load_section", None)
                 if load_section is not None:
