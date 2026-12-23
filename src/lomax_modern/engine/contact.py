@@ -72,6 +72,16 @@ PIT_BELOW_VIEW = 240 + 60  # 0x4101CD: feet - camera top above this (strict), §
 HURT_BY_EXPLOSION = 1 << 16  # S0-13: ``hurt_by`` of a death by the balloon's bomb (never an enemy index)
 HURT_BY_BLOWFISH = 1 << 17  # LV-06: ``hurt_by`` of a death by the Blowfish (§2.55.e)
 HURT_BY_SPIKES = 1 << 18  # LV-08: ``hurt_by`` of a death on a spike strip (§2.56.c)
+HURT_BY_BARREL = 1 << 19  # LV-14a: ``hurt_by`` of a death on a walking or waiting ``Barrel``
+HURT_BY_BARREL_BLAST = 1 << 20  # LV-14a: ... or in its explosion (§2.57.c)
+#: What a ``hurt_by`` that is not an enemy index is called in the reports.
+HURT_BY_NAMES = {
+    HURT_BY_EXPLOSION: "bomb explosion",
+    HURT_BY_BLOWFISH: "blowfish contact",
+    HURT_BY_SPIKES: "spikes contact",
+    HURT_BY_BARREL: "barrel contact",
+    HURT_BY_BARREL_BLAST: "barrel explosion",
+}
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0
 KNOCKBACK_VX = 2.5  # sign by side; persistence while airborne is [H]
@@ -159,15 +169,26 @@ class HurtSource:
 
 
 def hurt_sources(state: GameState):
-    """The hurting boxes in visiting order: the living ``Henchlemming``s, then the spike
-    strips [H: the original visits one entity list in slot order; with one effect per tick the
-    order only matters when the hero touches both on the same tick]."""
+    """The hurting boxes in visiting order: the living ``Henchlemming``s, the ``Barrel``s and
+    their explosions, then the spike strips [H: the original visits one entity list in slot
+    order; with one effect per tick the order only matters when the hero touches both on the
+    same tick]."""
     for e in state.entities.enemies:
         if not e.spawned or e.static_fallback:
             continue
         yield HurtSource(
             enemy_box(e), (e.x, e.y), False, False, True, f"henchlemming {e.index}", e.index, e
         )
+    for b in getattr(state.entities, "barrels", ()):
+        if b.living:  # 0x20 + 0x10000: closed boxes, a landing from above bounces
+            yield HurtSource(
+                b.box, (b.x, b.y), False, True, True, f"barrel {b.index}", HURT_BY_BARREL, b
+            )
+        elif b.explosion is not None and b.explosion.hurting:  # 0x200020, no 0x10000
+            yield HurtSource(
+                b.blast_box, (b.x, b.y), True, True, False,
+                f"barrel {b.index} explosion", HURT_BY_BARREL_BLAST, b,
+            )  # fmt: skip
     for sp in getattr(state.entities, "spikes", ()):
         yield HurtSource(
             sp.box, (sp.x, sp.y), sp.ignores_spin_exemption, True, False,
@@ -175,12 +196,12 @@ def hurt_sources(state: GameState):
         )  # fmt: skip
 
 
-def is_stomp(player: Player, feet_y: int, hero_bottom: int, e: Henchlemming) -> bool:
-    """Airborne, descending, and last tick's box bottom at or above the enemy's top."""
+def is_stomp(player: Player, feet_y: int, hero_bottom: int, top: int) -> bool:
+    """Airborne, descending, and last tick's box bottom at or above the enemy's ``top``."""
     if player.on_ground or player.vy <= 0:
         return False
     previous_feet_y = feet_y - player.vy
-    return previous_feet_y + hero_bottom <= e.y + enemy_box(e)[1]
+    return previous_feet_y + hero_bottom <= top
 
 
 def _apply_stomp(player: Player) -> None:
@@ -273,7 +294,9 @@ def step_contact(state: GameState) -> None:
         test = boxes_touch if src.closed else boxes_overlap
         if not test(box, feet, src.box, src.origin):
             continue
-        if src.stompable and is_stomp(player, feet[1], box[3], src.source):
+        if src.stompable and is_stomp(
+            player, feet[1], box[3], src.origin[1] + src.box[1]
+        ):
             _apply_stomp(player)
             state.emit_sound(SND_BOUNCE3, 0)  # 0x412E10
             effect = EFFECT_STOMP
@@ -348,12 +371,8 @@ def step_dying(state: GameState) -> None:
         state.emit_sound(SND_DIEXPLOS, 0)  # the death burst, 0x43001B (§2.22)
         player.vx = player.vy = player.knockback_vx = 0.0  # the body freezes
         # a pit death (FIX-T) has hurt_by -1: the event carries no contact note
-        if state.hurt_by == HURT_BY_EXPLOSION:  # S0-13: the balloon's bomb
-            state._take_life(" (bomb explosion)")
-        elif state.hurt_by == HURT_BY_BLOWFISH:  # LV-06
-            state._take_life(" (blowfish contact)")
-        elif state.hurt_by == HURT_BY_SPIKES:  # LV-08
-            state._take_life(" (spikes contact)")
+        if state.hurt_by in HURT_BY_NAMES:
+            state._take_life(f" ({HURT_BY_NAMES[state.hurt_by]})")
         else:
             state._take_life(
                 f" (henchlemming {state.hurt_by} contact)" if state.hurt_by >= 0 else ""

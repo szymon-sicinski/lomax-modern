@@ -26,6 +26,7 @@ from dataclasses import dataclass, fields
 from random import Random
 
 from ..anim_nmy import placement_role
+from .barrel import barrel_to_tuple
 from .enemies import enemy_to_tuple
 from .entities import COINS_PER_LIFE, EXIT_ZONE_PX, WALK_SPEED, Input
 from .entry import entry_key, fast_forward_entry
@@ -121,6 +122,7 @@ def fresh_state(
     state.rand = _IdleRand()
     if not enemies:
         state.entities.enemies = []
+        state.entities.barrels = []
     if entry and skip_entry:
         fast_forward_entry(state)
     return state
@@ -203,6 +205,7 @@ def _key(state: GameState, enemies: bool, goal: int | None, lives0: int) -> tupl
             cam.cam_y_fp,
             cam.speed_fp,
             tuple(enemy_to_tuple(e) for e in state.entities.enemies),
+            tuple(barrel_to_tuple(b) for b in state.entities.barrels),
         )
     return key
 

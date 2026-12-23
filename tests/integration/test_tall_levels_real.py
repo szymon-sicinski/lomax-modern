@@ -33,8 +33,8 @@ pytestmark = [
 #: Names the census of 3.0 / 3.1 still leaves ``missing`` (no idle clip / handler yet), measured
 #: by running this file against the maintainer's install; ``Pole`` must not be among them.
 ALLOWED_MISSING = {
-    "3.0": frozenset({"Barrel", "Spikes"}),
-    "3.1": frozenset({"Barrel", "Spikes", "Tonnetje"}),
+    "3.0": frozenset(),  # Barrel, the last one, was built by LV-14a
+    "3.1": frozenset(),
 }
 
 POLES = {"3.0": 4, "3.1": 6}

@@ -385,7 +385,7 @@ def nmy_records_payload(
             tag_bytes = tag.encode("ascii").ljust(4, b" ")
             nmy += struct.pack("<I", struct.unpack("<I", tag_bytes[::-1])[0])
             nmy += struct.pack("<I", 20 + 8 * len(keyframes))
-            nmy += struct.pack("<H", len(keyframes)) + b"\x00" * 2  # count, rate
+            nmy += struct.pack("<HH", len(keyframes), clip[3] if len(clip) > 3 else 0)  # count, rate
             nmy += struct.pack("<4h", *box) + b"\x00" * 8
             for sprite, step, dx, dy, flags in keyframes:
                 nmy += struct.pack("<BBHHH", sprite, step, dx & 0xFFFF, dy & 0xFFFF, flags)

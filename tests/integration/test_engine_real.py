@@ -83,7 +83,7 @@ def test_render_tiles_composes_real_tile_art() -> None:
 
 
 def test_render_tiles_scrolls_the_village_playfield() -> None:
-    """The scripted walk-right scrolls the composed art past one 320 px screen."""
+    """The scripted walk-right scrolls the composed art."""
     path = Path(GAME_DIR or "") / "WORLDS" / "VILLAGE.WLD"
     if not path.is_file():
         pytest.skip("VILLAGE.WLD not present in this install")
@@ -92,18 +92,17 @@ def test_render_tiles_scrolls_the_village_playfield() -> None:
     report, final = run_slice(
         GAME_DIR or "",
         worlds=("VILLAGE",),
-        # 100 ticks: at the PR #115 (FL27) 3 px/tick speed the hero passes x~416
-        # by tick 120, before the first life is lost at tick 135 (respawn at
-        # x=99 would otherwise mask the end position).
+        # 100 ticks: the hero walks into the first Barrel (placed at x=368, LV-14a) before
+        # tick 100 and is knocked back; the life itself is lost 50 ticks after the touch.
         max_ticks=100,
         on_frame=lambda i, frame: first.append(frame.pixels),
     )
 
     # Scrolling means later frames differ from the first (the camera advances
-    # and the composed art moves), and the walk-right passes one 320 px screen.
+    # and the composed art moves): the camera leaves x = 0 once the hero passes 160.
     assert report.frames >= 1
     assert report.lives == 3
-    assert report.final_position[0] > 320
+    assert report.final_position[0] > 224
     assert any(pixels != first[0] for pixels in first[1:])
 
 

@@ -212,6 +212,7 @@ from .jumppad import (
     restore_jumppads,
     step_jumppads,
 )
+from .barrel import capture_barrels, new_barrels, restore_barrels, step_barrels
 from .boot import capture_boots, new_boots, restore_boots
 from .bridge import (
     Crossing,
@@ -237,6 +238,7 @@ from .kippfelsen import capture_kippfelsen, new_kippfelsen, restore_kippfelsen
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
     CELL_PX,
+    GENERATOR_SPAWNED_FLAG,
     PLAYER_BUI1_ANIM,
     PLAYER_DIZZY_ANIM,
     PLAYER_DUCK_ANIM,
@@ -1835,6 +1837,7 @@ class GameState:
             step_pot_items(self)  # FL40: the released HELM / UP
             step_freed(self)  # before the hits: a lemming made on tick K first updates on K + 1
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
+            step_barrels(self)  # LV-14a: hit test first, then the survivors move (§2.57.c)
             step_moneybags(self)  # bags and coins update before the hero (FL19)
             step_thieves(self)  # FL50: after the coins; a flung coin moves next tick
             step_ballons(self)  # S0-13: spawner, balloon, bomb, explosion (§2.42), before the hero
@@ -2326,6 +2329,7 @@ class GameState:
             + sum(len(block.parts) for block in self.lemming_fx.blocks)
             + sum(len(burst.particles) for burst in self.rock_bursts)
             + sum(len(burst.pieces) for burst in self.boom_bursts)
+            + sum(len(b.pieces) for b in ents.barrels)
             + (self.projectile is not None)
         )
         self._return_helmet()  # 0x40F741: before the spawn pass, the pots read the helmet
@@ -2367,6 +2371,7 @@ class GameState:
                 ents.swings,
                 ents.spikes,
                 ents.flowers,
+                [b for b in ents.barrels if not b.flags & GENERATOR_SPAWNED_FLAG],
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -2498,6 +2503,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "spikes": new_spikes(level),
         "bridges": new_bridges(level),
         "flowers": new_flowers(level),
+        "barrels": new_barrels(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
         "moneybags": new_moneybags(level),
@@ -2771,6 +2777,8 @@ class Snapshot:
     prev_down_raw: bool = False
     #: LV-09: per ``Flower`` its fields (:func:`flower.capture_flowers`).  Defaults let old saves load.
     flowers: tuple[tuple[int, ...], ...] = ()
+    #: LV-14a: per ``Barrel`` :func:`barrel.barrel_to_tuple`.  Defaults let old saves load.
+    barrels: tuple[tuple, ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
@@ -2955,6 +2963,7 @@ class Snapshot:
             **({"prev_up_raw": True} if self.prev_up_raw else {}),
             **({"prev_down_raw": True} if self.prev_down_raw else {}),
             "flowers": [list(t) for t in self.flowers],
+            **({"barrels": [list(t) for t in self.barrels]} if self.barrels else {}),
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
             "wheel": list(self.wheel),
@@ -3127,6 +3136,7 @@ class Snapshot:
             prev_up_raw=data.get("prev_up_raw", False),
             prev_down_raw=data.get("prev_down_raw", False),
             flowers=tuple(tuple(t) for t in data.get("flowers", ())),
+            barrels=_tupled(data.get("barrels", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
             wheel=tuple(data.get("wheel", ())),
@@ -3298,6 +3308,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         prev_up_raw=state.prev_up_raw,
         prev_down_raw=state.prev_down_raw,
         **capture_flowers(state),
+        **capture_barrels(state),
         **capture_finishes(state),
         **capture_water(state),
         **capture_moneybags(state),
@@ -3462,6 +3473,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_magic_boxes(state, snapshot)
     restore_swings(state, snapshot)
     restore_flowers(state, snapshot)
+    restore_barrels(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)
     restore_support(state, snapshot.support)

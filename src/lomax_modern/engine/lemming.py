@@ -27,6 +27,7 @@ from .moneybag import COIN_DELAY_TICKS, COIN_POOL, Coin
 from .sound import SND_DIEXPLOS, SND_YIPPEE
 
 if TYPE_CHECKING:
+    from .barrel import Barrel
     from .entities import Henchlemming
     from .state import GameState, Snapshot
 
@@ -168,6 +169,7 @@ def pool_used(state: GameState) -> int:
     used += len(state.rock_bursts) + len(state.entities.pot_items)  # FL40
     used += len(state.boom_bursts)  # FL47
     used += len(getattr(state, "bubbles", ())) + len(getattr(state, "bubble_bursts", ()))  # S0-20
+    used += sum(bool(b.pieces) for b in getattr(state.entities, "barrels", ()))  # LV-14a
     if state.critters is not None:
         used += len(state.critters.bugs)
     return used
@@ -176,7 +178,9 @@ def pool_used(state: GameState) -> int:
 # --- spawn --------------------------------------------------------------------------------------
 
 
-def spawn_freed(state: GameState, e: Henchlemming, hero_vx16: int) -> str | None:
+def spawn_freed(
+    state: GameState, e: Henchlemming | Barrel, hero_vx16: int
+) -> str | None:
     """The lemming, its sounds and the odd-x coin of ``0x42CD00`` steps 6-8 (§2.23.b).
 
     A full pool makes no lemming, no sound and no coin (the counter and flash have happened).
@@ -213,7 +217,7 @@ def spawn_freed(state: GameState, e: Henchlemming, hero_vx16: int) -> str | None
     return f"lemming: coin at ({e.x}, {e.y + COIN_DY})"
 
 
-def spawn_corpse(state: GameState, e: Henchlemming, hero_vx16: int) -> None:
+def spawn_corpse(state: GameState, e: Henchlemming | Barrel, hero_vx16: int) -> None:
     """``0x430320``: the ``PLOP`` burst and its 2 x 16 sparkles (§2.23.e), 145 draws in all."""
     fx = state.lemming_fx
     fx.corpses.append(Corpse(e.x, e.y + CORPSE_DY))

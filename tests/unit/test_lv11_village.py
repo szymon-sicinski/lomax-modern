@@ -101,7 +101,7 @@ def _rows(level: str) -> list[dict]:
 
 @pytest.mark.parametrize(
     ("level", "total", "drawn", "hidden", "missing"),
-    [("2.0", 32, 11, 10, 11), ("2.1", 10, 2, 6, 2), ("4.0", 74, 37, 35, 2)],
+    [("2.0", 32, 11, 16, 5), ("2.1", 10, 2, 6, 2), ("4.0", 74, 37, 35, 2)],
 )
 def test_village_census_heads_add_up(level, total, drawn, hidden, missing) -> None:
     rows = _rows(level)
@@ -135,10 +135,12 @@ def test_village_rows_that_lv11_flipped_to_tested() -> None:
 
 
 def test_the_names_lv12_to_lv16_build_are_still_not_modelled() -> None:
-    names = {"Barrel", "Boulders", "Clock"}  # LV-13 built Bridge (a partly row)
+    names = {"Boulders", "Clock"}  # LV-13 built Bridge (a partly row), LV-14a Barrel
     rows = [r for lv in ("2.0", "2.1", "4.0") for r in _rows(lv) if r["name"] in names]
     assert {r["name"] for r in rows} == names
     assert {r["engine_status"] for r in rows} == {"not"}
     bridges = [r for lv in ("2.0", "2.1", "4.0") for r in _rows(lv) if r["name"] == "Bridge"]
     assert [int(r["count"]) for r in bridges] == [10, 1, 12]
     assert {r["engine_status"] for r in bridges} == {"partly"}
+    (barrels,) = [r for r in _rows("2.0") if r["name"] == "Barrel"]
+    assert (barrels["count"], barrels["engine_status"]) == ("6", "tested")

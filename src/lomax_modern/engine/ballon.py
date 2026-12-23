@@ -35,7 +35,7 @@ from .sound import SND_BOMBDROP, SND_EXPLOSION
 from .vissekop import approach
 
 if TYPE_CHECKING:
-    from .level import BallonArt, Level
+    from .level import Level, SpriteClip
     from .state import GameState, Snapshot
 
 # --- the balloon (§2.42.d) ---
@@ -344,10 +344,17 @@ def explode(state: GameState, b: Ballon, x: int, y: int, vx16: int) -> Explosion
         state, [("bomb", (x + left, y + top, x + right, y + bottom), vx16 / 65536)]
     )  # 0x414130: every 0x10000 entity in the box, not the hero
     state.shake = SHAKE
+    b.debris.extend(make_debris(state, x, y))
+    return ex
+
+
+def make_debris(state: GameState, x: int, y: int) -> list[Debris]:
+    """The eight harmless debris of ``0x42FD40`` around (x, y); shared with the ``Barrel``."""
     rand = state.ballon_debris_rand
+    out: list[Debris] = []
     for i in range(DEBRIS_COUNT):  # [H] motion: see RULES_LINE
         rx, ry, rv = rand() & 31, rand() & 31, rand() & 63
-        b.debris.append(
+        out.append(
             Debris(
                 i & 1,
                 (x + rx - DEBRIS_SPREAD) << 16,
@@ -356,18 +363,18 @@ def explode(state: GameState, b: Ballon, x: int, y: int, vx16: int) -> Explosion
                 -(0x10000 + rv * 4096),
             )
         )
-    return ex
+    return out
 
 
-def _update_explosion(art: BallonArt | None, ex: Explosion) -> bool:
+def advance_explosion(ex: Explosion, clip: SpriteClip | None) -> bool:
+    """``0x42FED0``: one update of an explosion that plays ``clip``; ``False`` = the clip ended."""
     ex.age += 1
-    rate = art.zwei.rate if art is not None and art.zwei is not None else ZWEI_RATE
-    poses = len(art.zwei.poses) if art is not None and art.zwei is not None else ZWEI_POSES
-    ex.pos += rate
+    ex.pos += clip.rate if clip is not None else ZWEI_RATE
+    poses = len(clip.poses) if clip is not None else ZWEI_POSES
     return ex.pos < poses * 256  # released when the clip ends
 
 
-def _update_debris(art: BallonArt | None, d: Debris) -> bool:
+def advance_debris(d: Debris) -> bool:
     d.vy16 += DEBRIS_GRAVITY16
     d.x16 += d.vx16
     d.y16 += d.vy16
@@ -388,9 +395,10 @@ def step_ballons(state: GameState) -> None:
         return
     tick = state.tick_count
     art = state.level.ballon_art
+    zwei = art.zwei if art is not None else None
     for b in spawners:
-        b.explosions = [ex for ex in b.explosions if _update_explosion(art, ex)]
-        b.debris = [d for d in b.debris if _update_debris(art, d)]
+        b.explosions = [ex for ex in b.explosions if advance_explosion(ex, zwei)]
+        b.debris = [d for d in b.debris if advance_debris(d)]
         keep: list[Balloon] = []
         for e in b.balloons:
             if update_balloon(state, b, e) and not (

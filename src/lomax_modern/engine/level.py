@@ -578,6 +578,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Magi": "the cannon is drawn by engine.magicbox (LV-23, §2.61.b) [V]",
     "Swin": "the swinging log and its vines are drawn by engine.swing (LV-08, §2.56.d) [V]",
     "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
+    "Barr": "the walking barrel is drawn by engine.barrel (LV-14a, §2.57.c) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
@@ -1318,6 +1319,88 @@ class BallonArt:
     tai: tuple[SpriteClip | None, SpriteClip | None] = (None, None)
 
 
+def _explosion_clips(main_world_path: str | Path, tag: str) -> tuple:
+    """``(clip, box, (DEB1, DEB2), (TAI1, TAI2))`` of ``MAIN``'s ``Explosions`` record, read from
+    the user's ``MAIN.WLD`` at run time; ``None`` for whatever does not resolve."""
+    nothing = (None, None, (None, None), (None, None))
+    source = Path(main_world_path)
+    if not source.is_file():
+        return nothing
+    try:
+        main = wld.parse_file(source)
+    except (OSError, wld.WLDError):
+        return nothing
+    record = _records_by_name(main).get("Explosions")
+    if record is None:
+        return nothing
+    sprites = anim_clip.sprite_map(main)
+
+    def clip(name: str):
+        anim = _clip_of(record, name)
+        if anim is None:
+            return None, None
+        # a step-0 keyframe is an event / attachment point, not a layer (§2.6.2 d)
+        art = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
+        return _sprite_clip(art, sprites, per_keyframe=True, slot=True), anim.box
+
+    explosion, box = clip(tag)
+    return (
+        explosion,
+        box,
+        (clip("DEB1")[0], clip("DEB2")[0]),
+        (clip("TAI1")[0], clip("TAI2")[0]),
+    )
+
+
+@dataclass(frozen=True)
+class BarrelArt:
+    """What a ``Barrel`` draws and hurts with (§2.57.b, LV-14a).  ``walk`` / ``wait`` hold every
+    layer of a pose in keyframe order, each through its own chunk's slot with its mirror bits
+    baked in; pose i of ``boom`` is piece i.  ``eins`` and ``deb`` are ``MAIN``'s ``Explosions``."""
+
+    walk: SpriteClip
+    wait: SpriteClip
+    boom: SpriteClip
+    walk_box: tuple[int, int, int, int]
+    wait_box: tuple[int, int, int, int]
+    eins: SpriteClip | None = None
+    eins_box: tuple[int, int, int, int] = (-38, -41, 39, 34)
+    deb: tuple[SpriteClip | None, SpriteClip | None] = (None, None)
+
+
+def resolve_barrel_art(
+    world: wld.World,
+    entries: Sequence[GnmyEntry],
+    main_world_path: str | Path,
+    shared: dict | None = None,
+) -> BarrelArt | None:
+    """The :class:`BarrelArt` of the plane, or ``None`` without a ``Barrel`` placement or when one
+    of its own three clips does not resolve.  ``shared`` keeps ``MAIN``'s part between planes."""
+    entry = next((e for e in entries if placement_role(e.name) == "barrel"), None)
+    record = _record_of(_records_for(world), entry) if entry is not None else None
+    if record is None:
+        return None
+    sprites = anim_clip.sprite_map(world)
+    walk, wait, boom = (_clip_of(record, tag) for tag in ("WALK", "WAIT", "BOOM"))
+    if walk is None or wait is None or boom is None:
+        return None
+    clips = [
+        _sprite_clip(
+            anim, sprites, per_keyframe=pieces, slot=True, bake_mirror=True, keep_order=True
+        )
+        for anim, pieces in ((walk, False), (wait, False), (boom, True))
+    ]
+    if any(clip is None or not clip.poses for clip in clips):
+        return None
+    shared = {} if shared is None else shared
+    if "eins" not in shared:
+        shared["eins"] = _explosion_clips(main_world_path, "EINS")
+    eins, eins_box, deb, _tai = shared["eins"]
+    return BarrelArt(
+        *clips, walk.box, wait.box, eins, eins_box or BarrelArt.eins_box, deb
+    )
+
+
 def resolve_ballon_art(
     world: wld.World, entries: Sequence[GnmyEntry], main_world_path: str | Path
 ) -> BallonArt | None:
@@ -1331,41 +1414,24 @@ def resolve_ballon_art(
     if record is None:
         return None
 
-    def clip(rec, sprites, tag: str, *, per_keyframe: bool = False, keep_flags: bool = False):
-        anim = _clip_of(rec, tag)
+    sprites = anim_clip.sprite_map(world)
+
+    def clip(tag: str, *, keep_flags: bool = False):
+        anim = _clip_of(record, tag)
         if anim is None:
-            return None, None
+            return None
         # a step-0 keyframe is an event / attachment point, not a layer (§2.6.2 d)
         anim = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
-        return anim, _sprite_clip(
-            anim, sprites, per_keyframe=per_keyframe, slot=True, keep_flags=keep_flags
+        return _sprite_clip(
+            anim, sprites, per_keyframe=False, slot=True, keep_flags=keep_flags
         )
 
-    sprites = anim_clip.sprite_map(world)
-    _, ball = clip(record, sprites, "BALL", keep_flags=True)
-    _, bomb = clip(record, sprites, "BOMB")
+    ball = clip("BALL", keep_flags=True)
+    bomb = clip("BOMB")
     if ball is None or bomb is None:
         return None
-    zwei = None
-    zwei_box = BallonArt.zwei_box
-    deb: list[SpriteClip | None] = [None, None]
-    tai: list[SpriteClip | None] = [None, None]
-    source = Path(main_world_path)
-    if source.is_file():
-        try:
-            main = wld.parse_file(source)
-        except (OSError, wld.WLDError):
-            main = None
-        explosions = _records_by_name(main).get("Explosions") if main is not None else None
-        if explosions is not None:
-            msprites = anim_clip.sprite_map(main)
-            z_anim, zwei = clip(explosions, msprites, "ZWEI", per_keyframe=True)
-            if z_anim is not None:
-                zwei_box = z_anim.box
-            for i in range(2):
-                deb[i] = clip(explosions, msprites, f"DEB{i + 1}", per_keyframe=True)[1]
-                tai[i] = clip(explosions, msprites, f"TAI{i + 1}", per_keyframe=True)[1]
-    return BallonArt(ball, bomb, zwei, zwei_box, (deb[0], deb[1]), (tai[0], tai[1]))
+    zwei, zwei_box, deb, tai = _explosion_clips(main_world_path, "ZWEI")
+    return BallonArt(ball, bomb, zwei, zwei_box or BallonArt.zwei_box, deb, tai)
 
 
 @dataclass(frozen=True)
@@ -1568,6 +1634,7 @@ def _sprite_clip(
     layer_flip: bool = False,
     bake_mirror: bool = False,
     keep_flags: bool = False,
+    keep_order: bool = False,
 ) -> SpriteClip | None:
     """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
 
@@ -1578,7 +1645,8 @@ def _sprite_clip(
     each layer records its keyframe's horizontal mirror flag ``0x08`` (§2.6.2 [V]).  With
     ``bake_mirror`` a keyframe's ``0x08``/``0x10`` flags are applied to its pixels in place
     (columns / rows reversed, ``dx``/``dy`` unchanged): the ``PLOP`` star is two layers of one
-    half-star sprite whose first layer is flagged ``0x18`` (FIX-Q, §2.23.e).
+    half-star sprite whose first layer is flagged ``0x18`` (FIX-Q, §2.23.e).  ``keep_order``
+    leaves the layers in keyframe order, the original's own (first keyframe at the back).
     """
     if anim is None or not anim.frames:
         return None
@@ -1596,11 +1664,9 @@ def _sprite_clip(
         flips = [layer_flip and bool(kf[4] & 0x08) for kf in kfs]
         baked = [bake_mirror and kf[4] & 0x18 for kf in kfs]
         kflags = [kf[4] if keep_flags else 0 for kf in kfs]
-        paired = sorted(
-            zip(layers, slots, flips, baked, kflags),
-            key=lambda ls: anim_clip._content_area(ls[0][2]),
-            reverse=True,
-        )
+        paired = list(zip(layers, slots, flips, baked, kflags))
+        if not keep_order:
+            paired.sort(key=lambda ls: anim_clip._content_area(ls[0][2]), reverse=True)
         poses.append(
             tuple(
                 HudSprite(
@@ -2191,6 +2257,8 @@ class Level:
     water_art: dict[str, SpriteClip] = field(default_factory=dict)
     #: S0-11: the ``Vissekop`` clips and box (§2.41.i); ``None`` = no fish.
     vissekop_art: VissekopArt | None = None
+    #: LV-14a: the ``Barrel`` clips and boxes (§2.57.b); ``None`` = no barrel.
+    barrel_art: BarrelArt | None = None
     #: S0-13: the ``Ballon`` clips, the ``Explosions`` art and box (§2.42.b); ``None`` = no balloon.
     ballon_art: BallonArt | None = None
     #: S0-13: the playfield's ``Parallax`` placements (§2.42.g), drawn in front of the hero.
@@ -2696,6 +2764,7 @@ def _plane_fields(
         spikes_box=resolve_spikes_boxes(world, gnmy),
         water_art=water_art,
         vissekop_art=resolve_vissekop_art(world, gnmy),
+        barrel_art=resolve_barrel_art(world, gnmy, main, shared),
         ballon_art=resolve_ballon_art(world, gnmy, main),
         parallax_layers=resolve_parallax_layers(world, gnmy),
         sine_table=shared["sine"] if mega_art else None,

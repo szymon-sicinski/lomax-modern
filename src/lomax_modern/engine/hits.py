@@ -16,8 +16,10 @@ from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
 from .attack import attack_sources
+from .barrel import Barrel, group_chain
+from .barrel import spawn_by_generator as spawn_barrel_by_generator
 from .boom import spawn_boom, trunc_div
-from .contact import boxes_overlap, enemy_box, hero_box
+from .contact import boxes_overlap, boxes_touch, enemy_box, hero_box
 from .enemies import init_enemy
 from .entities import (
     Generator,
@@ -162,6 +164,7 @@ def _spawn_placement(state: GameState, index: int) -> None:
     spawn_trees_by_generator(state, index)  # S0-07: a 0x2000 Loose tree (§2.40.d)
     spawn_swing_by_generator(state, index)  # LV-08: a 0x2000 Swing (§2.56.g)
     spawn_flower_by_generator(state, index)  # LV-09: a 0x2000 Flower (§2.56.g)
+    spawn_barrel_by_generator(state, index)  # LV-14a: a 0x2000 Barrel (§2.57.c)
 
 
 def step_generators(state: GameState) -> None:
@@ -191,7 +194,11 @@ def step_generators(state: GameState) -> None:
             if index not in ents.generated:
                 _spawn_placement(state, index)
                 chain.append(index)
+            elif spawn_barrel_by_generator(state, index):
+                chain.append(index)  # LV-14a: a released Barrel comes back (0x42D228)
             index = gnmy[index].extra
+        if chain:
+            group_chain(state, g.target, chain)
         if not g.repeat:
             g.fired = True
         state.hit_log.append(
@@ -203,9 +210,12 @@ def step_generators(state: GameState) -> None:
 # --- defeat, bags, pots ----------------------------------------------------------
 
 
-def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
+def kill_enemy(
+    state: GameState, e: Henchlemming | Barrel, source: str, name: str = "henchlemming"
+) -> None:
     """``0x42CD00`` + ``0x430320`` (§2.14.h, §2.23.b): gone for good, counters, flash, the freed
-    lemming with its sounds and odd-x coin entity (:mod:`lemming`), then the corpse."""
+    lemming with its sounds and odd-x coin entity (:mod:`lemming`), then the corpse.  Shared by
+    the ``Henchlemming`` and the ``Barrel`` (``name`` is for the log)."""
     e.spawned = False
     e.released = False
     e.killed = True  # +0x4 := 0: never respawns
@@ -219,11 +229,11 @@ def kill_enemy(state: GameState, e: Henchlemming, source: str) -> None:
     spawn_corpse(state, e, hero_vx16)
     effect = "freed lemming +1" + (", coin entity" if coin_line and "coin at" in coin_line else "")
     state.hit_log.append(
-        f"kill at tick {state.tick_count}: henchlemming {e.index} by {source}, effect {effect}"
+        f"kill at tick {state.tick_count}: {name} {e.index} by {source}, effect {effect}"
     )
     if coin_line is not None:
         state.hit_log.append(
-            f"lemming: freed at tick {state.tick_count} (henchlemming {e.index}), "
+            f"lemming: freed at tick {state.tick_count} ({name} {e.index}), "
             f"counter {state.freed_lemmings}, thumbs-up until tick {state.tick_count + FLASH_TICKS}"
         )
         state.hit_log.append(coin_line)
@@ -361,6 +371,10 @@ def apply_attack_sources(
             ):
                 state.helmet_marked |= source == "helmet"
                 kill_enemy(state, e, source)
+        for b in ents.barrels:  # 0x413E40 / 0x414130: closed boxes
+            if b.living and boxes_touch(box, (0, 0), b.box, (b.x, b.y)):
+                state.helmet_marked |= source == "helmet"
+                kill_enemy(state, b, source, "barrel")
         for pot in ents.pots:
             if (
                 pot.exists
@@ -381,7 +395,7 @@ def apply_attack_sources(
 def hits_report(state: GameState) -> str:
     """The ``hits:`` block of the slice report; event lines are unindented."""
     ents = state.entities
-    killed = sum(e.killed for e in ents.enemies)
+    killed = sum(e.killed for e in (*ents.enemies, *ents.barrels))
     head = (
         f"hits: {killed} killed, "
         f"{sum(p.state >= POT_OPENING for p in ents.pots)} pots opened, "
