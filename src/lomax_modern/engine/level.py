@@ -552,6 +552,7 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Loos": ("TREE",),  # S0-07, §2.40.d: the static pose; the live tree replaces it
     "Fall": ("TREE",),  # S0-07, §2.40.e: always TREE; the live tree replaces it
     "Sees": ("TREE",),  # S0-08, §2.40.f: the static pose; the live seesaw replaces it
+    "Spik": ("OUCH",),  # LV-08, §2.56.c: a spike strip is its one static clip (never animated)
 }
 
 #: Names not drawn as a sprite at their placement, with the reason (§2.12.b).
@@ -570,6 +571,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Blow": "the hazard is drawn by engine.blowfish (LV-06, §2.55.e) [V]",
     "Boot": "the sinking platform is drawn by engine.boot (LV-06, §2.55.c) [V]",
     "Tonn": "the rolling barrel is drawn by engine.tonnetje (LV-06, §2.55.d) [V]",
+    "Swin": "the swinging log and its vines are drawn by engine.swing (LV-08, §2.56.d) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
@@ -1070,6 +1072,87 @@ def resolve_tonn_art(
         if anim is None or not layers:
             continue
         out[index] = TonnArt(anim.box, layers)
+    return out
+
+
+@dataclass(frozen=True)
+class SwingArt:
+    """What a ``Swing`` placement claims and draws with (§2.56.b, LV-08), all read from the
+    placement's own record at load: the ``TREE`` clip's box and layers (the head), the ``RING``
+    keyframe 0 and the ``BLAD`` keyframes 0 and 1 (empty / ``None`` when one does not resolve:
+    the vines are then not drawn, the platform still works), and the record's ``K``
+    (placement parameter count, ``(W_A >> 4) & 0xF``)."""
+
+    box: tuple[int, int, int, int]
+    head: tuple[MegaLayer, ...]
+    ring: MegaLayer | None
+    leaves: tuple[MegaLayer, ...]
+    k: int
+
+
+def _frame_megalayer(sprites, kf) -> MegaLayer | None:
+    """One keyframe as a :class:`MegaLayer` (own slot, mirror bits honoured), or ``None``."""
+    layer = _keyframe_layer(sprites, kf)
+    if layer is None:
+        return None
+    dx, dy, px = _flagged_layer(layer, kf)
+    return MegaLayer(dx, dy, px.width, px.height, tuple(px.indices), _keyframe_slot(sprites, kf))
+
+
+def resolve_swing_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, SwingArt]:
+    """Per ``Swing`` placement index: the :class:`SwingArt` (LV-08); a placement whose record,
+    ``TREE`` clip or head layers do not resolve is left out (nothing is invented)."""
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, SwingArt] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "swing":
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+
+        def clip(tag: str, record=record):
+            return next(
+                (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
+            )
+
+        tree = clip("TREE")
+        head = _mega_layers(tree, sprites)
+        if tree is None or not head:
+            continue
+        ring_anim, blad_anim = clip("RING"), clip("BLAD")
+        ring = (
+            _frame_megalayer(sprites, ring_anim.frames[0])
+            if ring_anim is not None and ring_anim.frames
+            else None
+        )
+        leaves = tuple(
+            _frame_megalayer(sprites, kf)
+            for kf in (blad_anim.frames[:2] if blad_anim is not None else ())
+        )
+        if len(leaves) != 2 or any(lay is None for lay in leaves):
+            leaves = ()
+        out[index] = SwingArt(tree.box, head, ring, leaves, (record.flags >> 4) & 0xF)  # type: ignore[arg-type]
+    return out
+
+
+def resolve_spikes_boxes(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, tuple[int, int, int, int]]:
+    """Per ``Spikes`` placement index: the first clip's (``OUCH``) box, the hurt box (§2.56.c);
+    a placement whose record or clip does not resolve has no hurt box."""
+    records = _records_for(world)
+    out: dict[int, tuple[int, int, int, int]] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "spikes":
+            continue
+        record = _record_of(records, entry)
+        if record is None or not record.anims:
+            continue
+        out[index] = tuple(record.anims[0].box)  # type: ignore[assignment]
     return out
 
 
@@ -2049,6 +2132,10 @@ class Level:
     fish_art: dict[int, FishArt] = field(default_factory=dict)
     #: LV-06: ``Tonnetje`` placement index -> :class:`TonnArt`.
     tonn_art: dict[int, TonnArt] = field(default_factory=dict)
+    #: LV-08: ``Swing`` placement index -> :class:`SwingArt`; ``Spikes`` placement index -> the
+    #: ``OUCH`` clip box (the hurt box, read from the world's record, §2.56.b).
+    swing_art: dict[int, SwingArt] = field(default_factory=dict)
+    spikes_box: dict[int, tuple[int, int, int, int]] = field(default_factory=dict)
     #: S0-10b: the ``Water`` record's clips by tag (``WAV1``, ``WAV2``, ``WAV3``, ``BACK``,
     #: ``SPL2``, ``SPLA``, ``BUBL``), each pose layer with its own chunk's palette slot;
     #: empty when the level has no ``Water`` placement or the record does not resolve.
@@ -2520,6 +2607,8 @@ def load_level(
     boot_art = resolve_boot_art(world, gnmy)
     fish_art = resolve_fish_art(world, gnmy)
     tonn_art = resolve_tonn_art(world, gnmy)
+    swing_art = resolve_swing_art(world, gnmy)
+    spikes_box = resolve_spikes_boxes(world, gnmy)
     water_art = resolve_water_art(world, gnmy)
     vissekop_art = resolve_vissekop_art(world, gnmy)
     ballon_art = resolve_ballon_art(world, gnmy, source.parent / "MAIN.WLD")
@@ -2568,6 +2657,8 @@ def load_level(
         boot_art=boot_art,
         fish_art=fish_art,
         tonn_art=tonn_art,
+        swing_art=swing_art,
+        spikes_box=spikes_box,
         water_art=water_art,
         vissekop_art=vissekop_art,
         ballon_art=ballon_art,

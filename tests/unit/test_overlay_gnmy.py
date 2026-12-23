@@ -146,7 +146,7 @@ def test_unknown_name_falls_into_one_other_bucket() -> None:
     on a documented sibling type (``Finish``), and an entry whose type table
     was missing (``name=None``).
     """
-    other = gnmy_marker("Spikes")
+    other = gnmy_marker("Flower")
     assert other.role == "other"
     assert other.colour == COLOUR_GNMY_OTHER
     assert gnmy_marker("Finish") == other
@@ -155,7 +155,7 @@ def test_unknown_name_falls_into_one_other_bucket() -> None:
     assert gnmy_marker("Henchlemming") == other
     assert gnmy_marker(None) == other
     assert other not in (gnmy_marker("Start"), gnmy_marker("Exit"), gnmy_marker("Moneybag"))
-    assert placement_role("Spikes") == "other"
+    assert placement_role("Flower") == "other"
     assert placement_role("Henchlemming") == "enemy"
 
 
@@ -184,7 +184,7 @@ def test_overlay_gnmy_draws_distinct_markers_for_the_three_roles() -> None:
         _entry(0, 40, 80, "Start"),
         _entry(1, 80, 80, "Exit"),
         _entry(2, 120, 80, "Moneybag"),
-        _entry(3, 160, 80, "Spikes"),  # a known name with no evidenced role
+        _entry(3, 160, 80, "Flower"),  # a known name with no evidenced role
     ]
     overlay_gnmy(fb, entries, 0, 0)
 
@@ -312,9 +312,9 @@ def test_slice_report_names_the_gnmy_roles(tmp_path: Path) -> None:
             (0, 20, 30, 0x0000, (1,), None),  # Start
             (1, 40, 30, 0x0000, (1,), None),  # Exit
             (2, 60, 30, 0x0000, (1,), None),  # Moneybag
-            (3, 80, 30, 0x0000, (1,), None),  # Spikes -> other
+            (3, 80, 30, 0x0000, (1,), None),  # Flower -> other
         ],
-        nmy_names=("Start", "Exit", "Moneybag", "Spikes"),
+        nmy_names=("Start", "Exit", "Moneybag", "Flower"),
     )
     path = tmp_path / "test.WLD"
     path.write_bytes(world)
@@ -327,4 +327,4 @@ def test_slice_report_names_the_gnmy_roles(tmp_path: Path) -> None:
     assert "moneybag 1" in text and "other 1" in text
     assert "Start/Exit/Moneybag [V]" in text
     assert "objects: 4 placements, 4 names, 1 unresolved" in text
-    assert "Spikes (1) -> other (unmapped) -> [H] unmapped" in text
+    assert "Flower (1) -> other (unmapped) -> [H] unmapped" in text
