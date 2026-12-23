@@ -184,8 +184,8 @@ both are docs-only and change no code):
 
 | Card | Id | What it answers | Writes |
 |---|---|---|---|
-| **MAP-R1** | `t_6cf31b1e` | The original MAP handler: which `Little Hero` placement is shown for which section, what `Map Control`, `Mapforeground`, `MapTrapdoor` and the two `Message` objects do, every key the screen reads, whether any unlock/visited logic exists (expected: none), the tick timeline | `file-formats.md` §2.66, open question Q119 |
-| **MAP-R2** | `t_8df6092c` | Asset inventory of `MAP.WLD`, `MAIN.WLD`, `TITLE.WLD`: arrow candidates (as is / mirrored / not an arrow), glyphs for "LEVEL X", the miniature, the crate, what draws the password panel and whether the frame can be separated, the palette and width of the picture | Appendix A below, contact sheets under `artifacts/map-milestone/` (outside Git), Q119 |
+| **MAP-R1** | `t_6cf31b1e` | The original MAP handler: which `Little Hero` placement is shown for which section, what `Map Control`, `Mapforeground`, `MapTrapdoor` and the two `Message` objects do, every key the screen reads, whether any unlock/visited logic exists (expected: none), the tick timeline | `file-formats.md` §2.66, open question Q120 |
+| **MAP-R2** | `t_8df6092c` | Asset inventory of `MAP.WLD`, `MAIN.WLD`, `TITLE.WLD`: arrow candidates (as is / mirrored / not an arrow), glyphs for "LEVEL X", the miniature, the crate, what draws the password panel and whether the frame can be separated, the palette and width of the picture | Appendix A below, contact sheets under `artifacts/map-milestone/` (outside Git), Q120 |
 
 **Already answered, no card:** *what state the original carries between sections* — §2.53.c and the
 `carry_across_*` code (all rows of §2.38.f cross; the password stores only section and lives, §3).
@@ -222,7 +222,7 @@ changelog fragment.
 
 | # | Slice | Owner | Needs | Output |
 |---|---|---|---|---|
-| 0a | **MAP-R1** the original map screen | specialist (docs) | — | `file-formats.md` §2.66, Q119 |
+| 0a | **MAP-R1** the original map screen | specialist (docs) | — | `file-formats.md` §2.66, Q120 |
 | 0b | **MAP-R2** asset inventory, arrows | specialist (docs) | — | Appendix A, contact sheets outside Git |
 | 1 | **Answers** to §9 folded into this page (decisions list; options struck) | lead | the maintainer, 0a, 0b | this page, "decided" |
 | 2 | **Progress model**: a pure `Progress` (furthest section, per-section arrival snapshot, clamp to `MODELLED_THROUGH`), the left/right navigation as a pure function (first: LEFT does nothing; last unlocked: RIGHT does nothing); tests for the table of cases | builder | 1 | `engine/progress.py` + tests |
@@ -383,7 +383,7 @@ to all is enough; please just correct the ones you want different.
 | R8 | **Snapshot design (Q6)** adds a small per-section record; a wrong carry makes replays easier or harder. | the carry table is the existing one (§2.38.f); tests assert snapshot == `carry_across_section` output |
 | R9 | **Save from a newer or older build** (more or fewer modelled sections). | version number; clamp; never rewrite a save the build did not understand (Q26) |
 | R10 | **Scope creep toward a menu** (slots, password, options). | out of scope in §4; any addition is a new decision card |
-| R11 | **MAP-R2 starts before this PR merges** (its card is ready now). | its card says rebase on this branch; it edits only Appendix A and Q119 |
+| R11 | **MAP-R2 starts before this PR merges** (its card is ready now). | its card says rebase on this branch; it edits only Appendix A and Q120 |
 
 ## 11. Acceptance sketch
 

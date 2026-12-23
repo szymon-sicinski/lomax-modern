@@ -581,6 +581,11 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
     "Barr": "the walking barrel is drawn by engine.barrel (LV-14a, §2.57.c) [V]",
     "Boul": "the warning sign and the rocks are drawn by engine.boulders (LV-14b, §2.57.e) [V]",
+    "Lock": "the vertical camera lock draws nothing; engine.finale (LV-30, §2.62.b) [V]",
+    "Forc": "the autoscroll draws nothing; engine.finale (LV-30, §2.62.c) [V]",
+    "Pinb": "inert placement (flag 0x2000); the swing is engine.finale.Swing, never made in 5.1 (LV-30, §2.62.d, §2.63.d) [V]",
+    "EndS": "inert placement (flag 0x2000); the Airship makes the spikes by name (LV-30, §2.62.e) [V]",
+    "Obst": "inert placement (flag 0x2000); the Airship makes the obstacle by name (LV-30, §2.62.e) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
@@ -2324,6 +2329,10 @@ class Level:
     ballon_art: BallonArt | None = None
     #: S0-13: the playfield's ``Parallax`` placements (§2.42.g), drawn in front of the hero.
     parallax_layers: tuple[ParallaxLayer, ...] = ()
+    #: LV-30 (§2.62.c): hero state ``0x20000000``, set by a running ``ForceScrolling``: the floor
+    #: and wall probes wrap x modulo the plane width.  A one-element holder (the level is frozen);
+    #: written only by :func:`engine.finale.step_finale`, never part of a comparison.
+    x_wrap: list[bool] = field(default_factory=lambda: [False], compare=False, repr=False)
     #: S0-05: the path table of ``LOMAX.EXE`` (§2.39.h), read at load; ``None`` for a world
     #: without a sibling ``LOMAX.EXE``.  Never written or cached.
     sine_table: tuple[int, ...] | None = None
@@ -2471,13 +2480,20 @@ class Level:
         return self.plane.height_cells * CELL_PX
 
     def collision_at(self, cell_x: int, cell_y: int) -> int:
-        """The raw collision byte at a cell, or a solid sentinel off-map."""
+        """The raw collision byte at a cell, or a solid sentinel off-map.
+
+        While ``x_wrap`` is set (hero state ``0x20000000`` of a ``ForceScrolling``, §2.62.c) the
+        cell column wraps modulo the plane width instead."""
+        if self.x_wrap[0]:
+            cell_x %= self.plane.width_cells
         if not (0 <= cell_x < self.plane.width_cells and 0 <= cell_y < self.plane.height_cells):
             return OUT_OF_BOUNDS_COLLISION
         return self.plane.at(cell_x, cell_y).collision
 
     def solid_at(self, cell_x: int, cell_y: int) -> bool:
         """Conservative-solid cell; off-map is solid (the byte 0xFF is a floor now)."""
+        if self.x_wrap[0]:
+            cell_x %= self.plane.width_cells
         if not (0 <= cell_x < self.plane.width_cells and 0 <= cell_y < self.plane.height_cells):
             return True
         return self.collision.is_solid(self.collision_at(cell_x, cell_y))
@@ -2492,6 +2508,8 @@ class Level:
         ``rising_right`` stands for the original's slope flag ``0x52C5A4``: it is
         the cell's mirror bit (surface rises toward +x), shape 0 never [H].
         """
+        if self.x_wrap[0]:
+            feet_x %= self.width_px  # §2.9.a: the probe wraps under hero state 0x20000000
         if feet_y < CELL_PX or not (0 <= feet_x < self.width_px):
             return None
         cell_x = feet_x >> 4

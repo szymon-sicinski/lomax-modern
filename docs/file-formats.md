@@ -1734,15 +1734,18 @@ different type.)
   equals the key; a placement without bit 0 is the default, and is removed
   (`0x412B80`, the entity release, which refuses the hero `0x59F200`) when the
   same plane holds a bit-0 placement of the same record whose p6 equals the key.
-- MEDIEVAL's p6 values are 41, 42, 61 [M] = section 3 sub-level 0, section 3
-  sub-level 1, section 5 sub-level 0 [derived] — exactly the sections that
-  reuse planes 11–13 (plan 47 §1.2). L1 (section 0, keys 11–13 for its three
+- MEDIEVAL's p6 values are **23, 41, 42, 43, 61, 62** [M] = section 1 sub-level 2, section 3
+  sub-levels 0, 1, 2, section 5 sub-levels 0, 1 [derived] (LV-15, §2.58.a: the first list read
+  "41, 42, 61" and missed the keyed variants of planes 14–16); 41, 42, 61 sit on planes 11–12
+  (the sections that reuse planes 11–13, plan 47 §1.2), 23 and 43 on plane 14, 62 on planes 15
+  and 16. L1 (section 0, keys 11–13 for its three
   sub-levels) therefore uses the defaults [derived]: plane 11 placement
   (53, 147) params `(0, 50, 0, 16, 0, 0, 0)`; plane 12 placement (33, 75)
-  params `(0, 25, 0, 5, 0, 24, 0)` [M]. **The keyed variants are what 3.0, 3.1 and 5.0
-  use (LV-18, §2.59.f):** their y ratio and offset (3 % + 8, 5 % + 0, 2 % + 0 on plane
-  11; fixed y = 48 on plane 12) keep the view inside the planes at every camera y; the
-  engine, which applies the default there, wraps them.
+  params `(0, 25, 0, 5, 0, 24, 0)` [M]. **The keyed variants are what 1.2, 3.0, 3.1, 3.2, 5.0 and 5.1
+  use (LV-18, §2.59.f; LV-15, §2.58.c):** on 3.0, 3.1 and 5.0 their y ratio and offset (3 % + 8,
+  5 % + 0, 2 % + 0 on plane 11; fixed y = 48 on plane 12) keep the view inside the planes at every
+  camera y. The engine selects them since LV-19 (`backdrop_geom.select_scroll_variants`); the one
+  difference left is plane 16 of 1.0–1.2 and 3.2 (§2.58.a, invisible).
 - Parameter → entity field [V]: p0 → `+0x84` = p0 · 655 (X drift in 16.16,
   ≈ p0/100 px/tick; `0x42B727`–`0x42B738`); p1 → `+0x88` X ratio in %
   (`0x42B742`); p2 → `+0x90` = p2 · 655 Y drift (`0x42B755`–`0x42B768`); p3 →
@@ -1758,7 +1761,8 @@ different type.)
   (`0x42B82D`–`0x42B849`), integer `imul`/`idiv` (truncating), where cam is the
   hero's plane record (`[0x498F1C]` +0x4/+0x8, §2.11.f) and offset is the
   integer part of `+0x80`/`+0x8C`. The zoom branch after it
-  (`0x42B84C`–`0x42B8FD`) only runs when plane `+0x3C` ≠ 0.
+  (`0x42B84C`–`0x42B8FD`) only runs when plane `+0x3C` ≠ 0 (read by LV-15: §2.58.d;
+  it writes the plane's zoom word `+0x42`).
 - **L1 result**: plane 11 x = cam.x · 50/100, y = cam.y · 16/100; plane 12 x =
   cam.x · 25/100, y = cam.y · 5/100 + 24 [V formula, M params]. The hypothesis
   "the second `ScrollMap` parameter is a scroll ratio" is confirmed [V]: it is
@@ -11102,6 +11106,161 @@ Census after LV-14a [M, `load_level` on the maintainer's install], missing befor
 
 Census after LV-14b [M, `load_level` on the maintainer's install], missing before → after: 2.0 5 → 3; `Boulders` is gone from every missing list (2.0's plane 1 included).
 
+### 2.58 `Clock`, `Zoom Colors` and the `ScrollMap` variant key: a static 3-D tower, three words nobody reads, and a backdrop rule the engine already follows (2026-12-23, LV-15)
+
+Written for the levels 1.0–5.1 milestone ([`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md), card LV-15; the build card is LV-16). Method as §2.19 / §2.39 / §2.57: name index → `0x4647B8[index]` → a read-only `objdump -d -M intel` pass over `LOMAX.EXE` (listing outside the repository; line readers over `0x42B670`–`0x42B904` (`ScrollMap`: init, tick, draw), `0x427640`–`0x42766E` (`Zoom Colors`), `0x4337E0`–`0x4339A6` (`Cloc`: init, empty update, draw), the spawn and despawn passes `0x412450`–`0x41269C` / `0x40F2C0`–`0x40F360`, the plane-record writers `0x40F420`–`0x40F4B0` and `0x414E9C`–`0x414ED8`). Grades are those of §2.10: **[V]** an instruction carries it; **[M]** measured by a command on the maintainer's install (placements, parameter words and keyframe tables read at run time with the repository's own loaders; the original's `0x433890` *executed* by Unicorn through the LV-03b harness, with a synthetic entity, synthetic sprites of the measured sizes and a zeroed draw queue; **no frame of the running game was seen**); **[derived]** arithmetic on graded numbers; **[H]** a guess. Numbers, names and addresses only; the scratch scripts and their outputs are outside the repository (`artifacts/levels-0.3-5.1/lv15_*`).
+
+**Contents:** [a Verdict](#258a-verdict) · [b ScrollMap rule](#258b-the-scrollmap-variant-key-0x42b670-v-m) · [c Survivors per level](#258c-the-survivors-of-every-level-m) · [d ScrollMap draw and its zoom branch](#258d-the-scrollmap-draw-0x42b7e0-and-its-zoom-branch-v) · [e Zoom Colors](#258e-zoom-colors-0x427640-v-m) · [f Clock](#258f-clock-0x4337e0-v-m) · [g Known answers](#258g-known-answers-for-synthetic-tests) · [h Builder list for LV-16](#258h-builder-list-for-lv-16-derived) · [i Corrections](#258i-corrections-to-earlier-sections) · [j Not verified](#258j-what-is-not-verified-q111)
+
+**Reproduce** (scratch; `$LOMAX_GAME_DIR` = the install folder, `$WT` = a checkout):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > lomax.asm
+env PYTHONPATH=$WT/src python3 lv15_scrollmap_rule.py     # §2.58.c: the original's rule against the engine's, every level 0.0-5.1
+python3 -I lv15_ka.py                                     # §2.58.g: the ScrollMap draw and its zoom branch as integer arithmetic
+python3 lv15_clock_lists.py; lv15_clock_sizes.py; lv15_clock_emu.py     # §2.58.f: the seven lists, the ten sprite sizes, 0x433890 on a synthetic entity (Unicorn + the LV-03b harness: 32 quads, bucket 149)
+```
+
+#### §2.58.a Verdict
+
+1. **The `ScrollMap` variant key of §2.11.b is right, complete in the code, and already built.** The engine's `select_scroll_variants` (LV-19) gives the original's result on every backdrop plane of every level 0.0–5.1 **except one**, which cannot be seen (§2.58.c): plane 16 of 1.0, 1.1, 1.2 and 3.2 has a single `ScrollMap`, flagged bit 0 with p6 = 62; the original **removes** it (a bit-0 placement whose p6 differs from the key never spawns, even when no other placement exists to take its place), the engine keeps it as a fallback and scrolls the plane at 16 %. Plane 16's tile plane is empty in those four levels [M], so nothing is drawn differently. The line `backdrop: several ScrollMap placements -> default (flags bit 0 clear) used; variant-key rule not implemented [H]` that the slice report still prints on 0.0–0.2, 1.0–1.2 and 3.2 is **stale**: the rule is implemented; the line is printed whenever a plane keeps more than one placement after selection, which is the *correct* outcome when the key matches none of the bit-0 variants.
+2. **The keyed levels are six, not three:** keys **23, 41, 42, 43, 61, 62** occur in the data (§2.11.b and §2.59.f named 41, 42, 61). 1.2 (23) and 3.2 (43) select a variant on plane 14 (the near hills: y offset −8 and +16 instead of the default +32); 5.1 (62) selects on planes 15 and 16 (x ratio 33 % instead of 25 %). 1.0 (21), 1.1 (22), 0.x (11–13) and the VILLAGE levels (31, 32, 51) match none and keep the defaults.
+3. **The VILLAGE levels (2.0, 2.1, 4.0) have one default `ScrollMap` per plane, all `(p0…p5) = (0, 100, 0, 100, 0, 0)`.** On the hero's own plane the draw does nothing (`0x42B802`), which is why the census counted "ScrollMap ×1" as missing in the playfield plane of those levels: **there is nothing to build for the hero's plane**. On every *other* plane of a section they make the plane follow the hero's plane **1 : 1 in x and y** — the rooms of 2.1 and the plane pairs of 2.0 share one camera — and, because every VILLAGE plane carries the zoom flag, they run a zoom branch (§2.58.d) that writes the plane's scale word `+0x42` and a screen offset; that part needs the planes' `+0x40` words, which no reader of this card found (Q111 c).
+4. **`Zoom Colors` is three stores nobody reads.** The handler copies its three parameter words to the globals `0x46AB6C`, `0x46AB64`, `0x52C6FC` and releases itself; **no instruction of the image reads any of the three** (§2.58.e). The effect, if the name means one, does not exist in this build [V by scan; register-held readers not excluded, Q111 b]. Nothing to draw, nothing to apply.
+5. **The `Clock` is a static prop: a 3-D column of 32 textured quads, drawn, never updated, never touched.** One placement in the whole game: plane 0 of 2.0 at (3324, 231), flags `0x0000`, 1,423 px before that plane's `Exit` (4747, 246) [M]. Its update is a bare `ret`; its draw runs the §2.65 quad primitive over seven model lists (4 + 4 + 8 + 4 + 4 + 4 + 4 = 32 quads, 10 poses of the one clip `FRUS`) with a **constant** rotation (0, −288, 0) — **no hands move, nothing depends on the time** [V]. With that rotation half of the quads (16) face the camera. It is scenery of the same kind as `Turm` (§2.54) and `Pole` (§2.59): the engine can model it as *placed, no behaviour*; drawing it needs the §2.65 primitive, which the engine does not have.
+
+#### §2.58.b The `ScrollMap` variant key (`0x42B670`) [V, M]
+
+Handler `0x42B670` (NMY record 0 of `VILLAGE` and record 1 of `MEDIEVAL`; the record's flag word is `0x4071` in both worlds: low nibble 1, seven parameters) is called by the spawn pass with the new entity (`arg0`, `+0x5E` = its plane) and the placement node (`arg1`; `+0x8` record, `+0x10` flags word, `+0x1A…+0x26` the seven parameter words p0…p6). **Everything before the entity is built decides whether it is built at all** [V, `0x42B686`–`0x42B6F7`]:
+
+```
+key  = sub-level (0x4645BC) + 10 * section (0x4645C0) + 11
+plane_nodes = the plane's placement-node list (0x49B880 + 0x9C * plane, +0x0)       # nodes, not entities: order-independent
+if node.record.+0x1A >= 1 and node.flags & 1:           # a keyed variant
+    if node.p6 != key: release(self); return              # 0x42B6B9-0x42B6C3  (even if no other ScrollMap exists)
+    # p6 == key: fall through and build
+else:                                                     # the default
+    for m in plane_nodes:                                 # 0x42B6D4-0x42B6F7
+        if m.record == node.record and m.record.+0x1A >= 1 and m.flags & 1 and m.p6 == key: release(self); return
+build: update 0x42B790, draw 0x42B7E0, +0x62 := 3 (never despawned), +0x58 |= 4, parameter words to +0x80…+0x94 (§2.11.b)
+```
+
+- **The flags bit is bit 0 of the placement's flags word** (`0x4001` against `0x4000`, `0x4300`); bits 8–9 stay the spawn field, `0x4000` the placement's own marker. The record test `record +0x1A ≥ 1` is a **signed word compare against the record's own word**; for `ScrollMap` both worlds' record has flags `0x4071`, so the word is ≥ 1 either way (low nibble 1) [M] and **the condition is always true for this handler** (closes the `W_A & 0xF` caveat of §2.11.b and Q112 e for `ScrollMap`).
+- **Release is `0x412B80`** (the same body as `0x412C50`): it clears the node's "spawned" bit (`and [node+0x14], 0x7FFF`), so a dropped node is re-evaluated, and dropped again, every time the spawn pass finds it in its window; it costs a pass, not a result [V].
+- **When the key changes:** `0x4645BC` / `0x4645C0` are the level cursor, written when a level is entered (§2.53); a sub-level is one key for its whole run. The key is never re-read inside a level [derived: the only reads of the cursor in this routine are at `0x42B686`/`0x42B68C`, and the spawn pass calls it once per node per spawn].
+- **A plane left with no `ScrollMap`** keeps the scroll words it was loaded with: the only writers of a non-hero plane's `+0x4/+0x8` are this draw (§2.58.d) and the camera for the hero's plane [V by the scan of `0x42B80A`–`0x42B849` and §2.11.f]; the initial value is zero in the engine's model [H].
+
+#### §2.58.c The survivors of every level [M]
+
+The original's rule, written independently of the engine and run on every plane of every sub-level 0.0–5.1 with the install's own placements (`lv15_scrollmap_rule.py`), against `scroll_map_params` of the engine's loaded plane: **38 backdrop planes agree, 4 differ (plane 16 of 1.0, 1.1, 1.2, 3.2)**. Survivors as `(x, y) p1 % / p3 % / p4 / p5` (`p0 = p2 = 0` everywhere; a `—` means no `ScrollMap` survives):
+
+| Level (key) | Plane → survivor |
+|---|---|
+| 0.0, 0.1, 0.2 (11, 12, 13) | 11 → default (53, 147) 50 / 16 / 0 / 0; 12 → default (33, 75) 25 / 5 / 0 / +24; 13 has only a `Parallax` |
+| 1.0, 1.1 (21, 22) | 14 → default (122, 179) 50 / 10 / 0 / +32; 15 → default (190, 79) 25 / 0 / 0 / −6; 16 → **—** (engine: 16 / 0 / 0 / 0) |
+| 1.2 (23) | 14 → **keyed** (148, 179) 50 / 10 / 0 / **−8**; 15 → default as above; 16 → **—** |
+| 2.0 (31) | planes 0 (142, 167), 1 (379, 90), 13 (0, 240) flags `0x4300`, 14 (91, 138) flags `0x4000`: all 100 / 100 / 0 / 0 |
+| 2.1 (32) | planes 2…10 at (136, 97), (144, 126), (159, 168), (147, 211), (162, 176), (157, 163), (206, 196), (135, 147), (411, 184); 13 (0, 240) `0x4300`; 14 (91, 138): all 100 / 100 / 0 / 0 |
+| 3.0 (41) | 11 → keyed (98, 147) 50 / 3 / 0 / +8; 12 → keyed (65, 75) 25 / 0 / 0 / +48 |
+| 3.1 (42) | 11 → keyed (138, 147) 50 / 5 / 0 / 0; 12 → keyed (97, 75) 25 / 0 / 0 / +48 |
+| 3.2 (43) | 14 → keyed (174, 179) 50 / 10 / 0 / **+16**; 15 → default (190, 79) 25 / 0 / 0 / −6; 16 → **—** |
+| 4.0 (51) | planes 11 (131, 2753), 12 (99, 2530), 13 (0, 240), 14 (91, 138): all 100 / 100 / 0 / 0 |
+| 5.0 (61) | 11 → keyed (176, 147) 50 / 2 / 0 / 0; 12 → keyed (127, 75) 25 / 0 / 0 / +48 |
+| 5.1 (62) | 15 → keyed (214, 79) **33** / 0 / 0 / −6; 16 → keyed (228, 84) 16 / 0 / 0 / 0 |
+
+The 3.0, 3.1 and 5.0 rows are §2.59.f's. The totals check: MEDIEVAL has 14 `ScrollMap` placements (planes 11 and 12: 4 + 4; plane 14: 3; plane 15: 2; plane 16: 1), VILLAGE 15 (one per plane 0…14) [M, every plane of both files, not only the active ones]. `WEST`, `HAUNTED`, `MAP` and `MAIN` have none; `ED` and `TITLE`/`BONUS` have some and are not part of the milestone.
+
+#### §2.58.d The `ScrollMap` draw (`0x42B7E0`) and its zoom branch [V]
+
+§2.11.b has the first half (plane.x = cam.x · p1 / 100 + p4, plane.y = cam.y · p3 / 100 + p5, truncating, cam = the hero's plane record, **nothing at all when the entity's plane is the hero's**). The part §2.11.b left as "only runs when plane `+0x3C` ≠ 0" (`0x42B84C`–`0x42B8FD`) is read here. It runs for a non-hero plane whose zoom flag is set — **every plane of VILLAGE's sections 2 and 4** (§2.53.d; the `HEAD` reader's test, `0x414E9C`–`0x414ED6`, sets the flag for each plane of a section whose byte `+0x0B` is non-zero):
+
+```
+d    = word plane+0x40 + word 0x52C5C4          # 0x42B857-0x42B85B (16-bit add)
+zoom = 1_000_000 / d (truncating)  if d > 0x190 (400)  else 0x9C4 (2500)
+if 748 <= zoom <= 752:  zoom = 750               # 0x42B879-0x42B885
+elif 998 <= zoom <= 1002: zoom = 1000            # 0x42B88B-0x42B897
+plane.+0x42 (word) = zoom
+plane.+0xC  (word) = ((zoom * 320 / 1000) - 320) / 2 + plane.x * zoom / 1000      # idiv truncates toward zero
+plane.+0xE  (word) = ((240 * zoom / 1000)  - 240) / 3 + plane.y * zoom / 1000
+```
+
+So **plane `+0x42` is the plane's zoom in per mille, `1,000,000 / (+0x40 + 0x52C5C4)`**, snapped to 1000 and 750 — this answers Q110 b's "is `+0x42` the zoom word 1000/750": it is written here, from `+0x40`; the transition counter `0x52C5C4` of §2.57 (the `Bridge` crossing) enters the sum, which is how a crossing scales the planes. `+0xC`/`+0xE` are the zoomed plane's screen offset (the third in y, the half in x). **Unread: who writes a plane's `+0x40`** (no displacement-form store exists; it is set through a register-held pointer by the `HEAD` reader or the section loader) and `+0x36` (Q111 c); without them the zoom values of a real VILLAGE plane cannot be tabulated, and nothing in the engine draws a scaled plane.
+
+#### §2.58.e `Zoom Colors` (`0x427640`) [V, M]
+
+Forty-eight bytes. `0x427640`–`0x42766E`, in full: `0x46AB6C := sext16(p0)`, `0x46AB64 := sext16(p1)`, `0x52C6FC := sext16(p2)` (parameter words at node `+0x1A`, `+0x1C`, `+0x1E`), then `0x412C50(self)` — the entity releases itself in the tick it is made, and clears its node's spawned bit, so it **re-runs the three stores each time its window is re-entered** [V]. No update, no draw, no clip, no flags.
+
+**No reader** [V by scan of the whole listing]: the three addresses occur as an instruction operand only at `0x427648`, `0x427656`, `0x427660`; a search of the file's bytes for each little-endian address finds only those three operands (`0x26A49`, `0x26A58`, `0x26A62`), so there is no pointer table and no `.data` reference; a scan for displacement forms around them (`0x46AB3x`–`0x46ABBx`, `0x52C6Cx`–`0x52C70x`) finds only unrelated words (the neighbours `0x46AB60` and `0x46AB68` belong to the routine `0x40D9F0`–`0x40DD25`). **One indexed table does span the addresses**: `[idx*4 + 0x46AB08]` of the Direct3D set-up (`0x407699`, `0x4076CC`, `0x4077D7`: per display-mode codes 8 / 4 compared with 0x10), whose elements 23 and 25 (zero-based) would be these two words; it is indexed by a mode counter and has nothing to do with `Zoom Colors` [derived]. A reader through a register-held base cannot be excluded by a static scan (Q111 b).
+
+Placements [M]: VILLAGE record 25 (flag word `0x4030`: three parameters), flags `0x4000` (spawn field 0), always in the playfield plane — **2.0** plane 0 at (182, 147): `(25, 45, 55)`; **2.1** plane 2 at (104, 111): `(50, 50, 60)`; **4.0** plane 11 at (100, 2753): `(50, 60, 60)`. The later worlds carry it too (`WEST` planes 2 and 7, `HAUNTED` planes 4 and 9, `MAP` plane 0, `ED` plane 2), not part of this milestone. **[H]** the name suggests a tint (three percentages, R G B) for the zoomed planes; with no reader the engine must not invent one.
+
+#### §2.58.f `Clock` (`0x4337E0`) [V, M]
+
+- **Handler** (name index 76, the string `Cloc`, §2.54.f): see the init below.
+- **Placement** [M]: one in the game, VILLAGE record 6 (flag word `0x0000`: no parameters, one clip), plane 0 of 2.0 at **(3324, 231)**, placement flags `0x0000` (spawn field 0, depth word 0). The same plane's `Exit` is at (4747, 246).
+- **Init** [V, `0x4337E0`–`0x433878`]: update := `0x433880` (a bare `ret`), draw := `0x433890`; despawn class `+0x62` := max(`+0x62`, 1) (field 0 → **class 1**, margins 160 × 110, §2.13.f); model base words `+0x80`, `+0x82`, `+0x84` := 0; rotation words `+0x88`, `+0x8A`, `+0x8C` := **(0, −288, 0)** (= `0xFEE0` in the middle word); clip `FRUS` (`0x416140`); then, for the record word `+0xA` times, `0x4163A0(self)` fills the pose pair `(sprite pointer, alpha word)` at `+0x90 + 8 k` and `+0x6A += 0x100` (the same loop as `Turm`, §2.54). The clip `FRUS` has **10 keyframes** — (bank 10, sprites 1–8) and (bank 12, sprites 1–2) [M] — and the seven model lists use exactly the poses 0…9 [M], so the loop's count is 10 [derived]. The 10 sprites are 22 × 35, 22 × 31, 12 × 18, 12 × 16, 34 × 40, 34 × 40, 34 × 25, 34 × 25, 34 × 33, 34 × 33 [M, pixels]. Every keyframe's alpha word is 384 → the quad's alpha byte is 0 → opaque (`0x40B9D0` treats 0 as `0xFF`, §2.65) [M].
+- **No behaviour** [V]: the update does nothing; the draw writes only `0x52C578`, `0x52C5B4`, the model-base words, `0x59C714` and `0x461CBC`; **no instruction of `0x4337E0`–`0x4339A6` reads the hero, a key, a sound id or the tick counter, and none sets an entity flag** (`+0x58` is never written), so the hero walks through it, nothing hurts, nothing rings. The rotation words are written once, in the init, and are read-only after it: **a static column; no hands, no time**.
+- **Draw** [V, `0x433890`–`0x4339A6`]: model base = `(x − cam.x − 160, y − cam.y − 120, 0)` words at `+0x80…+0x84` where `cam` is the **entity's own plane record** (`0x49B880 + 0x9C · plane`, `+4`/`+8`; `0x464424` = 240 gives the 120); `0x52C578` → `+0x80`, `0x52C5B4` → `+0x88`; `0x59C714 := 5` (a depth bias, as `Tumble`'s 13) and the latch `0x461CBC := −1`; then **seven calls `0x4326D0(0, list, +0x90, 0)`** and `0x59C714 := 0`. The z word of the base is never written, so it stays 0. The lists (`n`, then `n` quads of `(4, pose, 4 vertex pointers)`, §2.54.f) [M, read from the image at run time]:
+
+| List | Quads | Poses | Vertex extent x / y / z (model units, y down) | Reading [derived] |
+|---|---|---|---|---|
+| `0x465BF8` | 4 | 0, 1 | ±32 / −160…−80 / ±32 | the top block |
+| `0x465960` | 4 | 4, 5 | ±32 / −80…0 / ±32 | the block under it |
+| `0x465AF0` | 8 | 2, 3 | ±45 / −80…−65 / ±45 | a wider, 15-unit collar (two boxes: eight quads) |
+| `0x465A08` | 4 | 8, 9 | ±32 / 0…48 / ±32 | the block below |
+| `0x465CA0`, `0x465D48`, `0x465DF0` | 4 + 4 + 4 | 6, 7 | ±24 / 48…96, 96…144, 144…192 / ±24 | three equal 48-unit stages of a narrower shaft |
+
+  The model is a **column 352 units tall (y −160…+192) and 64 wide, 90 at the collar, 48 in the shaft**, standing on the entity's y (231) at the model's y = 0; its art (which pose is a face with a dial) was **not looked at** [H].
+- **What it looks like through the primitive** [M, `0x433890` executed by Unicorn, nodes put through §2.65.d's transform; synthetic sprites of the measured sizes, camera (3164, 120) = the placement centred]: base words `(0, −9, 0)`; **32 quads in one depth bucket, 149**; with the rotation (0, −288, 0) = −101.25° about the vertical axis, **16 quads are visible (both triangles) and 16 are culled** (the back faces) — 16 and 16 at six of the seven synthetic cameras (3164 / 3084 / 3244 / 2900 in x, 40 / 120 / 200 in y); at camera x 3500, with the column far off the left edge, one quad shows a single triangle; the visible vertices span sx 103.13…221.30 and sy −57.45…312.15 at that camera (the column is taller than the screen: its foot is off the bottom). `0x59C714` is 0 again after the draw [M].
+- **Wake** [V rule, **[H]** which branch]: the Clock's spawn field is 0, so its window is **(80, 80)** from `0x464540` when its plane takes the flag-0 branch of `0x412450` and **(110, 110)** from `0x464550` when it takes the zoom branch (the `0x464550` table is `(110, 110), (190, 140), (400, 170), (400, 170)` [M], and the zoom branch also has its own keep-out box, camera −80…+400 × −60…+300). The split is `0x4124B7`: **zoom branch iff plane `+0x3C` ≠ 0 and plane `+0x38` (depth) < 0x80**. VILLAGE's planes carry the flag; the depth of a zoom plane is `0x4168E0(plane +0x36)` (`0x40F453`–`0x40F45D`), and `+0x36` is the unread word of Q110 b → which branch plane 0 of 2.0 takes is **[H]** (Q111 c). For placement (3324, 231): flag-0 spawn window camera x ∈ [2924, 3404], y ∈ [−89, 311]; zoom window x ∈ [2894, 3434], y ∈ [−119, 341]; despawn class 1, flag-0: x ∈ [2844, 3484], y ∈ [−119, 341] (the zoom despawn table was not read). Either window is wider than the screen on every side (it starts 80 / 110 px before the column's cell leaves the view), so the column exists whenever it can be on screen; the engine's existing flag-0 window is adequate for a static prop [derived].
+
+#### §2.58.g Known answers for synthetic tests
+
+(Model words and sprite pixels are game data and stay out of the repository; a test reads them at run time under `realgame`, or uses the synthetic values below.)
+
+| # | Case | Answer | Grade |
+|---|---|---|---|
+| K1 | variant rule, nodes `[(bit0 1, p6 41), (1, 42), (1, 61), (0, 0)]`, key 41 | only the first survives; key 42 → only the second; key 11, 21, 22, 31 → only the default `(0, 0)` | [V] |
+| K2 | the same nodes without a default `[(1, 62)]`, key 21, 22, 23 or 43 | **none survives** (the plane has no `ScrollMap`); key 62 → it survives | [V] |
+| K3 | the same plane with a keyed placement *after* the default in node order | the default is still dropped (the scan is over the node list, not over spawned entities) | [V] |
+| K4 | real placements: survivors per level and plane | the table of §2.58.c; 38 planes agree with the engine, 4 differ | [M] |
+| K5 | keys: `variant_key(sec, sub)` | 0.0 → 11 … 0.2 → 13; 1.0 → 21, 1.1 → 22, 1.2 → 23; 2.0 → 31, 2.1 → 32; 3.0 → 41, 3.1 → 42, 3.2 → 43; 4.0 → 51; 5.0 → 61, 5.1 → 62 | [V] |
+| K6 | draw, 3.0 plane 11 `(50, 3, 8)`: plane y at cam.y 16 / 936 / 1872 | 8 / 36 / 64 (§2.59.f) | [derived] |
+| K7 | draw, 1.2 plane 14 keyed `(50, 10, −8)` and default `(50, 10, +32)` at cam (1000, 100) | (500, 2) and (500, 42) | [derived] |
+| K8 | draw, a VILLAGE plane `(100, 100, 0, 0)` at cam (3164, 120), hero in another plane | plane (3164, 120); on the hero's own plane no write | [V] |
+| K9 | zoom word, `d = +0x40 + 0x52C5C4` | 400 → 2500; 401 → 2493; 1000 and 1002 → 1000; 1331 and 1333 → 750; 1337 → 747; 1500 → 666; 2000 → 500; 0 → 2500 | [derived] |
+| K10 | zoom offsets `(+0xC, +0xE)` at plane (0, 0) / (320, 240) | zoom 1000: (0, 0) / (320, 240); 750: (−40, −20) / (200, 160); 2500: (240, 120) / (1040, 720); 666: (−53, −27) / (160, 132) | [derived] |
+| K11 | `Zoom Colors` placements | 2.0 plane 0 (182, 147) `(25, 45, 55)`; 2.1 plane 2 (104, 111) `(50, 50, 60)`; 4.0 plane 11 (100, 2753) `(50, 60, 60)`; flags `0x4000`; stored as signed words, no other effect | [M] |
+| K12 | `Clock` placement and parameters | one, 2.0 plane 0 (3324, 231), flags `0x0000`, no parameter words | [M] |
+| K13 | `Clock` init words | rotation (0, −288, 0), base (0, 0, 0), despawn class 1, clip `FRUS`, 10 poses | [V] / [M] |
+| K14 | `Clock` model | seven lists, 4 + 4 + 8 + 4 + 4 + 4 + 4 = **32 quads**, poses used {0…9}, y extent −160…+192, every quad `m` = 4 | [M] |
+| K15 | `Clock` draw base at cam (3164, 120) / (3084, 120) / (3244, 120) / (3164, 40) / (3164, 200) | base words (0, −9, 0) / (80, −9, 0) / (−80, −9, 0) / (0, 71, 0) / (0, −89, 0) | [M] |
+| K16 | `Clock` through the primitive at cam (3164, 120) | 32 quads, one bucket 149, 16 visible, 16 culled; first node words (129, 255, 3, 149, 255, −8, 149, 303, −8, 129, 303, 3); `0x59C714` = 0 after | [M] |
+| K17 | `Clock` update | no state change over any number of ticks; the hero's overlap changes nothing | [V] |
+| K18 | `Clock` wake, flag-0 branch | spawn when cam.x ∈ [2924, 3404] and cam.y ∈ [−89, 311]; despawn outside x ∈ [2844, 3484], y ∈ [−119, 341] | [derived] |
+
+#### §2.58.h Builder list for LV-16 [derived]
+
+One slice:
+
+1. **`ScrollMap` — close the last gap, no new feature.** (a) In `backdrop_geom.select_scroll_variants` drop **every** `ScrollMap` placement with flags bit 0 and p6 ≠ key (K2): the four planes 16 end with none and `scroll_map_params` returns `None` (a fixed plane, as plane 13 of 0.x). *Answers:* K1, K2, K3, K4, K5; 0.0–0.2, 2.x, 4.0 byte-identical (B14); the visible change is none (plane 16's tile plane is empty). (b) Replace the stale report line in `render.backdrop_report` by one that names what the rule did (`keyed variant key N selected on planes …` / `no keyed variant matches key N: defaults used`), delete the words "variant-key rule not implemented [H]", and pin the new text in `tests/unit/test_backdrop_render.py`. (c) **No zoom branch** (K9, K10 are for the day the engine draws a scaled plane; Q111 c).
+2. **`Zoom Colors` — a census role, nothing else.** Recognise the name, store the three signed words on the `Level` (`zoom_colors`, `None` without a placement), apply nothing, and say in the module's `RULES_LINE` that the original reads none of them [V]. *Answers:* K11; the census `missing` of 2.0, 2.1, 4.0 loses `Zoom Colors`.
+3. **`Clock` — placed, no behaviour, drawn when the primitive exists.** A role `clock` like `Pole` (§2.59.g): no entity update, no contact, no sound, despawn class 1 on the shared window; the census `missing` of 2.0 loses `Clock`. The draw needs `engine/quad.py` (§2.65: it does not exist; `Bridge` and `Turm`/`Tumble` wait on it too). **Recommended for this slice: modelled, not drawn** (the K5 precedent of §2.54), the module holding the placement, the init words and the 32-quad model's *shape* (read at run time from the install, not copied); the draw lands with the quad primitive. *Answers:* K12, K13, K14, K15, K17, K18; the hero's motion across the column's cells identical with and without it.
+4. **Census.** After the three, the `missing` list of 2.0 is `[]` apart from what LV-13 leaves (`Bridge` drawing), 2.1 and 4.0 lose `ScrollMap` and `Zoom Colors` (their `ScrollMap` is a no-op on the hero's plane and a 1 : 1 follower elsewhere), and the plan-56 §3 rows for these three read "built (LV-16)".
+5. **Not in LV-16:** the zoom branch of the `ScrollMap` draw and the spawn/despawn zoom windows (Q111 c); the Clock's pixels (they need the quad primitive and Q111 d); the `Bridge`'s arrival-plane drawing (LV-13/§2.57).
+
+#### §2.58.i Corrections to earlier sections
+
+- **§2.11.b** said "MEDIEVAL's p6 values are 41, 42, 61" and "the keyed variants are what 3.0, 3.1 and 5.0 use": the p6 values are **23, 41, 42, 43, 61, 62** (`MEDIEVAL`, planes 11, 12, 14, 15, 16) and the keyed levels are **1.2, 3.0, 3.1, 3.2, 5.0, 5.1** (§2.58.a, c). Fixed there.
+- **§2.11.b / §2.59.f** said the engine "applies the default" and `backdrop_geom.py` "returns the default": that was true until LV-19; since LV-19 `select_scroll_variants` implements the rule (§2.58.c), and the only difference left is plane 16 (K2).
+- **§2.11.b**'s "The zoom branch after it only runs when plane `+0x3C` ≠ 0" is now read (§2.58.d); **Q110 b**'s "is `+0x42` the zoom word" is answered (written by this draw, from `+0x40` and `0x52C5C4`); **Q112 e**'s "the keyed placements' `W_A & 0xF ≥ 1` condition was not re-read" is answered for `ScrollMap` (always true).
+- **§2.65 / plan 56 §3**: "the Clock's model lists, bases and rotation words are their own docs cards' work" — they are §2.58.f; the plan-56 rows `Clock`, `Zoom Colors` and `ScrollMap (variants)` carry the result (the `ScrollMap` row says "already built by LV-19; one invisible difference").
+- **Census wording** (`changelog.d/`, plan 56 §3): "ScrollMap ×1 in 2.0, 2.1, 4.0" counted the *playfield plane's* default, which does nothing there; it was never a missing behaviour.
+
+#### §2.58.j What is not verified (Q111)
+
+Nothing here was seen in a running `LOMAX.EXE` and no recording was compared: the Clock's quads are `0x433890` run on a synthetic entity with synthetic sprites; the `ScrollMap` rule is a reading of `0x42B670` plus a comparison with the engine on the real placements; `Zoom Colors`' "no reader" is a static scan. The open items are in `05-open-questions.md` Q111: (a) no recording or emulated replay of 2.0's Clock or of a VILLAGE room change; (b) a register-held reader of the three `Zoom Colors` words; (c) the writers of a plane's `+0x36`, `+0x40` and so the zoom values, the depth of a zoom plane and which spawn/despawn branch the Clock obeys; (d) the Clock's art, pose pairing and the unit/sign of its rotation word on screen; (e) the initial scroll of a plane left with no `ScrollMap` and the cost of re-evaluating dropped nodes; (f) the slot limiter `0x4126A0` of the zoom spawn branch (planes with depth 0x44–0x47, 0xCA–0xCD).
+
 ### 2.59 `Pole` and the four tall levels: a post with no behaviour, the vertical camera above 704 px, the pit under the plane, and the backdrop's keyed vertical scroll (2026-12-22, LV-18)
 
 Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) (§3 gap table, rows `Pole` and *Tall-level camera, pit and backdrop rules*). Grades are those of §2.10 (**[V]** an instruction in `LOMAX.EXE`, **[M]** measured by a command on the maintainer's install, **[derived]** arithmetic on graded numbers, **[H]** a guess). Numbers, names and addresses only: nothing of the game is in the repository. Method for the handler: name index → `0x4647B8[index]` → `objdump -d -M intel` (§2.19, §2.39). The tall levels were measured with `python3 -m lomax_modern play --section N --sublevel M --seconds 2 --no-sound --authentic --skip-entry` under `SDL_VIDEODRIVER=dummy` (the `camera=` line) and with scratch scripts that drive `CameraRig` / `GameState.tick` on the real levels (not committed; their outputs are in the card's artifact folder, outside Git).
@@ -11587,7 +11746,7 @@ Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-mileston
 
 **Wake and tags** [V]: placement flags `0x0` → **windowed** spawn, 2-bit field 0 → margins (80, 80): x ∈ [cam.x − 80, cam.x + 400], y ∈ [cam.y − 80, cam.y + 320]; after the opening the **inner no-pop box** [cam.x − 40, cam.x + 360] × [cam.y − 30, cam.y + 270] excludes it (§2.13.f). The init sets `+0x62 := 3` → never despawned. For the 5.1 placement (403, 113): x ≥ cam.x + 360 + 1 and ≤ cam.x + 400 → it is created while **cam.x ∈ [3, 42]** [derived]; the spawn phase repeats every 4 ticks and the band is 40 px wide, so the hero (≤ 3 px/tick) cannot skip it [derived; the first spawn tick is not run]. Not drawn (`+0x58 & 4`); no clip; sound `0x20` only at the crush.
 
-**In the engine**: `engine/state.py` `CameraRig` (§2.11.f; "`ForceScrolling` … not implemented") — nothing of this exists. Known answers [M]: §2.62.g.
+**In the engine**: `engine/finale.py` and `CameraRig` (LV-30, §2.62.j). Known answers [M]: §2.62.g.
 
 #### §2.62.d `Pinball` (`0x41E190`–`0x41E729`)
 
@@ -11697,6 +11856,18 @@ Engine modules: `engine/state.py` (`CameraRig`: add (1) a **vertical lock** and 
 #### §2.62.i What stays open (Q115)
 
 See `05-open-questions.md` Q115: (a) the **x wrap** of tiles and backdrop at cam.x > plane width − 320 (5.1's Airship reaches cam.x ≥ 850); (b) **what stops `ForceScrolling`** in 5.1 and whether the Airship clears hero bits `0x20`/`0x28000020` (LV-29); (c) the other readers of hero state `0x40` and `0x08000000`; (d) the `Pinball` draw's blit flags and size word, not run; (e) the reader of `+0x58` bit `0x200000`; (f) the `Obstacle`'s blast and `EndSpikes`' rise (Airship, §2.63); (g) WEST plane 11's `Pinball (0, 0, 0, 0, 0)` with `K` = 5 (a divide by zero if ever spawned: flag `0x2000` keeps it inert) and HAUNTED 24's, which look like copies of 5.1's end level; (h) which row of the `0x466740` table (the Airship's variant `+0x108`) 5.1 selects; (i) the first spawn tick of `ForceScrolling` in a real run (derived only).
+
+#### §2.62.j What LV-30 built (2026-12-23) and what it did not
+
+`engine/finale.py` (new), wired by `engine/state.py` (`CameraRig.update(lock_y=, force_x=)`, `GameState.tick`), `engine/level.py` (`Level.x_wrap`, the five names hidden by design) and `engine/render.py` (`plane_copies`). Tests: `tests/unit/test_finale.py` (§2.62.g rows as synthetic known answers), `tests/integration/test_finale_real.py` (opt-in).
+
+- **`Lock`**: `cam.y := p0` at the build and every tick before the clamp; hero state `0x40` = no vertical follow. Test: §2.62.g row 1. In 5.1 the camera's y is 50 on every tick of a real run [M, engine].
+- **`ForceScrolling`**: the ramp, the equal-case +1, the hold and the crush are `finale.force_step` (plain integers, the 20-tick table and rows 2–5 of §2.62.g). The camera is **not** clamped; the floor and wall probes wrap in x while it runs (`Level.x_wrap`, hero state `0x20000000`); the tiles are drawn twice at the seam (`plane_copies`). The backdrop is not wrapped here (Q115 a stays open for it). The crush uses a wall probe built from §2.9.c (`finale.wall_probe`). **Real 5.1, hero walking right** [M, engine, 320 view]: the scroll wakes at tick 33 with cam.x 8 (the band [3, 42]); the camera then moves 1 px per tick; the hero reaches the wall at x 532 and the crush fires at tick 514 with cam.x 519 (death timer 300).
+- **Wide view**: the right hold edge is `view_w − 16` (the original's 304 at 320) [H] and the spawn band is measured on the 320 × 240 view [H]: Q119 a/b.
+- **`Pinball`**: `finale.Swing` (placed init with the pre-roll, the update, the hurt window, the sound request) on the §2.62.g rows; **not wired into 5.1** (no ball exists there, §2.63.d) and **not drawn**.
+- **`EndSpikes`, `Obstacle`**: placements are hidden by design (inert, flag `0x2000`); `finale.airship_child_spawn`, `obstacle_due` and `end_spikes_due` are the query side for LV-31/LV-32 (§2.62.e rows). No entity, no draw.
+- Census of 5.1: 10 placements, 0 drawn, **9 hidden by design, 1 missing (`Airship`)**.
+
 
 ### 2.63 The `Airship`, part 1: a sequencer that morphs between a bomber and a crushing hull, what it throws and what it makes — 5.1 never builds a `Pinball` (2026-12-23, LV-28)
 
@@ -12161,7 +12332,7 @@ Q3. **Textures**: each pose's sprite decoded with the record's palette slot (the
 Q4. **Hook in `render.py`**: at the end of each depth bucket's 2-D draws, rasterise that bucket's quads in reverse insertion order; clear depth once per frame. `Turm`/`Tumble` (`engine/tower.py`) build their lists from the static tables (`0x4650A8` … `0x4654E0`, read at run time like `exe_tables`) and call Q1 with the draw's base and list offsets (§2.54.f); `Tumble` adds its bias 13. The wide-view placement (§2.65.f step 6) is a named [H] constant.
 Q5. Census/RULES_LINE: `Turm`/`Tumble` become "drawn [derived: §2.65]"; the [H] list: texel rounding, keyed texels write no depth, the wide-view window.
 
-`Bridge` (LV-12/13), the Clock (LV-15/16) and the Pinball area handlers (LV-27) reuse Q1–Q4 unchanged; their model lists, bases and rotation words are their own docs cards' work.
+`Bridge` (LV-12/13), the Clock (LV-15/16) and the Pinball area handlers (LV-27) reuse Q1–Q4 unchanged; their model lists, bases and rotation words are their own docs cards' work (the Clock's are in §2.58.f, LV-15).
 
 #### §2.65.j What stays open (Q118)
 

@@ -703,6 +703,8 @@ class Entities:
     boulders: list = field(default_factory=list)
     #: LV-09: one per ``Flower`` placement with resolved art (:mod:`flower`).
     flowers: list = field(default_factory=list)
+    #: LV-30: the level's ``Lock`` + ``ForceScrolling`` (:mod:`finale`); ``None`` = neither.
+    finale: object = None
     tumbles: list = field(default_factory=list)
     #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
     finishes: list = field(default_factory=list)
