@@ -4989,7 +4989,7 @@ The lift block (`0x42ADF2`–`0x42B0DC`) is skipped because `+0x94` = 0. In orde
    `ZWEI` (28 poses, rate 72, a ≈ 100-tick loop [M, derived]) and the hero's top clip is
    switched off (`+0x7E` := `0xB1E0`) (`0x42B1C4`–`0x42B1E1`).
 3. **Landing** (`0x42B1ED`–`0x42B247`). When `+0x80` = −100 and the hero is not airborne:
-   `+0x80` := −200, state `&= ~0x40` (and `&= ~0x20` in a world of type 7), sound `0x1A`,
+   `+0x80` := −200, state `&= ~0x40` (and `&= ~0x20` in world 7, `TITLE`, §2.66.j), sound `0x1A`,
    banner `0x427940(1)`.
 4. **Hold** (`0x42B24A`–`0x42B279`). While `+0x80` > −200: lock `0x52C52C` := 1, the hero's
    top clip follows the trapdoor (`+0x7E` := trapdoor y − 8 unless already `0xB1E0`), and
@@ -5184,7 +5184,7 @@ without a `Revive` stands at (89, 496). `--skip-entry` runs 264 ticks (the next 
 [H]: ~~the update order inside a tick~~ (read by S0-01, §2.38.a: entity phase, then hero update); the
 look of the fade (dissolve vs the recording's uniform dim) and the mask's key colour; the
 banner's scale and rotation units; the star-burst depth for the `Start`; `0x59F1DC`'s
-meaning; the meaning of state `0x40` and of world type 7's `0x20` clear; the puff → drop
+meaning; the meaning of state `0x40`; ~~world type 7's `0x20` clear~~ (`TITLE`; the bit stops the camera's x following the hero, §2.66.c); the puff → drop
 2–6-tick excess in the recording (Q67).
 
 ### 2.21 Sound effects: the request routine, the id → `SFX/*.WAV` table, the mixer and the event map (2026-11-30, FL31)
@@ -10104,7 +10104,7 @@ Let B be the tick on which the lift raises banner kind 4 (§2.38.e). Everything 
 | selector #2 | as #1 with the map flag now clear → keeps `0x4645C4` (= the story section) and `0x4645BC` (0); the **CD is stopped again**, ambience and jingle are re-selected for the target section, **`0x40EB80(0)`**, then `0x40EC40(0)`, `0x40F670` again (a second hero build; nothing carried is touched) | as above |
 | first tick of the new section | the `Start`'s init: fresh entry (`0x49C4B0` = 0); `0x52C5F4` := +64 (`0x42ACBE`); the `Music` placement's cue starts at the spawn pass at full `CD-Volume` (§2.34.e) | `0x42A95F`; `0x4123A0` |
 
-**What the map-less stand-in replaces.** Everything from the second selector's CD stop to the new section's first tick is one atomic "unload, load the next section, build" step. The original's wall-clock between the banner and the new section is `B + 184` plus the `MAP` screen (its own 64-tick dissolve in, the player's key press, 64 out and a rebuild) [derived]; the stand-in goes `B + 184` → build directly. Skipping the `MAP` loses only the `MAP`'s side effects listed above (the second hero build, the `0x59F174`/`0x59C74C` writes, which the next build resets, `0x40FA37`/`0x40FA55`) — all reset by the section's own build.
+**What the map-less stand-in replaces.** Everything from the second selector's CD stop to the new section's first tick is one atomic "unload, load the next section, build" step. The original's wall-clock between the banner and the new section is `B + 184` plus the `MAP` screen (80 black ticks, its own 64-tick dissolve in, the player's key press, 0 or 37 ticks, 64 out and a rebuild: §2.66.d) [derived]; the stand-in goes `B + 184` → build directly. Skipping the `MAP` loses only the `MAP`'s side effects listed above (the second hero build, the `0x59F174`/`0x59C74C` writes, which the next build resets, `0x40FA37`/`0x40FA55`) — all reset by the section's own build.
 
 **Section after the hand-over.** The target is `0x4645C8` + 1 (where `0x4645C8` is the section just loaded, §2.10.a (5), `0x40EBEF`), i.e. **section + 1** for sections 0–5; `0x4645BC` := 0. After section 5 the next is 6 (`HAUNTED`), outside the milestone.
 
@@ -11184,7 +11184,7 @@ plane.+0xC  (word) = ((zoom * 320 / 1000) - 320) / 2 + plane.x * zoom / 1000    
 plane.+0xE  (word) = ((240 * zoom / 1000)  - 240) / 3 + plane.y * zoom / 1000
 ```
 
-So **plane `+0x42` is the plane's zoom in per mille, `1,000,000 / (+0x40 + 0x52C5C4)`**, snapped to 1000 and 750 — this answers Q110 b's "is `+0x42` the zoom word 1000/750": it is written here, from `+0x40`; the transition counter `0x52C5C4` of §2.57 (the `Bridge` crossing) enters the sum, which is how a crossing scales the planes. `+0xC`/`+0xE` are the zoomed plane's screen offset (the third in y, the half in x). **Unread: who writes a plane's `+0x40`** (no displacement-form store exists; it is set through a register-held pointer by the `HEAD` reader or the section loader) and `+0x36` (Q111 c); without them the zoom values of a real VILLAGE plane cannot be tabulated, and nothing in the engine draws a scaled plane.
+So **plane `+0x42` is the plane's zoom in per mille, `1,000,000 / (+0x40 + 0x52C5C4)`**, snapped to 1000 and 750 — this answers Q110 b's "is `+0x42` the zoom word 1000/750": it is written here, from `+0x40`; the transition counter `0x52C5C4` of §2.57 (the `Bridge` crossing) enters the sum, which is how a crossing scales the planes. `+0xC`/`+0xE` are the zoomed plane's screen offset (the third in y, the half in x). **Who writes a plane's `+0x40` and `+0x36`: `0x40ED16`–`0x40ED3C`**, 1000 + 335 · n and 180 · n over the zoom planes in load order (read by MAP-R1, §2.66.j); the zoom values of the VILLAGE planes have not been tabulated from it yet, and nothing in the engine draws a scaled plane.
 
 #### §2.58.e `Zoom Colors` (`0x427640`) [V, M]
 
@@ -12347,3 +12347,172 @@ Q5. Census/RULES_LINE: `Turm`/`Tumble` become "drawn [derived: §2.65]"; the [H]
 #### §2.65.j What stays open (Q118)
 
 See `05-open-questions.md` Q118: (a) the driver-level details Direct3D does not fix (texel centre and rounding of nearest sampling, fill rule and sub-pixel precision, whether a colour-keyed texel writes the z buffer, the effect of `dvMinZ = dvMaxZ = 0`, the cull default being documentation rather than an instruction); (b) which device the retail game ends up on (HAL / RGB / ramp, `0x469F20`, `0x46AAA8`, `0x46AA48`) and the 8-bit `COPY` path's palette; (c) no recording: nothing in §2.65.g was compared with a frame of 1.0 (`Turm` near x 3431, `Tumble` near 6045); (d) the wide-view rule; (e) the other five callers' own models (only their path and their alpha were read); (f) the type-1 quad emitters (`0x40A8C6` … `0x40B9B0`, z off, the u-mirrored `0x46A908` layout) other than the fade grid; (g) in 8-bit mode the texture key (index 255) equals the 2-D key only if white is index 255.
+
+### 2.66 The original `MAP` screen: a camera that pans and zooms from the far end to one hopping miniature, a crate that drops the hero, and "any action key" (2026-12-23, MAP-R1)
+
+Written for the level-map milestone (roadmap 57, card MAP-R1). Method: a static read of `LOMAX.EXE` (capstone listing, kept outside the repository), then the **original code run by Unicorn**: the EXE and the real `MAP.WLD` / `MAIN.WLD` records and placements are mapped from the user's install at run time, the level build is the real `0x40EC40(0)` + `0x40F670`, and each tick calls the real `0x403F40`, `0x412450`, `0x40EE50`, `0x40FB70`, `0x40F530`, `0x40F420` in the main loop's order (`0x404C65`–`0x404CA1`). Glue: the input words are written by the probe; the surface fill, sound, CD, banner, star-burst, dust and random routines are stubs that log. Grades: **[V]** an instruction or static value carries it; **[M]** measured, by that run or on the file; **[derived]** arithmetic; **[H]** a guess. **Tick 1 is the first tick after the `MAP` level is built.** No recording of the screen exists; one maintainer screenshot (outside Git) was compared by eye and by pixel distances.
+
+Handlers (name table `0x464650` → `0x4647B8`) [V]:
+
+| Record | Index | Init | Update / draw |
+|---|---|---|---|
+| `Message` | 11 | `0x41CF40` | (removed on the map, §2.66.f) |
+| `Music` | 37 | `0x423A60` | — |
+| `MapTrapdoor` | 38 | `0x423BE0` | `0x423CB0` → `0x42AD80` |
+| `Little Hero` | 39 | `0x423AB0` | `0x423B30` / default |
+| `Mapforeground` | 40 | `0x423EC0` | `0x423F30` / `0x423FD0` |
+| `Map Control` | 41 | `0x424100` | `0x4241C0` / `0x4243C0` |
+
+#### §2.66.a Verdict
+
+1. **One miniature, chosen by the story section.** `Little Hero` keeps itself only if `p1 − story section = 1`; the other 20 delete themselves in the build. So **node `p1` = story section + 1**, 21 nodes for sections 0 … 20 (§2.66.b) [V, M].
+2. **No choice, no unlock, no "visited" state** (§2.66.e) [V by scan]. The miniature does not travel: it hops on the spot, and appears at the next node on the next visit.
+3. **The camera starts at the far right end of the picture (x = 640), zoomed in 2.5 ×, and pans left to the miniature while zooming out to 1 : 1** (§2.66.c). The view is 320 px wide, centred on the miniature and clamped only at x = 0 [V, M].
+4. **The crate top left is the level-entry trapdoor.** The full-size hero falls out of it on to the tree top beside it and waits. A key then either ends the screen at once (hero still in the crate or falling) or sends him back up into the crate first (§2.66.d) [V, M].
+5. **Six keys do the same thing** (Jump, Shoot, Ability, Select, Run, Helm; a *new* press). Arrows, look and pause do nothing, and nothing times out (§2.66.d) [V, M].
+6. **`Message` draws nothing on the map.** It is not the hat of §2.18 (that is `Lorock`), and the shape at the bottom left of the screenshot is not a `Message` (§2.66.f) [V, M].
+
+#### §2.66.b The miniature: which node, which pose
+
+**The test (`0x423AB5`–`0x423AD4`) [V].** `if (p1 − [0x4645C8] ≠ 1) 0x412C50(self)`. All 21 placements carry flag `0x4000`, so all are tried in the build pass `0x4123A0`. The run leaves exactly one alive for every story section 0 … 20 [M]. For story section 21 none survives: no miniature, and the camera target is whatever `0x49C4B8` last held (0 in a fresh process) [M].
+
+**What it sets [V].** Update `0x423B30`, clip `HERO`, hidden (`+0x58` bit `0x4`), base y `+0x80` := placement y, both counters `+0x84` and `+0x88` := 30, and the **camera target `0x49C4B8` := max(x − 160, 0)** (`0x423B0D`–`0x423B1C`). Those are the only two writers of `0x49C4B8` in the file [V by byte scan: 6 references, 2 stores].
+
+**The hop (`0x423B30`–`0x423BAF`) [V; M].** 30 ticks standing, then vy := −1.0 and pose 1; each tick in the air adds +0.0625 and moves y, until y ≥ base (and vy > 0): y := base, pose 0, counter := 30. Measured: a 60-tick cycle, pose 1 for 30 of them, apex 8 px above the base. It runs from tick 1, while still hidden. **Shown** 30 ticks after the zoom word reaches 0 (`0x423BAF`–`0x423BCE`).
+
+**The two frames of `HERO`** [M]: one sprite type (byte 9), 18 × 17 px **standing, arms down**, and 16 × 17 px **in the air, arms up**. Clip rate 20 is never used: the update sets the pose word itself and never advances the clip [V].
+
+| Story section | `p1` | Node (x, y) | Camera target | Against the island strip | Tick zoom = 1 : 1 (T₀) |
+|---|---|---|---|---|---|
+| 0 | 1 | (88, 181) | 0 | front | 224 |
+| 1 | 2 | (139, 170) | 0 | back | 224 |
+| 2 | 3 | (162, 166) | 2 | back | 223 |
+| 3 | 4 | (168, 181) | 8 | front | 221 |
+| 4 | 5 | (198, 180) | 38 | front | 211 |
+| 5 | 6 | (230, 164) | 70 | back | 201 |
+| 6 | 7 | (274, 156) | 114 | back | 186 |
+| 7 | 8 | (301, 156) | 141 | back | 177 |
+| 8 | 9 | (372, 155) | 212 | back | 153 |
+| 9 | 10 | (331, 180) | 171 | front | 167 |
+| 10 | 11 | (410, 159) | 250 | back | 141 |
+| 11 | 12 | (440, 158) | 280 | back | 131 |
+| 12 | 13 | (422, 175) | 262 | front | 137 |
+| 13 | 14 | (486, 154) | 326 | back | 115 |
+| 14 | 15 | (489, 175) | 329 | front | 114 |
+| 15 | 16 | (524, 159) | 364 | back | 103 |
+| 16 | 17 | (521, 181) | 361 | front | 104 |
+| 17 | 18 | (571, 157) | 411 | back | 87 |
+| 18 | 19 | (573, 173) | 413 | front | 86 |
+| 19 | 20 | (633, 157) | 473 | back | 66 |
+| 20 | 21 | (661, 154) | 501 | back | 57 |
+
+(Nodes, flags and `p1` [M] from the file; target and T₀ [M] from the run, plane 0's left-over camera x = 0, see Q120 c.) **x is not monotonic**: section 9 stands left of 8, 12 left of 11, 16 left of 15. "Front / back" is the depth field of the placement (flags bits 10–12 = 1 → +4, 7 → +2, §2.11.a) against the strip's +3 [V rule, derived].
+
+**Against the screenshot [M].** Its eight pad symbols equal the ones the original draw `0x4243C0` emits for story section **1** (§2.66.g). Node 2 is at x = 139; the miniature in the picture stands 140 px from the picture's left edge (scale from the 16-px symbol pitch).
+
+#### §2.66.c `Map Control` and the camera
+
+**Init `0x424100` [V].** Clears the map flag `0x59E958`; clones itself on to a late entity slot; update `0x4241C0`, draw `0x4243C0`; hero state |= `0x20` (**the hero tick no longer moves the camera's x**, `0x4120ED`); screen-space at (188, 50); plane depth word `+0x36` := 200; black fill `0x405990`; delay `+0xA4` := 80; own camera x `+0x88` := plane `+0x30` = **640** = 960 − 320; `0x59F174` := 1 (input lock); `0x59C74C` := 1 (**pause disabled**, read at `0x403F65`); zoom word `0x52C5C4` := −100. The `Start` placement has flags `0x2000`, so it is never spawned [V, M]: it only marks the hero's plane (`0x40ED7F`), and since it alone creates the HUD (`0x42A862`) **the map has no HUD**.
+
+**Pan, every tick (`0x4241C0`–`0x4242EF`) [V; M].** With `cam` = the plane's camera x and `v` = `+0x84` (16.16, starts 0):
+
+```
+e  = (cam - target) / 16              # target: last tick's copy, 0 on tick 1
+v moves towards e by 0.25, or by 0.75 while v has the opposite sign; it never overshoots e
+v  = clamp(v, -3.0, +3.0)
+camx16 -= v ; cam = camx16 >> 16
+```
+
+So the pan starts on tick 2, runs at **3 px per tick** and eases out over the last 48 px. The rate does not depend on the distance; the later the section, the shorter the pan, because the start is always the far right end.
+
+**Zoom (`0x4242F2`–`0x424339`) [V; M].** Until it first reaches 0: `w = (target − cam + 13) · 120 / 100`, stored in `0x52C5C4`; at `w ≥ 0`, w := 0 and it is never computed again (latch `+0x8C`). (The 120 is `120 + [0x464630]`; that word is 0 in the file and has no writer.) `MAP`'s section entry has the zoom byte `+0x0B` = 1, so the plane is drawn at `1,000,000 / (1000 + w)` per mille, **capped at 2500** (`0x4122C9`–`0x412316`, the rule of §2.58.d). At target 0: tick 1 w = −752 (2500), tick 84 w = −472 (1893), tick 144 w = −256 (1344), T₀ = tick 224 (1000).
+
+**Depth [V; M].** The plane's depth follows w (`0x4168E0`, once per frame at `0x40F420`): 200 on tick 1, **89 at rest**. The plane and its sprites are drawn only for depths 77 … 176 (`0x40F4F5`, `0x40F37E`), which at target 0 excludes ticks 1–50 (black anyway) and the last 5 ticks of an exit through the crate (§2.66.d) [M, derived].
+
+**`Mapforeground` (`0x423EC0`, `0x423FD0`) [V; M].** Nine screen-space sprites (`+0x58` |= `0x80`). `p1` is a scroll ratio in per cent: `x = base − cam · p1 / 100`, then scaled about the view centre with the plane's zoom; y is scaled about the upper third as in §2.58.d, plus a small term.
+
+| Placements | Depth field | `p1` | Base x | At rest, any section |
+|---|---|---|---|---|
+| 6 pieces of the island strip (clip `ZOOM`, x = 64 … 698) | 0 | 110 | own x | x − 1.1 · cam, y 186 |
+| the flowered tree (`PARA`) | 1 | 200 | `2 · target + 50` | **x 50, y 186** |
+| the horned tree stump (`PARA`) | 2 | 200 | `2 · target + 280` | **x 280, y 186** |
+| the wizard on it (`ATEM` / `RAUG`) | 3 | 200 | `2 · target + 280` | **x 280, y 136** |
+
+The base of the last three follows the target, so **the two trees and the wizard always end at the same screen places**, whatever the section. The wizard also moves up by 7 % of |w| (`0x42407B`–`0x42409E`). He plays `ATEM` (breathing); each time it wraps he goes to `RAUG` with chance 1/4, and `RAUG` returns to `ATEM` when it wraps (`0x423F71`–`0x423FC0`).
+
+**`Zoom Colors`**: three stores nobody reads (§2.58.e). **`Scrollmap`**: a record with no placement [M]. **`Music`**: track 18 (§2.34.c); its flag bit 0 is clear, so `0x59F170` := 0.
+
+#### §2.66.d The crate, the hero, the keys and the timeline
+
+**`MapTrapdoor` (`0x423BE0`, update `0x423CB0`) [V; M].** It takes `MAIN`'s `Trapdoor` record, hidden, clip `EINS`, entry timer 180, and freezes the hero in it (state |= `0x13`; hero y = 53 − 40; top clip = 53 − 8, so he is not visible). Every tick its x := **target + 50** (the placement's x 53 is overwritten; y 53 stays), so it rests at screen x 50. While w ≠ 0 it only holds the hero. From the first tick with w = 0 (latched) it runs the **normal level-entry update `0x42AD80`** of §2.20.c. The camera eases for 49–50 more ticks after T₀, so the crate's screen x still drifts until then.
+
+**The floor is a constant [V; M].** The probe `0x413B90` has a branch for world 6 (`0x413BB9`–`0x413BCA` → `0x413D19`): on `MAP` it returns **y = 122** whatever x is (190 for a plane with no tiles; `MAP`'s has 268 non-empty tile words). All collision bytes of the plane are 0. 122 is the crown of the flowered tree at screen x 50.
+
+**Which keys [V; M, all 16 bits tried].** Both handlers test the *newly pressed* word `0x464438` & `0x1F8` (`0x424355`, `0x423E74`). By §2.28.a the mask is **Run, Helm, Shoot, Jump, Ability, Select** (default Right Ctrl, S, E, W, Q, Space). Left, Right, Up, Down, LookUp, LookDown have no effect. Pause (P) is disabled. The hero's own tick clears the input words (the lock `0x59F174`, set every tick), so he cannot walk, jump or open the wheel. The second test, for bit `0x40` alone, can never decide anything, as `0x40` is inside `0x1F8`; nor can the state bit `0x4000000`: its only setter is `0x417E9C`, in the `Lang` handler [derived]. Window keys that work on every screen (Esc, F5–F8, Alt+Enter) are handled in the window procedure (`0x404629`–`0x404726`), not here.
+
+| Key pressed | What happens | Dissolve starts | Level ends |
+|---|---|---|---|
+| before tick 144 | nothing; the press is lost | — | — |
+| tick K ≥ 144, **hero in the crate or falling** (airborne, vy > −3.0) | `Map Control`: counter `0x52C5F4` := −64, music fade flag `0x59E75C` := 1 (`0x424391`–`0x4243A4`) | K | K + 63 |
+| tick K, **hero standing** | `MapTrapdoor`: hero state \|= `0x43`, vy := −4.0 (`0x423E8F`–`0x423EA3`); each tick this handler takes 0.4375 off vy and the hero's gravity gives back 0.375, so he speeds up from −3.625 by 0.0625 per tick, and x drifts to the crate (`0x423DFD`–`0x423E30`); when hero y < crate y − 100 the same two writes, and from then on **w −= 10 per tick**: the picture zooms in again while it dissolves | K + 37 | K + 100 |
+| again during that launch | ignored (vy ≤ −3.0 at `0x42438A`) | | |
+
+**Timeline [M; T₀ from the table of §2.66.b].**
+
+| Tick | Event |
+|---|---|
+| 1 – 83 | **black**: nothing is presented while `0x59F1DC` = 0 (`0x405A45`); the pan has already begun; the music cue was requested in the build |
+| 80 | the delay ends: `0x52C5F4` := +64 (`0x4241FF`) |
+| 84 | `0x59F1DC` := 1, picture and music volume on; the dissolve-in is visible from here |
+| 85 | from here every tick: sub-level := 0, `0x52C59C` := 1, section `0x4645C4` := story section (`0x424234`–`0x42424A`) |
+| 143 | dissolve-in complete |
+| **144** | **first tick a key counts** |
+| T₀ | zoom 1 : 1 |
+| T₀ + 30 | the miniature appears |
+| T₀ + 60 | four star bursts and the puff at the crate (`0x42B2D0`), sound `0x2F` |
+| T₀ + 76 | the crate appears |
+| T₀ + 181 | the crate opens, sound `0x45`; the hero falls at vy +4.0 |
+| T₀ + 199 | he lands (y 122); + 200 sound `0x1A`. The `LET'S GO!` banner is requested but **suppressed** (world index ≥ 6, `0x427973`–`0x42798A`) |
+| then, for ever | every 4th tick a small star rises from below into the crate (`0x423D39`–`0x423DF0`); **no time-out**: 6,000 idle ticks changed nothing |
+| level end | black fill, `0x59F1DC` := 0; the main loop calls the selector, which loads the story section (§2.10.a) |
+
+For late sections T₀ falls before the picture is visible (section 20: 57), so there the pan is hidden and the crate is already on screen when the dissolve-in ends (T₀ + 76 = 133). For section 0 the hero lands on tick 423. **An impatient player can leave at tick 144, ending the level on tick 207** (3.45 s at 60 ticks/s) [derived].
+
+#### §2.66.e No unlock logic: the write-site scan [V]
+
+The address `0x4645C8` occurs **9 times in the whole file** [M, byte scan], each an instruction operand:
+
+- **5 stores**: the loader (`0x40EBEF`, only for world index ≤ 4, so not on `MAP`), the reset (`0x40EDCD`), the password (`0x417A5A`), banner kinds 4 and 6 (+1: `0x427B62`, `0x427BF3`).
+- **4 loads**, all on the map: `0x423AB5` (which node), `0x424244` (which section to load), `0x4243EB` and `0x424421` (password).
+
+So the only per-section fact is one number; the map changes it nowhere, and there is no list of finished sections. A node has no state of its own: the build zeroes every placement's state word (`0x40ED8B`). A store through a computed pointer cannot be excluded by a static scan [H]; none happened in the runs.
+
+#### §2.66.f `Message` on the map [V; M]
+
+`0x41CF40`: a `Message` whose `p1` is not 1 removes itself. The two on the map have `p1` 2 and 3, and neither survives the build [M]. (`p1` = 1 is the blinking start prompt: text centred on x = 160, 32 ticks on, 32 off, `0x41CFA0`/`0x41CFB0`.) The blue star shapes in the maintainer's screenshot fit the burst at T₀ + 60 and the rising stars [H]: no particle was compared.
+
+#### §2.66.g The password panel (`0x4243C0`) [V; M]
+
+Drawn from the build on by `Map Control`, screen space, **only when the story section is > 0**. It reads the story section, lives and credits and writes only its own word `0x464418`: `s = section & 31 | (lives & 31) << 5 | (credits & 3) << 10`; `word = (s << 4 | ((s ^ s >> 4 ^ s >> 8) & 15)) ^ 0xB7A4`. This turns §8's documented layout into [V]. Eight 2-bit symbols, lowest bits first, are `MAIN` `Cset` clips `PINK`, `BLUE`, `GREE`, `RED ` for 0 … 3, at x = 188 + 16 · i, y = 71. The caption is `GAME.TXT` message 78, centred in 14 cells from x 188, y 50; the frame is the window `0x41EC10(self, 7, 1)` of §2.18.e, a separate call after the symbols. **Skipping this one draw removes the caption, symbols and frame, and nothing else** [derived].
+
+#### §2.66.h Known answers for synthetic tests [M]
+
+- Selection: node `p1` shown for story `p1 − 1`; story 21 → none. Target = max(x − 160, 0).
+- Camera, target 0, start 640, camera word 0 at the build: ticks 1, 2, 6, 12, 21, 50, 84, 144, 200, 216, 224 → cam 640, 639, 636, 623, 596, 509, 407, 227, 59, 22, 13; it reaches 0 on tick 273.
+- w at the same ticks: −752, −751, −747, −732, −699, −595, −472, −256, −55, −10, 0.
+- Miniature: base 170, tick 1 = first update: tick 29 → 170 (pose 0), 30 → 169 (pose 1), 34 → 165, 41–48 → 162, 59 → 169, 60 → 170 (pose 0).
+- Keys, story 1: press at 143 → nothing; 144 → ends 207; 423 (landing tick) → ends 486; 424 → launch, dissolve 461, ends 524.
+
+#### §2.66.i What this means for the level map (roadmap 57) [derived]
+
+Left/right selection, arrows, "unlocked" and a gliding miniature are **new design**; the original gives the node positions, the hop, the camera rule for one target, the fades and the crate sequence. Two traps: the trees and the wizard are placed from the *target*, so on a map where the target moves the builder must choose whether they slide or stay; and every timing above is counted from an entry whose pan starts at the far right.
+
+#### §2.66.j Corrections to earlier sections
+
+1. **§2.53.b** counted the map's wall-clock as "64 in, key, 64 out": there are **80 ticks of black before** the dissolve-in starts, and 37 more after the key if the hero has landed.
+2. **§2.20.c (3)**: "a world of type 7" is **`TITLE`**; `MAP` is world index 6 (table `0x466690`) [V]. On the map the bit `0x20` stays set.
+3. **§2.58.d / Q111 c**: the writer of a plane's `+0x36` and `+0x40` is **`0x40ED16`–`0x40ED3C`** (in `0x40EC40`, through a pointer to `+0x3C`): over the zoom planes in load order, n = 0, 1, …: `+0x40` := 1000 + 335 · n, `+0x36` := 180 · n, `+0x32` := the smallest vertical bound [V; n = 0 M on `MAP`].
+
+#### §2.66.k What stays open (Q120)
+
+See `05-open-questions.md` Q120.
