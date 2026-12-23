@@ -192,14 +192,14 @@ def test_placement_role_maps_the_fifteen_level_one_names() -> None:
     assert placement_role("Start2") == "start"  # matched on the table prefix
     assert placement_role("Star") == "start"  # the table's own spelling
     assert placement_role("Finish") == "finish"  # S0-10
-    for name in ("Spikes", "T0", "", None):
+    for name in ("Flower", "T0", "", None):  # Spikes became a role in LV-08
         assert placement_role(name) == "other"
 
 
 def test_role_prefixes_are_unique_and_described() -> None:
-    assert len(PLACEMENT_ROLES) == 30  # Magi (LV-23); Blow, Boot and Tonn (LV-06); the 15 of level 1 plus Mega (S0-05), Loos and Fall (S0-07), Sees (S0-08), Fini (S0-10), Wate (S0-10b), Viss (S0-11), Ball (S0-13), Kipp, Turm and Tumb (LV-04)
+    assert len(PLACEMENT_ROLES) == 32  # Magi (LV-23), Swin and Spik (LV-08); Blow, Boot and Tonn (LV-06); the 15 of level 1 plus Mega (S0-05), Loos and Fall (S0-07), Sees (S0-08), Fini (S0-10), Wate (S0-10b), Viss (S0-11), Ball (S0-13), Kipp, Turm and Tumb (LV-04)
     assert len({name[:4] for name in _L1_ROLES}) == 15
-    assert set(PLACEMENT_ROLES) == {name[:4] for name in _L1_ROLES} | {"Mega", "Loos", "Fall", "Sees", "Fini", "Wate", "Viss", "Ball", "Kipp", "Turm", "Tumb", "Blow", "Boot", "Tonn", "Magi"}
+    assert set(PLACEMENT_ROLES) == {name[:4] for name in _L1_ROLES} | {"Mega", "Loos", "Fall", "Sees", "Fini", "Wate", "Viss", "Ball", "Kipp", "Turm", "Tumb", "Blow", "Boot", "Tonn", "Swin", "Spik", "Magi"}
     assert placement_role("Mega Platform") == placement_role("Mega platform") == "mega"
     assert set(ROLE_DESCRIPTIONS) == set(PLACEMENT_ROLES)
 
@@ -226,9 +226,9 @@ def test_object_roles_report_on_synthetic_level_one_counts() -> None:
 
 
 def test_object_roles_report_counts_unknown_names_as_unresolved() -> None:
-    report = object_roles_report(_entries({"Start": 1, "Spikes": 2}))
+    report = object_roles_report(_entries({"Start": 1, "Flower": 2}))
     assert (report.placements, report.unresolved) == (3, 1)
-    assert "Spikes (2) -> other (unmapped) -> [H] unmapped" in report.format()
+    assert "Flower (2) -> other (unmapped) -> [H] unmapped" in report.format()
 
 
 def test_nmy_multiple_records() -> None:

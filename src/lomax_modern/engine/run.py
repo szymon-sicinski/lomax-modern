@@ -53,6 +53,8 @@ from .sections import ResolvedLevel
 from .blowfish import blowfish_report
 from .boot import boot_report
 from .magicbox import magic_boxes_report
+from .spikes import spikes_report
+from .swing import swing_report
 from .tonnetje import tonnetje_report
 from .kippfelsen import kippfelsen_report
 from .seesaw import seesaw_report
@@ -292,6 +294,9 @@ class SliceReport:
     tonnetje: str = ""
     #: LV-23: the ``magic boxes:`` block (:func:`lomax_modern.engine.magicbox.magic_boxes_report`).
     magic_boxes: str = ""
+    #: The ``swing:`` and ``spikes:`` blocks (LV-08).
+    swing: str = ""
+    spikes: str = ""
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
     #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
@@ -476,6 +481,10 @@ class SliceReport:
             lines.append(self.tonnetje)
         if self.magic_boxes:
             lines.append(self.magic_boxes)
+        if self.swing:
+            lines.append(self.swing)
+        if self.spikes:
+            lines.append(self.spikes)
         if self.finish:
             lines.append(self.finish)
         if self.water:
@@ -948,6 +957,8 @@ def run_slice(
         boot=boot_report(state),
         tonnetje=tonnetje_report(state),
         magic_boxes=magic_boxes_report(state),
+        swing=swing_report(state),
+        spikes=spikes_report(state),
         finish=finish_report(state),
         water=water_report(state),
         critters=critters_report(state),

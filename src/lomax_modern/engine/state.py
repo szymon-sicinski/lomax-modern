@@ -51,6 +51,19 @@ from .bui1 import (
 from .bui1 import head_advance as bui1_head_advance
 from .bui1 import idle_tick as bui1_idle_tick
 from .bui1 import select_row as bui1_select_row
+from .hook import (
+    SELECTION as HOOK_SELECTION,
+)
+from .hook import (
+    after_hero as hook_after_hero,
+)
+from .hook import capture_hook, restore_hook, step_hook
+from .hook import head_advance as hook_head_advance
+from .hook import idle_tick as hook_idle_tick
+from .hook import pose_of as hook_pose_of
+from .hook import press_gate as hook_press_gate
+from .hook import select_row as hook_select_row
+from .hook import start as hook_start
 from .confetti import (  # hotspot: FL35 death burst
     CONFETTI_SEED,
     DeathBurst,
@@ -198,6 +211,8 @@ from .jumppad import (
     step_jumppads,
 )
 from .boot import capture_boots, new_boots, restore_boots
+from .spikes import new_spikes
+from .swing import capture_swings, new_swings, restore_swings
 from .tonnetje import capture_tonnetjes, new_tonnetjes, restore_tonnetjes
 from .magicbox import (
     capture_magic_boxes,
@@ -542,6 +557,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     Rules (``docs/file-formats.md`` §2.6.2 a; Q38 is answered [V]):
 
     * the weapon wheel open (:attr:`Player.wheel_shown`) → ``WAHL`` (S0-18, §2.43.b row 2);
+    * selection 0's ``HEL*`` (:attr:`Player.hook_tag`, LV-21, §2.60.c row 3) → above ``BUI1``
+      and the throw;
     * selection 4's ``BUI1`` (:attr:`Player.bui1_tag`, S0-20, §2.45.d row 5) → ``BUI1``, above the
       hurt clip and everything below the throw / ``JPAD`` rows;
     * throw active (:attr:`Player.throw_active`) → ``THR1``/``THR2``/``THR3`` (FL15c);
@@ -574,6 +591,9 @@ def select_clip(player: Player) -> tuple[str, int]:
     """
     if player.wheel_shown:  # WAHL while the weapon wheel is open (S0-18, §2.43.b row 2)
         return PLAYER_WHEEL_ANIM, (player.wheel_phase >> 8) % HERO_CLIP_POSES
+    if player.hook_tag and not _pad_rising(player):
+        # The hook's HEL* (LV-21, §2.60.c): selector row 3, above the throw and BUI1.
+        return player.hook_tag, hook_pose_of(player)
     if player.bui1_tag and not player.throw_active and not _pad_rising(player):
         # BUI1 (S0-20, §2.45.d row 5): above the hurt clip, SPIN, air and ground; the throw and
         # JPAD rows are above it.  One-shot, 6 poses, holds the last.
@@ -1114,6 +1134,7 @@ def step_player(
     support: ObjectSupport | None = None,
     emit: EmitSound | None = None,
     bui1_press: bool = False,
+    hook_press: bool = False,
 ) -> None:
     """Advance the player one tick: input, gravity, then axis-separated moves.
 
@@ -1145,6 +1166,9 @@ def step_player(
     0" (S0-20, §2.45.b rows 1-3; :meth:`GameState.tick` evaluates them against the raw key
     state).  Row 4 (no throw / ``BUI1`` state) is tested here; a use sets
     :attr:`Player.bui1_started` and the caller spends the charge.
+
+    ``hook_press`` is the same for selection 0 (§2.60.b rows 1-4, the helmet included); the use
+    costs nothing, the count falls at the latch (:mod:`lomax_modern.engine.hook`).
     """
     if emit is None:
         emit = _no_sound
@@ -1156,6 +1180,7 @@ def step_player(
     throw_was_active = player.throw_active
     player.throw_started = player.throw_release_now = False
     player.spin_started = player.spin_pressed = False
+    hook_head_advance(player)  # the same head, for the HEL* clips (§2.60.c)
     bui1_head_advance(player)  # the head of the hero's tick (0x40FC91): before the weapon block
     player.bui1_started = False
     # SPIN trigger [V] 0x410726-0x41074D: a newly pressed jump while airborne at the
@@ -1188,7 +1213,15 @@ def step_player(
     # test; not throwing (0x100) and not already BUI1 (0x80000).  The press is lost on a rope hop
     # (the rope update consumed the keys).  Sound, then the charge (the caller), then the state,
     # then — only when grounded, ducking included — the plain hop.
-    if bui1_press and not rope_hop and not player.throw_active and not player.bui1_active:
+    if hook_press and hook_press_gate(player, rope_hop=rope_hop):
+        hook_start(player, inp.up)  # §2.60.b: no sound, no count, no hop
+    if (
+        bui1_press
+        and not rope_hop
+        and not player.throw_active
+        and not player.bui1_active
+        and not player.hook_active  # the busy mask 0x188100 (§2.60.b row 5)
+    ):
         emit(SND_BUI1, 0)
         player.bui1_started = True
         player.bui1_active = True
@@ -1372,6 +1405,7 @@ def step_player(
     _update_idle(
         player, rand if rand is not None else default_random_bits(), teetering=teetering
     )
+    hook_select_row(player, outranked=_pad_rising(player))  # row 3: above the throw and BUI1
     bui1_select_row(player, outranked=player.throw_active or _pad_rising(player))
 
 
@@ -1696,6 +1730,7 @@ class GameState:
             if self.exit_run is not None:
                 inp = Input()  # the lock 0x52C52C (§2.38.b)
             inp = step_water(self, inp)  # S0-10b: the Water's update, after the entities (§2.41)
+            inp = step_hook(self, inp)  # LV-21: the hook's update and its input locks (§2.60)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_magic_boxes(self, inp)  # LV-23: the cannon, before the hero (§2.61.b)
@@ -1723,6 +1758,7 @@ class GameState:
                 if self.player.on_ground:
                     touch_down_hurt(self)  # §2.27.a: input back from the next tick
             elif self.player.on_rope:
+                hook_idle_tick(self.player)
                 bui1_idle_tick(self.player)
                 step_hero_on_rope(self, inp)
             elif self.player.in_box:
@@ -1750,6 +1786,13 @@ class GameState:
                     support=self.support,
                     emit=self._hero_sound,
                     bui1_press=bui1_press,
+                    hook_press=(
+                        weapon_new
+                        and inp.weapon
+                        and self.helmet
+                        and self.weapon_select == HOOK_SELECTION
+                        and self.weapon_counts[HOOK_SELECTION] != 0
+                    ),
                 )
                 if self.player.bui1_started:
                     self.weapon_counts[BUI1_SELECTION] -= 1  # 0x4108F7: spent at once, no refund
@@ -1757,6 +1800,7 @@ class GameState:
                     self.attacks.append(f"attack at tick {self.tick_count}: spin")
             if self.player.bui1_spawn_tick:  # §2.45.e: the hero's BUI1 position word is 0x480
                 spawn_bubble(self, pre_feet[0], pre_feet[1], self.player.facing < 0)
+            hook_after_hero(self)  # the hero's draw: event keyframe, the hook's draw (§2.60.c)
             self._step_push(free)
             finish_jumppads(self, pad_index, pad_surface)
             step_projectile(self)  # after the hero update; a new helmet first moves next tick
@@ -2170,6 +2214,7 @@ class GameState:
         self.player.water_lock, self.player.water_age = False, 0  # 0x59F174 (§2.41.f)
         self.player.cancel_bui1()  # the state word is rebuilt as 0 (§2.45.d)
         self.player.in_box = False  # LV-23: the boxes are re-created empty
+        self.player.cancel_hook()  # likewise, and the hook entity is freed (§2.60.i)
         for pot in ents.pots:
             pot.persist_bit = pot.gnmy_index in created
             if pot_withheld(self, pot):
@@ -2209,6 +2254,8 @@ class GameState:
                 ents.boots,
                 ents.tonnetjes,
                 ents.magic_boxes,
+                ents.swings,
+                ents.spikes,
                 ents.lorocks,
                 self.critters.birds,
                 self.critters.spawners,
@@ -2309,6 +2356,8 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "boots": new_boots(level),
         "tonnetjes": new_tonnetjes(level),
         "magic_boxes": new_magic_boxes(level),
+        "swings": new_swings(level),
+        "spikes": new_spikes(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
         "moneybags": new_moneybags(level),
@@ -2572,6 +2621,9 @@ class Snapshot:
     tonnetjes: tuple[tuple, ...] = ()
     #: LV-23: per ``Magic box`` its fields (:func:`magicbox.capture_magic_boxes`); additive.
     magic_boxes: tuple[tuple[int, ...], ...] = ()
+    #: LV-08: per ``Swing`` its fields (:func:`swing.capture_swings`); a ``Spikes`` strip has no
+    #: state.  Defaults let old saves load.
+    swings: tuple[tuple[int, ...], ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
@@ -2588,6 +2640,8 @@ class Snapshot:
     bui1_pos: int = 0
     bui1_fin: bool = False
     prev_weapon_raw: bool = False
+    #: LV-21 (§2.60): the hook's state (:func:`hook.capture_hook`).  Default lets old saves load.
+    hook: dict = field(default_factory=dict)
     #: S0-10b: the ``Water`` entity and the hero's breath / lock (:func:`water.capture_water`).
     #: Default lets old saves load.
     water: dict = field(default_factory=dict)
@@ -2744,6 +2798,7 @@ class Snapshot:
             ],
             "tonnetjes": [[*b[:14], [list(c) for c in b[14]]] for b in self.tonnetjes],
             **({"magic_boxes": [list(b) for b in self.magic_boxes]} if self.magic_boxes else {}),
+            "swings": [list(t) for t in self.swings],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
             "wheel": list(self.wheel),
@@ -2753,6 +2808,7 @@ class Snapshot:
             "bui1_tag": self.bui1_tag,
             "bui1_pos": self.bui1_pos,
             "bui1_fin": self.bui1_fin,
+            "hook": self.hook,
             "prev_weapon_raw": self.prev_weapon_raw,
             "water": self.water,
             "moneybags": [[*b[:13], list(b[13])] for b in self.moneybags],
@@ -2905,6 +2961,7 @@ class Snapshot:
                 (*b[:14], tuple(tuple(c) for c in b[14])) for b in data.get("tonnetjes", ())
             ),
             magic_boxes=tuple(tuple(b) for b in data.get("magic_boxes", ())),
+            swings=tuple(tuple(t) for t in data.get("swings", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
             wheel=tuple(data.get("wheel", ())),
@@ -2914,6 +2971,7 @@ class Snapshot:
             bui1_tag=data.get("bui1_tag", False),
             bui1_pos=data.get("bui1_pos", 0),
             bui1_fin=data.get("bui1_fin", False),
+            hook=dict(data.get("hook", {})),
             prev_weapon_raw=data.get("prev_weapon_raw", False),
             water=data.get("water", {}),
             moneybags=tuple((*b[:13], tuple(b[13])) for b in data.get("moneybags", ())),
@@ -3049,6 +3107,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_boots(state),
         **capture_tonnetjes(state),
         **capture_magic_boxes(state),
+        **capture_swings(state),
         **capture_finishes(state),
         **capture_water(state),
         **capture_moneybags(state),
@@ -3080,6 +3139,7 @@ def capture(state: GameState) -> Snapshot:
         bui1_tag=state.player.bui1_tag,
         bui1_pos=state.player.bui1_pos,
         bui1_fin=state.player.bui1_fin,
+        hook=capture_hook(state.player),
         prev_weapon_raw=state.prev_weapon_raw,
     )
 
@@ -3184,6 +3244,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)
     restore_magic_boxes(state, snapshot)
+    restore_swings(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)
     restore_support(state, snapshot.support)
@@ -3205,6 +3266,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     state.player.bui1_tag = snapshot.bui1_tag
     state.player.bui1_pos = snapshot.bui1_pos
     state.player.bui1_fin = snapshot.bui1_fin
+    restore_hook(state, snapshot.hook)  # after the megas: the target is one of them
     state.player.wheel_phase = snapshot.wheel_phase
     state.player.wheel_shown = bool(snapshot.wheel)
     if snapshot.wheel and state._wheel_sine() is not None:

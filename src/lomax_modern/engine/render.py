@@ -57,6 +57,7 @@ from .backdrop_geom import (
 )
 from .boom import draw_booms
 from .bubble import draw_bubbles
+from .hook import draw_hook
 from .confetti import draw_burst
 from .contact import hero_blink_hidden
 from .critters import beestje_draw_sprites, birds_drawer, draw_critters
@@ -78,7 +79,14 @@ from .finish import (
 from .jumppad import pad_draw_sprites
 from .magicbox import magic_box_clip_line, magicbox_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
-from .level import CELL_PX, PLAYER_BUI1_ANIM, PLAYER_WATER_ANIM, PLAYER_WHEEL_ANIM, Level
+from .level import (
+    CELL_PX,
+    PLAYER_BUI1_ANIM,
+    PLAYER_HOOK_ANIMS,
+    PLAYER_WATER_ANIM,
+    PLAYER_WHEEL_ANIM,
+    Level,
+)
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
@@ -90,6 +98,7 @@ from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
+from .swing import swing_draw_sprites
 from .tonnetje import draw_tonnetje_children, tonnetje_draw_sprites
 from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
@@ -1100,7 +1109,10 @@ def render_tiles(
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
-        thief_draw_sprites(
+        swing_draw_sprites(  # LV-08: after every other placed sprite
+            level,
+            state,
+            thief_draw_sprites(
             level,
             beestje_draw_sprites(
                 bag_draw_sprites(
@@ -1153,6 +1165,8 @@ def render_tiles(
                 state,
             ),
         ),
+            cam_y,
+        ),
         sprite_palette,
         cam_x,
         cam_y,
@@ -1170,6 +1184,7 @@ def render_tiles(
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_bubbles(fb, level, state, palettes, cam_x, cam_y)  # S0-20: depth index 1, behind the hero
+    draw_hook(fb, level, state, palettes, sprite_palette, cam_x, cam_y)  # LV-21: links 1, head 2
     draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_finish_sparkles(fb, state, palettes, cam_x, cam_y)  # FL108: STE1-4, depth 1 [H: here]
@@ -1234,7 +1249,7 @@ def render_tiles(
         # engine's chosen mapping -- see pose_origin.
         # S0-18 (§2.43.e) WAHL and S0-20 (§2.45.d) BUI1: keyframe order, body last, every layer
         # through its own chunk's palette slot (the overlay only while the helmet is worn).
-        wheel_open = tag in (PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM)
+        wheel_open = tag in (PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM, *PLAYER_HOOK_ANIMS)
 
         def draw_body() -> None:
             pixels = pose.pixels
