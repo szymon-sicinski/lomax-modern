@@ -1,11 +1,12 @@
 # 57. Milestone — "Start on the level map, and save automatically"
 
-> **Status: proposed — planning only, waiting for the maintainer's answers** (card t_656f8d6e,
-> 2026-12-23). Written against `main` = `e0f7652` (the levels chain 1.0–5.1 is mostly merged; see §7).
-> **No build card exists and none will be created until every question in [§9](#9-questions-for-the-maintainer)
-> is answered** (maintainer instruction, 2026-12-23: *"gather all questions and wait with non doc
-> development until I answer all of them"*). Two docs-only research cards are already open
-> ([§6](#6-research-cards-docs-only)). No code, no game bytes, frames, art, text or hashes are in this page.
+> **Status: decided — build cards created** (plan card t_656f8d6e; the maintainer answered all 30
+> questions of [§9](#9-questions-for-the-maintainer) on 2026-12-23; folded in by card t_34d6f652, see
+> [Decisions](#decisions-of-the-maintainer-2026-12-23)). Written against `main` = `e0f7652` (the levels
+> chain 1.0–5.1 is mostly merged; see §7). The build cards for slices 2 … 9 are listed in
+> [§8](#8-ordered-slice-list-with-owners-and-cards). Two docs-only research cards
+> ([§6](#6-research-cards-docs-only)) feed them. No code, no game bytes, frames, art, text or hashes are in
+> this page.
 > Grades as in [`56`](56-levels-0.3-to-5.1-milestone.md) and [`../file-formats.md`](../file-formats.md):
 > **[V]** an instruction of `LOMAX.EXE` carries it (cited there), **[M]** measured by a command on the
 > maintainer's install (names and integers only), **[derived]** arithmetic, **[H]** a judgement or an
@@ -13,6 +14,7 @@
 
 ## Contents
 
+0. [Decisions of the maintainer (2026-12-23)](#decisions-of-the-maintainer-2026-12-23)
 1. [What the maintainer asked for](#1-what-the-maintainer-asked-for)
 2. [What exists today](#2-what-exists-today)
 3. [What the original does (and why this milestone differs on purpose)](#3-what-the-original-does-and-why-this-milestone-differs-on-purpose)
@@ -20,11 +22,58 @@
 5. [Design options](#5-design-options)
 6. [Research cards (docs only)](#6-research-cards-docs-only)
 7. [Dependencies on the unfinished level chain](#7-dependencies-on-the-unfinished-level-chain)
-8. [Ordered slice list with owners (not carded)](#8-ordered-slice-list-with-owners-not-carded)
+8. [Ordered slice list with owners and cards](#8-ordered-slice-list-with-owners-and-cards)
 9. [Questions for the maintainer](#9-questions-for-the-maintainer)
 10. [Risks](#10-risks)
 11. [Acceptance sketch](#11-acceptance-sketch)
 12. [Appendix A — asset inventory (filled by MAP-R2)](#appendix-a--asset-inventory-filled-by-map-r2)
+
+---
+
+## Decisions of the maintainer (2026-12-23)
+
+The maintainer answered all 30 questions of [§9](#9-questions-for-the-maintainer). **Every recommended
+answer is accepted, except the four below.** Text marked *[derived]* is the coordinator's consequence of a
+decision, not something the maintainer wrote; the maintainer may overrule it.
+
+**Changed answers**
+
+- **Q4 (start / back / quit).** As recommended (Enter or Space starts the chosen level; Esc inside a level
+  returns to the map and the unfinished section is not kept; Esc on the map quits) **and Esc needs an extra
+  confirmation in both places**: in a level, before returning to the map; on the map, before quitting.
+- **Q6 (replay equipment).** A replayed section is played with the player's **current** equipment — what
+  the save holds now — **not** the equipment of the first arrival. Therefore **no per-section arrival
+  snapshots** exist (D2 is decided as option (b), see §5).
+- **Q7 (finishing a replay).** Finishing a replayed section **does save** what the player ended with (lives,
+  coins, freed lemmings, helmet, weapons, as Q20). The *furthest-reached* mark is **never lowered**. The
+  maintainer accepts that lives can be collected by replaying.
+- **Q15 (top-right panel).** The panel is **kept**; instead of the password it shows the **lives, lemmings
+  and coins** counts. (The pad symbols and the password caption stay out, §4.)
+
+**Consequences** *[derived from Q6 / Q7 by the coordinator]*
+
+- **Q18 (lives run out).** Back to the map; the section restarts with the **current saved equipment**
+  (which is what it was entered with, because nothing is saved mid-section, Q17/Q19); the lives are topped
+  up to the starting number if the save held fewer.
+- **Q20 (what is saved).** The carried state (lives, coins, freed lemmings, worn helmet, spare helmet,
+  selected weapon, six weapon counts) **plus the furthest section reached**. No snapshots.
+- **Window close button.** Nobody asked. **It keeps closing the game at once, without a confirmation**
+  (only Esc is guarded, Q4); nothing is saved at that moment (Q19).
+- **Release contents.** Sections follow Q27: 0 … 5 if the level chain closes, otherwise every section whose
+  verification slice passed at the cut-off.
+
+**Accepted as recommended** (short form; the full text of each stays in §9): Q1 one stop per section; Q2
+label "LEVEL 1" … "LEVEL 6"; Q3 arrow keys and A/D (arrows only under `--keys original`); Q5 unlocked =
+up to the furthest reached; Q8 miniature starts on the newest unlocked section, then the next after a
+finish, else on the section just played; Q9 glide at a fixed speed, keys ignored meanwhile; Q10 original
+64-tick fades and the map's music cue, no move sound; Q11 level view rules, camera follows and clamps;
+Q12 inactive arrows dimmed; Q13 original arrow art if MAP-R2 finds one, else two procedural triangles;
+Q14 crate kept as decoration; Q16 no marks on finished sections; Q17 save at a section end only; Q19 quit
+mid-section saves nothing; Q21 lemming count stored, no bonus rooms; Q22 `--new-game` plus a launcher
+"Start over" with confirmation; Q23 one file in the per-user data folder; Q24 readable versioned JSON,
+damaged file renamed aside; Q25 debug and special runs never read or write the save; Q26 End-of-demo dialog
+then the map on the last section; Q27 as above; Q28 no title screen; Q29 launcher picker kept and relabelled
+"Debug: start at a level"; Q30 release waits for the maintainer's hand-play.
 
 ---
 
@@ -37,6 +86,8 @@
    inactive (does nothing); on the last *unlocked* level RIGHT is inactive. Mockup (outside Git):
    `artifacts/map-milestone/maintainer-mockup.jpg` — the original map picture with a hand-drawn
    "<- LEVEL X ->" at the top centre, the password panel scribbled out and the crate top left.
+   *(Answer to Q15, 2026-12-23: the panel itself stays and shows the lives, lemmings and coins counts in
+   place of the password; only the password and its pad symbols are gone.)*
    Also asked: *check whether an original asset can serve as the back/forward arrows.*
 2. **Automatic save.** After a finished section the game saves helmet, weapons, lives, coins and lemmings.
    **No save management for the player** for now (no slots, no menu), automatic only.
@@ -109,7 +160,9 @@ carried variables only).
 **In scope**
 
 - A map screen drawn from the original `MAP.WLD` picture, with the miniature Lomax, LEFT/RIGHT stepping
-  between sections, a "LEVEL X" label and two arrows (art: see [§5](#5-design-options) D4).
+  between sections, a "LEVEL X" label and two arrows (art: see [§5](#5-design-options) D4), and the
+  **top-right panel showing the lives, lemmings and coins counts** (Q15; frame art: D9).
+- Two **Esc confirmations**: in a level before returning to the map, on the map before quitting (Q4).
 - The map is the **default start** of `play` and of the launcher's *Play*.
 - Entering the chosen section's first level and **returning to the map** at a section end (and from a
   level, per Q4).
@@ -121,8 +174,8 @@ carried variables only).
 
 **Out of scope (maintainer instruction or this plan's boundary)**
 
-- **The password system and every piece of its UI**: no password panel, no pad symbols, no entry screen,
-  no encoder/decoder, no "your password" text.
+- **The password system and every piece of its UI**: no password caption, no pad symbols, no entry screen,
+  no encoder/decoder, no "your password" text. (The panel *frame* stays and shows the counts, Q15.)
 - **Save slots, a save menu, "continue" screens, the credits/continue counters of the original**, cloud or
   profile features; any user-facing save management (a `--new-game` switch is the only reset, Q22).
 - The `BONUS` rooms (the 50-lemming flag, §2.10.a (2)); the `TITLE` screen and attract demos; the `MAIN`
@@ -142,10 +195,12 @@ of a section from the map, and a sub-level entered cold has no entry/walk-in pre
 start (it does: `--sublevel` today, but with the fresh entry); (c) sections on the map and a second pick
 for the sub-level. The 21 map positions fit (a) [H]; (b) would need 14 positions the file does not have.
 
-**D2 — Where the arrival state comes from when a level is entered from the map.**
-(a) **a snapshot of the carried state taken when the section was first reached**, so replaying never gives
-more than the player had then **(rec.)**; (b) the latest save, whatever the section (simple; allows
-re-playing section 0 with section 5's weapons); (c) a fresh new-game inventory every time (no carry).
+**D2 — Where the arrival state comes from when a level is entered from the map.** **DECIDED: (b)**
+(maintainer, Q6, 2026-12-23). ~~(a) a snapshot of the carried state taken when the section was first
+reached~~ *(rejected: no per-section snapshots)*; **(b) the latest save, whatever the section** — replaying
+section 0 with section 5's weapons is accepted; ~~(c) a fresh new-game inventory every time~~ *(not
+chosen)*. Consequence *[derived]*: a section entered from the map, whether new or replayed, starts from the
+one saved carried state; finishing it writes the ended state back (Q7).
 
 **D3 — What "unlocked" means.** (a) every section up to the furthest one the player has *reached*
 (finished section `k` unlocks `k + 1`) **(rec.)**; (b) everything up to the last modelled section (no
@@ -160,7 +215,11 @@ today: nothing in `docs/` names one, and the 10 sprite banks (`ANIM` chunks) of 
 at a fixed speed, input ignored while gliding **(rec.)**; (b) an instant jump; (c) the original's
 behaviour, if MAP-R1 finds one (unread).
 
-**D6 — The save.** One human-readable file (JSON with a `version` number), written atomically (write a
+**D6 — The save.** *Content (decided, Q20/Q6/Q7):* the carried state — lives, coins, freed lemmings, worn
+helmet, spare helmet, selected weapon, six weapon counts — plus the **furthest section reached**; **no
+per-section snapshots**. A finished section (first play or replay) overwrites the carried state with what
+the player ended with and raises the furthest mark only if the section is beyond it, never lowers it.
+*Container:* one human-readable file (JSON with a `version` number), written atomically (write a
 temporary file next to it, then rename), in a **per-user data directory outside the game folder and outside
 the config file** **(rec.)**; a corrupt or unknown-version file is renamed aside and the game starts a new
 game with a one-line notice, never a crash. No checksum or obfuscation (no cheat protection; the
@@ -176,6 +235,17 @@ has a test that proves the round trip (write, read, equal) and the refusal.
 applies as in levels), the camera follows the miniature horizontally and is clamped to the picture, the
 `Zoom Colors` and fade effects only if MAP-R1 says they are the screen's. Without MAP-R1 the camera rule is
 [H].
+
+**D9 — The top-right panel (Q15, decided).** The panel stays and shows the **lives, lemmings and coins**
+counts instead of the password. Art options: (a) **the original frame without the password art**, if
+MAP-R2 finds that the frame can be separated from the caption and pad symbols — as of this edit MAP-R2 has
+**not reported**, so whether it can is **open**; (b) **a procedural frame** in the picture's palette drawn
+over the area, if the frame is baked into the picture together with the password art (the original
+picture cannot be edited in Git, and no art is committed); the numbers use the game's own HUD font (the
+renderer already draws lives and coins this way). The map-screen card (slice 6a) reads Appendix A and
+takes (a) or (b) from MAP-R2's verdict; (b) is the fallback and needs no asset. If the picture carries the
+password art *inside the panel area* and no layer can hide it, the panel area is covered by (b) —
+the cover is drawn, never copied.
 
 ## 6. Research cards (docs only)
 
@@ -213,32 +283,51 @@ What the **map needs** from the chain:
 - **Order risk:** every verification slice (LV-17, LV-26, LV-33) edits `MODELLED_THROUGH`. The map slices
   must read that constant, not copy it, so the chain's cards keep working (§10 R4).
 
-## 8. Ordered slice list with owners (not carded)
+## 8. Ordered slice list with owners and cards
 
-**No card exists for slices 2 … 10; they will be created only after every question is answered.** Owner
-names are the routing table's (specialist = research/docs, builder = code). All code slices keep the
-default `play` (the map) separate from the debug path, add tests with synthetic fixtures only, and a
-changelog fragment.
+**Cards created 2026-12-23** (card t_34d6f652, after the maintainer's answers). Owner names are the
+routing table's (specialist = research/docs, builder = code). Every build card is a `builder` card in its
+own worktree, takes its code from `.claude-agent/bin/claude-task` (a plan limit parks the card, never
+reassigns it), starts with a *"PR #N not merged yet"* check on its predecessors (block with kind
+`dependency`), merges `origin/main` first, adds a `changelog.d/MAP-NN.*.md` fragment, uses synthetic
+fixtures only, and ends in `kanban_request_review(reviewer="reviewer")`; the coordinator merges after the
+verdict. All code slices keep the default `play` (the map) separate from the debug path.
 
-| # | Slice | Owner | Needs | Output |
-|---|---|---|---|---|
-| 0a | **MAP-R1** the original map screen | specialist (docs) | — | `file-formats.md` §2.66, Q120 |
-| 0b | **MAP-R2** asset inventory, arrows | specialist (docs) | — | Appendix A, contact sheets outside Git |
-| 1 | **Answers** to §9 folded into this page (decisions list; options struck) | lead | the maintainer, 0a, 0b | this page, "decided" |
-| 2 | **Progress model**: a pure `Progress` (furthest section, per-section arrival snapshot, clamp to `MODELLED_THROUGH`), the left/right navigation as a pure function (first: LEFT does nothing; last unlocked: RIGHT does nothing); tests for the table of cases | builder | 1 | `engine/progress.py` + tests |
-| 3 | **Save file**: the schema (`version`, fields of Q20), atomic write, load, corrupt/unknown-version handling, the data-directory resolver (Windows/macOS/Linux, `XDG_DATA_HOME`), refusal of a path inside the game folder; tests with a temp directory | builder | 1 (Q20–Q24) | `save.py` + tests |
-| 4 | **Wire the save to the chain**: snapshot at a section end (the `Finish` hand-over), restore when a section is entered from the map, game over / quit behaviour (Q17–Q19), debug runs never write (Q25) | builder | 2, 3 | `engine/sequence.py`, `engine/run.py` |
-| 5 | **Map data reader**: `MAP.WLD` → picture + the node positions, for any `view_w`; known answers asserted against the integers of §3 (opt-in `realgame` test, no bytes committed) | builder | 0a, 0b | `engine/mapscreen.py` (data part) |
-| 6 | **Map screen**: draw the picture, the miniature, the label, the arrows (D4), fades, the camera (D8), the music cue; LEFT/RIGHT/start key/Esc per Q3, Q4 | builder | 2, 5, 0a, 0b | `engine/mapscreen.py` |
-| 7 | **Flow**: `play` with no level option opens the map; the map → level → section end → map loop; the end of the last modelled section (Q26); `--section/--sublevel/--modelled-through` stay as the debug override; headless `--seconds` and `slice` unchanged | builder | 4, 6 | `cli.py`, `engine/run.py` |
-| 8 | **Launcher**: default *Play* opens the map; the level picker becomes "debug: start at a level"; a "start over" action if Q22 says so | builder | 7 | `launcher/` |
-| 9 | **Verification slice**: smoke on the map at 320 and 426, a hand-play checklist (`docs/map-playtest.md`, one line per item, no game text), save/load round trip on real sections, frame-time budget on the map, README/CHANGELOG fragment | builder (verify) | 8 | checklist + report |
-| 10 | **Review and release decision** (version number, tag: **human**, never an agent) | reviewer; human | 9 | — |
+| # | Slice | Card | Owner | Needs (parents) | Output |
+|---|---|---|---|---|---|
+| 0a | **MAP-R1** the original map screen | `t_6cf31b1e` | specialist (docs) | — | `file-formats.md` §2.66, Q120 |
+| 0b | **MAP-R2** asset inventory, arrows, the panel frame | `t_8df6092c` | specialist (docs) | — | Appendix A, contact sheets outside Git |
+| 1 | **MAP-01** answers folded into this page | `t_34d6f652` | lead | the maintainer | this page, "decided" |
+| 2 | **MAP-02 Progress model**: a pure `Progress` (furthest section + the one carried state; **no snapshots**), `finish_section` (a replay saves too, furthest never lowered), clamp to `MODELLED_THROUGH`, pure LEFT/RIGHT navigation, game-over life top-up, the Q8 selection rule | `t_ecb10fdc` | builder | 1 | `engine/progress.py` + tests |
+| 3 | **MAP-03 Save file**: schema (`version`, the carried state + furthest section), atomic write, load, damaged / too-new handling, data-directory resolver, refusal inside the game folder, `--new-game` reset helper | `t_5652ffd3` | builder | 1 | `save.py` + tests |
+| 4a | **MAP-04 Save ↔ state mapping**: capture at a section end, restore on entry, game-over restore with top-up, clamp of a too-far saved section without rewriting | `t_21723e08` | builder | 2, 3 | `engine/savestate.py` + tests |
+| 4b | **MAP-05 Wire the save to the chain**: one write at the `Finish` hand-over (replays too), entry from the saved state, game-over result, `SectionResult` values, debug runs never read or write (Q25) | `t_da5bbd49` | builder | 4a, LV-16 `t_d725904d`, LV-31 `t_fec2cf65` | `engine/sequence.py`, `engine/run.py` (**shared**) |
+| 5 | **MAP-06 Map data reader**: `MAP.WLD` → picture, 21 node positions, crate, panel rectangle, camera function; opt-in `realgame` integers | `t_4de9b85e` | builder | 1, MAP-R1, MAP-R2 | `engine/mapscreen.py` (data part) |
+| 6a | **MAP-07 Map drawing**: picture, miniature, "LEVEL n", two arrows (dimmed when inactive), **the top-right panel with lives, lemmings and coins** (D9), fades, glide function | `t_260aec95` | builder | 5 | `engine/mapscreen.py` (draw part) |
+| 6b | **MAP-08 Map interaction**: LEFT/RIGHT/A/D, glide, Enter/Space, Esc as an event, window close, music cue, a headless-testable loop | `t_71f151b7` | builder | 6a, 2 | `engine/mapscreen.py` (loop) |
+| 7a | **MAP-09 Flow**: `play` opens the map; map → level → section end → map; `--new-game`; the End-of-demo dialog then the map (Q26); the debug override unchanged | `t_0253ccbc` | builder | 4b, 6b | `cli.py`, `engine/run.py` (**shared**) |
+| 7b | **MAP-10 Esc confirmations**: in a level before returning to the map, on the map before quitting; the window close button stays unconfirmed | `t_d9a23c2e` | builder | 7a | `engine/run.py` (**shared**) |
+| 8 | **MAP-11 Launcher**: *Play* opens the map; the picker becomes "Debug: start at a level"; "Start over" with confirmation | `t_10b681f6` | builder | 7a | `launcher/` only |
+| 9 | **MAP-12 Verification**: smoke on the map at 320 and 426, the hand-play checklist (`docs/map-playtest.md`, no game text), save round trip on real sections, frame time, README | `t_75815022` | builder (verify) | 7b, 8 | checklist + report |
+| 10 | **Review and release decision** (version number, tag: **human**, never an agent); the maintainer's hand-play comes first (Q30) | — | reviewer; human | 9 | — |
 
-The slices 2 and 3 are independent and can run in parallel; 5 needs only the research. Estimated size
-[H]: 2 = S, 3 = S-M, 4 = M, 5 = S-M, 6 = M, 7 = M, 8 = S, 9 = M.
+**Order and shared files.** The running level chain (LV-16 `t_d725904d`, LV-17 `t_47fcec78`, LV-26
+`t_ea3438e3`, LV-31 `t_fec2cf65`, LV-32 `t_65fe9c82`, LV-33 `t_eecfc13e`) edits `engine/sequence.py` (the
+`MODELLED_THROUGH` constant), engine object modules and possibly `engine/run.py` and `cli.py`. Therefore:
+MAP-02, 03, 04, 06, 07, 08 and 11 add new files or touch only `launcher/` and **never edit** those three
+files, so they run beside the chain; the three cards that edit them (MAP-05, 09, 10) run **one after the
+other** (parents), MAP-05 additionally waits for LV-16 and LV-31, and each of the three checks the open PR
+list at start and blocks (kind `dependency`) while a chain PR changes those files beyond the one-line
+constant. The chain cards LV-17, LV-26, LV-33 move only that constant; the map cards read it and never copy
+it (R4). **The chain cards themselves are not changed by this plan.** Estimated size [H]: 2 = S, 3 = S-M,
+4a = S, 4b = M, 5 = S-M, 6a = M, 6b = S-M, 7a = M, 7b = S, 8 = S, 9 = M.
 
 ## 9. Questions for the maintainer
+
+**All 30 answered on 2026-12-23** — see [Decisions](#decisions-of-the-maintainer-2026-12-23): every
+recommended answer was accepted except Q4, Q6, Q7 and Q15 (changed) and Q18, Q20 (adjusted as a
+consequence, *[derived]*). Below, the rejected parts of the recommendations are ~~struck~~ and the
+decision is marked **DECIDED**; the questions are kept for the record.
 
 Each has a **recommended answer** and two or three options, in plain words. Answering "as recommended"
 to all is enough; please just correct the ones you want different.
@@ -257,21 +346,25 @@ to all is enough; please just correct the ones you want different.
    gamepad later.
 4. **How does the player start a level, and get back to the map?** *Recommended: Enter or Space starts the
    chosen level; Esc inside a level returns to the map (progress of the unfinished section is not kept);
-   Esc on the map quits the game.* *Other options:* a separate key (for example M) for "back to the map" and
+   Esc on the map quits the game.* **DECIDED: as recommended, plus an extra confirmation for Esc in both
+   places (before returning to the map, before quitting).** *Other options:* a separate key (for example M) for "back to the map" and
    Esc keeps quitting; or no way back except finishing or losing the section.
 5. **What does "unlocked" mean?** *Recommended: every section up to the furthest one reached* — finishing a
    section unlocks the next; RIGHT stops at the furthest one. *Other options:* all sections the build
    models are open from the start (a plain level picker); or only the next section after the furthest one
    finished, with no replay.
-6. **Can finished sections be replayed, and with what equipment?** *Recommended: yes, with the equipment the
-   player had when first arriving at that section* (the save keeps one small snapshot per section reached),
-   so replaying never makes the later game easier. *Other options:* with the current/latest saved equipment
-   (simple, but section 1 can then be played with section 5's weapons); or always with a new game's
-   equipment.
-7. **Does finishing a replayed section change the save?** *Recommended: no, except it can raise the
-   "furthest reached" mark if it was the furthest.* A replay never overwrites a later section's snapshot.
-   *Other options:* a replay overwrites everything from that section on (the older state is lost); or a
-   replay overwrites that section's own snapshot only.
+6. **Can finished sections be replayed, and with what equipment?** ~~*Recommended: yes, with the equipment
+   the player had when first arriving at that section* (the save keeps one small snapshot per section
+   reached), so replaying never makes the later game easier.~~ *Other options:* **with the current/latest
+   saved equipment** (simple, but section 1 can then be played with section 5's weapons); or always with a
+   new game's equipment. **DECIDED: replay with the player's CURRENT equipment; no per-section
+   snapshots.**
+7. **Does finishing a replayed section change the save?** ~~*Recommended: no, except it can raise the
+   "furthest reached" mark if it was the furthest.* A replay never overwrites a later section's
+   snapshot.~~ *Other options:* a replay overwrites everything from that section on (the older state is
+   lost); or a replay overwrites that section's own snapshot only. **DECIDED: yes, finishing a replay
+   saves what the player ended with (lives, coins, lemmings, helmet, weapons); the furthest-reached mark
+   is never lowered; collecting lives by replaying is accepted.**
 8. **Where does the miniature stand when the map opens?** *Recommended: on the newest unlocked section at
    start; after a finished section, on the next (newly unlocked) one; after losing or leaving a level, on
    the section that was just played.* *Other options:* always on the furthest section; always where the
@@ -298,9 +391,11 @@ to all is enough; please just correct the ones you want different.
 14. **What is the crate top left for?** *Recommended: keep it as the decoration it is in the picture* (it is
     probably the trapdoor art of the level entry [H]). *Other options:* hide it; or use it to show something
     useful (for example the lives and coins), which this plan would add as a slice.
-15. **What fills the top-right panel area now the password is gone?** *Recommended: nothing — the panel and
-    its symbols are not drawn at all.* *Other options:* the same frame showing the saved lives, coins,
+15. **What fills the top-right panel area now the password is gone?** ~~*Recommended: nothing — the panel
+    and its symbols are not drawn at all.*~~ *Other options:* the same frame showing the saved lives, coins,
     helmet and weapon; or the frame showing the name or number of the section under the miniature.
+    **DECIDED: keep the panel; in place of the password it shows the lives, lemmings and coins counts**
+    (art question: D9, MAP-R2).
 16. **Should finished sections be marked on the map** (for example a small tick or a dimmed place)?
     *Recommended: no marks in this release* — the arrows and the label already tell the story.
     *Other options:* a mark on finished sections; or a different miniature pose on a finished one.
@@ -311,8 +406,9 @@ to all is enough; please just correct the ones you want different.
     asked). *Other options:* also after every sub-level (between 0.0 and 0.1); or also when the window is
     closed.
 18. **What happens when the lives run out?** *Recommended: back to the map, the section can be started
-    again with the equipment it was first entered with, and the lives topped up to the starting number if
-    the save had fewer* (so a bad save can never trap the player). *Other options:* the whole progress is
+    again with the equipment it was ~~first~~ entered with, and the lives topped up to the starting number if
+    the save had fewer* (so a bad save can never trap the player). **DECIDED *[derived from Q6]*: the
+    section restarts with the current saved equipment, which is what it was entered with.** *Other options:* the whole progress is
     reset (the original's game over → new game); or the player continues in the section with a fixed
     set of lives.
 19. **What happens when the player quits in the middle of a section?** *Recommended: nothing is saved; the
@@ -321,8 +417,8 @@ to all is enough; please just correct the ones you want different.
     at quit.
 20. **What exactly is saved?** *Recommended: everything the original carries from section to section, not
     only the five you named:* lives, coins, freed lemmings, the worn helmet, the **spare helmet**, the
-    **selected weapon**, the six weapon counts, plus the furthest section reached and the per-section
-    snapshots of Q6. *Other options:* exactly your five (the spare helmet and the selected weapon then reset
+    **selected weapon**, the six weapon counts, plus the furthest section reached ~~and the per-section
+    snapshots of Q6~~. **DECIDED *[derived from Q6]*: no snapshots.** *Other options:* exactly your five (the spare helmet and the selected weapon then reset
     to their defaults after every load); or additionally the bonus flag (it is always cleared at a section
     hand-over in this game, so it would never be stored).
 21. **What about the lemming count and the 50-lemming bonus?** *Recommended: store the count only;* the
@@ -380,25 +476,35 @@ to all is enough; please just correct the ones you want different.
 | R5 | **First file the game writes** (AGENTS rule 6, read-only by default): a bug could corrupt a save or write into the game folder. | D6: refuse paths in the game folder; atomic write; version; corrupt → aside; round-trip test; the debug runs never write (Q25) |
 | R6 | **Authentic output.** `--authentic` and the default output of finished levels are kept byte-identical to the original; a map at the start changes what `play` opens with. | levels are untouched; the map is a new screen; headless `slice` and `bench_play` stay on the debug path, so the benches and goldens do not change |
 | R7 | **Test hygiene.** Real-game tests exist for the map picture; all other tests are synthetic. The picture and the screenshots are game art. | opt-in `realgame` tests, integers only; mockup and extracted images stay under `artifacts/` |
-| R8 | **Snapshot design (Q6)** adds a small per-section record; a wrong carry makes replays easier or harder. | the carry table is the existing one (§2.38.f); tests assert snapshot == `carry_across_section` output |
+| R8 | ~~Snapshot design (Q6) adds a per-section record~~ **retired: no snapshots (Q6 decided).** Replacement risk: a replay overwrites the carried state (Q7), so a wrong carry changes the player's save, and lives can be collected by replaying (accepted by the maintainer). | one carried state; the field list is the existing one (§2.38.f); a test asserts capture → restore equals `carry_across_section` output |
+| R12 | **Window close is unguarded** (nobody asked; only Esc is confirmed, Q4). A close mid-section loses that section's progress by design (Q19). | documented in the README and the hand-play checklist; revisit only if the maintainer asks |
 | R9 | **Save from a newer or older build** (more or fewer modelled sections). | version number; clamp; never rewrite a save the build did not understand (Q26) |
 | R10 | **Scope creep toward a menu** (slots, password, options). | out of scope in §4; any addition is a new decision card |
 | R11 | **MAP-R2 starts before this PR merges** (its card is ready now). | its card says rebase on this branch; it edits only Appendix A and Q120 |
 
 ## 11. Acceptance sketch
 
-To be tightened when the questions are answered. A line marked `*` is proven by a test where that is cheap.
+Tightened after the answers (2026-12-23). A line marked `*` is proven by a test where that is cheap.
 
 - **C1\*** `play GAME_DIR` with no level option opens the map; `play --section S` starts that level
   directly and neither reads nor writes the save.
 - **C2\*** On the first section LEFT does nothing; on the furthest unlocked section RIGHT does nothing;
   in between both move one section.
-- **C3\*** Finishing a section writes the save once; restarting the game opens the map on the right
-  section with the equipment of Q20; a damaged file starts a new game without a crash.
-- **C4** The map looks like the original picture without the password panel, at 320 and 426 px, with the
-  label and the two arrows; the arrows are inactive at the ends.
+- **C3\*** Finishing a section writes the save once (and nothing is written at a sub-level `Exit`, at a
+  game over, at Esc-to-map or at quit); restarting the game opens the map on the right section with the
+  carried state of Q20 (no snapshots); a damaged file starts a new game without a crash.
+- **C3a\*** Replay (Q6/Q7): a section entered from the map starts with the **current** saved equipment;
+  finishing a replayed section saves what the player ended with and **never lowers** the furthest mark.
+- **C3b\*** Game over (Q18, *[derived]*): back to the map; the section restarts with the current saved
+  equipment and the lives topped up to the starting number if fewer; nothing is written by the game over.
+- **C4** The map looks like the original picture **without the password art**, at 320 and 426 px, with the
+  label and the two arrows; the arrows are dimmed at the ends; **the top-right panel shows the lives,
+  lemmings and coins counts** (Q15).
+- **C4a\*** Esc in a level and Esc on the map each open a confirmation; cancel changes nothing; confirm
+  returns to the map / quits; the window close button quits at once without a confirmation (Q4).
 - **C5\*** The save file is never inside the game folder; no game bytes or art are in the repository.
-- **C6** The hand-play checklist (`docs/map-playtest.md`) is done by the maintainer.
+- **C6** The hand-play checklist (`docs/map-playtest.md`) is done by the maintainer before any version or
+  tag is decided (Q30).
 
 ## Appendix A — asset inventory (filled by MAP-R2)
 
