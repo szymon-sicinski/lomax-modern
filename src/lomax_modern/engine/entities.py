@@ -678,6 +678,8 @@ class Entities:
     #: placement with a resolved hurt box (:mod:`spikes`).
     swings: list = field(default_factory=list)
     spikes: list = field(default_factory=list)
+    #: LV-09: one per ``Flower`` placement with resolved art (:mod:`flower`).
+    flowers: list = field(default_factory=list)
     tumbles: list = field(default_factory=list)
     #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
     finishes: list = field(default_factory=list)

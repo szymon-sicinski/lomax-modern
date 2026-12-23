@@ -229,15 +229,29 @@ def test_level_1_1_is_fully_modelled() -> None:
     assert {n for n, _c, _r in report.hidden} >= {"Swing"}
 
 
-def test_level_1_2_misses_only_what_is_not_built() -> None:
+def test_level_1_2_is_fully_modelled() -> None:
     rows, level = _load("1.2")
     report = level.placement_report
     assert report is not None
-    assert {e.name for e in report.missing} <= {"Flower", "Foreground"}  # LV-09 / S0-12
-    assert not {e.name for e in report.missing} & LV08_NAMES
+    assert len(report.missing) == 0  # LV-09 built the Flower
     counts = {r["name"]: int(r["count"]) for r in rows}
-    assert (counts["Swing"], counts["Spikes"]) == (6, 15)
+    assert (counts["Swing"], counts["Spikes"], counts["Flower"]) == (6, 15, 16)
     assert len(level.swing_art) == 6 and len(level.spikes_box) == 15
+    assert len(level.flower_art) == 16
+    assert int(rows[0]["missing"]) == len(report.missing) == 0
+    assert {n for n, _c, _r in report.hidden} >= {"Flower"}
+
+
+def test_the_lv09_rows_name_their_engine_code() -> None:
+    with CENSUS.open(newline="", encoding="utf-8") as handle:
+        rows = [r for r in csv.DictReader(handle) if r["name"] == "Flower"]
+    assert rows
+    for row in rows:
+        assert row["engine_status"] == "tested"
+        assert (
+            row["engine_ref"].startswith("LV-09 section 2.56.")
+            and "engine.flower" in row["engine_ref"]
+        )
 
 
 def test_the_lv08_rows_name_their_engine_code() -> None:
