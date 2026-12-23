@@ -124,6 +124,13 @@ PLAYER_WHEEL_ANIM = "WAHL"
 #: table by :func:`load_level`.
 PLAYER_BUI1_ANIM = "BUI1"
 
+#: Selection 0's nine ``HEL*`` clips of the ``Hero`` record (LV-21, §2.60.c/h): the hero's
+#: ``HEL0``/``HEL1``/``HEL4``/``HEL5``/``HEL8`` and the hook's own ``HEL2``/``HEL3``/``HEL6``/
+#: ``HEL7`` (link = pose 1, head = pose 0).  Per pose, every layer through its chunk's slot.
+PLAYER_HOOK_ANIMS = (
+    "HEL0", "HEL1", "HEL2", "HEL3", "HEL4", "HEL5", "HEL6", "HEL7", "HEL8",
+)  # fmt: skip
+
 #: Clips looked up **per pose** (one entry per ``0x80``-closed keyframe run, in play order,
 #: FL94 §2.46.e) instead of one sprite per distinct ``step``: ``CLI3`` is 32 poses on 7 steps,
 #: ``CLI4`` plays 3, 2, 1.  The other flattened clips (``STA1``, ``STA2``, ``THR1``-
@@ -134,6 +141,7 @@ RUN_POSE_CLIPS = (
     PLAYER_CLIMB_SETTLE_ANIM,
     PLAYER_WHEEL_ANIM,
     PLAYER_BUI1_ANIM,
+    *PLAYER_HOOK_ANIMS,
 )
 
 #: The hero's pad-rise clip (FL18, §2.15.g, selector row 15): 21 poses, rate 186.
@@ -2519,7 +2527,13 @@ def load_level(
     clips = load_clip_table(source.parent / "MAIN.WLD")
     clips = {
         **clips,
-        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_PUSH_ANIM, PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM)),
+        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(
+                PLAYER_PUSH_ANIM,
+                PLAYER_WHEEL_ANIM,
+                PLAYER_BUI1_ANIM,
+                *PLAYER_HOOK_ANIMS,
+            ),
+        ),
     }
     if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
         clips = {
