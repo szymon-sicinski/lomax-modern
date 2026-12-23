@@ -94,7 +94,7 @@ placement: `p1` → disc track → stem ([`../file-formats.md`](../file-formats.
 | **3.2** | MEDIEVAL | 8 (+3) | 3840 × 640 | 96 | MEDI3, 4 | normal | `Finish` lift |
 | **4.0** | VILLAGE | 11 (+3) | **1200 × 2928 (tall)** | 74 | MEDI2, 3 | normal, a column | `Finish` lift |
 | **5.0** | MEDIEVAL | 9 (+3) | **832 × 2720 (tall)** | 58 | MEDI3, 4 (fade) | normal, a column | `Exit` (into 5.1) |
-| **5.1** | MEDIEVAL | 10 (+2) | 896 × 384 | 10 | **EOL2, 14** | **boss / end of the first group** (cue [V], "boss" [H]) | none found (Q86 half; LV-29) |
+| **5.1** | MEDIEVAL | 10 (+2) | 896 × 384 | 10 | **EOL2, 14** | **boss / end of the first group** (cue [V], "boss" [H]) | none in the planes: **the `Airship`'s second hit ends it** (§2.64, LV-29) |
 
 Counts: sections 1-5 hold **11 sub-levels**: 3 + 2 + 3 + 1 + 2 [M]. Six end with `Exit`, four with a
 `Finish` lift (1.2, 2.1, 3.2, 4.0; 2.1's is in plane 10, §2.53.f), one (5.1) with neither; no level of the target is a map, hub or bonus screen
@@ -207,7 +207,7 @@ cheapest by count; the cheapest by *chain position* is 1.0 (LV-06), see [§13](#
 | 1.2, 3.2, 4.0 | `Finish` lift (banner kind 4: +1 to the story section, return to `MAP`) | **next section's sub-level 0** | `Finish` modelled; **crossing a section is not** (`LevelCursor` stays in one section) → LV-02 |
 | 2.0, 3.0, 3.1, 5.0 | `Exit` | next sub-level (2.0 → 2.1, 3.0 → 3.1, 3.1 → 3.2, 5.0 → 5.1) | as above |
 | 2.1 | `Finish` lift in plane 10 (§2.53.f), reached by `Bridge` portals | **section 3 (3.0)** [V, §2.53.b] | `Finish` and the section arithmetic modelled; the `Bridge` portal is not (LV-13) |
-| 5.1 | **neither** | story section 6 (HAUNTED, out of scope) | unknown: Q86's other half, read by LV-29 (§2.64) |
+| 5.1 | **neither**: the `Airship`'s **second hit** → banner kind 6 (`WORLDEND` jingle) 60 ticks later → dissolve; ≈ 304 ticks after the hit (§2.64.d) | story section 6 (HAUNTED, out of scope): the original goes through the `MAP`; **no ending or credits in this path** | the End-of-demo stand-in replaces the selector call; the fight is LV-31/LV-32 (§2.64.g) |
 
 Without the map the lift of 1.2, 3.2 and 4.0 hands over to the next section directly (decision Q-L7);
 the original goes through the map every time. After 5.1 the session ends with the existing *End of
@@ -376,7 +376,7 @@ each window.
 | R3 | The VILLAGE art bank draws wrongly (2.0 draws 1 of 32, 2.1 1 of 10, 4.0 25 of 74) and the generalised draw tables break MEDIEVAL | roadmap 50 U5: tables were built from L1 | LV-11 first in section 2 with a census regression and goldens of 0.0-1.2 byte-identical |
 | R4 | The platform family (Kippfelsen, Tumble, Turm, Boot, Tonnetje, Swing, Bridge, Barrel, Pole, Flower) is bigger than "S" | 2 KB handlers (Swing, Flower, Bridge); the hero-on-object hook (§2.39/§2.40) covers some of them only | docs cards cap at three behaviours; builders split (LV-08/09, LV-13/14) and hand back `needs_input` |
 | R5 | ~~Magic box (32 placements, 24 in 5.0) is the least understood name; it may lead to the bonus section~~ **Closed by LV-22 (§2.61): it is a cannon the hero is fired from and never leads to the bonus section** | roadmap 50 §5.1 | no stand-in needed (Q-L4); bonus section 21 stays out |
-| R6 | A level has no end the original shows (5.1; 2.1 was resolved by LV-01: its `Finish` is in plane 10, §2.53.f) | Q86 (5.1 half) | LV-29 reads the Airship's end; the End-of-demo stand-in exists |
+| R6 | A level has no end the original shows (5.1; 2.1 was resolved by LV-01: its `Finish` is in plane 10, §2.53.f) | Q86 (5.1 half) — **closed by LV-29 (§2.64)** | the Airship's second hit ends 5.1; the End-of-demo stand-in replaces the original's `MAP` → section 6 |
 | R7 | Hidden gaps in "modelled" roles (Water in 1.0, Thief, Henchlemming in VILLAGE) | behaviour is by name and was tested on section 0 only | one verification slice per section; census shows presence, not behaviour (U8), so hand-play reports drive fix cards |
 | R8 | Plan limit stalls the chain | one shared Claude subscription | cards park; the UPS chain (UPS-5 open now) is independent but shares the plan |
 | R9 | Stale roadmap numbers | roadmap 50's per-name table predates S0 | this page re-measured them (§3); `first-world-census.csv` placement counts stay valid, only the engine status column is stale |
