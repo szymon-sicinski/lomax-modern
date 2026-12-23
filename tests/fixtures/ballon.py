@@ -92,7 +92,7 @@ def mini_state(
             floor_at=floor or (lambda x, y, rows=4: None),
         ),
         entities=SimpleNamespace(
-            ballons=list(spawners), enemies=[], pots=[], moneybags=[]
+            ballons=list(spawners), enemies=[], barrels=[], pots=[], moneybags=[]
         ),
         sounds=sounds,
     )

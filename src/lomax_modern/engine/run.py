@@ -54,6 +54,8 @@ from .blowfish import blowfish_report
 from .boot import boot_report
 from .magicbox import magic_boxes_report
 from .spikes import spikes_report
+from .barrel import barrels_report
+from .contact import HURT_BY_NAMES
 from .flower import flower_report
 from .swing import swing_report
 from .tonnetje import tonnetje_report
@@ -299,6 +301,7 @@ class SliceReport:
     swing: str = ""
     spikes: str = ""
     flower: str = ""  # LV-09
+    barrels: str = ""  # LV-14a
     #: The ``finish:`` block (:func:`lomax_modern.engine.finish.finish_report`, S0-10).
     finish: str = ""
     #: The ``water:`` block (:func:`lomax_modern.engine.water.water_report`, S0-10b).
@@ -369,10 +372,9 @@ class SliceReport:
         if self.complete:
             result_line = f"result: level complete at tick {self.ticks}"
         elif self.life_lost is not None:
-            result_line = (
-                f"result: life lost at tick {self.life_lost[0]}: "
-                f"henchlemming {self.life_lost[1]}"
-            )
+            tick, cause = self.life_lost
+            who = HURT_BY_NAMES.get(cause, f"henchlemming {cause}")
+            result_line = f"result: life lost at tick {tick}: {who}"
         elif self.game_over:
             result_line = f"result: game over at tick {self.ticks}"
         else:
@@ -489,6 +491,8 @@ class SliceReport:
             lines.append(self.spikes)
         if self.flower:
             lines.append(self.flower)
+        if self.barrels:
+            lines.append(self.barrels)
         if self.finish:
             lines.append(self.finish)
         if self.water:
@@ -964,6 +968,7 @@ def run_slice(
         swing=swing_report(state),
         spikes=spikes_report(state),
         flower=flower_report(state),
+        barrels=barrels_report(state),
         finish=finish_report(state),
         water=water_report(state),
         critters=critters_report(state),

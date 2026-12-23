@@ -105,6 +105,7 @@ SND_COINS = 0x05
 SND_DIZZY = 0x07
 SND_DROWN = 0x08  # [V] §2.41.f: every 64th tick at breath 0
 SND_DUCK1 = 0x09
+SND_EXPLOS1 = 0x0A  # [V] §2.57.c: a Barrel's explosion (EINS), positional
 SND_EXPLOSION = 0x0B  # [V] §2.42.e: the balloon bomb's explosion (ZWEI), positional
 SND_FALL1 = 0x0C
 SND_FALL2 = 0x0D
