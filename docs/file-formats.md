@@ -11037,7 +11037,7 @@ All integers from the real handlers under Unicorn (§2.61 intro); positions are 
 
 #### §2.61.g Builder lists (LV-23, LV-24)
 
-**LV-23 — Magic box.** New module **`engine/magicbox.py`** (not `bubble.py`, which is the `BUI1` platform of §2.45), hooked like `jumppad.py`/`rope.py` (object pass before the hero in `GameState.tick`).
+**LV-23 — Magic box (built in LV-23: `engine/magicbox.py`, `tests/unit/test_magicbox.py`; rotation sign [H]: positive = counter-clockwise on screen, pivot = the box origin; star bursts and sparkles are not drawn; hero blink is the engine's own, Q114 a–c).** New module **`engine/magicbox.py`** (not `bubble.py`, which is the `BUI1` platform of §2.45), hooked like `jumppad.py`/`rope.py` (object pass before the hero in `GameState.tick`).
 1. `new_magic_boxes(level)` from `gnmy` entries named `Magic box`: x, y, flags (word), plane; fields as §2.61.b; **spawn class 1** (160 × 110 window; re-created at the placement when it leaves and re-enters).
 2. `step_magic_boxes(state)`: bob (MB2), capture (MB3), rotation (steps 3), sink and pull (MB4, MB5), the launch (MB9–MB11), the tunnel (hurt timer −1 → 0, clip line), sparkles (MB13–MB14, decor; a port may draw a few `STE` stars or none, but the hero's behaviour must not depend on them).
 3. **Hero hold:** reuse the rope's "state `0x10`" input zeroing (`Player` flag), but with the position written by the box; set the engine's hurt timer to −1 while inside and 0 at the tunnel's end (check how `step_player` treats a negative timer: Q114 b); camera bias −40 at rest (`0x2000000`, §2.11.f — the engine has no bias yet; a documented gap, Q114 c).
@@ -11057,6 +11057,8 @@ See `05-open-questions.md` Q114: (a) the **rotation's sign and pivot** and the e
 
 **Contradictions fixed in the same change:** `roadmap/50` §5.1 ("the least understood … may couple to C13") and `roadmap/56` R5 / Q-L4 now point here; the census CSV's "unmapped name" note for `Magic box` is generated data and is left (listed in the PR).
 
+
+**Spec note (LV-23):** the MB6 row's "R+64: -128" cannot hold with the step rule of §2.61.b step 3 (128 to -128 at 4 per tick takes 64 ticks after the turn at R+32): the tests assert 0 at R+64 and -128 at **R+96** (period 128 from 0).
 
 ### 2.62 `Lock`, `ForceScrolling` and `Pinball`, and what `EndSpikes` and `Obstacle` are: a pinned camera, a camera that walks on its own, a swinging ball, and two things only the Airship makes (2026-12-22, LV-27)
 
