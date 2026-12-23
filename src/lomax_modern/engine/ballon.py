@@ -19,6 +19,7 @@ from dataclasses import field as dc_field
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
+from ..renderer import derived
 from .boom import trunc_div
 from .confetti import MsvcRand
 from .contact import (
@@ -488,11 +489,16 @@ def scaled_layer(layer, per_mille: int):
     w = max(1, layer.width * per_mille // 1000)
     h = max(1, layer.height * per_mille // 1000)
     px = layer.indices
-    rows = [
-        min(layer.height - 1, j * 1000 // per_mille) * layer.width for j in range(h)
-    ]
-    cols = [min(layer.width - 1, i * 1000 // per_mille) for i in range(w)]
-    out = tuple(px[r + c] for r in rows for c in cols)
+
+    def scale() -> tuple:
+        rows = [
+            min(layer.height - 1, j * 1000 // per_mille) * layer.width for j in range(h)
+        ]
+        cols = [min(layer.width - 1, i * 1000 // per_mille) for i in range(w)]
+        return tuple(px[r + c] for r in rows for c in cols)
+
+    # once per (art, size): a new tuple every frame would rebuild its stamp (and EPX) every frame
+    out = derived(px, ("per-mille", per_mille, layer.width, layer.height), scale)
     return out, w, h, layer.dx * per_mille // 1000, layer.dy * per_mille // 1000
 
 
