@@ -80,6 +80,74 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 
 - [ ] On your machine the game holds 60 fps in each of 1.0, 1.1 and 1.2. **The sandbox measured 1.0 and 1.1 over the 16.7 ms budget** (mean about 15–18 ms, mostly the draw phase, see the Verification section of the milestone page), 1.2 well inside it: please look at 1.0 and 1.1 first.
 
+## Section 2 (levels 2.0, 2.1)
+
+Not verified yet (card LV-17); no block here.
+
+## Section 3 (levels 3.0, 3.1, 3.2)
+
+Added by LV-25. Plain `play` does **not** reach section 3 yet (the default End-of-demo cap is still
+1.2, because section 2 is unverified). Start in it with
+`play "<game folder>" --section 3 --sublevel 0`: that plays 3.0, then the `Exit` hop to 3.1, the
+`Exit` hop to 3.2 and ends with the End-of-demo dialog after 3.2's lift. To see the hand-over to
+section 4 as well add `--modelled-through 4.0` (work in progress; 4.0 is not verified). Scripts
+(`tests/integration/test_levels_section3_verify_real.py`): each level runs 900 ticks, the census has
+nothing missing, and the chain 2.1 → 3.0 → 3.1 → 3.2 → section 4 works when the hero is
+*teleported* to each exit. Nobody has walked these levels from `Start` to the end by script.
+
+Two of the three are **tall** (704 × 2112 and 800 × 1360 px, both also wider than the 426-px
+widescreen view): the camera follows the hero up and down.
+
+### The section (B1, B2, B12)
+
+- [ ] **B1** `Exit` at the end of 3.0 → 3.1, `Exit` at the end of 3.1 → 3.2, each with a walk-in from the left; the lift at the end of 3.2 launches you, the banner shows, the music stops and the End-of-demo dialog appears (with `--modelled-through 4.0`: 4.0 starts instead).
+- [ ] **B2** Lives, coins, helmet, spare helmet and weapon charges are the same after each `Exit` (HUD agrees); die once in 3.1: only 3.1 restarts.
+- [ ] **B12** 3.0 and 3.1 share a cue: no restart between them; 3.2 changes the cue; the music stops at the end.
+
+### 3.0 (tall, 704 × 2112 px)
+
+- [ ] **Entry** you start at the **bottom** (the trapdoor entry, banner, then control).
+- [ ] **Music** `AMAZON2`, disc track 17 (the section table's cue; the `AMAZON` ambience belongs to this section too).
+- [ ] **Objects** `Start`, `Mega platform` (15), `Pole` (4), `Barrel` (13), `Spikes` (8), `Jumppad` (3), `Beestjes`, `Ufos`, `Generator`, `Thief`, `Moneybag`, `Pots` (14), `Revive` (2), `Music`, `Exit` (in the upper part of the plane).
+- [ ] **Weapons** 14 pots: five hold the helmet; **one is a `p1` = 3 pot** (the bubble weapon: wheel (`Tab`) shows it, `Q` makes a bubble you can hop on); **eight are `p1` = 5 pots** (selection 0, a *grappling hook*, not a helicopter): pick one up, select it, wear the helmet; `Q` shoots a chain (Up held on the ground = up hook; else sideways); a miss costs nothing; a latch on a `Mega platform` or `Pole` uses one charge and pulls you to it, then launches you.
+- [ ] **B7** Tall camera, **bottom**: at the start the view shows the floor with no wrap or gap under it; falling from a ledge never shows the plane's end.
+- [ ] **B7** Tall camera, **top**: climb to the top of the plane and the view stops there (nothing above it); the camera lags when you rise or fall fast and catches up.
+- [ ] **B7** Backdrop while climbing: it scrolls with you and does not jump (the original's keyed backdrop scroll is a known open item, §2.59.f of `file-formats.md`).
+- [ ] **B7** `Pole` is scenery (the hook can latch on it); `Mega platform`s can be stood on.
+- [ ] **B5/B6** `Barrel` walks, hops, counts down and explodes; `Spikes` hurt.
+- [ ] **B3** Nothing placed is missing (census 0).
+- [ ] **B15** With `--widescreen` the 704-px level fits the view with no seam.
+- [ ] **End** the `Exit` at the top ends the level (B1). Whether the level can be climbed **with or without** the hook is not proven.
+
+### 3.1 (tall, 800 × 1360 px)
+
+- [ ] **Entry** you walk in; the start is near the top-left.
+- [ ] **Music** `AMAZON2`, disc track 17, fade on exit; no restart from 3.0.
+- [ ] **Objects** `Start`, `Mega platform` (3), `Pole` (6), `Rope` (3), `Spikes` (43), `Barrel` (4), `Tonnetje`, `Lorock`, `Beestjes`, `Ufos`, `Generator`, `Pots` (11), `Revive`, `Foreground`, `Music`, `Exit`.
+- [ ] **Weapons** 11 pots: five helmets, one `UP` (extra life), **five `p1` = 5 pots** (the hook, as in 3.0). There is no `p1` = 3 pot here.
+- [ ] **B7** Tall camera at the **top** and **bottom** as in 3.0 (this level is 1360 px high, the range is shorter).
+- [ ] **B7** `Rope`: you can grab and climb it as in section 1 (existing behaviour).
+- [ ] **B5** `Foreground` strip draws in front of the hero.
+- [ ] **B3** Nothing placed is missing.
+- [ ] **B15** With `--widescreen` (426): the level is 800 px wide; check the camera at both edges.
+- [ ] **End** the `Exit` ends the level (B1).
+
+### 3.2 (3840 × 640 px)
+
+- [ ] **Entry** you walk in.
+- [ ] **Music** `MEDI3`, disc track 4 (the cue changes here).
+- [ ] **Objects** `Start`, `Magic box` (8), `Bubble` (4), `Water`, `Vissekop` (2), `Blowfish`, `Barrel` (9), `Spikes` (4), `Beestjes` (46), `Ufos`, `Generator`, `Moneybag`, `Pots` (6), `Revive`, `Foreground`, `Music`, `Finish`.
+- [ ] **B9** `Magic box`: drop into its mouth from above while falling; you sink in, it turns (depending on the box, it swings or turns to one side and holds), press jump to be fired out (left, straight up or right by the angle). It gives nothing.
+- [ ] **B9** `Bubble`: a spawner (nothing drawn at its own place) of rising bubbles; touch one in the air and you ride it; it pops on jump, at the water surface or on a floor.
+- [ ] **Weapons** 6 pots: three helmets, two `UP`, one coin pot. No weapon pot here.
+- [ ] **B3** Nothing placed is missing.
+- [ ] **B15** With `--widescreen`, no seam, camera as at 320.
+- [ ] **End** stand on the lift and press Up: you are launched, the banner appears, the music stops, then the End-of-demo dialog (or 4.0 with `--modelled-through 4.0`).
+
+### Performance (B4)
+
+- [ ] On your machine the game holds 60 fps in 3.0, 3.1 and 3.2. The sandbox measured 3.0 at about 6.3 ms and 3.1 at about 5.9 ms per frame (inside the 16.7 ms budget), and **3.2 at about 12.2 ms mean with p99 22 ms and a max of 39 ms** (above budget on some frames; 15.1 ms mean at 426 px). Look at 3.2 first.
+
 ## What the scripts did not show
 
 See the table in the *Verification (section 1)* section of
