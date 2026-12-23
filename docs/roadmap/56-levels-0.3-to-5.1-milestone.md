@@ -155,9 +155,9 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Tumble | 3 (1.0, 1.1) | `0x432950`, 720 | **M** (LV-03: logic S; its draw is the 3-D quad primitive below) | LV-03 → §2.54 | LV-04 (logic) |
 | Turm | 3 (1.0) | `0x432620`, 816 | **M** (LV-03: no update at all; draw as Tumble) | LV-03 → §2.54 | LV-04 (logic) |
 | **3-D quad primitive** (`0x4326D0` → `0x40B9D0` → `0x404FF0`, Direct3D camera) | used by Turm, Tumble, Bridge (2.0, 2.1, 4.0), Clock (2.0) and the `Hang`, `Flue`, `Bret` handlers (Pinball area, 5.1) | `0x40B9D0`–`0x40C263`, `0x404FF0`–`0x4053E3` | **M-L** (found by LV-03: the engine has no textured-quad draw; **read by LV-03b**: a fixed perspective camera, affine nearest-neighbour textured triangles with back-face culling and a z buffer among the quads, hooked into the depth-bucket loop — a small software rasteriser, §2.65.f) | LV-03b (t_667ed1aa) → §2.65 / Q118 | a builder card for `engine/quad.py` (§2.65.i, not yet carded); LV-04 draws nothing for Turm/Tumble until it lands |
-| Boot | 5 (1.0) | `0x432180`, 720 | S (read by LV-05: a tilting platform that sinks for good once stood on, cork + droplets) | LV-05 → §2.55 / Q108 | LV-06 |
-| Tonnetje | 6 (1.0, 1.1, 3.1) | `0x426A10`, 1,616 | **M** (read by LV-05: ground + water state, speed cap, side push; the rider arithmetic is Q108 a) | LV-05 → §2.55 | LV-06 |
-| Blowfish | 3 (1.0, 1.1, 3.2) | `0x425FB0`, 464 | S (read by LV-05: a harmful follower, class 3, chase integrated twice) | LV-05 → §2.55 | LV-06 |
+| Boot | 5 (1.0) | `0x432180`, 720 | S (read by LV-05: a tilting platform that sinks for good once stood on, cork + droplets) | LV-05 → §2.55 / Q108 | built (LV-06) |
+| Tonnetje | 6 (1.0, 1.1, 3.1) | `0x426A10`, 1,616 | **M** (read by LV-05: ground + water state, speed cap, side push; the rider arithmetic is Q108 a) | LV-05 → §2.55 | built (LV-06) |
+| Blowfish | 3 (1.0, 1.1, 3.2) | `0x425FB0`, 464 | S (read by LV-05: a harmful follower, class 3, chase integrated twice) | LV-05 → §2.55 | built (LV-06) |
 | Swing | 14 (1.1, 1.2, 4.0) | `0x425780`, 2,096 | M (read: a pendulum platform; 11 self-swinging, 3 hero-driven in 4.0) | LV-07 → §2.56 / Q109 | LV-08 |
 | Spikes | 70 (1.2, 3.0, 3.1, 3.2) | `0x427060`, 64 | S (read: a hit box on the hurt path; **hurts a spinning hero too**, `0x200000`) | LV-07 → §2.56 | LV-08 |
 | Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M (read: the largest of the three; 3 frail placements in 1.2; LV-08 builds the shared vine helper) | LV-07 → §2.56 | LV-09 |
@@ -174,8 +174,8 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
 | Lock | 1 (5.1) | `0x41A3D0`, 128 | S | LV-27 → §2.62 / Q115 | LV-30 |
 | ForceScrolling | 1 (5.1) | `0x41C270`, 448 (§2.11.f) | S | LV-27 → §2.62 | LV-30 |
-| Pinball | 1 (5.1) | `0x41E190`, 1,440 | S-M | LV-27 → §2.62 | LV-30 |
-| EndSpikes, Obstacle | 1 + 1 (5.1) | none: unknown-name fallback `0x434060` (§2.8) | S (read) | LV-27 → §2.62 | LV-30 |
+| Pinball | 1 (5.1) | `0x41E190`, 1,440 (5.1's placement is never spawned; the Airship builds its balls with the update `0x41E320`/draw `0x41E480`, §2.62.d) | S-M | LV-27 → §2.62 | LV-30 |
+| EndSpikes, Obstacle | 1 + 1 (5.1) | none; inert placements (flag `0x2000`), created by the Airship by name (§2.62.e, LV-27) | S (read) | LV-27 → §2.62 | LV-30 |
 | **Airship** | 1 (5.1) | `0x41A450`, **7,712** | **L** | LV-28, LV-29 → §2.63 / Q116, §2.64 / Q117 | LV-31, LV-32 |
 | Level sequencing across sections, world switch, 2.1 end | — | §2.10.a-b, §2.38 | M | LV-01 → §2.53 / Q106 | LV-02 |
 | VILLAGE loaders (existing roles with the second bank) | 2.0, 2.1, 4.0 | — | M | — (measured) | LV-11 |

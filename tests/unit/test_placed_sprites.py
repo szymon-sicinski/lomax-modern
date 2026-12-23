@@ -66,7 +66,7 @@ def test_idle_clip_table_and_hidden_reasons() -> None:
     assert PLACEMENT_IDLE_CLIPS["Revi"] == ("EINS",)
     assert PLACEMENT_IDLE_CLIPS["Loro"] == ("HAT",)
     assert PLACEMENT_IDLE_CLIPS["Thie"] == ("STAY",)
-    assert set(PLACEMENT_HIDDEN) == {"Gene", "Musi", "Ufos", "Star", "Para", "Fini", "Wate", "Viss", "Ball", "Kipp", "Turm", "Tumb"}
+    assert set(PLACEMENT_HIDDEN) == {"Gene", "Musi", "Ufos", "Star", "Para", "Fini", "Wate", "Viss", "Ball", "Kipp", "Turm", "Tumb", "Blow", "Boot", "Tonn"}
     assert "invisible spawn trigger" in PLACEMENT_HIDDEN["Gene"]
 
 
