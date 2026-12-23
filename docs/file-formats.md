@@ -10162,7 +10162,7 @@ The `Start` of a section-start level is the **first** `Start` with the lifetime 
 - The ten placements of plane 2 are `Start` (flags `0x4000`), `Music`, `ScrollMap`, `Flower` ×2, `Foreground`, `Zoom Colors`, `Pots`, `Generator`, `Bridge` ×1 [M]. Their handlers (`Music` `0x423A60`, `ScrollMap` `0x42B670`, `Flower` `0x424F30`, `Zoom` `0x427640`, `Pots` `0x42BEE0`, `Generator` `0x42D0D0`, `Bridge` `0x432C20`, the unknown-name fallback `0x434060` for `Foreground`) contain **no** write to `0x52C59C`, `0x59E958`, `0x49C4B0`, `0x52C5F4` or the story section and **no** call of `0x427940` [V by the write-site scan: the writers lie in the `Start`/`Finish` object, the hero code, the banner routine, `Time`, `Lang`/`Evil`/`Copy`/`Titl`/`MapT` screens, `Cont`, `Map` and the Airship]. The census reading "no `Exit` and no `Finish`" was right for plane 2 and wrong for the level.
 - **Plane 10 of `VILLAGE.WLD` (896 × 416 px) holds a `Finish` at (574, 145), placement flags `0x0000` (lift role), plus `ScrollMap` and `Barrel` ×2** [M]; the section table activates planes 2 … 10, 13, 14 for sub-level 2.1 (word `0x1FFC` over the section mask `0x67FF`) [M], so plane 10 **is loaded** and its placements are spawned: the window spawn `0x412450` loops over **every active plane** (`0x4699FC`…`0x46A844`) with that plane's own scroll window (`0x412479`–`0x412682`), not only the playfield. The placements of planes 2 … 10 are 10, 6, 7, 5, 8, 5, 4, 7, 4 = **56** [M, derived sum]; 2.0's planes 0 and 1 hold 32 + 10 = 42 and 4.0's planes 11 and 12 hold 74 + 40 = 114 [M].
 - **The lift acts only for a hero in its plane.** `0x42AFF2`–`0x42AFFC` compare the object's plane (`+0x5E`, copied from the placement's `+0x16` at the spawn, `0x412759`) with the hero's plane `0x59F25E`; the `Exit` does the same (`0x4276E7`–`0x4276F1`). `0x59F25E` is written at the hero build (`0x40F856`–`0x40F85E`, the playfield plane: the active plane holding a `Start`, `0x40ED7C`–`0x40ED85`) and by the `Bridge`.
-- **`Bridge` (name 77, handler `0x432C20`; update `0x432D30`, draw `0x4330F0`) is a portal between plane P and plane P + 1** [V]. Init: update := `0x432D30`, despawn class ≥ 1 (`0x432C51`–`0x432C5A`), `+0x40` −= 4, three signed words of the placement's parameters to `+0x88`/`+0x8C`/`+0x90`, `+0xF4` := ¬(flags & 1), the record `SURF`, the clip `EINS`. Update, when the object is idle (`+0x80` = 0): the hero within |Δx| < 8 and |Δy| < 10 of it, not airborne (state bit 1), the lock `0x52C52C` = 0, then **(IN)** hero plane = the object's plane and a fresh **Up** press (`0x464439` & `0x10` = `0x1000`): `0x498F1C` := plane P + 1's record (`0x49B91C` + 0x9C·P), `0x59F25E` := that plane's own index (`+0x34`), hero speed `0x59F24C` := 0, hero state `|= 0x10` (frozen), hero clip `IN  `, `+0x80` := 1000, `+0x84` := −2; or **(OUT)** the object's plane = hero plane − 1 (`0x432E43`–`0x432E54`) and a fresh **Down** press (`0x464439` & `0x40` = `0x4000`): the same with plane P, clip `OUT `, `+0x80` := 750, `+0x84` := +2. The counter runs 2 per tick: **125 ticks** between 1000 and 750 in either direction (`0x432F99`–`0x432FAD`), the hero is frozen (`0x52C568` := the counter), the camera offset of the hero's own plane interpolates over its last stretch (`0x432FB7`–`0x432FDF`); at 750 or 1000 the lock and the freeze clear and the hero plays `STAY` (`0x4330AB`–`0x4330DB`). While the counter runs, the opposite key reverses it (`0x43300E`–`0x4330A7`) [H reading]. **The hero keeps his x and y** across the portal (neither is written) [V by absence]. A death restores the hero's plane from the respawn plane `0x59E918` (`0x42AB10`–`0x42AB2B`), which the `Start`'s entry (`0x42A9D6`, `0x42AC0A`) and a touched `Revive` (`0x427892`) write: before any `Revive` the respawn is in the playfield plane, after the `Revive` of plane 5 it is in plane 5 [V].
+- **`Bridge` (name 77, handler `0x432C20`; update `0x432D30`, draw `0x4330F0`) is a portal between plane P and plane P + 1** [V]. Init: update := `0x432D30`, despawn class ≥ 1 (`0x432C51`–`0x432C5A`), `+0x40` −= 4, three signed words of the placement's parameters to `+0x88`/`+0x8C`/`+0x90`, `+0xF4` := ¬(flags & 1), the record `SURF`, the clip `EINS`. Update, when the object is idle (`+0x80` = 0): the hero within |Δx| < 8 and |Δy| < 10 of it, not airborne (state bit 1), the lock `0x52C52C` = 0, then **(IN)** hero plane = the object's plane and a fresh **Up** press (`0x464439` & `0x10` = `0x1000`): `0x498F1C` := plane P + 1's record (`0x49B91C` + 0x9C·P), `0x59F25E` := that plane's own index (`+0x34`), hero speed `0x59F24C` := 0, hero state `|= 0x10` (frozen), hero clip `IN  `, `+0x80` := 1000, `+0x84` := −2; or **(OUT)** the object's plane = hero plane − 1 (`0x432E43`–`0x432E54`) and a fresh **Down** press (`0x464439` & `0x40` = `0x4000`): the same with plane P, clip `OUT `, `+0x80` := 750, `+0x84` := +2. The counter runs 2 per tick: **125 ticks** between 1000 and 750 in either direction (`0x432F99`–`0x432FAD`), the hero is frozen (`0x52C568` := the counter), the camera offset of the hero's own plane interpolates over its last stretch (`0x432FB7`–`0x432FDF`); at 750 or 1000 the lock and the freeze clear and the hero plays `STAY` (`0x4330AB`–`0x4330DB`). While the counter runs, the opposite key reverses it (`0x43300E`–`0x4330A7`) [V, re-read by LV-12 in §2.57.d: it tests the *held* keys, Down first, and does nothing while the lock is set]. **The hero keeps his x and y** across the portal (neither is written) [V by absence]. A death restores the hero's plane from the respawn plane `0x59E918` (`0x42AB10`–`0x42AB2B`), which the `Start`'s entry (`0x42A9D6`, `0x42AC0A`) and a touched `Revive` (`0x427892`) write: before any `Revive` the respawn is in the playfield plane, after the `Revive` of plane 5 it is in plane 5 [V].
 - **The chain in 2.1** [M]: `Bridge` ×1 in each of planes 2 (774, 272), 3 (140, 208), 4 (837, 208), 5 (68, 240), 6 (783, 208), 7 (556, 240), 8 (809, 272) and (134, 240), 9 (374, 272) — nine objects for eight steps up to plane 10 — then the `Finish` (574, 145) in plane 10. Plane 5 also holds a `Revive` (661, 240) and plane 8 a `Ballon` (497, 113). So 2.1 is **eight chained rooms and a lift**, the same mechanism as 2.0's ten `Bridge`s in plane 0 (into plane 1: `Barrel` ×7, `Boulders` ×2) and 4.0's twelve in plane 11 (into plane 12: `Pots`, `Generator`, `Henchlemming`, `Mega platform`, `Swing`, `Flower`, `Ballon`, `Rope`, `Jumppad`, `Ufos`).
 - **What happens after the lift launches**: §2.38.e verbatim (launch rule `|Δx| < 32`, lift y < hero y < lift y + 120, not airborne, lock clear, Up held, hero plane = 10; rise; banner when lift y − 50 > hero y), then §2.53.b: the story section 2 → 3, `LEVELEND`, 184 ticks, the selector, **section 3, sub-level 0 (3.0)**.
 
@@ -10809,6 +10809,239 @@ See `05-open-questions.md` Q109: (a) the blit internals (`0x40B620`, `0x40AA70`/
 
 `Swing` (`engine/swing.py`, with the shared vine generator `engine/vines.py`) and `Spikes` (`engine/spikes.py`, the closed box test and the per-source SPIN/TUMB exemption in `engine/contact.py`) are built from §2.56.c–f and checked against K1–K5 and K10 on synthetic placements. On a real install every `Swing`/`Spikes` placement of 1.1 and 1.2 runs 120 ticks (opt-in test) and the free swings equal K1/K2. Level 1.1 has `missing` 0 in the census. Still open: Q109 (a) for the leaf and rotation pivot (a stand-in at the rope point is [H]) and (b) for the kick direction (code-read and emulated only). `Flower` is LV-09.
 **LV-09 (2026-12-23): `Flower`** (`engine/flower.py`; the loader reads the claim box and the head from the `STAY` clip of the world's own record, `level.flower_art`) is built from §2.56.e–g: the tick with the frail bending, the flip rule, sound `0x51` (lock 15, the engine's `emit_sound`), the tip-over beyond ±1920, the landing kicks, the callback with the opposite sign, the wake windows (spawn (80,80) / despawn (160,110)), the snapshot of `s, u, a, θ, on` and the position, and the draw with both lean branches (leaves, then rings, the head turned by `−idx`). K6, K7, K8 and the K9 draw answers of §2.56.h are asserted on synthetic placements (`tests/unit/test_flower.py`); on a real install every `Flower` placement of 1.2 runs 120 ticks (opt-in `tests/integration/test_lv09_real.py`). **1.2 has `missing` 0 in the census (the `Foreground` is drawn since S0-13; the stale CSV row is corrected); `Flower` is `tested` in 1.2, 2.1 and 4.0.** `play --modelled-through 1.2` already parsed (the range is 0.2 … 5.1) and walks 1.0 → 1.1 → 1.2; the `Finish` lift of 1.2 then ends section 1 at the cap (the default cap stays 0.2 until LV-10). Stand-ins ([H], Q109): the stalk is listed before the head for "one depth step behind"; the head's rotation pivot and sign and the leaf anchor as for the `Swing`; the first `θ` is set at init instead of the first update.
+
+### 2.57 `Barrel`, `Bridge` and `Boulders`: a walking barrel that hops and blows up, a doorway between two planes, and a shower of three bouncing rocks (2026-12-23, LV-12)
+
+Written for the levels 1.0–5.1 milestone ([`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md), card LV-12) by a read-only `objdump` pass over `LOMAX.EXE` (listing outside the repository; line reader over `0x42DFE0`–`0x42E1A7` (`Barr`: init, update `0x42E050`), `0x432C20`–`0x4332C0` (`Brid`: init, update `0x432D30`, draw `0x4330F0`), `0x428AB0`–`0x4290C2` (`Boul`: init, update `0x428B60`, draw `0x428D40`, the shower's update `0x428DC0` and draw `0x429050`), the shared helpers `0x4161B0`/`0x4160E0` (clip advance, pose count), `0x414450`/`0x414510` (landing and look-ahead probes), `0x40C431`–`0x40C49D` (the blit's transition branch) and the data of the three Bridge model lists `0x4655C8`, `0x465710`, `0x465858` (read with `objdump -s`-style offsets from the user's install at run time, numbers only), the repository's own loader over `VILLAGE.WLD` and `MEDIEVAL.WLD` (names, clips, boxes and integers only). Grades as §2.39: **[V]** an instruction carries it, **[M]** measured (loader integers, the EXE's static tables), **[derived]** arithmetic on graded numbers, **[H]** a guess or unread. **Unlike §2.55/§2.56 nothing here was executed by an emulator**: the update laws are read from the code and the known answers are arithmetic on the read constants, not a replay of the original. Nothing was observed in a running `LOMAX.EXE`, in `play` or in a `DEMOS/` recording.
+
+**Reproduce** (scratch scripts outside the repository, kept in `artifacts/levels-0.3-5.1/lv12/`, not committed; they read the EXE and the `.WLD` only at run time and write numbers only):
+
+```
+objdump -d -M intel --no-show-raw-insn "$LOMAX_GAME_DIR/LOMAX.EXE" > /tmp/lv12/lomax.asm
+python3 -I names.py "$LOMAX_GAME_DIR/LOMAX.EXE"   # name index -> 0x4647B8[index]: Boul 59 -> 0x428AB0, Barr 75 -> 0x42DFE0, Brid 77 -> 0x432C20
+python3 -I r.py 42dfe0 42e1b0 ; r.py 432c20 4332c1 ; r.py 428ab0 4290c3     # address-range reader over lomax.asm
+python3 -I m1.py rec ; m1.py pl                    # NMY records (clips, boxes, poses) and every real placement of every plane (repository loader)
+python3 -I lists.py "$LOMAX_GAME_DIR/LOMAX.EXE"   # the three Bridge model lists (quads, poses, vertex boxes)
+python3 -I poses.py ; ka.py                        # pose counts, cycle lengths and the known answers of §2.57.h
+```
+
+#### §2.57.a Verdict
+
+1. **`Barrel` is an enemy, not a prop and not a rolling object.** It is the `Henchlemming`'s sibling (§2.13): it **walks** along the floor at 0.5–0.72 px/tick, turns at ledges, steps and steep slopes, **hurts on contact** (`+0x58` bit `0x20`) and **cannot be stomped** (`0x10000`: it is hit only by a hero who is `SPIN`ning or `TUMB`ling, a thrown helmet or the bomb's marker, §2.13.g, §2.42.e). It has one more act: when the hero comes within 80 px horizontally and roughly its own height it **hops 30 px into the air, plays `WAIT` for 80 ticks without moving sideways and then explodes** (`EINS` explosion: a box that hurts the hero for 10 ticks, sound `0x0A`, plus a `BOOM` clone of itself). A defeated barrel ends as every defeated enemy (the shared routine: a freed `Classic` lemming, a `PLOP` puff). 44 placements in 3.0, 3.1, 3.2, 5.0 and 2.0's playfield plane; **16 more in the hidden planes of 2.0 (7) and 2.1 (9)** (§2.57.b).
+2. **`Bridge` is a portal between plane P and plane P + 1, drawn as a small 3-D arched footbridge.** Standing on it (|Δx| < 8, |Δy| < 10, grounded, no lock) the hero presses **Up** and is moved to plane P + 1 at the same x, y; **Down** in plane P + 1 at the same place brings him back. The crossing is a **125-update counter** (1000 → 750, 2 per update) during which the hero is frozen and invulnerable (and the blit has a transition branch keyed to the same counter, §2.57.d, unread in detail); the opposite held key **reverses** it. It is **not a platform and does not hurt**: no claim, no `0x20`, no sound. The part §2.53.f called *H reading* (the reversal) is **[V]**. The 3-D draw is three lists of eight textured quads (§2.57.d) through the §2.65 primitive.
+3. **`Boulders` is a spawner of showers of three rocks, not a hazard by itself.** The object is a **warning sign** that pulses at the screen edge for the first 120 ticks after the hero's plane is entered; every `p1` ticks it makes one shower entity with **three rocks** (radii 20, 15, 10 px) that start off-screen at the top left or right, **fall, bounce for ever without losing energy** and roll across the screen; a rock **hurts the hero if its centre point lies inside the hero's box**, bounces with sound `0x61` (`ROCKHITX`) and bumps the camera shake. Direction is the placement's flag bit 0. It is never stopped by the hero and never killed.
+4. **Sizes** (for LV-13/LV-14): `Barrel` **S–M** (a port of one handler plus two shared things the engine already has — `Henchlemming` probes and the defeat chain — and a new explosion of the existing `Ballon` kind); `Boulders` **M** (one particle-like shower entity with three rocks and a hurt-by-point test); `Bridge` **L**, and **not because of the handler**: the handler is small, the work is (i) a **second collision plane for the hero** (the engine holds one), (ii) the §2.65 quad primitive for the draw and (iii) the transition blit. Unread things are **Q110**.
+
+#### §2.57.b Identity, records, art and the real placements
+
+Name-table indices (§2.39.b callers): `Boul` 59 → `0x428AB0`, `Barr` 75 → `0x42DFE0`, `Brid` 77 → `0x432C20` [V by the name/handler tables, `names.py`]. Records of `NMY` [M] (`W_A` flags word; `K = (W_A >> 4) & 0xF` placement parameters; flag bit `W_A & 0xF`, §2.5). Boxes are (left, top, right, bottom) relative to the entity origin; poses = keyframes with flag `0x80` (`0x4160E0`); one cycle takes `ceil(poses · 256 / rate)` ticks [derived, `0x4161B0`]:
+
+| Name | Record (MEDIEVAL / VILLAGE) | `W_A`, `K` | Clips [M] |
+|---|---|---|---|
+| `Barrel` | 15 / 11 | `0x00`, **0** | `WALK`: rate 88, 14 keyframes = 14 poses → **41 ticks** a cycle, box **(−9, −40, 8, −9)**; `WAIT`: rate 55, 68 keyframes = **17 poses → 80 ticks**, box **(−8, −32, 8, −4)**; `BOOM`: rate 64, 6 keyframes, 1 pose, box (−20, −20, 20, 10) (unused by the handler: `0x430690` resets the clip of the clone itself); art slot 6, keyframe flags `0x608`/`0x688`; the two records (MEDIEVAL, VILLAGE) are identical apart from the sprite numbers |
+| `Bridge` | — / 7 | `0x31`, **3**, one flag bit | `EINS`: rate 64, 2 keyframes (1 pose), box (−20, −20, 20, 10), art 22 × 31 at (13, −30) and 22 × 35 at (−30, −34), slot 1; `SURF`: rate 64, **8 keyframes = 8 poses**, box as `EINS`, art 34 × 40 / 34 × 25 / 34 × 9 / 34 × 33 at x −15 (slot 1) — the eight textures of the 3-D quads |
+| `Boulders` | — / 15 | `0x21`, **2**, one flag bit | `EINS` 52 × 49 at (−23, −25), box (−15, −17, 16, 14); `ZWEI` 36 × 33 at (−15, −16), box (−11, −12, 11, 10); `DREI` 20 × 17 at (−7, −9), box (−5, −7, 6, 4); `WARN` 18 × 40 at (−7, −20), box (−4, −19, 4, 16), slot 1, keyframe flags `0x180` (the others `0x680`); one keyframe each, rate 64 |
+
+**Parameters** (placement `+0x1A`…; signed words; `K` of them present):
+
+| Object | Param | Meaning [V; values M] |
+|---|---|---|
+| `Barrel` | — | none (`K` = 0). Flags: bits 8–9 spawn field, bits 10–12 depth index are **overridden** by the handler (class `+0x62` := 1 and depth `+0x60` := 1 at `0x42E012`/`0x42E019`); real flags are `0x0`, `0x100`/`0x2000` (spawned by a `Generator` chain only, §2.12.b) and `0xA000` + extra word (chain member); the only other effect is bit 3 (mirror), which the init sets itself |
+| `Bridge` | `p0` (`+0x1A`) → `+0x88` | **vertical offset of the 3-D model** in px: the draw's second base word is `p0 + y − cam_y − 120` (§2.57.d). 0 in 2.0, 4.0 and the first room of 2.1; −16, −32, −47, −64, −78, −91, −108 in the chain rooms 3…9 of 2.1 (why it grows from room to room is [H]) |
+| `Bridge` | `p1` (`+0x1C`) → `+0x8C`, `p2` (`+0x1E`) → `+0x90` | **stored and never read** by any of the three routines (init writes only; a scan of `0x432C20`–`0x4332C0` finds no read of `+0x8C`/`+0x90`) [V]. Real: (−12, −3) in rooms 3…6, (−28, −7) in rooms 7, 8, (−40, −10) in room 9; 0 elsewhere. Whether another routine reads them through the record is unread (Q110 d) |
+| `Bridge` | flags bit 0 | **no camera tween when set**: `+0xF4` := `¬(flags & 1)` and the Up entry copies it to `+0x11c`, the switch of the camera-offset interpolation (§2.57.d); the real placements with bit 0: 2.0 plane 0 at x 1633, 2957, 3461, 1100 |
+| `Boulders` | `p0` (`+0x1A`) | **base speed** in 1/100 px/tick: `+0x84` := `655 · p0` (16.16; 655 ≈ 65536/100) — 200 → 131 000 = 1.9989 px/tick, 150 → 98 250 = 1.4992 |
+| `Boulders` | `p1` (`+0x1C`) | **period** in ticks between two showers (also the first delay): `+0x88` = `+0x80` := `p1` |
+| `Boulders` | flags bit 0 | **side**: `+0x8C` := `flags & 1`: **1 = the rocks come from the left and roll right**, 0 = from the right and roll left |
+| `Boulders` | `p2` (`+0x1E`) | read only when the record's `K ≥ 3` (never), and then **overwritten by 0** at `0x428B31` (there is no jump over the store) — dead code; `+0x90` is always 0 [V] |
+
+**The real placements** [M, `m1.py pl`, repository loader; `#` = position in the plane's placement list]. Only 2.0's numbers are given as known answers (§2.57.h); the others are counts and the census:
+
+| Where | `Barrel` | `Bridge` | `Boulders` |
+|---|---|---|---|
+| **2.0 plane 0** (playfield, 4880 × 384; the census of plan 56) | 6: #5 (870, 256), #8 (1816, 288), #11 (2115, 256), #20 (1154, 224), #22 (368, 256), #27 (4705, 256); flags `0x0` | **10**: #28 (330, 256), #6 (665, 288), #30 (1100, 224)\*, #31 (2110, 256), #12 (2447, 224), #13 (2957, 256)\*, #16 (3461, 256)\*, #17 (3866, 192), #19 (4394, 224), #7 (1633, 256)\* (\* = flags `0x1`); params (0, 0, 0) | **2**: #14 (2895, 183) flags `0x101` `(200, 40)`, #18 (4019, 110) flags `0x0` `(150, 40)` |
+| **2.0 plane 1** (reached through the ten `Bridge`s; 10 placements) | **7**: #0 (4305, 224), #2 (1384, 256), #4 (2118, 256), #5 (2495, 224), #6 (3148, 256), #8 (294, 256), #9 (628, 288) | — | **2**: #3 (1443, 205) flags `0x1` `(200, 40)`, #7 (4240, 122) flags `0x1` `(200, 50)` |
+| 2.1 plane 2 + chain rooms 3…10 | 9 in rooms 3 ×2, 4 ×1 (flags `0x2000`), 6 ×2, 7, 9, 10 ×2 | **9**: (774, 272) in 2, (140, 208) in 3, (837, 208) in 4, (68, 240) in 5, (783, 208) in 6, (556, 240) in 7, (809, 272) and (134, 240) in 8, (374, 272) in 9 (§2.53.f) | — |
+| 4.0 plane 11 (its `Bridge`s lead into plane 12) | — | **12**: (117, 2608), (1025, 2416), (960, 1984), (180, 1984), (127, 1680), (1024, 1456), (1032, 832), (134, 672), (295, 672), (1030, 544), (201, 288), (918, 2736); flags `0x0`, params (0, 0, 0) | — |
+| 3.0 (plane 6) / 3.1 (7) / 3.2 (8) / 5.0 (9) | 13 (9 with flags `0x2000`, 4 with `0x0`) / 4 (`0x0`) / 9 (8 `0x0`, one `0x2100`) / 12 (4 `0x2000`, 3 `0xA000` + an extra word naming the previous barrel of the chain, 5 `0x0`) | — | — |
+
+So **the census of plan 56 counts only each level's playfield plane**: `Boulders` is 4 in 2.0, not 2 (two in plane 1), and `Barrel` is 7 + 9 = 16 more in the VILLAGE hidden planes (2.0 plane 1, 2.1's rooms) on top of the 44. `Bridge`'s 23 is complete (10 + 1 + 12) but 2.1 has **nine** objects for eight steps (§2.53.f).
+
+#### §2.57.c `Barrel`: the update, the hop and the explosion
+
+**Init** [V `0x42DFE0`–`0x42E04F`]: update `+0x18` := `0x42E050`, **no draw pointer** (default draw, mirror from flag `0x8`); `+0x58` |= `0x20` (hurts) and `0x10000` (hittable); clip **`WALK`** (`0x57414C4B`); `+0x62` := 1 (despawn class 1: released outside cam x − 160 … cam x + 480, cam y − 110 … cam y + 350, §2.13.f), `+0x60` := 1 (depth +4: 148 in a depth-144 plane, §2.11.a); **`vx` := `0x8000 + ((x & 7) << 11)`** (0.5 … 0.71875 px/tick in steps of 1/32); **if the hero's x (`0x59F23C`) < the barrel's x, `vx` := −`vx` and the mirror bit `0x8` is set** — it starts walking **toward the hero's side**, not away; state `+0x80` := 0. No sound, no random number, no read of the placement (`K` = 0).
+
+**Update** [V `0x42E050`–`0x42E1A7`]:
+
+```
+tick():                                                    # state s = +0x80 (0 walking, 1 hop; 2 is never written -> dead branch)
+    if s != 2:
+        if hit(self) [0x413E40]:                           # 0x20000 mark, or hero SPIN/TUMB overlapping; sections 2.13.g, 2.14
+            defeat(self)                                   # 0x42CD00 (+4 := 0, freed lemming, coin if x odd, sounds 0x43/0x39), 0x430320 (Lemming PLOP, particles)
+            y -= 10 ; return                               # 0x42E080-0x42E086; same chain as the Henchlemming (2.13.g)
+    adv = clip_advance(self)                               # 0x4161B0, every tick
+    if s == 0:
+        x16 += vx ; x := high word of x16
+        ground_follow(self)                                # 0x414450 with vy = 0: y := floor(x, y) whenever any floor exists, whatever the height difference; on a steep slope of one orientation (0x52C5A4) it also reverses vx and flips 0x8
+        if ledge_ahead(self, 2): vx := -vx ; flags ^= 0x8  # 0x414510(self, 2): columns x, x±16, x±32 ahead of the facing: no floor / steep / step >= 16 -> turn
+        if hero_plane == plane and 0x52C568 == 0           # not during a Bridge crossing
+           and |hero_x - x| < 80 and -20 < (y - hero_y) < 60:      # 0x42E16E, 0x42E173, 0x42E179 (signed 16-bit compares)
+            s := 1 ; vy := -4.0 ; clip := WAIT (set if different) ; +0x04 := 0   # +4 := 0 detaches from the placement: it never respawns this life (as a defeated enemy)
+    else:  # s == 1: hop, no sideways motion at all
+        vy += 0.25 ; y16 += vy ; y := high word           # velocity first, then position (0x42E0A2-0x42E0B3)
+        landing_probe(self)                                # 0x414450: vy < 0 -> no landing (vy |= 1); else lands when floor f <= y and y - f < 8, y := f, vy := 0
+        if adv (the WAIT clip wrapped):                    # 80 ticks after the start
+            y -= 20
+            c := clone(self) [0x4129B0] ; if c: break_into_BOOM(c, 0x1400) [0x430690]    # the clone becomes the debris (§2.29), no sound of its own
+            explode(self, 0)                               # 0x42FD40(self, 0): record Explosions, clip EINS, sound 0x0A, flags |= 0x200020 for 10 hero ticks (§2.42.e)
+```
+
+- **The explosion** [V + §2.42.e]: argument 0 selects the **`EINS`** clip of `MAIN`'s `Explosions` (rate 94, box **(−38, −41, 39, 34)**, 15 keyframes) and sound **`0x0A` `EXPLOS1`** (the bomb's `ZWEI` is the bigger one, sound `0x0B`). It is created at the barrel's x and **y − 20**, hurts through the hero's contact loop for **10 hero ticks** (`0x200020`, so a **spinning or tumbling hero is hurt too**, helmet lost with 180 ticks of immunity or a death, §2.10.d) and **does not call the marker `0x414130`**: unlike the bomb's it **kills no other enemy** [V by the absence of a call in `0x42DFE0`–`0x42E1A7`]. No camera shake is written (`0x59E93C` is not touched) [V].
+- **What the hero can do.** *Touch it* (any state but `SPIN`/`TUMB`): hurt (§2.13.g, `0x20` without `0x200000`). *Jump on it*: hurt, not a stomp (§2.13.g: the stomp branch needs `0x10000`, which `Barrel` has, **but only the hit test `0x413E40` kills it**, and that needs `SPIN`/`TUMB`, or a `0x20000` mark from a projectile or an explosion marker). *Spin or tumble into it*: defeated (a freed lemming, §2.12.a). *Throw the helmet*: defeated (`0x20000`, §2.14.a). *Be hit by a bomb's explosion*: defeated [V by §2.42.e's marker over every `0x10000` entity]. *Push, carry, stand on*: none (no claim, `0x413510` is not called) [V]. **An enemy cannot hurt it**; nothing else reads it.
+- **Timing** [derived]: the walk cycle is 41 ticks; after the trigger the **hop rises 30 px in 15 updates and is back at the start y on update 31** (`vy` −3.75 first, +0.25 a tick; the low bit set by the probe while rising adds 1/65536 and changes nothing visible), the `WAIT` clip wraps on its **80th advance**, so the explosion starts **80 ticks after the trigger tick** at (x, y − 20), and the barrel's own box in `WAIT` is `(−8, −32, 8, −4)` (smaller than `WALK`'s) — it still hurts on contact while it waits. The hero has 80 ticks to leave or spin it.
+- **Wake window**: spawn field = flags bits 8–9 (`0x100` → field 1, (160, 110); the real flags are 0/`0x2000`/`0xA000`: field 0, (80, 80); `0x2100`: field 1), despawn class 1 (160, 110) (§2.13.f); a release re-runs the init (a hopping barrel resets to a walking one) except that `+0x04` := 0 after the trigger or a defeat prevents re-creation within the life [V; derived for the trigger].
+
+#### §2.57.d `Bridge`: the update, the crossing and the draw
+
+**Init** [V `0x432C20`–`0x432D2B`]: the entity is **re-created in a dynamic slot** (`0x412B50(self)`); update `+0x18` := `0x432D30`, draw `+0x1C` := `0x4330F0`; despawn class raised to ≥ 1 (160 × 110); `+0x74` := 1; **`y` −= 4** (`+0xFC` keeps that y); `+0x80` := 0 (idle); params → `+0x88`, `+0x8C`, `+0x90`; `+0xF4` := `¬(flags & 1)`; the record's **`SURF`** clip is set and its **eight keyframe records are fetched** into `+0xA4`… (pointer, `0x59F1E8` word) with `+0x6A += 0x100` between the fetches (the poses of the 3-D quads); the node words: **`+0x94` base** (0, 0, `plane +0x36` word of the object's plane) and **`+0x9C` rotation** (**44**, 0, 0); the entity's clip is **`EINS`**. (The very next routine in the image, `0x4332D0`, is the *different* handler `Bret` (index 72) with the same shape — not part of this card.)
+
+**Update** [V `0x432D30`–`0x4330E1`; the numbers of §2.53.f re-read and extended]:
+
+```
+tick():                                       # c = +0x80 (0 idle), d = +0x84 (-2 going in, +2 going out), plane P = +0x5E (never changes), key tests: pressed = 0x464439, held = 0x464435
+    if c == 0:
+        if |hero_x - x| < 8 and |hero_y - y| < 10 and not airborne (0x49C4C4 & 1) and lock 0x52C52C == 0:   # x, y = the placement point (y already -4)
+            if hero_plane == P and pressed(Up 0x10):                                    # IN
+                tween := +0xF4 ; 0x59E774 := plane P record ; 0x498F1C := plane P+1 record ; 0x59F25E := its index (+0x34)
+                hero_vx := 0 ; hero_state |= 0x10 ; hero clip := IN ; c := 1000 ; d := -2 ; +0xF8 := 0x52C5C4   # camera offset of the hero's plane
+            elif hero_plane == P + 1 and pressed(Down 0x40):                              # OUT (the object is the one placed in the LOWER plane)
+                tween := (plane P+1 record +0x42 == 1000) ; 0x59E774 := plane P record ; 0x498F1C := plane P record ; 0x59F25E := P's index
+                hero_vx := 0 ; hero_state |= 0x10 ; hero clip := OUT ; c := 750 ; d := +2 ; +0xF8 := 0x52C5C4 + 335
+            on either: 0x59F164 := 0 ; 0x498F70 := 0                                    # cancels SPIN
+    if c != 0:
+        0x52C568 := c (the hero freeze/invulnerability word) ; 0x471B20 := 50
+        0x4777C4 := trunc(3 * g(c) / 2), g = (1000-c)/5 for c >= 920, 16 for 830 < c < 920, (c-750)/5 for c <= 830     # 0..24, read by the blit 0x40C448
+        c += d
+        if tween and 808 <= 0x52C568 <= 942: 0x52C5C4 := trunc((0x52C568 - 942) / 2) * 5 + +0xF8        # 0 .. -335 over the first 67 updates (IN)
+        if c == 750 or c == 1000: 0x52C568 := 0 ; c := 0 ; hero_state &= ~0x10 ; hero clip := STAY ; return
+        if lock 0x52C52C != 0: return
+        if held(Down 0x40):  hero plane := P (record P) ; clip OUT ; d := +2 ; return            # reverse an IN
+        if held(Up   0x10):  hero plane := P + 1 ; clip IN  ; d := -2 ; return                   # reverse an OUT
+```
+
+- **Hero effect** [V]: the hero **keeps his x and y**, loses any `SPIN`, is frozen (state `0x10`, vx 0) for the crossing and **invulnerable**: the contact loop skips while `0x52C568` ≠ 0 (§2.56.c), and `Barrel`'s trigger and `Boulders`' hurt test need it 0. His plane changes **on the first update**, not at the end (the camera record `0x498F1C` follows at once, §2.11.f). **125 updates** go from 1000 to 750 (`(1000 − 750) / 2`) [derived]; the 125th clears the freeze in the same update. A death restores the plane from the respawn plane (§2.53.f).
+- **The counter is most probably the plane's zoom word** [derived: the constants 1000 and 750 = `0x2EE` are the ones §2.11/§2.13 give for the 75 % zoom plane, `+0x42`; `0x40C431`–`0x40C49D` scales the sprites of the plane in `0x59E774` by `(1000 − counter) · 8 / 10 + plane +0x36 − 0x471B20` and subtracts `0x4777C4` from their x]. The blit itself and the camera it implies were **not** read (Q110 b).
+- **Not a platform, not a hazard**: no `0x413510`/`0x4134D0`, no `0x20`/`0x10000`, no sound call in the three routines; the hero's own clips `IN`/`OUT` carry the animation (rate 64, §2.6.2 row 36).
+- **Known behaviour of the placement flag**: bit 0 = no camera-offset tween on the way **in** (the tween on the way **out** depends on the hero's current plane record, `+0x42` = 1000).
+
+**Draw** [V `0x4330F0`–`0x4332BF`]: a 3-D draw in three steps. (1) **Base** `0x52C578` → `+0x94`: `x − cam_x − 160`, `p0 + y − cam_y − 120` (the camera of the object's plane: `0x49B880 + 156 · P`, `+4`/`+8`, and `0x464424` = 240 / 2), the plane's `+0x36` word; **rotation** `0x52C5B4` → `+0x9C` = (44, 0, 0). (2) **Three list calls** `0x4326D0(plane, list, +0xA4 poses, 0)` with the latch `0x461CBC` reset to −1 before each: lists **`0x4655C8`, `0x465710`, `0x465858`**, each **8 quads** `(m = 4, pose, 4 vertices)` of the form of §2.54.f — an **arched footbridge 52 wide (x ±26) and 150 deep (z 10…160), 44 high**: segment 1 (z 10…60) climbs from y 0 to y −44 with a side wall (poses 3 and 4: x ±26/±22 sides and the 4-wide rails), segment 2 (z 60…110) is flat at y −44…−20, segment 3 (z 110…160) descends back to y 0; poses 6 and 7 are the deck and the underside, 2 and 3 the sides, 4 the rail tops [M, `lists.py`; vertex box x −26…26, y −44…0, z 10…160 for the union; the three lists differ only in z and in the sign of the slope]. The poses index the **eight `SURF` keyframes** (34 × 40 … 34 × 33, slot 1). (3) **Two 2-D draws of the object's own `EINS` sprite**: the object is moved to plane P + 1 (`+0x5E` + 1) and, when that plane's zoom flag (`+0x3C`) is 0 or its depth (`+0x38`) is in (77, 176), drawn with `y` := `+0xFC` + 6 and depth index 4 through `0x40C270(self, 1000, 0, 0)`; then back to plane P with `y` := `+0xFC` + 2, and drawn with depth index 7 by the same rule. So **a small marker sprite is shown at the doorway in both planes** (one 6 px below, one 2 px below the placement point) and the 3-D bridge only in the plane of the placement. The depth bucket of the quads is the one the latch takes from the first quad (§2.65.c).
+
+#### §2.57.e `Boulders`: the warning sign, the shower and the rocks
+
+**Init** [V `0x428AB0`–`0x428B52`]: update `0x428B60`, draw `0x428D40`; `+0x84` := `655 · p0`; `+0x88` = `+0x80` := `p1`; `+0x8C` := `flags & 1`; `+0x58` |= `0x4` (not drawn); `+0x94` (frame counter) := 0; `+0x98` (**armed**) := 0; **`+0x9C` (sign timer) := 120**; `+0x90` := 0; **depth `+0x60` := −1** (`0xFFFF`); clip **`WARN`**. It does not touch the despawn class (it stays at the field of flags bits 8–9: 0 for `0x0`, 1 for `0x101`; margins (80, 80) / (160, 110)).
+
+**Update, once per tick** [V `0x428B60`–`0x428D33`]:
+
+```
+tick():
+    if hero_plane == P: armed := 1                      # a latch: it never goes back to 0 (also after the hero leaves; a despawn re-runs the init)
+    if not armed: return
+    n := (n + 1) mod 31                                 # the sign's pulse phase
+    if sign_timer > 0: sign_timer -= 1
+    flags.not_drawn := (sign_timer == 0)                # the sign is drawn for the first 120 ticks after arming, then hidden
+    if +0x90 > 0: ...                                   # never (always 0)
+    if --(+0x80) != 0: return
+    +0x80 := p1
+    if side == 0 (rocks come from the right):  if cam_x + 320 > x + 100: return                # no shower once the camera's right edge is past x + 100; side 1 has no such test
+    s := spawn_child(self) [0x412800(self, 0)] ; if none (pool full): return
+    s.update := 0x428DC0 ; s.draw := 0x429050 ; s.class := 3 (never released by the window) ; s.depth := 2
+    for the three rocks i = 0..2:                       # five draws of the shared LCG 0x43AAD0 each, in this order
+        x16  := ((cam_x - 80 if side else cam_x + 350) + (rnd & 31)) << 16
+        y16  := (cam_y + (rnd & 127)) << 16
+        vx   := +(rnd & 0x7C00) + base  if side else -((rnd & 0x7C00) + base)          # base = 655 * p0
+        vy   := (rnd & 31) - 0x1E00                     # a small upward start, -0.117 px/tick
+        phase := 0 ; spin := 12 + (rnd & 7)
+```
+
+**Draw of the sign** `0x428D40` [V]: the object is moved for the call to **screen-fixed** coordinates — x = cam_x + **40** (side 1) or cam_x + **280** (side 0), y = cam_y + **80** — and drawn with `0x40C270(self, 1000 + 10 · |n − 15|, 0, 0)`: a **pulsing warning sign** (scale 1.000 … 1.150, period 31 ticks, [H] that the second argument is a scale, as in the `Ballon`'s `+0x80`/10, §2.42.g) on the side the rocks come from, at depth `−1` (in front of everything). It exists only while the 120-tick timer runs; `+0x58` bit `0x4` hides it afterwards [V].
+
+**The shower entity** `0x428DC0` (update) and `0x429050` (draw) [V]: three rock records of 24 bytes at `+0x84`, `+0x9C`, `+0xB4` (`x16`, `y16`, `vx`, `vy`, `phase`, `spin`); per tick and per rock, with the rock's ground offset `k` = **20, 15, 10** (`EINS`, `ZWEI`, `DREI`):
+
+```
+vy := min(vy + 0.125, 6.0) ; x16 += vx ; y16 += vy ; (x, y) := high words              # vy first, then the position
+if hero_alive_here (death 0x59C708 == 0, hurt timer 0x59E938 == 0, 0x52C568 == 0, hero plane == the shower's plane):
+    if hero_box.left <= x <= hero_box.right and hero_box.top <= y <= hero_box.bottom: hurt(x)    # 0x412E30(rock x): the ordinary hurt (helmet lost or death), knock-back away from the rock's x
+f := floor_probe(plane, x, y + k, 4)                                                    # 0x413B90
+if f != 20000 and f <= y + k and (y + k) - f < 10:                                      # bounce
+    sound 0x61 (ROCKHITX) via 0x40D570(self, 0x61, 10)
+    y16 := (f - k) << 16 ; vy := -vy                                                    # the whole speed back: no damping
+    vx += ((rnd & 31) << 8) - 0xF00 ; vy += ((rnd & 31) << 8) - 0xF00                   # +-0.059 px/tick jitter
+    if |x - cam_x - 160| < 200 and cam_y + 290 > y + k and shake < 4: shake := shake + 2   # 0x59E93C, only up to 4 -> 6
+phase := phase + spin if vx < 0 else phase - spin                                       # the rock turns the way it rolls
+alive |= (y + k < cam_y + 290) and (side 1: x < cam_x + 400 ; side 0: x > cam_x - 80)
+if no rock alive: release the shower entity                                             # 0x412B80
+```
+
+The hero's box is `0x59F208 + 0x10` (the current clip box, §2.13.e) at `(0x59F23C, 0x59F240)`; the test is **closed** on all four edges; **there is no stomp, no kill and no push: a rock never touches an enemy and cannot be hit** [V by the absence of any other call]. The draw sets the clips `EINS`, `ZWEI`, `DREI` in turn and blits each at the rock's integer (x, y) with `0x40C270(shower, 1000, phase, 0)`: **the third argument is the rotation** (§2.42.g) — a rock turns by `spin` (12…19) units a tick [derived rotation unit: Q93 b]. A rock that falls below `cam_y + 290 − k` with no floor to bounce on is dead; one that rolls off the far side is dead; when all three are dead the shower is gone.
+
+#### §2.57.f Wake windows, sounds, tick order, snapshots
+
+- **Order** (§2.13.f): spawn → entity updates (these handlers; `Boulders`' showers are entities too, class 3: never released by the window) → the hero's tick (contact loop). A rock's hurt test and a barrel's hit test therefore see the hero as of the previous tick.
+- **Windows**: `Barrel` field/class as §2.57.c; `Bridge` class ≥ 1 (160 × 110), spawn field from flags bits 8–9 (0 in every real placement, (80, 80)), and a **dynamic slot** (re-created by `0x412B50`); `Boulders` class = field. The spawn test of a plane with the zoom flag (`+0x3C` ≠ 0) is a different branch (§2.13.f read only the flag-0 case) — VILLAGE's zoom flags per section were **not read** (Q110 c).
+- **Sounds**: `Barrel` — none of its own; explosion `0x0A` (`EXPLOS1` 200/180) through `0x42FD40`, the defeat's `0x43`/`0x39`. `Bridge` — none (`IN`/`OUT` are hero clips). `Boulders` — `0x61` → file `0x26` `ROCKHITX` (255/256) at every bounce, with the third argument 10 (meaning [H]; other callers pass 0x1E/0x28, §2.14).
+- **Snapshot/replay**: per barrel: x16, y16, vx, vy, state, clip + pose, mirror, detached flag; per `Bridge`: counter, direction, tween switch, `+0xF8`; per `Boulders` object: armed, frame counter, sign timer, period counter and the **shared random state** (the showers draw 15 numbers each, §2.57.e: `0x43AAD0` is the same stream as the enemies' defeat particles, the engine's own seed is [H], as `ballon.py`).
+
+#### §2.57.g The model pieces of the engine (what exists, what to extend)
+
+| Need | Where it lives | Status |
+|---|---|---|
+| Walking enemy: landing probe `0x414450`, look-ahead `0x414510`, hit test, defeat chain | `engine/enemies.py` (`_landing_probe`, `look_ahead_turns`), `engine/entities.py` (`Henchlemming`), `engine/lemming.py` (`spawn_freed`, `spawn_corpse`), `engine/hits.py` | exists for the `Henchlemming`: **generalise to a kind** (walk speed from `x & 7`, `n = 2`, no rests, no random) |
+| Explosion with a hurting box and the `BOOM` clone | `engine/ballon.py` (`Explosion`, 10 ticks, `ZWEI`), `engine/boom.py` (`BOOM`, `0x1400`) | exists for the bomb: add the `EINS` clip/sound `0x0A` and a flag to skip the enemy marker |
+| Hero plane switch, second collision plane, camera record switch | `engine/state.py` (`GameState`), `engine/level.py` (`Level`, one `gnmy`/collision per playfield), `engine/entry.py` | **missing** (§2.53.f): needs a per-plane collision/entity set and the hero's `plane` |
+| 3-D quads | `engine/quad.py` of §2.65.i | **missing** (LV-04b/§2.65 builder card) |
+| Showers / particles with three rocks, a hurt-by-point test | `engine/rock.py` (`RockBurst`), `engine/state.py` (shake) | new `engine/boulders.py` |
+
+#### §2.57.h Known-answer values (derived from the read code; 2.0's real placements, the rest synthetic and labelled)
+
+| # | Case | Value |
+|---|---|---|
+| K1 | `Barrel` init `vx16 = 0x8000 + ((x & 7) << 11)`, 2.0 plane 0: (870, 256) / (1816, 288) / (2115, 256) / (1154, 224) / (368, 256) / (4705, 256) | `0xB000` (0.6875) / `0x8000` (0.5) / `0x9800` (0.59375) / `0x9000` (0.5625) / `0x8000` / `0x8800` (0.53125); negative with the mirror bit when the hero's x is smaller than the barrel's. Plane 1: 4305 → `0x8800`, 1384 → `0x8000`, 2118 → `0xB000`, 2495 → `0xB800` (0.71875), 3148 → `0xA000`, 294 → `0xB000`, 628 → `0xA000` |
+| K2 | the trigger, barrel at (870, 256) | hero (950, 256): |Δx| = 80 → **no**; (949, 256) → **yes**; hero y 197 (y − hero_y = 59) → yes, 196 (60) → no; hero y 275 (y − hero_y = −19) → yes, 276 (−20) → no; hero in another plane or `0x52C568` ≠ 0 → no |
+| K3 | the hop of the barrel at (870, 256) on a floor at y = 256: `vy` after k updates = −4.0 + 0.25 k; y − 256 = −3.75, −7.25, −10.5 at k = 1, 2, 3; **−30.0 at k = 15 and 16**; −3.75 at k = 30; **0 at k = 31** (landing); the `WAIT` clip wraps on update **80**: the explosion is created at (870, 236) and its `EINS` box covers x ∈ [832, 909], y ∈ [195, 270] for 10 hero ticks (the other 2.0 barrels: x ± 38/39 and y − 61 … y + 14 around their own placement; `ka.txt`) |
+| K4 | defeat: shared chain of §2.13.g/§2.12.a; `y` −= 10 afterwards; a coin when x is odd (870 is even: none; 2115, 4705, 1…: odd) | as §2.13.g |
+| K5 | `Bridge` crossing, placement (665, 288) → the object's y is **284** (`y −= 4` at the init), flags 0 (tween on), hero grounded, lock 0, plane 0, **Up pressed** | window: hero x ∈ [658, 672] (|Δx| < 8: 673 is out) and hero y ∈ [275, 293] (|Δy| < 10: 274 and 294 are out); airborne → no. At (670, 285): update 1: hero plane 1, `0x52C568` 1000, counter 998; update 125: counter 750, freeze cleared, hero clip `STAY`; `0x4777C4` = 0 at counter 1000, **6 at 980, 24 at 920…900, 16 at 808, 15 at 800, 6 at 770, 0 at 750**; camera offset `0x52C5C4`: base at counter ≥ 942, **base − 335 at 808** |
+| K6 | `Bridge` reversal | `Down` held while the counter is running down (say 900): hero plane := P, clip `OUT`, `d` := +2; the counter then rises by 2 a tick and the crossing ends at **1000** (freeze cleared, hero plane P). `Up` held while it rises reverses it again; with the lock `0x52C52C` ≠ 0 neither key does anything |
+| K7 | `Bridge` model | three lists of 8 quads, poses {3, 4, 2, 4, 3, 6, 7, 2} in each, vertex boxes x ±26, y −44…0, z 10…60, 60…110, 110…160 (middle list y −44…−20) [M] |
+| K8 | `Boulders` constants | `p0` 200 → `+0x84` = 131 000 (1.9989 px/tick), 150 → 98 250 (1.4992), the rocks' extra vx 0 … 0.4844 px/tick; `p1` 40 → a shower every 40 ticks (first at the 40th armed update); spawn x = cam_x − 80 + (0…31) (flags bit 0 set) or cam_x + 350 + (0…31); y = cam_y + (0…127); `vy0` = −0.1172 … −0.1167; gravity 0.125, cap 6.0; spin 12 … 19; radii 20/15/10 |
+| K9 | `Boulders` sign | armed at tick 0: drawn for 120 ticks; scale argument `1000 + 10 · |n − 15|` = 1150 at n = 0 and 30, 1000 at n = 15, period 31; position (cam_x + 40 or + 280, cam_y + 80) |
+| K10 | a rock at (100, 300) with k = 20, floor at y = 330: it bounces when y + 20 ≥ 330 and y + 20 − 330 < 10; y := 310; `vy` negated exactly (±0.059 jitter); sound `0x61` | |
+| K11 | synthetic: a rock whose centre is (hero_x, hero_y − 20) with the standing hero's box (−9, −41, 9, −1): **hurt**; at (hero_x + 10, …): not | closed box |
+
+#### §2.57.i Corrections and contradictions fixed in this change
+
+- **`Barrel` is neither "a harmless prop" nor "a rolling hazard"** (the two alternatives of roadmap 50 U8): it is a walking, hopping, exploding enemy; plan 56 §3's size "S" becomes **S–M**.
+- **The census counts planes, not levels** (plan 56 §3, §2.53.f): `Boulders` 2 → **4** in 2.0 (planes 0 and 1) and `Barrel` + 16 in the hidden planes (7 in 2.0's plane 1, 9 in 2.1's rooms); the plan's rows are updated in this change.
+- **§2.53.f's `[H reading]` of the `Bridge` reversal** is now **[V]** (held keys, `0x432FF6`–`0x4330A7`), and the object's `+0x8C`/`+0x90` words (placement parameters 2 and 3) are **never read**; `+0x88` is the 3-D model's vertical offset.
+- **§2.13.a's defeat-routine callers** (`Barr` among the eight) are confirmed: the `Barrel`'s use is `0x42E06F`/`0x42E078` followed by `y − 10`, as the `Henchlemming`'s. What §2.13 did not say: **the `Barrel` also has an explosion** (`0x42E0FA`, listed in §2.42.e's callers of `0x42FD40`) — plan 56 §3's "S" for it was an underestimate.
+
+#### §2.57.j Builder lists
+
+**LV-13 — `Bridge`** (new `engine/bridge.py`; needs the hero's plane and a per-plane level — design first if the card cannot add that cleanly, then size L):
+
+1. **Planes in the engine**: `Level` gets every active plane's collision and entity list (VILLAGE's `section` masks: 2.0 planes 0, 1; 2.1 planes 2…10, 13, 14; 4.0 planes 11, 12), `GameState.player.plane`, the camera record per plane; the hero's ground/landing probes use his plane (§2.9 with `0x49B880 + 0x9C · plane`); everything keyed by plane (`Start` is in the first plane that holds one, §2.53.f).
+2. **`bridge.py`**: the update of §2.57.d as a pure function (`idle` → IN/OUT → counter → end/reverse), with `pressed`/`held` inputs from `engine/input`; the hero freeze (`0x52C568`, state `0x10`), the clip `IN`/`OUT`/`STAY`, the contact-loop skip and the `Barrel`/`Boulders` guards on `0x52C568`.
+3. **Draw**: the three model lists (read at run time from the user's EXE, not committed), the base/rotation words of §2.57.d and the §2.65 pipeline (`engine/quad.py`) — **until that exists, an honest placeholder** (the 2-D `EINS` marker in both planes) is a valid first milestone; the transition blit of `0x40C431` (scale of the old plane's sprites, `0x4777C4`) is **[H]** (Q110 b) and may be a plain cross-fade.
+4. **Tests (synthetic)**: K5, K6 as parameters; the 2.1 chain as a fixture of nine bridges; real-game (opt-in): 2.0's ten bridges at the real x, y reach plane 1 and back.
+
+**LV-14 — `Barrel` and `Boulders`** (extend `engine/enemies.py` + `entities.py` + `lemming.py` + `ballon.py` for the barrel; new `engine/boulders.py` for the rocks):
+
+1. **`Barrel`**: kind registry for the walking enemy (speed from `x & 7`, look-ahead `n = 2`, trigger of §2.57.c, hop, `WAIT`, explosion `EINS`/sound `0x0A`, the clone's `BOOM`, defeat as the `Henchlemming`'s, `y − 10`), hurts on contact, the `SPIN`/`TUMB` exemption as the hero's rule (no `0x200000`), role `Barrel` in `anim_nmy.PLACEMENT_ROLES`, `Generator` chain support for flags `0x2000`/`0xA000` (§2.12.b).
+2. **`Boulders`**: the object (arming latch, sign timer 120, `n mod 31`, period counter), the shower of three rocks with the law of §2.57.e, a seeded LCG shared with the defeat particles (seed [H]), the sound `0x61`, the shake bump, the pulsing sign; hurt by the closed point-in-box test.
+3. **Tests**: K1–K4 (barrels), K8–K11 (rocks) on synthetic placements; real-game (opt-in): the census (2.0: Barrel 6 + 7, Boulders 2 + 2) and a 600-tick smoke of 2.0 plane 1.
+
+#### §2.57.k What stays open (Q110)
+
+See `05-open-questions.md` Q110.
 
 ### 2.59 `Pole` and the four tall levels: a post with no behaviour, the vertical camera above 704 px, the pit under the plane, and the backdrop's keyed vertical scroll (2026-12-22, LV-18)
 
