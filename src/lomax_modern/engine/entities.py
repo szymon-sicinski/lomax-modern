@@ -691,6 +691,8 @@ class Entities:
     bridges: list = field(default_factory=list)
     #: LV-14a: one per ``Barrel`` placement with resolved art (:mod:`barrel`).
     barrels: list = field(default_factory=list)
+    #: LV-14b: one per ``Boulders`` placement with resolved art (:mod:`boulders`).
+    boulders: list = field(default_factory=list)
     #: LV-09: one per ``Flower`` placement with resolved art (:mod:`flower`).
     flowers: list = field(default_factory=list)
     tumbles: list = field(default_factory=list)

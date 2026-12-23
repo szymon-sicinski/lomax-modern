@@ -124,7 +124,7 @@ spawned things, `Foreground` handled by its own layer, …); "missing" = no hand
 | 1.0 | 43 | 12 | 8 | **23** | Kippfelsen 9, Boot 5, Tonnetje 3, Turm 3, Tumble 2, Blowfish 1 | clean; `game over` at tick 807 |
 | 1.1 | 34 | 16 | 9 | **9** | Swing 3, Kippfelsen 2, Tonnetje 2, Blowfish 1, Tumble 1 | clean; `game over` at 897 |
 | 1.2 | 108 | 56 | 15 | **37** | Flower 16, Spikes 15, Swing 6 | clean |
-| 2.0 | 32 | 11 | 16 | **5** | Boulders 2, Clock 1, ScrollMap 1, Zoom Colors 1 | clean |
+| 2.0 | 32 | 11 | 18 | **3** | Clock 1, ScrollMap 1, Zoom Colors 1 (Boulders built by LV-14b) | clean |
 | 2.1 | 10 | 2 | 6 | **2** | ScrollMap 1, Zoom Colors 1 (playfield plane only: planes 3-10 hold 46 more placements, §2.53.f) | clean |
 | 3.0 | 112 | 54 | 58 | **0** | — (Barrel built by LV-14a) | clean |
 | 3.1 | 112 | 82 | 30 | **0** | — (Barrel built by LV-14a) | clean |
@@ -132,7 +132,7 @@ spawned things, `Foreground` handled by its own layer, …); "missing" = no hand
 | 4.0 | 74 | 37 | 35 | **2** | ScrollMap 1, Zoom Colors 1 | clean |
 | 5.0 | 58 | 5 | 53 | **0** | — (Barrel built by LV-14a) | clean |
 | 5.1 | 10 | 0 | 4 | **6** | Airship, Lock, Pinball, ForceScrolling, EndSpikes, Obstacle (1 each) | clean |
-| **Total** | **689** | **241** | **177** | **271 (39 %)** | **24 names** | 11 / 11 run 900 ticks, exit 0 |
+| **Total** | **689** | **241** | **179** | **269 (39 %)** | **24 names** | 11 / 11 run 900 ticks, exit 0 |
 
 [M]; `drawn + hidden + missing = total` holds for every row. (Roadmap 50's 2026-12-08 table said 350 of
 920 placements for the fourteen levels; the section 0 milestone has since modelled the platform and
@@ -176,7 +176,7 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M (read: the largest of the three; 3 frail placements in 1.2; LV-08 builds the shared vine helper) | LV-07 → §2.56 | LV-09 |
 | Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | **L** (read by LV-12, §2.57: a plane portal, 125-update crossing, drawn as a 3-D arched footbridge; the cost is the second collision plane, the §2.65 quads and the transition blit, not the handler) | LV-12 → §2.57 / Q110 | LV-13 |
 | Barrel | 44 playfield (2.0, 3.0, 3.1, 3.2, 5.0) + 16 in 2.0's plane 1 and 2.1's rooms | `0x42DFE0`, 464 | **S-M** (read by LV-12: a `Henchlemming`-like walker that hops and **explodes** 80 ticks after the hero comes near; not a prop) | LV-12 → §2.57 | built (LV-14a) |
-| Boulders | 2 playfield + 2 in 2.0's plane 1 = 4 (2.0) | `0x428AB0`, 1,568 | **M** (read by LV-12: a warning sign and a spawner of showers of three bouncing rocks that hurt by their centre point) | LV-12 → §2.57 | LV-14 |
+| Boulders | 2 playfield + 2 in 2.0's plane 1 = 4 (2.0) | `0x428AB0`, 1,568 | **M** (read by LV-12: a warning sign and a spawner of showers of three bouncing rocks that hurt by their centre point) | LV-12 → §2.57 | built (LV-14b) |
 | Clock | 1 (2.0) | `0x4337E0`, 464 | S | LV-15 → §2.58 / Q111 | LV-16 |
 | Zoom Colors | 3 (2.0, 2.1, 4.0) | `0x427640`, 48 | S | LV-15 → §2.58 | LV-16 |
 | ScrollMap (variants) | 3 + backdrop line of most levels | `0x42B670`, 2,160 (§2.11.b documented) | S-M | LV-15 → §2.58 | LV-16 |
@@ -304,7 +304,7 @@ question **Q105**) and in the open PRs (#261 touches neither file): **§2.53-§2
 | LV-13a | t_2572770e | specialist | Planes in the engine: collision, entities, camera, census per hero plane | — | none visible (no switch in play yet) |
 | LV-13 | t_a8643bee | builder | Bridge | — | bridges in 2.0, 4.0 |
 | LV-14a | t_73212319 | specialist | Barrel (split from LV-14) | — | barrels in 2.0, 3.x, 5.0 |
-| LV-14 | t_a33a6c0b | builder | Boulders | — | rock showers in 2.0 |
+| LV-14b | t_a33a6c0b | builder | Boulders (split from LV-14) | LV-14a | rock showers in 2.0 |
 | LV-15 | t_9c6e5bba | specialist, docs | Clock, Zoom Colors, ScrollMap variant key | §2.58, Q111 | — |
 | LV-16 | t_d725904d | builder | those three + the end of 2.1 | — | **2.0 and 2.1 fully modelled** |
 | LV-17 | t_47fcec78 | builder, verify | section 2 | — | **default `play` goes 0.0 → 2.1** |

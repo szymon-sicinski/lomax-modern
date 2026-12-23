@@ -6,7 +6,7 @@ built from MEDIEVAL, so this pins, per level and per *name*, what is drawn, what
 design and what is still missing, against the committed census
 (``docs/research/data/first-world-census.csv``).
 
-``EXPECTED_MISSING`` is the work of LV-14..LV-16 (``Boulders``, ``Clock``,
+``EXPECTED_MISSING`` is the work of LV-15..LV-16 (``Clock``,
 ``ScrollMap``, ``Zoom Colors``): a card that builds one of them must change this table.
 """
 
@@ -54,7 +54,7 @@ EXPECTED_DRAWN = {
 }
 #: Hidden by design, by name (drawn by their own module, spawned later, or invisible).
 EXPECTED_HIDDEN = {
-    "2.0": {"Music": 1, "Pots": 4, "Generator": 4, "Start": 1, "Barrel": 6},
+    "2.0": {"Music": 1, "Pots": 4, "Generator": 4, "Start": 1, "Barrel": 6, "Boulders": 2},
     "2.1": {"Music": 1, "Flower": 2, "Start": 1, "Pots": 1, "Generator": 1},
     "4.0": {
         "Generator": 7, "Pots": 6, "Henchlemming": 1, "Music": 1, "Ufos": 2, "Flower": 10,
@@ -63,7 +63,7 @@ EXPECTED_HIDDEN = {
 }  # fmt: skip
 #: Still missing, by name: the objects of LV-12..LV-16, none of the roles modelled before LV-11.
 EXPECTED_MISSING = {
-    "2.0": {"Zoom Colors": 1, "ScrollMap": 1, "Boulders": 2, "Clock": 1},
+    "2.0": {"Zoom Colors": 1, "ScrollMap": 1, "Clock": 1},
     "2.1": {"ScrollMap": 1, "Zoom Colors": 1},
     "4.0": {"ScrollMap": 1, "Zoom Colors": 1},
 }  # fmt: skip

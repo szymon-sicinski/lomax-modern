@@ -75,12 +75,15 @@ HURT_BY_SPIKES = 1 << 18  # LV-08: ``hurt_by`` of a death on a spike strip (§2.
 HURT_BY_BARREL = 1 << 19  # LV-14a: ``hurt_by`` of a death on a walking or waiting ``Barrel``
 HURT_BY_BARREL_BLAST = 1 << 20  # LV-14a: ... or in its explosion (§2.57.c)
 #: What a ``hurt_by`` that is not an enemy index is called in the reports.
+HURT_BY_BOULDERS = 1 << 21  # LV-14b: ``hurt_by`` of a death by a falling rock (§2.57.e)
+
 HURT_BY_NAMES = {
     HURT_BY_EXPLOSION: "bomb explosion",
     HURT_BY_BLOWFISH: "blowfish contact",
     HURT_BY_SPIKES: "spikes contact",
     HURT_BY_BARREL: "barrel contact",
     HURT_BY_BARREL_BLAST: "barrel explosion",
+    HURT_BY_BOULDERS: "falling rock",
 }
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0

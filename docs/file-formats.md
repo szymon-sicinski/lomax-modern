@@ -11037,7 +11037,7 @@ The hero's box is `0x59F208 + 0x10` (the current clip box, §2.13.e) at `(0x59F2
 **LV-14 — `Barrel` and `Boulders`** (extend `engine/enemies.py` + `entities.py` + `lemming.py` + `ballon.py` for the barrel; new `engine/boulders.py` for the rocks):
 
 1. **`Barrel`** (**done**, LV-14a, §2.57.m): kind registry for the walking enemy (speed from `x & 7`, look-ahead `n = 2`, trigger of §2.57.c, hop, `WAIT`, explosion `EINS`/sound `0x0A`, the clone's `BOOM`, defeat as the `Henchlemming`'s, `y − 10`), hurts on contact, the `SPIN`/`TUMB` exemption as the hero's rule (no `0x200000`), role `Barrel` in `anim_nmy.PLACEMENT_ROLES`, `Generator` chain support for flags `0x2000`/`0xA000` (§2.12.b).
-2. **`Boulders`**: the object (arming latch, sign timer 120, `n mod 31`, period counter), the shower of three rocks with the law of §2.57.e, a seeded LCG shared with the defeat particles (seed [H]), the sound `0x61`, the shake bump, the pulsing sign; hurt by the closed point-in-box test.
+2. **`Boulders`** (**done**, LV-14b, §2.57.n): the object (arming latch, sign timer 120, `n mod 31`, period counter), the shower of three rocks with the law of §2.57.e, a seeded LCG shared with the defeat particles (seed [H]), the sound `0x61`, the shake bump, the pulsing sign; hurt by the closed point-in-box test.
 3. **Tests**: K1–K4 (barrels), K8–K11 (rocks) on synthetic placements; real-game (opt-in): the census (2.0: Barrel 6 + 7, Boulders 2 + 2) and a 600-tick smoke of 2.0 plane 1.
 
 #### §2.57.k What stays open (Q110)
@@ -11083,6 +11083,24 @@ The planes the hero is not in stay frozen (`docs/architecture.md` §4), so a bri
 What `WAIT` shows [M, drawn by the engine from the user's files]: the barrel swings its arms up during the hop, then holds up its hands while its fingers fold one after the other: the countdown to the explosion.
 
 Census after LV-14a [M, `load_level` on the maintainer's install], missing before → after: 2.0 11 → 5, 3.0 13 → 0, 3.1 4 → 0, 3.2 13 → 4, 5.0 12 → 0; 2.0's plane 1 10 → 3; `Barrel` is gone from every missing list, 2.1's rooms included.
+
+#### §2.57.n What the engine does with `Boulders` (LV-14b, 2026-12-23)
+
+`engine/boulders.py` builds §2.57.e [V by reading, K8–K11 as unit tests on synthetic placements; not run against the original, Q110 a]. One object per `Boulders` placement of a plane (2.0 has two in plane 0 and two in plane 1, §2.57.b); its showers are kept on it and are not released by its window.
+
+| Part | Engine | Grade |
+|---|---|---|
+| Object | init: disarmed, sign timer 120, counter `p1`; each update (once the object is awake in the hero's plane, which arms it for good) `n := (n + 1) mod 31`, the timer −1 to 0, the counter −1; at 0 the counter is reloaded and a shower is made | [V] |
+| Sign | drawn while armed and the timer is above 0: **119 frames**, not 120 (the timer reaches 0 in the 120th update, which hides it; K9's "120" is the timer's start); screen-fixed 40 px from the left edge (rocks from the left) or 40 px from the right edge, y 80; scale `1000 + 10·\|n − 15\|` / 1000 about the clip's origin; drawn last of all (depth −1) | [V] timing, the scale pivot [H] |
+| Shower | 15 draws of the stream per shower in the order x, y, vx extra, vy, spin for each rock; rocks start at `cam_x − 80 + (0…31)` (left) or `cam_x + 350 + (0…31)` (right) and `cam_y + (0…127)`; side 0 makes none once `cam_x + 320 > x + 100` but still restarts its period | [V] |
+| Rock | per tick: `vy` + 0.125 (cap 6.0), then the position; hurt test; floor probe at `(x, y + k)` with 4 rows; a bounce within 10 px sets the foot on the floor, negates `vy`, adds the two jitters (vx first), plays `0x61` with lock 10 and bumps the shake by 2 below 4; the phase turns by `spin` against the roll; alive while above `cam_y + 290` and short of the far edge | [V]; the order of the two jitter draws and the bump's use of the pre-bounce y [H] |
+| Hurt | `contact.hero_hurtable` (death, hurt timer, freeze word, hurt-immune) and the closed test of the rock's centre in the hero's box; the ordinary hurt (`hurt_by` `1 << 21`, "falling rock"); SPIN / TUMB give no shield (the routine is called directly); no enemy, barrel or pickup is ever tested | [V] |
+| Pool | a shower takes one slot of the shared pool; a full pool makes no shower and draws nothing | [H] |
+| Stream | the engine's own `boom_rand` (the defeat pieces' stream) stands for `0x43AAD0`; the seed is [H] | [H] |
+| Widescreen | the original's 320-px edge numbers follow `state.view_w` (spawn, sign, gate, far edge, shake reach); at 320 they are the original's | engine choice |
+| Draw | each rock is its clip's single layer through its palette slot, turned by its phase about its centre (`rotate.blit_rotated`: unit 1/1024 turn, pivot, sign [H] Q93 b), depth index 2 | [V] clip, [H] rotation |
+
+Census after LV-14b [M, `load_level` on the maintainer's install], missing before → after: 2.0 5 → 3; `Boulders` is gone from every missing list (2.0's plane 1 included).
 
 ### 2.59 `Pole` and the four tall levels: a post with no behaviour, the vertical camera above 704 px, the pit under the plane, and the backdrop's keyed vertical scroll (2026-12-22, LV-18)
 

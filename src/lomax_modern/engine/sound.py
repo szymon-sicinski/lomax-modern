@@ -124,6 +124,7 @@ SND_OK = 0x21
 SND_OUCH = 0x22
 SND_PUSH = 0x25  # [V] §2.46.d: the tree push, every 32nd tick of the clock
 SND_ROPECLIM = 0x27
+SND_ROCKHITX = 0x61  # [V] §2.57.e: a Boulders rock's bounce (alias of file 0x26), positional
 SND_SPIN02 = 0x2B
 SND_SPLASH3 = 0x2C  # [V] §2.41.h: the splash, positional
 SND_TDOREXPL = 0x2F

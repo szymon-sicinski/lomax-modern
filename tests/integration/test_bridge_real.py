@@ -111,6 +111,8 @@ def test_each_real_bridge_carries_the_hero_across_and_back(level_id, plane, i) -
     # an enemy may stand at the arrival point (4.0 #7 dies on the last tick): not the bridge's business
     state.death_timer = state.hurt_timer = 0
     state.player.hurt_clip = ""
+    for boul in state.entities.boulders:  # 2.0 plane 0 #1 arrives in a Boulders lane (LV-14b)
+        boul.showers.clear()
     # back: the hero stands where the bridge is (plane P's object, found through the dormant set)
     _put(state, bridge)
     state.tick(DOWN)
