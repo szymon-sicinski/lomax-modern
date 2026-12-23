@@ -538,7 +538,8 @@ was an artefact of the chosen anchor, not a claim about the original's
 registration. The `ANIM` frame's
 `d`/`e` words (carried verbatim as `field_d`/`field_e`) look like per-frame
 registration offsets but their sign and role are unresolved (Q35); the actor
-blit does not read them (§2.6.2 c).
+blit does not read them (§2.6.2 c). The screen-space sprite draw `0x40A7B0` does: it adds
+them to the position, x right and y down (§2.18.e) [V].
 
 **Sprite palette slot `[V]` (§2.11.e).** The `ANIM` header's `flags & 0x7FFF`
 is the slot the sprite is converted through. The hero's chunks (`MAIN.WLD` ANIM
@@ -4307,6 +4308,10 @@ Each tick, in order:
   (64, 60) plus offsets, with no camera term. `0x40A7B0` adds the keyframe's `+0x10`/`+0x12`
   offsets and queues the sprite (`0x40A7EF`–`0x40A81C`). So the box sits at the same screen
   place wherever the hero is. Video C agrees: the upper middle of the view [M].
+  *Corrected by MAP-R2 (2026-12-24):* the `+0x10`/`+0x12` that `0x40A7B0` adds are **not the keyframe's dx/dy** but
+  the `d`/`e` words of the `ANIM` **frame** (`field_d`/`field_e`). Its argument is a sprite-frame record: the callers
+  compute `sprite + 0x10 + 0x38 · step` (`0x416417`, `0x41F0EC`–`0x41F0FD`), and the reader stores width, height, `d`, `e` at
+  `+0xC` … `+0x12` of it (`0x414B61`–`0x414B8A`) [V].
 - **Draw, each rendered frame (`0x433DF0`):**
   1. If the kill flag is set, release it (`0x412B80`) and stop (`0x433E33`–`0x433E47`).
   2. Delay: `+0x88` −= 1 while > 0, and nothing is drawn until it reaches 0. The text
@@ -4345,7 +4350,7 @@ Each tick, in order:
   highest index, 45, is consistent with `CSET`'s 46 keyframes [M]. Glyphs are 12 × 8
   (26 of them) or 8 × 8 and smaller [M]. `GAME.TXT` holds 70 lower-case bytes, and these
   would draw as blank cells [M].
-- **Window `0x41EC10(e, cols, rows)` [V for the calls, H for the piece offsets].** The
+- **Window `0x41EC10(e, cols, rows)` [V; piece offsets settled by MAP-R2, below].** The
   interior is w = 16·cols, h = 16·rows at (X, Y) = the box's x/y.
   - **`WIN1` pass (only when `0x469A00` ≠ 0).** Fill keyframe 8 is tiled over the
     interior every 16 px. Then corners 0/1/2/3 and edges 4 (top), 5 (right), 6 (bottom) and
@@ -4363,8 +4368,25 @@ Each tick, in order:
     - `WIN1`: corner/side dx ∈ {−8, 0, 16}, sizes 12/20/12;
     - `WIN2`: corner/side offsets ∈ {−11, 0, 16/24}, border 4 px;
 
-    [M]. How these combine with the X − 16 / X + w positions is not settled, so it is
-    Q65. Build against the measured geometry below.
+    [M]. ~~How these combine with the X − 16 / X + w positions is not settled (Q65).~~
+    **Settled (MAP-R2, 2026-12-24) [V, M]: they do not.** Those are keyframe offsets, which this call never reads. A
+    piece's top-left is its call position plus the `ANIM` frame's own (`d`, `e`):
+
+    | Piece (index above; frame = index + 1) | Call position | `WIN1` (`d`, `e`) | `WIN2` (`d`, `e`) |
+    |---|---|---|---|
+    | 0 top left | X − 16, Y − 16 | 8, 8 | 5, 5 |
+    | 1 top right | X + w, Y − 16 | 0, 8 | 0, 5 |
+    | 2 bottom right | X + w, Y + h | 0, 0 | 0, 0 |
+    | 3 bottom left | X − 16, Y + h | 8, 0 | 5, 0 |
+    | 4 top, each 16 px | X + 16i, Y − 16 | 0, 8 | 0, 5 |
+    | 5 right, each 16 px | X + w, Y + 16j | 0, 0 | 8, 0 |
+    | 6 bottom, each 16 px | X + 16i, Y + h | 0, 0 | 0, 8 |
+    | 7 left, each 16 px | X − 16, Y + 16j | 8, 0 | 5, 0 |
+    | 8 fill, each cell | X + 16i, Y + 16j | 0, 0 | — |
+
+    So the grey is [X − 8, X + w + 8) × [Y − 8, Y + h + 8) and the frame reaches 3 px further on every side. For the
+    box of video C (64, 60, 12, 4) that is grey **208 × 80** inside **214 × 86**: the measured geometry below, exactly.
+    The call list was checked by running `0x41EC10` under Unicorn for four sizes, with and without the fill.
 - **Measured geometry (video C, 9 lines; game px, x relative to the text start, y
   absolute) [M, `textrows.py`, `rowext.py`, `scan.py`]:**
   - Line pitch: **8.0**.
@@ -4524,8 +4546,7 @@ measured grey fill + 4 px frame as plain rectangles, language 0, spawn/despawn r
 
 #### §2.18.i What stays open
 
-Q65: the per-piece offsets of `WIN1`/`WIN2` (how keyframe `+0x10`/`+0x12` relate to the
-file dx/dy for this record), the meaning of `0x469A00` and of the `0x82` blend byte, the
+Q65: ~~the per-piece offsets of `WIN1`/`WIN2`~~ (settled by MAP-R2, §2.18.e), the meaning of `0x469A00` and of the `0x82` blend byte, the
 draw-list order, which caller sets a talking wizard's `+0x62` to 3, the language names of
 blocks 0–4, and a recording of the walk-away (the leave and the re-arm).
 
@@ -12442,6 +12463,8 @@ The base of the last three follows the target, so **the two trees and the wizard
 
 **`Zoom Colors`**: three stores nobody reads (§2.58.e). **`Scrollmap`**: a record with no placement [M]. **`Music`**: track 18 (§2.34.c); its flag bit 0 is clear, so `0x59F170` := 0.
 
+**The picture is narrower than its plane (MAP-R2) [M].** Of the 960 × 240 px only x 0 … 715, y 39 … 175 hold opaque pixels (268 tiles, columns 0–44, rows 2–10, all in palette slot 1); the rest is black. The camera's start (640) therefore has only 76 px of picture at 1 : 1, and at rest black appears on the right from camera 397 on: sections 17 … 20.
+
 #### §2.66.d The crate, the hero, the keys and the timeline
 
 **`MapTrapdoor` (`0x423BE0`, update `0x423CB0`) [V; M].** It takes `MAIN`'s `Trapdoor` record, hidden, clip `EINS`, entry timer 180, and freezes the hero in it (state |= `0x13`; hero y = 53 − 40; top clip = 53 − 8, so he is not visible). Every tick its x := **target + 50** (the placement's x 53 is overwritten; y 53 stays), so it rests at screen x 50. While w ≠ 0 it only holds the hero. From the first tick with w = 0 (latched) it runs the **normal level-entry update `0x42AD80`** of §2.20.c. The camera eases for 49–50 more ticks after T₀, so the crate's screen x still drifts until then.
@@ -12493,7 +12516,7 @@ So the only per-section fact is one number; the map changes it nowhere, and ther
 
 #### §2.66.g The password panel (`0x4243C0`) [V; M]
 
-Drawn from the build on by `Map Control`, screen space, **only when the story section is > 0**. It reads the story section, lives and credits and writes only its own word `0x464418`: `s = section & 31 | (lives & 31) << 5 | (credits & 3) << 10`; `word = (s << 4 | ((s ^ s >> 4 ^ s >> 8) & 15)) ^ 0xB7A4`. This turns §8's documented layout into [V]. Eight 2-bit symbols, lowest bits first, are `MAIN` `Cset` clips `PINK`, `BLUE`, `GREE`, `RED ` for 0 … 3, at x = 188 + 16 · i, y = 71. The caption is `GAME.TXT` message 78, centred in 14 cells from x 188, y 50; the frame is the window `0x41EC10(self, 7, 1)` of §2.18.e, a separate call after the symbols. **Skipping this one draw removes the caption, symbols and frame, and nothing else** [derived].
+Drawn from the build on by `Map Control`, screen space, **only when the story section is > 0**. It reads the story section, lives and credits and writes only its own word `0x464418`: `s = section & 31 | (lives & 31) << 5 | (credits & 3) << 10`; `word = (s << 4 | ((s ^ s >> 4 ^ s >> 8) & 15)) ^ 0xB7A4`. This turns §8's documented layout into [V]. Eight 2-bit symbols, lowest bits first, are `MAIN` `Cset` clips `PINK`, `BLUE`, `GREE`, `RED ` for 0 … 3, at x = 188 + 16 · i, y = 71. The caption is `GAME.TXT` message 78, centred in 14 cells from x 188, y 50; the frame is the window `0x41EC10(self, 7, 1)` of §2.18.e, a separate call after the symbols. **Skipping this one draw removes the caption, symbols and frame, and nothing else** [derived]. The window alone covers x 177 … 310, y 39 … 76, grey x 180 … 307, y 42 … 73 (piece rule: §2.18.e; roadmap 57 A.5) [V, M].
 
 #### §2.66.h Known answers for synthetic tests [M]
 
