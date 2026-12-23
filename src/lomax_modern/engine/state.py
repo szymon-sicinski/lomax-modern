@@ -214,6 +214,14 @@ from .boot import capture_boots, new_boots, restore_boots
 from .spikes import new_spikes
 from .swing import capture_swings, new_swings, restore_swings
 from .tonnetje import capture_tonnetjes, new_tonnetjes, restore_tonnetjes
+from .magicbox import (
+    capture_magic_boxes,
+    magic_box_bias,
+    new_magic_boxes,
+    restore_magic_boxes,
+    step_hero_in_box,
+    step_magic_boxes,
+)
 from .kippfelsen import capture_kippfelsen, new_kippfelsen, restore_kippfelsen
 from .lemming import FreedLemming, LemmingFx, capture_freed, restore_freed, step_freed
 from .level import (
@@ -1458,6 +1466,7 @@ class CameraRig:
         vh: int = 240,
         *,
         freeze_y: bool = False,
+        bias: int = 0,
     ) -> None:
         """One camera pass.  ``freeze_y`` is hero state bit ``0x40`` (the ``Finish`` lift's launch,
         ``0x42B082``): step 6 is skipped (``0x4121C6``) but the speed still integrates and x
@@ -1465,8 +1474,8 @@ class CameraRig:
         feet_x, feet_y = _feet(player)
         self.cam_x = _clamp_cam_x(level, feet_x, vw)
         anchor_y = (2 * vh) // 3
-        # Step 4: target speed (positive = cam_y decreases), bias = 0.
-        target = ((self.cam_y - feet_y + anchor_y) << 16) // CAM_EASE_DIVISOR
+        # Step 4: target speed (positive = cam_y decreases); bias 0 or -40 (LV-23, ``0x52C590``).
+        target = ((self.cam_y - bias - feet_y + anchor_y) << 16) // CAM_EASE_DIVISOR
         # Step 5: approach the target, faster when reversing, never passing it.
         speed = self.speed_fp
         if speed < target:
@@ -1724,6 +1733,7 @@ class GameState:
             inp = step_hook(self, inp)  # LV-21: the hook's update and its input locks (§2.60)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
+            step_magic_boxes(self, inp)  # LV-23: the cannon, before the hero (§2.61.b)
             self.pad = inp  # LV-06: the barrel reads the held keys (the input after the locks)
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
@@ -1751,6 +1761,9 @@ class GameState:
                 hook_idle_tick(self.player)
                 bui1_idle_tick(self.player)
                 step_hero_on_rope(self, inp)
+            elif self.player.in_box:
+                bui1_idle_tick(self.player)
+                step_hero_in_box(self, inp)  # LV-23: state 0x10, the box wrote his position
             else:
                 free = True
                 # §2.45.b rows 1-3; ``inp.weapon`` is False wherever the hero's input was zeroed
@@ -1812,7 +1825,11 @@ class GameState:
                 # FL30: the view holds still while the hero is frozen in the trapdoor
                 # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
                 self.camera.update(
-                    self.level, self.player, self.view_w, freeze_y=finish_launched(self)
+                    self.level,
+                    self.player,
+                    self.view_w,
+                    freeze_y=finish_launched(self),
+                    bias=magic_box_bias(self),  # LV-23: -40 while seated (§2.11.f)
                 )
                 self._step_shake()
         step_exit_run(self)
@@ -2196,6 +2213,7 @@ class GameState:
         self.player.breath, self.player.in_water = BREATH_MAX, False  # 0x40FA23, 0x40E418
         self.player.water_lock, self.player.water_age = False, 0  # 0x59F174 (§2.41.f)
         self.player.cancel_bui1()  # the state word is rebuilt as 0 (§2.45.d)
+        self.player.in_box = False  # LV-23: the boxes are re-created empty
         self.player.cancel_hook()  # likewise, and the hook entity is freed (§2.60.i)
         for pot in ents.pots:
             pot.persist_bit = pot.gnmy_index in created
@@ -2235,6 +2253,7 @@ class GameState:
                 ents.blowfish,
                 ents.boots,
                 ents.tonnetjes,
+                ents.magic_boxes,
                 ents.swings,
                 ents.spikes,
                 ents.lorocks,
@@ -2336,6 +2355,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "blowfish": new_blowfish(level),
         "boots": new_boots(level),
         "tonnetjes": new_tonnetjes(level),
+        "magic_boxes": new_magic_boxes(level),
         "swings": new_swings(level),
         "spikes": new_spikes(level),
         "finishes": new_finishes(level),
@@ -2599,6 +2619,8 @@ class Snapshot:
     boots: tuple[tuple, ...] = ()
     #: LV-06: per ``Tonnetje`` its fields and droplets (:func:`tonnetje.capture_tonnetjes`).
     tonnetjes: tuple[tuple, ...] = ()
+    #: LV-23: per ``Magic box`` its fields (:func:`magicbox.capture_magic_boxes`); additive.
+    magic_boxes: tuple[tuple[int, ...], ...] = ()
     #: LV-08: per ``Swing`` its fields (:func:`swing.capture_swings`); a ``Spikes`` strip has no
     #: state.  Defaults let old saves load.
     swings: tuple[tuple[int, ...], ...] = ()
@@ -2775,6 +2797,7 @@ class Snapshot:
                 for b in self.boots
             ],
             "tonnetjes": [[*b[:14], [list(c) for c in b[14]]] for b in self.tonnetjes],
+            **({"magic_boxes": [list(b) for b in self.magic_boxes]} if self.magic_boxes else {}),
             "swings": [list(t) for t in self.swings],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
@@ -2937,6 +2960,7 @@ class Snapshot:
             tonnetjes=tuple(
                 (*b[:14], tuple(tuple(c) for c in b[14])) for b in data.get("tonnetjes", ())
             ),
+            magic_boxes=tuple(tuple(b) for b in data.get("magic_boxes", ())),
             swings=tuple(tuple(t) for t in data.get("swings", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
@@ -3082,6 +3106,7 @@ def capture(state: GameState) -> Snapshot:
         **capture_blowfish(state),
         **capture_boots(state),
         **capture_tonnetjes(state),
+        **capture_magic_boxes(state),
         **capture_swings(state),
         **capture_finishes(state),
         **capture_water(state),
@@ -3218,6 +3243,7 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     restore_blowfish(state, snapshot)
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)
+    restore_magic_boxes(state, snapshot)
     restore_swings(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)

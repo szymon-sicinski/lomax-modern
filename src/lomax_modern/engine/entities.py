@@ -402,6 +402,8 @@ class Player:
     #: S0-10b (§2.41.f): state bit 0x200 (the water state), the breath counter ``0x59E95C``
     #: (120 at a level build and at every landing) and the permanent input lock ``0x59F174``.
     in_water: bool = False
+    #: LV-23 (§2.61.b): state bit 0x10 held by a ``Magic box`` (the box writes the position).
+    in_box: bool = False
     breath: int = BREATH_MAX
     water_lock: bool = False
     water_age: int = 0  # ticks in state 0x200: the DROW pose step [H]
@@ -652,6 +654,8 @@ class Entities:
     ropes: list[Rope] = field(default_factory=list)
     #: FL18: one per ``Jumppad`` placement, in placement order (§2.15.f/g).
     jumppads: list[Jumppad] = field(default_factory=list)
+    #: LV-23: one per ``Magic box`` placement (:mod:`magicbox`, §2.61).
+    magic_boxes: list = field(default_factory=list)
     #: S0-05: one per ``Mega`` placement with resolved art (:mod:`megaplatform`).
     megas: list = field(default_factory=list)
     #: S0-11: one per ``Vissekop`` placement with resolved art (:mod:`vissekop`).
@@ -784,6 +788,46 @@ class Rope:
     @property
     def length(self) -> int:
         return self.p1 * ROPE_SPAN_PER_P1
+
+
+@dataclass
+class MagicBox:
+    """A ``Magic box`` placement (§2.61.b); the field comments name the original's offsets.
+
+    ``y16`` is the bobbing y (16.16, ``+0x80`` is ``age``); ``occupied`` is ``+0x84``; the hero's
+    own position (``hx16``/``hy16``) and velocity (``hvx16``/``hvy16``, 16.16) are kept here
+    while he is inside; ``tunnel`` is ``+0x90``; ``rest`` is ``+0x94``; ``angle`` / ``step`` are
+    ``+0x98`` / ``+0x9C``; ``resting`` is hero state bit ``0x2000000`` (seated).  ``sparks`` are
+    the decor children (x, x16, y16, vy16, limit, clip).
+    """
+
+    index: int
+    gnmy_index: int
+    x: int
+    y: int
+    flags: int
+    rest: int
+    spawned: bool = False
+    age: int = 0
+    y16: int = 0
+    occupied: bool = False
+    resting: bool = False
+    tunnel: bool = False
+    angle: int = 0
+    step: int = 0
+    hx16: int = 0
+    hy16: int = 0
+    hvx16: int = 0
+    hvy16: int = 0
+    captures: int = 0
+    launches: int = 0
+    rng_state: int = 1
+    sparks: list = field(default_factory=list)
+
+    @property
+    def cy(self) -> int:
+        """The integer y the draw and the tests use (high word of ``y16``)."""
+        return self.y16 >> 16
 
 
 @dataclass
