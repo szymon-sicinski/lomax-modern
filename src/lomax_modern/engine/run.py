@@ -63,7 +63,9 @@ from .swing import swing_report
 from .tonnetje import tonnetje_report
 from .kippfelsen import kippfelsen_report
 from .seesaw import seesaw_report
+from .clock import clock_report
 from .tower import tower_report
+from .zoomcolors import zoom_colors_report
 from .sequence import (
     EXIT_RUN_TICKS,
     LevelCursor,
@@ -293,6 +295,9 @@ class SliceReport:
     #: The ``kippfelsen:`` and ``tower:`` blocks (LV-04; Turm / Tumble are modelled, not drawn).
     kippfelsen: str = ""
     tower: str = ""
+    #: LV-16: the ``clock:`` block (modelled, not drawn) and the ``zoom colors:`` line.
+    clock: str = ""
+    zoom_colors: str = ""
     #: The ``blowfish:`` and ``boot:`` blocks (LV-06).
     blowfish: str = ""
     boot: str = ""
@@ -482,6 +487,10 @@ class SliceReport:
             lines.append(self.kippfelsen)
         if self.tower:
             lines.append(self.tower)
+        if self.clock:
+            lines.append(self.clock)
+        if self.zoom_colors:
+            lines.append(self.zoom_colors)
         if self.blowfish:
             lines.append(self.blowfish)
         if self.boot:
@@ -986,6 +995,8 @@ def run_slice(
         seesaws=seesaw_report(state),
         kippfelsen=kippfelsen_report(state),
         tower=tower_report(state),
+        clock=clock_report(state),
+        zoom_colors=zoom_colors_report(state.level),
         blowfish=blowfish_report(state),
         boot=boot_report(state),
         tonnetje=tonnetje_report(state),

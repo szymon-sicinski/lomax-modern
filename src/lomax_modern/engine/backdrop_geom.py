@@ -37,35 +37,39 @@ def variant_key(section: int, sublevel: int) -> int:
 
 
 def select_scroll_variants(entries, key: int | None) -> tuple:
-    """One backdrop plane's scroll placements after the keyed-variant rule (§2.11.b, §2.59.f).
+    """One backdrop plane's scroll placements after the keyed-variant rule (§2.58.b, K1-K3).
 
-    When ``key`` is given and at least one ``ScrollMap`` placement has flags bit 0 *and*
-    p6 == ``key``, every ``ScrollMap`` placement without bit 0 (the default) and every bit-0
-    one whose p6 differs is dropped.  Otherwise the placements are returned unchanged, so a
-    level whose key matches nothing (0.x, 2.x) keeps the default.  Other names (``Parallax``)
-    are never touched.
+    The original's ``0x42B670`` decides *whether a ``ScrollMap`` is built at all*: a placement
+    with flags bit 0 is built only when its p6 equals the key, whether or not another
+    ``ScrollMap`` exists to take its place; a default (bit 0 clear) is built unless some
+    bit-0 placement of the same plane carries p6 == key.  So, with a ``key``: every bit-0
+    placement with p6 != key is dropped, and the defaults are dropped too when one bit-0
+    placement matches.  A plane left with none has no ``ScrollMap`` at all (a fixed plane,
+    :func:`scroll_map_params` returns ``None``).  Other names (``Parallax``) are never touched;
+    the scan is over the placement list, so the order of the nodes does not matter (K3).
+    Without a ``key`` the placements are returned unchanged.
     """
     entries = tuple(entries)
     if key is None:
         return entries
-    matched = [
+    keyed = [e for e in entries if e.name == "ScrollMap" and e.flags & 1]
+    matched = [e for e in keyed if _params(e)[6] == key]
+    return tuple(
         e
         for e in entries
-        if e.name == "ScrollMap" and e.flags & 1 and _params(e)[6] == key
-    ]
-    if not matched:
-        return entries
-    return tuple(e for e in entries if e.name != "ScrollMap" or e in matched)
+        if e.name != "ScrollMap"
+        or (e in matched if e.flags & 1 else not matched)
+    )
 
 
 def scroll_map_params(plane) -> tuple[int, ...] | None:
     """The ``ScrollMap`` placement's params, or ``None`` (fixed plane).
 
-    The key rule (§2.11.b) is applied at load by :func:`select_scroll_variants` when a
+    The key rule (§2.58.b) is applied at load by :func:`select_scroll_variants` when a
     key is given (``load_level(variant_key=...)``); this function then sees only the
-    selected placement.  [H] The record's ``W_A & 0xF >= 1`` condition is NOT checked.
-    Without a key (or when none matches) the first placement *without* bit 0 is used
-    (the default, which L1 uses); a plane whose placements all carry bit 0 falls back to
+    survivor.  The record's ``W_A & 0xF >= 1`` condition always holds for ``ScrollMap``
+    (§2.58.b).  Without a key the first placement *without* bit 0 is used (the default);
+    a plane whose placements all carry bit 0 (only possible without a key) falls back to
     the first one.
     """
     found = [e for e in plane.scroll if e.name == "ScrollMap"]

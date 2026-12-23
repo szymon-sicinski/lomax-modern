@@ -74,7 +74,7 @@ CASES = [
 
 
 def test_the_census_no_longer_lists_boulders(level) -> None:
-    assert {e.name for e in level.placement_report.missing} == {"Clock", "ScrollMap", "Zoom Colors"}
+    assert {e.name for e in level.placement_report.missing} == set()
 
 
 def test_the_real_placements_are_read_as_documented(level) -> None:
