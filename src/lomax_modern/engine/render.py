@@ -77,6 +77,7 @@ from .finish import (
     hero_clip_top,
 )
 from .jumppad import pad_draw_sprites
+from .magicbox import magic_box_clip_line, magicbox_draw_sprites
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import (
     CELL_PX,
@@ -1143,7 +1144,12 @@ def render_tiles(
                                                 boot_draw_sprites(
                                                     level,
                                                     state,
-                                                    pad_draw_sprites(level, state),
+                                                    magicbox_draw_sprites(  # LV-23
+                                                        level,
+                                                        state,
+                                                        pad_draw_sprites(level, state),
+                                                        cam_y,
+                                                    ),
                                                     cam_y,
                                                 ),
                                                 cam_y,
@@ -1212,6 +1218,8 @@ def render_tiles(
     clip_top = state.entry.hero_clip_top if state.entry is not None else None
     clip_top = hero_clip_top(state, clip_top)  # S0-10: swallowed by the Finish lift
     clip_line = None if clip_top is None else clip_top - cam_y
+    box_line = magic_box_clip_line(state)  # LV-23: the sprite is cut below the box's mouth
+    box_line = None if box_line is None else box_line - cam_y
 
     def blit_hero(
         indices, width: int, height: int, x: int, y: int, palette=sprite_palette
@@ -1223,6 +1231,13 @@ def render_tiles(
             source, start = indices, cut * width
             indices = derived(source, ("from", start), lambda: source[start:])
             height, y = height - cut, y + cut
+        if box_line is not None and y + height > box_line:  # rows at or below the line
+            keep = max(box_line - y, 0)
+            if keep == 0:
+                return
+            source = indices
+            indices = derived(source, ("to", keep * width), lambda: source[: keep * width])
+            height = keep
         fb.blit_sprite(indices, width, height, palette, x, y)
 
     if state.player.hidden:

@@ -571,6 +571,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Blow": "the hazard is drawn by engine.blowfish (LV-06, §2.55.e) [V]",
     "Boot": "the sinking platform is drawn by engine.boot (LV-06, §2.55.c) [V]",
     "Tonn": "the rolling barrel is drawn by engine.tonnetje (LV-06, §2.55.d) [V]",
+    "Magi": "the cannon is drawn by engine.magicbox (LV-23, §2.61.b) [V]",
     "Swin": "the swinging log and its vines are drawn by engine.swing (LV-08, §2.56.d) [V]",
     "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
@@ -1068,6 +1069,31 @@ def resolve_tonn_art(
             continue
         anim = next(
             (a for a in record.anims if anim_tag_name(a.tag).strip() == "TON"), None
+        )
+        layers = _mega_layers(anim, sprites)
+        if anim is None or not layers:
+            continue
+        out[index] = TonnArt(anim.box, layers)
+    return out
+
+
+def resolve_magic_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, TonnArt]:
+    """Per ``Magic box`` placement index: the ``BOX `` clip's box and layers (LV-23, §2.61.b); the
+    :class:`TonnArt` shape (one clip, each layer through its own slot).  A placement whose
+    record, clip or layers do not resolve is left out (the box still works, nothing is drawn)."""
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, TonnArt] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "magicbox":
+            continue
+        record = _record_of(records, entry)
+        if record is None:
+            continue
+        anim = next(
+            (a for a in record.anims if anim_tag_name(a.tag).strip() == "BOX"), None
         )
         layers = _mega_layers(anim, sprites)
         if anim is None or not layers:
@@ -2147,6 +2173,8 @@ class Level:
     fish_art: dict[int, FishArt] = field(default_factory=dict)
     #: LV-06: ``Tonnetje`` placement index -> :class:`TonnArt`.
     tonn_art: dict[int, TonnArt] = field(default_factory=dict)
+    #: LV-23: ``Magic box`` placement index -> its ``BOX `` layers (:class:`TonnArt` shape).
+    magic_art: dict[int, TonnArt] = field(default_factory=dict)
     #: LV-08: ``Swing`` placement index -> :class:`SwingArt`; ``Spikes`` placement index -> the
     #: ``OUCH`` clip box (the hurt box, read from the world's record, §2.56.b).
     swing_art: dict[int, SwingArt] = field(default_factory=dict)
@@ -2624,6 +2652,7 @@ def load_level(
     boot_art = resolve_boot_art(world, gnmy)
     fish_art = resolve_fish_art(world, gnmy)
     tonn_art = resolve_tonn_art(world, gnmy)
+    magic_art = resolve_magic_art(world, gnmy)
     swing_art = resolve_swing_art(world, gnmy)
     flower_art = resolve_flower_art(world, gnmy)
     spikes_box = resolve_spikes_boxes(world, gnmy)
@@ -2675,6 +2704,7 @@ def load_level(
         boot_art=boot_art,
         fish_art=fish_art,
         tonn_art=tonn_art,
+        magic_art=magic_art,
         swing_art=swing_art,
         flower_art=flower_art,
         spikes_box=spikes_box,
