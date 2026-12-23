@@ -5,36 +5,42 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**Current version: 0.6.0, a demo.** Only the first three levels are finished
-and playable: levels **0.0**, **0.1** and **0.2**, the first section of the
-first world, MEDIEVAL. The game ends there, with an "End of demo" screen after
-the lift at the end of 0.2. The other levels of the original are not part of
-this version.
+**A demo.** Levels **0.0** to **1.2** play: the first section of the first world,
+MEDIEVAL (0.0, 0.1, 0.2), and the second section (1.0, 1.1, 1.2). The game ends
+there, with an "End of demo" screen after the lift at the end of 1.2. The other
+levels of the original are not part of the game yet. The released 0.6.0 archive
+still ends after 0.2; running from this source goes on to 1.2.
 
 ## What you can do in the demo
 
-- Play levels 0.0, 0.1 and 0.2 with the keyboard, one after the other: the
-  `Exit` at the end of 0.0 and of 0.1 leads to the next level, and your lives,
-  coins, helmets and weapon charges carry over.
+- Play levels 0.0 to 1.2 with the keyboard, one after the other: the `Exit` at
+  the end of 0.0, 0.1, 1.0 and 1.1 and the lift at the end of 0.2 lead to the
+  next level, and your lives, coins, helmets and weapon charges carry over.
 - Hear the original's sound effects and the CD music, both taken from your own
   copy of the game.
 - Start everything from a small launcher window, or from the command line.
 
-## What plays in 0.6.0
+## What plays
 
-- **Levels 0.0, 0.1 and 0.2, end to end.** The hero walks into each level, and
-  the lift at the end of 0.2 ends the demo.
+- **Levels 0.0 to 1.2, end to end.** The hero walks into each level, and the
+  lift at the end of 1.2 ends the demo.
 - **What is in the levels:** the moving, sinking and column platforms, the
   loose, falling and seesaw trees, the water (you can drown), the fish you can
   stand on, the bomber balloon with its bomb, the signs and the foreground
-  strips, besides everything from the first level.
+  strips, besides everything from the first level; and in section 1 the tilting
+  rocks, the boot, the barrel and the blowfish, the swinging log, the spike
+  strips and the bending flowers. The falling-rock helpers `Tumble` and `Turm`
+  of 1.0 and 1.1 draw nothing yet.
 - **Weapons:** `Tab` opens the weapon wheel, and the pot in 0.2 gives the
   bubble weapon, used with `Q`.
-- **Left out:** the map screen, saving and every level after 0.2.
+- **Left out:** the map screen, saving and every level after 1.2.
 
 Many behaviours are read from the original's executable and have not been
-compared with a recording of the original, so differences may remain. If you
-see one, please report it (see "Reporting bugs" below).
+compared with a recording of the original, so differences may remain. Levels
+1.0 to 1.2 have been run by scripts but not played through by the maintainer
+yet; levels 1.0 and 1.1 ran slower than 60 frames a second on the one
+test machine measured (not your machine). If you see a difference, please
+report it (see "Reporting bugs" below).
 
 ## What you need
 

@@ -34,6 +34,7 @@
 12. [Not in the milestone](#12-not-in-the-milestone)
 13. [Maintainer decisions and their defaults](#13-maintainer-decisions-and-their-defaults)
 14. [Reproduce every number](#14-reproduce-every-number)
+15. [Verification (section 1)](#15-verification-section-1)
 
 ---
 
@@ -423,3 +424,62 @@ Environment: `LOMAX_GAME_DIR` = the maintainer's install, read-only; names and i
 5. Next free numbers: `grep -n '^### 2\.' docs/file-formats.md | tail -3` (2.52) and the last `| Q`
    row of `docs/research/05-open-questions.md` (Q105) on `origin/main`; open PRs listed with the GitHub
    API (only #261).
+
+## 15. Verification (section 1)
+
+Run 2026-12-23 by LV-10 on `main` after PR #284 (LV-09), in the 1-CPU sandbox, against the
+maintainer's install, read-only. Nothing was observed in a running `LOMAX.EXE`; the maintainer's
+hand-play ([`../levels-playtest.md`](../levels-playtest.md)) is the real proof. No release, tag or
+version bump. `MODELLED_THROUGH` is now `(1, 2)`: plain `play` flows 0.0 → … → 1.2 and the End-of-demo
+dialog appears after the lift of 1.2. The only edits to existing code are that constant, the help
+text of `--modelled-through`, and the tests that pinned the old default (`test_sections_chain.py`,
+`test_lv09_chain.py`, `test_sections_chain_real.py`, `test_section0_verify_real.py`: now pinned to
+0.2 with an explicit limit). No engine behaviour was added; no check forced a fix. A consequence:
+`--modelled-through` now accepts only values from `1.2` up (its lower bound is the default).
+
+**What was run.** `compileall` ok; `pytest -m "not realgame"`: see the PR for the final count;
+`pytest -m realgame` (Xvfb `:98`, dummy audio) on the full suite: 264 passed, 1 failed (the section 0
+chain test, which pinned the old default; fixed, re-run green). The new opt-in tests are in
+`tests/integration/test_levels_section1_verify_real.py` (8 tests). `slice --section 1 --sublevel
+{0,1,2} --ticks 900 --skip-entry` ran 900 frames, exit 0, "run exit: clean" on all three.
+
+**Scripted witness.** `solve` (enemies on, 60 s limit) found **no route** on 1.0 (furthest grounded
+x 1680 of 6400 px) nor on 1.1 (furthest x 926 of 4768 px); 1.2 ends with the `Finish` lift, which the
+solver does not know, so it was not run. So **no input script walks any sub-level from `Start` to its
+end**; the chain test teleports the hero.
+
+**Frame time** (`scripts/bench_play.py`, 900 ticks, no pacing or audio, dummy SDL video, 1 CPU, ms per
+frame of the whole frame; the engine tick alone is 0.28 mean). Section 0 re-measured in the same
+session for reference (0.0: frame 5.93 mean, draw 4.26):
+
+| Level | mean | p50 | p99 | max | fps equivalent |
+|---|---:|---:|---:|---:|---:|
+| 1.0 | 15.60 | 20.82 | 25.72 | 47.20 | 64.1 |
+| 1.1 | 17.55 | 17.05 | 25.54 | 48.71 | 57.0 |
+| 1.2 | 6.69 | 6.83 | 9.21 | 10.15 | 149.4 |
+| 1.2 at 16:9 (426) | 8.61 | — | 12.18 | — | 116.1 |
+
+**1.0 and 1.1 are not inside the 16.7 ms budget on this machine** (the draw phase is 13.9–15.9 ms
+mean, against 4.3 for 0.0; p99 about 25 ms, so frames are dropped on a 60 Hz display). A profile of
+400 frames of 1.0 puts the time in `blit_sprite_alpha` / `mix565` (per-pixel alpha blending), with
+`_content_bbox` (once, at load, 3.2 s of the 5 s load) as the other hot spot. The cause is not
+established beyond that profile (which object blends so much is not named); it is not fixed here
+(no new behaviour). Recommend a performance card (debug-first) before the maintainer's hand-play of 1.0
+and 1.1. The maintainer's machine is not measured here. Smoke detail: the default script (walk right,
+jump every 45 ticks) is not a player; in 900 ticks `slice` lost two lives on each of 1.0, 1.1 and 1.2
+and ran on to 900; the test run of 1.0 reached game over at tick 896. Both are clean exits.
+
+| # | Item | Status | Evidence / what is left |
+|---|---|---|---|
+| B1\* | `play` flows 0.0 → … → 1.2 → End of demo; with `--modelled-through 5.1` on to 5.1 | **proven by test for the glue only** (0.2 lift → 1.0 → Exit → 1.1 → Exit → 1.2 → lift → end, hero teleported, default cursor); not proven for playing through; the sections beyond 1.2 are not built | `test_the_chain_0_2_to_1_2_by_teleport_ends_in_the_section_end`, `test_the_default_hands_over_to_1_0_since_lv10`; maintainer check |
+| B2 | Carry-over over `Exit`s and the hand-over; a lost life rebuilds one level | hand-over carry **proven by test** (existing, `test_sections_chain_real`); not proven for a played run | maintainer check |
+| B3\* | Census `missing == 0` | **proven for 1.0, 1.1, 1.2** (not yet for 2.0–5.1) | `test_census_has_no_missing_placement[1.0/1.1/1.2]` |
+| B4\* | 900 ticks per level, clean, frame time | **900 ticks and clean: proven for 1.0–1.2**; **frame time: measured, 1.0 and 1.1 over the 16.7 ms budget** (see above) | `test_smoke_900_ticks_headless_ends_clean`, the `slice` runs, the table above |
+| B5 | Section 1 families behave as §2.54–§2.56; 1.0, 1.1, 1.2 can be finished by hand | **not proven by script** (per-family tests exist, `test_kippfelsen*`, `test_boot*`, `test_swing*`, `test_flower*`); the solver found no route on 1.0 or 1.1; `Tumble`/`Turm` draw nothing | maintainer check; [H] items under Q109 |
+| B6, B7, B9, B10, B11 | sections 2–5 | out of this slice | later slices |
+| B8\* | weapon `p1` = 5 | out of this slice (no such pot in 1.0–1.2) | LV-17 and later |
+| B12 | Cue per level, no restart where it repeats, jingles | not proven in a running game; cues taken from the section table (§2) | `test_music_levels` (unit); maintainer check |
+| B13\* | Every layer through its own palette slot | existing synthetic tests re-run in the full suite, **not re-audited** here | maintainer check |
+| B14\* | Default and `--authentic` of 0.0–0.2 byte-identical | **by construction** (only a constant, a help string and tests changed; the full realgame suite with its goldens passed); not re-measured byte for byte | maintainer check |
+| B15 | Widescreen | only 1.2 benchmarked at 426 px (it runs, no seam checked); not proven | maintainer check |
+| B16 | `docs/levels-playtest.md` and a README that states exactly what plays | **written**; whether they match the game is the hand-play | maintainer check |

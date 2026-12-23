@@ -44,12 +44,12 @@ def _cursor(paths, *, start=(1, 0), limit=(1, 2)) -> LevelCursor:
     )
 
 
-def test_modelled_through_accepts_1_2_and_the_default_still_stops_at_0_2() -> None:
+def test_modelled_through_accepts_1_2_and_the_default_is_1_2() -> None:
     assert parse_modelled_through("1.2", _table()) == (1, 2)
-    assert MODELLED_THROUGH == (0, 2) and MODELLED_LIMIT == (
+    assert MODELLED_THROUGH == (1, 2) and MODELLED_LIMIT == (
         5,
         1,
-    )  # LV-10 moves the default
+    )  # LV-10 moved the default
 
 
 def test_the_cursor_walks_1_0_1_1_1_2_and_stops() -> None:

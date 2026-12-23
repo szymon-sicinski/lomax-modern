@@ -155,9 +155,10 @@ def test_cursor_section_boundary_with_a_limit() -> None:
 
 def test_cursor_default_cap_is_modelled_through(monkeypatch) -> None:
     cursor = LevelCursor(_table3(), 0, 1, lambda r: Path(r.world_file))
-    assert MODELLED_THROUGH == (0, 2) and MODELLED_LIMIT == (5, 1)
+    assert MODELLED_THROUGH == (1, 2) and MODELLED_LIMIT == (5, 1)  # LV-10: through 1.2
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (0, 2))  # the synthetic default
     assert not cursor.has_next_section() and cursor.next_label() is None
-    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))  # the synthetic default
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))
     assert cursor.has_next_section() and cursor.next_label() == "1.0"
 
 
@@ -215,14 +216,14 @@ def test_level_over_waits_for_the_handover() -> None:
 # --- 3. parse_modelled_through -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("text, value", [("0.2", (0, 2)), ("1.0", (1, 0)), ("5.1", (5, 1))])
+@pytest.mark.parametrize("text, value", [("1.2", (1, 2)), ("2.0", (2, 0)), ("5.1", (5, 1))])
 def test_parse_accepts(text, value) -> None:
     assert parse_modelled_through(text) == value
 
 
 @pytest.mark.parametrize(
     "text",
-    ["", "1", "1.", ".1", "1.2.3", "a.b", "-1.0", "1.a", " 1.0", "0.1", "5.2", "6.0"],
+    ["", "1", "1.", ".1", "1.2.3", "a.b", "-1.0", "1.a", " 1.0", "0.1", "1.1", "5.2", "6.0"],
 )
 def test_parse_rejects(text) -> None:
     with pytest.raises(ValueError):
@@ -440,14 +441,14 @@ def test_play_cursor_carries_the_limit(tmp_path: Path) -> None:
 
     root = _install(tmp_path)
     manifest = check_install(root)
-    cursor, _ = _play_cursor(manifest, _play_args(str(root), "--modelled-through", "1.0"))
-    assert cursor is not None and cursor.limit == (1, 0)
+    cursor, _ = _play_cursor(manifest, _play_args(str(root), "--modelled-through", "2.0"))
+    assert cursor is not None and cursor.limit == (2, 0)
     cursor, _ = _play_cursor(manifest, _play_args(str(root)))
     assert cursor is not None and cursor.limit is None
     cursor, _ = _play_cursor(
-        manifest, _play_args(str(root), "--section", "0", "--modelled-through", "1.0")
+        manifest, _play_args(str(root), "--section", "0", "--modelled-through", "2.0")
     )
-    assert cursor is not None and (cursor.section, cursor.limit) == (0, (1, 0))
+    assert cursor is not None and (cursor.section, cursor.limit) == (0, (2, 0))
 
 
 @pytest.mark.parametrize("value", ["bad", "0.1", "9.9", "30.0"])
@@ -497,6 +498,7 @@ def test_slice_prints_the_next_level_label(tmp_path: Path, capsys) -> None:
 
 
 def test_default_finish_ends_the_session(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (0, 1))  # the synthetic default cap
     cursor, paths = _chain(tmp_path, monkeypatch, limit=None)
     seen: list = []
     report, _ = run_slice(
