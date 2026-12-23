@@ -100,6 +100,7 @@ from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
 from .barrel import draw_barrel_blasts, draw_barrels
+from .boulders import draw_boulder_rocks, draw_boulder_signs
 from .flower import flower_draw_sprites
 from .swing import swing_draw_sprites
 from .bridge import apply_crossing_dim
@@ -1333,8 +1334,10 @@ def render_tiles(
     draw_kippfelsen_children(fb, state, palettes, cam_x, cam_y)  # LV-04: SPL3 + SPL4, 154
     draw_ballons(fb, state, palettes, cam_x, cam_y, FRONT)  # S0-13: explosion 152, big balloon 152/154
     draw_barrel_blasts(fb, state, palettes, cam_x, cam_y)  # LV-14a: EINS, debris, BOOM, 152
+    draw_boulder_rocks(fb, state, palettes, cam_x, cam_y)  # LV-14b: the three rocks, 152
     draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
+    draw_boulder_signs(fb, state, palettes)  # LV-14b: the warning sign, depth -1 (screen-fixed)
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
     draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)

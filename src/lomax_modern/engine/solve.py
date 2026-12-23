@@ -27,6 +27,7 @@ from random import Random
 
 from ..anim_nmy import placement_role
 from .barrel import barrel_to_tuple
+from .boulders import boulders_to_tuple
 from .enemies import enemy_to_tuple
 from .entities import COINS_PER_LIFE, EXIT_ZONE_PX, WALK_SPEED, Input
 from .entry import entry_key, fast_forward_entry
@@ -123,6 +124,7 @@ def fresh_state(
     if not enemies:
         state.entities.enemies = []
         state.entities.barrels = []
+        state.entities.boulders = []
     if entry and skip_entry:
         fast_forward_entry(state)
     return state
@@ -206,6 +208,7 @@ def _key(state: GameState, enemies: bool, goal: int | None, lives0: int) -> tupl
             cam.speed_fp,
             tuple(enemy_to_tuple(e) for e in state.entities.enemies),
             tuple(barrel_to_tuple(b) for b in state.entities.barrels),
+            tuple(boulders_to_tuple(b) for b in state.entities.boulders),
         )
     return key
 

@@ -101,7 +101,7 @@ def _rows(level: str) -> list[dict]:
 
 @pytest.mark.parametrize(
     ("level", "total", "drawn", "hidden", "missing"),
-    [("2.0", 32, 11, 16, 5), ("2.1", 10, 2, 6, 2), ("4.0", 74, 37, 35, 2)],
+    [("2.0", 32, 11, 18, 3), ("2.1", 10, 2, 6, 2), ("4.0", 74, 37, 35, 2)],
 )
 def test_village_census_heads_add_up(level, total, drawn, hidden, missing) -> None:
     rows = _rows(level)
@@ -134,8 +134,8 @@ def test_village_rows_that_lv11_flipped_to_tested() -> None:
         assert "engine." in by[key]["engine_ref"]
 
 
-def test_the_names_lv12_to_lv16_build_are_still_not_modelled() -> None:
-    names = {"Boulders", "Clock"}  # LV-13 built Bridge (a partly row), LV-14a Barrel
+def test_the_names_lv15_to_lv16_build_are_still_not_modelled() -> None:
+    names = {"Clock"}  # LV-13 built Bridge (a partly row), LV-14a Barrel, LV-14b Boulders
     rows = [r for lv in ("2.0", "2.1", "4.0") for r in _rows(lv) if r["name"] in names]
     assert {r["name"] for r in rows} == names
     assert {r["engine_status"] for r in rows} == {"not"}
@@ -144,3 +144,6 @@ def test_the_names_lv12_to_lv16_build_are_still_not_modelled() -> None:
     assert {r["engine_status"] for r in bridges} == {"partly"}
     (barrels,) = [r for r in _rows("2.0") if r["name"] == "Barrel"]
     assert (barrels["count"], barrels["engine_status"]) == ("6", "tested")
+    (rocks,) = [r for r in _rows("2.0") if r["name"] == "Boulders"]
+    assert (rocks["count"], rocks["engine_status"], rocks["census_role"]) == ("2", "tested", "boulders")
+    assert {(r["hidden_by_design"], r["missing"]) for r in _rows("2.0")} == {("18", "3")}

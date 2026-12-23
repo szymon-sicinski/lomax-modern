@@ -213,6 +213,7 @@ from .jumppad import (
     step_jumppads,
 )
 from .barrel import capture_barrels, new_barrels, restore_barrels, step_barrels
+from .boulders import capture_boulders, new_boulders, restore_boulders, step_boulders
 from .boot import capture_boots, new_boots, restore_boots
 from .bridge import (
     Crossing,
@@ -1844,6 +1845,7 @@ class GameState:
             step_freed(self)  # before the hits: a lemming made on tick K first updates on K + 1
             step_attack_hits(self)  # attack boxes of the previous tick's hero state
             step_barrels(self)  # LV-14a: hit test first, then the survivors move (§2.57.c)
+            step_boulders(self)  # LV-14b: the showers, then the objects (§2.57.e), before the hero
             step_moneybags(self)  # bags and coins update before the hero (FL19)
             step_thieves(self)  # FL50: after the coins; a flung coin moves next tick
             step_ballons(self)  # S0-13: spawner, balloon, bomb, explosion (§2.42), before the hero
@@ -2518,6 +2520,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "bridges": new_bridges(level),
         "flowers": new_flowers(level),
         "barrels": new_barrels(level),
+        "boulders": new_boulders(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
         "moneybags": new_moneybags(level),
@@ -2797,6 +2800,8 @@ class Snapshot:
     flowers: tuple[tuple[int, ...], ...] = ()
     #: LV-14a: per ``Barrel`` :func:`barrel.barrel_to_tuple`.  Defaults let old saves load.
     barrels: tuple[tuple, ...] = ()
+    #: LV-14b: per ``Boulders`` :func:`boulders.boulders_to_tuple`.  Defaults let old saves load.
+    boulders: tuple[tuple, ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
     #: end tick, bob, transition)`` and the section-end flag.  Defaults let old saves load.
     finishes: tuple[tuple[int, ...], ...] = ()
@@ -2992,6 +2997,7 @@ class Snapshot:
             **({"prev_down_raw": True} if self.prev_down_raw else {}),
             "flowers": [list(t) for t in self.flowers],
             **({"barrels": [list(t) for t in self.barrels]} if self.barrels else {}),
+            **({"boulders": [list(t) for t in self.boulders]} if self.boulders else {}),
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
             "wheel": list(self.wheel),
@@ -3167,6 +3173,7 @@ class Snapshot:
             prev_down_raw=data.get("prev_down_raw", False),
             flowers=tuple(tuple(t) for t in data.get("flowers", ())),
             barrels=_tupled(data.get("barrels", ())),
+            boulders=_tupled(data.get("boulders", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
             wheel=tuple(data.get("wheel", ())),
@@ -3340,6 +3347,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         prev_down_raw=state.prev_down_raw,
         **capture_flowers(state),
         **capture_barrels(state),
+        **capture_boulders(state),
         **capture_finishes(state),
         **capture_water(state),
         **capture_moneybags(state),
@@ -3506,6 +3514,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_swings(state, snapshot)
     restore_flowers(state, snapshot)
     restore_barrels(state, snapshot)
+    restore_boulders(state, snapshot)
     restore_finishes(state, snapshot)
     restore_water(state, snapshot)
     restore_support(state, snapshot.support)

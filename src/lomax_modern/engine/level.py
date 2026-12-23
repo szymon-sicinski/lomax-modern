@@ -580,6 +580,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Swin": "the swinging log and its vines are drawn by engine.swing (LV-08, §2.56.d) [V]",
     "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
     "Barr": "the walking barrel is drawn by engine.barrel (LV-14a, §2.57.c) [V]",
+    "Boul": "the warning sign and the rocks are drawn by engine.boulders (LV-14b, §2.57.e) [V]",
     "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
     "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
 }
@@ -1426,6 +1427,35 @@ def resolve_barrel_art(
     return BarrelArt(
         *clips, walk.box, wait.box, eins, eins_box or BarrelArt.eins_box, deb
     )
+
+
+@dataclass(frozen=True)
+class BouldersArt:
+    """What a ``Boulders`` object draws (§2.57.b, LV-14b): the sign and the three rocks, one layer
+    each.  A rock is a point to the game (no box is read); ``rocks`` is ``EINS``, ``ZWEI``, ``DREI``."""
+
+    warn: SpriteClip
+    rocks: tuple[SpriteClip, SpriteClip, SpriteClip]
+
+
+def resolve_boulders_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> BouldersArt | None:
+    """The :class:`BouldersArt` of the plane, or ``None`` without a ``Boulders`` placement or when
+    one of its four clips does not resolve."""
+    entry = next((e for e in entries if placement_role(e.name) == "boulders"), None)
+    record = _record_of(_records_for(world), entry) if entry is not None else None
+    if record is None:
+        return None
+    sprites = anim_clip.sprite_map(world)
+    clips = []
+    for tag in ("WARN", "EINS", "ZWEI", "DREI"):
+        anim = _clip_of(record, tag)
+        clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True, keep_order=True)
+        if clip is None or not clip.poses or not clip.poses[0]:
+            return None
+        clips.append(clip)
+    return BouldersArt(clips[0], (clips[1], clips[2], clips[3]))
 
 
 def resolve_ballon_art(
@@ -2288,6 +2318,8 @@ class Level:
     vissekop_art: VissekopArt | None = None
     #: LV-14a: the ``Barrel`` clips and boxes (§2.57.b); ``None`` = no barrel.
     barrel_art: BarrelArt | None = None
+    #: LV-14b: the ``Boulders`` sign and rocks (§2.57.b); ``None`` = no boulders.
+    boulders_art: BouldersArt | None = None
     #: S0-13: the ``Ballon`` clips, the ``Explosions`` art and box (§2.42.b); ``None`` = no balloon.
     ballon_art: BallonArt | None = None
     #: S0-13: the playfield's ``Parallax`` placements (§2.42.g), drawn in front of the hero.
@@ -2795,6 +2827,7 @@ def _plane_fields(
         water_art=water_art,
         vissekop_art=resolve_vissekop_art(world, gnmy),
         barrel_art=resolve_barrel_art(world, gnmy, main, shared),
+        boulders_art=resolve_boulders_art(world, gnmy),
         ballon_art=resolve_ballon_art(world, gnmy, main),
         parallax_layers=resolve_parallax_layers(world, gnmy),
         sine_table=shared["sine"] if mega_art else None,
