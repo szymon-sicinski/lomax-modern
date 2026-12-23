@@ -404,6 +404,10 @@ class Player:
     in_water: bool = False
     #: LV-23 (§2.61.b): state bit 0x10 held by a ``Magic box`` (the box writes the position).
     in_box: bool = False
+    #: LV-24 (§2.61.e): state bits 0x10 + 0x800000 held by a rising ``Bubble`` (the bubble writes
+    #: the position); ``bubble_age`` counts the carried ticks (the ``DROW`` pose step [H]).
+    in_bubble: bool = False
+    bubble_age: int = 0
     breath: int = BREATH_MAX
     water_lock: bool = False
     water_age: int = 0  # ticks in state 0x200: the DROW pose step [H]
@@ -661,6 +665,10 @@ class Entities:
     jumppads: list[Jumppad] = field(default_factory=list)
     #: LV-23: one per ``Magic box`` placement (:mod:`magicbox`, §2.61).
     magic_boxes: list = field(default_factory=list)
+    #: LV-24: one spawner per ``Bubble`` placement and the free / carried bubbles they made
+    #: (:mod:`risingbubble`, §2.61.e).
+    bubble_spawners: list = field(default_factory=list)
+    rising_bubbles: list = field(default_factory=list)
     #: S0-05: one per ``Mega`` placement with resolved art (:mod:`megaplatform`).
     megas: list = field(default_factory=list)
     #: S0-11: one per ``Vissekop`` placement with resolved art (:mod:`vissekop`).
@@ -838,6 +846,47 @@ class MagicBox:
     @property
     def cy(self) -> int:
         """The integer y the draw and the tests use (high word of ``y16``)."""
+        return self.y16 >> 16
+
+
+@dataclass
+class BubbleSpawner:
+    """A ``Bubble`` placement (§2.61.e): ``period`` is ``p0`` (``+0x80``), ``countdown`` is
+    ``+0x84``; ``rng_state`` is the engine's own stream for the x offset (the original's seed
+    ``0x498F24`` is shared and not reproducible)."""
+
+    index: int
+    gnmy_index: int
+    x: int
+    y: int
+    period: int
+    spawned: bool = False
+    countdown: int = 0
+    children: int = 0
+    rng_state: int = 1
+
+
+@dataclass
+class RisingBubble:
+    """One child of a :class:`BubbleSpawner` (§2.61.e): 16.16 position and speed, ``age``
+    (``+0x80``), ``carried`` (``+0x84``) and the hero's offsets ``off_x`` / ``off_y``."""
+
+    x16: int
+    y16: int
+    vx16: int = 0
+    vy16: int = -0x10000
+    age: int = 0
+    carried: bool = False
+    off_x: int = 0
+    off_y: int = 0
+    spawner: int = 0
+
+    @property
+    def x(self) -> int:
+        return self.x16 >> 16
+
+    @property
+    def y(self) -> int:
         return self.y16 >> 16
 
 
