@@ -423,10 +423,38 @@ The harness (a throw-away script, not in the repo) timed `run_slice` across an i
   is 70 ms at x4 and `draw_water_front` is about 55% of the profile: `blit_sprite_alpha` blends
   the translucent WAV3 layer pixel by pixel in Python on the k x frame, 1501 calls over 150
   frames. 0.0 has no water. A byte-identical speed-up (blend per run through a table instead of
-  per pixel) is not a one-line change, so it is proposed as its own card, not done here.
+  per pixel) is not a one-line change, so it is proposed as its own card, not done here
+  (done since: §15).
 - **Exactness.** Every frame of synthetic runs across an Exit and a Finish hashes to the same
   known answer as before the change at x2 and x4, with and without the warm-up draw
   (`tests/unit/test_level_change_prepare.py`); against the install, a real 0.0 -> 0.1 swap is
   drawn with and without the preparation at x2 and x4 and all 81 frames of each are equal
   (counts only, `tests/integration/test_level_change_prepare_real.py`). `--sprite-scale none`
   prints nothing and draws nothing extra.
+
+## 15. UPS-9: level 1.0, the water and the blowfish
+
+The maintainer reported 9 to 12 fps standing still in 1.0 at camera (1693, 128), x4, widescreen.
+Measured in the build sandbox (one CPU, `render_tiles` plus `to_bytes`, no SDL present, 90
+ticks per run, camera pinned; "moving" is x 100 to 1700, y 70 to 128). Mean ms per frame,
+before -> after:
+
+| level | camera | none | x2 | x4 |
+|---|---|---|---|---|
+| 1.0 | still | 26 -> 8 | 26 -> 9 | 81 -> 23 |
+| 1.0 | moving | 14 -> 7 | 16 -> 8 | 46 -> 19 |
+| 1.1 | still | 8 -> 7 | 13 -> 12 | 24 -> 20 |
+| 1.1 | moving | 7 -> 6 | 11 -> 9 | 23 -> 18 |
+
+- **The cost was `draw_water_front`**: 64 of the 81 ms at x4 (19 of 26 without upscaling).
+  `blit_sprite_alpha` mixed the translucent WAV3 layer in a Python loop over every pixel of
+  every frame. It now blends all visible pixels of a sprite as one integer with a 16-bit lane
+  per pixel (exactly `mix565`), from channel terms built once per sprite. 10 ms remain at x4.
+- **Second: the blowfish** (about 5 ms at x4 in 1.0 and 1.1). `scaled_layer` returned a new
+  tuple every frame, so its stamp, and at x2/x4 its EPX, was rebuilt every frame. It is now
+  built once per (art, size). About 1 ms remains.
+- **Not changed.** In 1.1 the swaying trees' rotated layers are still turned and written pixel
+  by pixel (several ms at x4).
+- **Exactness.** Frames along both paths in 1.0 and 1.1 at none/x2/x4 are equal before and
+  after (compared in memory; nothing from the game is committed).
+- **Not verified.** The maintainer's PC, the SDL present and the audio load.

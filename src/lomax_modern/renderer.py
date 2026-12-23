@@ -459,6 +459,102 @@ def _sprite_stamp(
     return _make_stamp(width, height, rows)
 
 
+# --- alpha blits ------------------------------------------------------------------------------
+#
+# :func:`mix565` is per channel, so a whole sprite is blended with a few big-integer operations
+# instead of a Python loop over its pixels: each pixel is a 16-bit lane, and no intermediate
+# value leaves its lane (at most 255 * 255 + 1 + 254).  ``v // 255`` is
+# ``(v + 1 + (v >> 8)) >> 8`` for every such ``v``.
+
+
+def _alpha_stamp(
+    k: int,
+    indices: Sequence[int],
+    width: int,
+    height: int,
+    palette: Palette565,
+    alpha: int,
+    transparent_index: int,
+    art: Callable[[], tuple],
+) -> tuple:
+    """``(dy, dx, end, red, green, blue)`` runs of the sprite ``art()`` returns at scale ``k``.
+
+    The channel fields are the run's 8-bit source channels already multiplied by ``alpha``, one
+    16-bit lane per pixel.  Built once for immutable art, like :meth:`Framebuffer.blit_sprite`.
+    """
+
+    def build() -> tuple:
+        big, w, h = art()
+        stamp = _sprite_stamp(big, w, h, palette, transparent_index)
+        runs = []
+        for dy, dx, end, words in stamp.runs:
+            rgb = [rgb565_to_rgb8(word) for word in words]
+            lanes = (array("H", [c[i] * alpha for c in rgb]).tobytes() for i in range(3))
+            runs.append((dy, dx, end, *lanes))
+        return tuple(runs)
+
+    if type(indices) in _IMMUTABLE and isinstance(palette, Palette565):
+        ident = (id(indices), width, height, id(palette), transparent_index, alpha)
+        return STAMPS.get(("alpha", k, *ident), (indices, palette), build)
+    return build()
+
+
+def _blend_runs(pixels, fw: int, fh: int, stamp: tuple, x0: int, y0: int, alpha: int) -> None:
+    """:func:`mix565` the ``stamp`` at ``(x0, y0)`` over the ``fw`` x ``fh`` buffer ``pixels``.
+
+    All visible pixels are gathered into one integer, blended, and written back.
+    """
+    # runs are in row order, so a sprite wholly above or below the buffer is rejected at once
+    if not stamp or y0 + stamp[0][0] >= fh or y0 + stamp[-1][0] < 0:
+        return
+    spans, under, red, green, blue = [], [], [], [], []
+    words = isinstance(pixels, array)  # the k x buffer; the 1x buffer is a list
+    view = memoryview(pixels) if words else None
+    for dy, dx, end, sr, sg, sb in stamp:
+        y = y0 + dy
+        if not 0 <= y < fh:
+            continue
+        a, b = x0 + dx, x0 + end
+        lo, hi = max(a, 0), min(b, fw)
+        if lo >= hi:
+            continue
+        row = y * fw
+        spans.append((row + lo, row + hi))
+        under.append(view[row + lo : row + hi] if words else array("H", pixels[row + lo : row + hi]))
+        if lo != a or hi != b:
+            cut = slice(2 * (lo - a), 2 * (hi - a))
+            sr, sg, sb = sr[cut], sg[cut], sb[cut]
+        red.append(sr)
+        green.append(sg)
+        blue.append(sb)
+    if not spans:
+        return
+    order = sys.byteorder
+    dst = b"".join(under)
+    size = len(dst)
+    ones = int.from_bytes(array("H", [1]).tobytes() * (size // 2), order)
+    m3, m7, m31, m63, m255 = ones * 3, ones * 7, ones * 31, ones * 63, ones * 255
+    d = int.from_bytes(dst, order)
+    inv = 255 - alpha
+
+    def mix(under8: int, src: list) -> int:
+        v = under8 * inv + int.from_bytes(b"".join(src), order)
+        return ((v + ones + ((v >> 8) & m255)) >> 8) & m255
+
+    r, g, b = (d >> 11) & m31, (d >> 5) & m63, d & m31
+    r = mix((r << 3) | ((r >> 2) & m7), red)
+    g = mix((g << 2) | ((g >> 4) & m3), green)
+    b = mix((b << 3) | ((b >> 2) & m7), blue)
+    out = (((r >> 3) & m31) << 11) | (((g >> 2) & m63) << 5) | ((b >> 3) & m31)
+    result = array("H", out.to_bytes(size, order))
+    source = memoryview(result) if words else result
+    target = view if words else pixels
+    at = 0
+    for start, stop in spans:
+        target[start:stop] = source[at : at + stop - start]
+        at += stop - start
+
+
 class Framebuffer:
     """A mutable 16-bit ``B5G6R5`` framebuffer with the blit primitives.
 
@@ -633,15 +729,11 @@ class Framebuffer:
         Every opaque pixel becomes :func:`mix565` ``(sprite, backdrop, alpha)``;
         ``transparent_index`` pixels and everything off-buffer are left alone.
         """
-        pixels, fw, fh = self.pixels, self.width, self.height
-        for y in range(max(0, -y0), min(height, fh - y0)):
-            row = (y0 + y) * fw
-            for x in range(max(0, -x0), min(width, fw - x0)):
-                index = indices[y * width + x]
-                if index == transparent_index:
-                    continue
-                at = row + x0 + x
-                pixels[at] = mix565(_resolve(palette, index), pixels[at], alpha)
+        stamp = _alpha_stamp(
+            1, indices, width, height, palette, alpha, transparent_index,
+            lambda: (indices, width, height),
+        )  # fmt: skip
+        _blend_runs(self.pixels, self.width, self.height, stamp, x0, y0, alpha)
 
     def blit_map_field(
         self,
@@ -912,36 +1004,15 @@ class ScaledFramebuffer(Framebuffer):
         transparent_index: int = TRANSPARENT_INDEX,
     ) -> None:
         """As the base method: the opaque sprite is scaled first, then blended per PHYSICAL pixel."""
-        k, pw, ph = self.scale, self.pw, self.ph
-        if k in (2, 4):
-            passes = 1 if k == 2 else 2
-            if type(indices) in _IMMUTABLE:
-                key = ("alpha-art", k, id(indices), width, height, transparent_index)
-                big, bw, bh = STAMPS.get(
-                    key,
-                    (indices,),
-                    lambda: epx_flat(indices, width, height, transparent_index, passes),
-                )
-            else:
-                big, bw, bh = epx_flat(indices, width, height, transparent_index, passes)
-        else:
-            big, bw, bh = _scale_indices(indices, width, height, k)
-        px0, py0 = x0 * k, y0 * k
-        pixels = self.pixels
-        memo: dict[tuple[int, int], int] = {}
-        for y in range(max(0, -py0), min(bh, ph - py0)):
-            row = (py0 + y) * pw
-            for x in range(max(0, -px0), min(bw, pw - px0)):
-                index = big[y * bw + x]
-                if index == transparent_index:
-                    continue
-                at = row + px0 + x
-                under = pixels[at]
-                key = (index, under)
-                word = memo.get(key)
-                if word is None:
-                    word = memo[key] = mix565(_resolve(palette, index), under, alpha)
-                pixels[at] = word
+        k = self.scale
+
+        def art() -> tuple:
+            if k in (2, 4):
+                return epx_flat(indices, width, height, transparent_index, 1 if k == 2 else 2)
+            return _scale_indices(indices, width, height, k)
+
+        stamp = _alpha_stamp(k, indices, width, height, palette, alpha, transparent_index, art)
+        _blend_runs(self.pixels, self.pw, self.ph, stamp, x0 * k, y0 * k, alpha)
 
     def to_bytes(self) -> bytes:
         """The buffer as little-endian ``u16`` words (physical size)."""
