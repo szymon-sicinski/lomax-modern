@@ -144,6 +144,18 @@ look right with the VILLAGE art bank is unmeasured (roadmap 50 U5) → LV-11; (b
 `backdrop: several ScrollMap placements -> default (flags bit 0 clear) used; variant-key rule not
 implemented [H]` → LV-15/LV-16.
 
+**LV-11 result (measured on the build after LV-10, [M]).** The existing roles *do* look right in the
+VILLAGE bank; the engine needed no change, only the census file was stale. Per level, drawn / hidden by
+design / missing: **2.0** 1 / 10 / 21 (drawn: `Exit`; missing: `Barrel` 6, `Boulders` 2, `Bridge` 10,
+`Clock` 1, `ScrollMap` 1, `Zoom Colors` 1), **2.1** 1 / 6 / 3 (drawn: `Foreground`; missing: `Bridge`,
+`ScrollMap`, `Zoom Colors`), **4.0** 25 / 35 / 14 (drawn: `Beestjes` 10, `Henchlemming` 9, `Mega platform`
+5, `Revive` 1; missing: `Bridge` 12, `ScrollMap`, `Zoom Colors`). The census CSV said 0/6/4 for 2.1 and
+20/34/20 for 4.0 (it predates `Foreground`, `Ballon` and `Mega platform`); it is corrected and pinned by
+`tests/integration/test_village_census_real.py` (opt-in), which also re-derives each drawn layer's slot
+from the world's clip table. The missing names are the work of LV-12..LV-16, and the test's
+`EXPECTED_MISSING` table must change with each of them. Other levels' stale rows (for example
+`Foreground` in 1.1) are not touched here.
+
 ### 3.2 Per name: what each new object needs
 
 24 names, none with a section of its own in `file-formats.md` yet (roadmap 50 §4.2 span column; spans are
