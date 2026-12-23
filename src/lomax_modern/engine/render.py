@@ -78,6 +78,7 @@ from .finish import (
 )
 from .jumppad import pad_draw_sprites
 from .magicbox import magic_box_clip_line, magicbox_draw_sprites
+from .risingbubble import draw_rising_bubbles
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import (
     CELL_PX,
@@ -1212,10 +1213,12 @@ def render_tiles(
     # lives here, so AN4's air states / AN5's duck / AN6's idle change the
     # selector, not this function.
     tag, pose_index = select_clip(state.player)
-    if state.player.in_water:  # S0-10b: selector row 6, ``DROW``; absent clip = current pose [H]
-        drown = level.clip_pose(PLAYER_WATER_ANIM, state.player.water_age // DROW_POSE_TICKS)
+    if state.player.in_water or state.player.in_bubble:  # S0-10b: row 6, ``DROW`` (LV-24: 0x800000)
+        # absent clip = current pose [H]; a carried hero counts his own ticks (§2.61.e, [H])
+        age = state.player.bubble_age if state.player.in_bubble else state.player.water_age
+        drown = level.clip_pose(PLAYER_WATER_ANIM, age // DROW_POSE_TICKS)
         if drown is not None:
-            tag, pose_index = PLAYER_WATER_ANIM, state.player.water_age // DROW_POSE_TICKS
+            tag, pose_index = PLAYER_WATER_ANIM, age // DROW_POSE_TICKS
     pose = level.clip_pose(tag, pose_index)
     # FL30 (§2.20.b): the hero's top clip, a world y line; rows above it are not drawn.
     clip_top = state.entry.hero_clip_top if state.entry is not None else None
@@ -1324,6 +1327,7 @@ def render_tiles(
     draw_clinging_thieves(fb, level, state, palettes, origin, cam_x, cam_y)
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
+    draw_rising_bubbles(fb, state, palettes, cam_x, cam_y)  # LV-24: the Bubble's EINS [H depth]
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=True)  # BUBL 152, SPL2 154
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
     draw_kippfelsen_children(fb, state, palettes, cam_x, cam_y)  # LV-04: SPL3 + SPL4, 154

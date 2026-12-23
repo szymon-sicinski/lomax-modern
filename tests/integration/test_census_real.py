@@ -49,6 +49,9 @@ S0_MISSING = {
     "0.1": set(),  # S0-13 built Foreground, the playfield Parallax and the Ballon
     "0.2": set(),
     "1.0": set(),  # LV-06: Boot, Tonnetje and Blowfish built; nothing of 1.0 is missing
+    "3.0": set(),  # LV-14a built the Barrel
+    "3.1": set(),
+    "3.2": set(),  # LV-24 built the Bubble: 3.2 is fully modelled
 }
 
 
@@ -76,7 +79,7 @@ def _is_hidden(entry) -> bool:
     return spawned or prefix in PLACEMENT_HIDDEN
 
 
-@pytest.mark.parametrize("level_id", ["0.0", "0.1", "0.2", "1.0"])
+@pytest.mark.parametrize("level_id", ["0.0", "0.1", "0.2", "1.0", "3.0", "3.1", "3.2"])
 def test_census_counts_and_classes(level_id: str) -> None:
     rows, level = _load(level_id)
     report = level.placement_report
