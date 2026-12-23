@@ -8,11 +8,13 @@ card, which owns the save/load UX.
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, fields, replace
 from random import Random
 
 from .attack import track_spin_chain
+from .backdrop_geom import backdrop_plane_origin
 from .ballon import (
     BALLON_SEED,
     DEBRIS_SEED,
@@ -1500,6 +1502,24 @@ def _clamp_cam_x(level: Level, feet_x: int, vw: int) -> int:
     return max(0, min(feet_x - vw // 2, max(0, level.width_px - vw)))
 
 
+@dataclass
+class PlaneState:
+    """What one plane holds while the hero is in another; it never references a ``Level``."""
+
+    entities: Entities = field(default_factory=Entities)
+    critters: Critters | None = None
+    freed: list[FreedLemming] = field(default_factory=list)
+    lemming_fx: LemmingFx = field(default_factory=LemmingFx)
+    rock_bursts: list[RockBurst] = field(default_factory=list)
+    boom_bursts: list[BoomBurst] = field(default_factory=list)
+    bubbles: list[Bubble] = field(default_factory=list)
+    bubble_bursts: list[list[list[int]]] = field(default_factory=list)
+
+
+#: The :class:`GameState` attributes a plane owns: swapped as one set when the hero changes plane.
+PLANE_FIELDS = tuple(f.name for f in fields(PlaneState))
+
+
 #: [H] FL102: the sticky push pointer also ends when the hero's vx points away from the tree
 #: (a hero turning back); the original's clearing rule alone (§2.47.d) does not say.
 PUSH_TURN_AWAY = True
@@ -1683,6 +1703,10 @@ class GameState:
     #: wheel's radius, angle and animation and refuse an opening.  Session setting, not in
     #: :class:`Snapshot`.
     paused: bool = False
+    #: Every hero plane but the hero's current one (frozen: only the hero's plane ticks).
+    dormant: dict[int, PlaneState] = field(default_factory=dict)
+    #: The plane a respawn puts the hero in: where a ``Revive`` was last touched, else the home plane.
+    respawn_plane: int | None = None
 
     def __post_init__(self) -> None:
         if self.requested_view_w == 0:
@@ -1691,6 +1715,81 @@ class GameState:
             self.camera = CameraRig.snap(self.level, self.player, self.view_w)
         if self.critters is None:
             self.critters = new_critters(self.level)
+        if self.player.plane is None:
+            self.player.plane = getattr(self.level, "playfield", None)
+        if self.respawn_plane is None:
+            self.respawn_plane = self.player.plane
+        for n in getattr(self.level, "hero_planes", ()):
+            if n != self.player.plane and n not in self.dormant:
+                view = self.level.on_plane(n)
+                self.dormant[n] = PlaneState(
+                    entities=_plane_entities(view), critters=new_critters(view)
+                )
+
+    def plane_state(self, plane: int) -> PlaneState:
+        """The live objects of the hero's plane (same references), or that plane's dormant set."""
+        if plane is None or plane == self.player.plane:
+            return PlaneState(**{name: getattr(self, name) for name in PLANE_FIELDS})
+        if plane not in self.dormant:
+            raise ValueError(f"plane {plane} is not a hero plane")
+        return self.dormant[plane]
+
+    def plane_camera(self, plane: int) -> tuple[int, int]:
+        """The camera origin of ``plane``: the rig for the hero's plane, else its ``ScrollMap``'s."""
+        if plane == self.player.plane:
+            return self.camera.cam_x, self.camera.cam_y
+        return backdrop_plane_origin(
+            self.level.on_plane(plane), self.camera.cam_x, self.camera.cam_y, self.tick_count
+        )
+
+    def _exchange(self, plane: int) -> None:
+        """Swap the hero's plane's objects and level view with ``plane``'s; nothing else changes."""
+        here = self.player.plane
+        incoming = self.dormant.pop(plane)
+        self.dormant[here] = self.plane_state(here)
+        for name in PLANE_FIELDS:
+            setattr(self, name, getattr(incoming, name))
+        self.level = self.level.on_plane(plane)
+        self.player.plane = plane
+
+    @contextmanager
+    def _in_plane(self, plane: int) -> Iterator[None]:
+        """Run with ``plane``'s objects live (capture, restore, rebuild); the hero's plane after."""
+        here = self.player.plane
+        if plane == here:
+            yield
+            return
+        self._exchange(plane)
+        try:
+            yield
+        finally:
+            self._exchange(here)
+
+    def enter_plane(self, plane: int) -> None:
+        """Put the hero in ``plane``: the only way he changes plane.
+
+        Position, velocity, timers, helmet and projectile stay; whatever indexed into the old
+        plane's entities is cleared.  The camera's integer y is the arrival plane's own scroll (its
+        ``ScrollMap`` of the camera now; the pass reloads it from the hero's current plane record,
+        0x4121CF-0x4121EA); only the 16-bit fraction and the speed are globals and stay.  x follows
+        the hero; the result is re-clamped to the new plane.
+        """
+        if plane == self.player.plane:
+            return
+        if plane not in self.dormant:
+            raise ValueError(f"plane {plane} is not a hero plane of this level")
+        y = self.plane_camera(plane)[1]  # before the exchange: the arrival plane's scroll
+        self._exchange(plane)
+        player = self.player
+        self.support = ObjectSupport()
+        player.rope = player.pad_platform = player.push_tree = -1
+        player.push_shown, player.push_phase = False, 0
+        player.in_box = False
+        player.cancel_hook()
+        self.view_w = fit_view_w(self.level, self.requested_view_w)
+        self.camera.cam_x = _clamp_cam_x(self.level, _feet(player)[0], self.view_w)
+        self.camera.cam_y_fp = (y << 16) | (self.camera.cam_y_fp & 0xFFFF)
+        self.camera._clamp_y(self.level, 240)
 
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
@@ -2113,6 +2212,7 @@ class GameState:
             ):
                 self.entities.touched_revives.add(i)
                 self.entities.touched_revive = i
+                self.respawn_plane = self.player.plane
                 self.checkpoint_log.append(
                     f"touched at tick {self.tick_count}, respawn at ({revive.x}, {revive.y})"
                 )
@@ -2120,17 +2220,18 @@ class GameState:
 
     def _respawn_player(self) -> tuple[Player, tuple[int, int]]:
         """A fresh player at the respawn point, and its integer feet origin."""
-        idx = self.entities.touched_revive
+        respawn_ents = self.plane_state(self.respawn_plane).entities
+        idx = respawn_ents.touched_revive
         if idx is None and self.entry is not None and self.entry.respawn_point is not None:
             # §2.20.e: no drop; standing on the floor under the open trapdoor.
             rx, ry = self.entry.respawn_point
             return Player(x=rx - Player.width / 2, y=float(ry - Player.height)), (rx, ry)
         if idx is not None:
-            revive = self.entities.revives[idx]
+            revive = respawn_ents.revives[idx]
             player = Player(x=revive.x - Player.width / 2, y=float(revive.y - Player.height))
             # jump_straight stays False: state 0 [V] 0x42AAB9-0x42AB51
             return player, (int(revive.x), int(revive.y))
-        spawn = self.level.spawn
+        spawn = getattr(self.level, "home", self.level).spawn
         if spawn is not None:
             sx, sy = spawn
             player = Player(
@@ -2158,7 +2259,11 @@ class GameState:
 
     def respawn(self) -> None:
         """Put a fresh hero at the respawn point, clear hurt/death state, rebuild."""
+        here = self.player.plane
         self.player, _feet_origin = self._respawn_player()
+        self.player.plane = here
+        if self.respawn_plane is not None:
+            self.enter_plane(self.respawn_plane)
         if self.entry is not None:
             respawn_standing(self, self.player)
         self.rebuild_level()
@@ -2185,7 +2290,6 @@ class GameState:
         at once), the 5-tick spawn-window exclusion, and the restart of the spawn phases.
         """
         ents = self.entities
-        water_rng = ents.water.rng.state if ents.water is not None else None
         water_children = (
             len(ents.water.splashes) + len(ents.water.bubbles) if ents.water is not None else 0
         )
@@ -2203,35 +2307,17 @@ class GameState:
         )
         self._return_helmet()  # 0x40F741: before the spawn pass, the pots read the helmet
         self.projectile = None
-        created = {p.gnmy_index for p in ents.pots if p.persist_bit or p.exists}
-        fallen = {t.gnmy_index for t in ents.falling_trees if t.fallen}  # §2.40.e: survives
-        for name, objects in _placement_entities(self.level).items():
-            setattr(ents, name, objects)
-        for tree in ents.falling_trees:
-            tree.fallen = tree.gnmy_index in fallen
-        if ents.water is not None and water_rng is not None:
-            ents.water.rng.state = water_rng  # the stream is not restarted by a rebuild [H]
+        for plane in tuple(self.dormant):
+            with self._in_plane(plane):
+                self._rebuild_plane()
+        self._rebuild_plane()
         self.player.breath, self.player.in_water = BREATH_MAX, False  # 0x40FA23, 0x40E418
         self.player.water_lock, self.player.water_age = False, 0  # 0x59F174 (§2.41.f)
         self.player.cancel_bui1()  # the state word is rebuilt as 0 (§2.45.d)
         self.player.in_box = False  # LV-23: the boxes are re-created empty
         self.player.cancel_hook()  # likewise, and the hook entity is freed (§2.60.i)
-        for pot in ents.pots:
-            pot.persist_bit = pot.gnmy_index in created
-            if pot_withheld(self, pot):
-                pot.exists = False
-        ents.generated = set()
         self.support = ObjectSupport()
-        ents.coins, ents.lids, ents.pot_items = [], [], []
-        ents.fading_trails = []  # not part of the logged "cleared" count
-        self.freed = []
-        self.lemming_fx = LemmingFx(rng=self.lemming_fx.rng)
-        self.rock_bursts, self.boom_bursts = [], []
-        self.bubbles, self.bubble_bursts = [], []  # §2.45.d: every slot is freed
         self.death_burst = None
-        critter_rng = self.critters.rng.state
-        self.critters = new_critters(self.level)
-        self.critters.rng.state = critter_rng
         recreated = sum(not e.static_fallback for e in ents.enemies)
         recreated += sum(p.exists for p in ents.pots)
         recreated += sum(
@@ -2266,6 +2352,33 @@ class GameState:
         )
         self.rebuilds.append((self.tick_count, recreated, cleared, self.coins))
         self.apply_debug_start()  # DBG-1: a rebuild is a level start
+
+    def _rebuild_plane(self) -> None:
+        """:meth:`rebuild_level` for the plane that is live now (its streams and persist bits stay)."""
+        ents = self.entities
+        water_rng = ents.water.rng.state if ents.water is not None else None
+        created = {p.gnmy_index for p in ents.pots if p.persist_bit or p.exists}
+        fallen = {t.gnmy_index for t in ents.falling_trees if t.fallen}  # §2.40.e: survives
+        for name, objects in _placement_entities(self.level).items():
+            setattr(ents, name, objects)
+        for tree in ents.falling_trees:
+            tree.fallen = tree.gnmy_index in fallen
+        if ents.water is not None and water_rng is not None:
+            ents.water.rng.state = water_rng  # the stream is not restarted by a rebuild [H]
+        for pot in ents.pots:
+            pot.persist_bit = pot.gnmy_index in created
+            if pot_withheld(self, pot):
+                pot.exists = False
+        ents.generated = set()
+        ents.coins, ents.lids, ents.pot_items = [], [], []
+        ents.fading_trails = []  # not part of the logged "cleared" count
+        self.freed = []
+        self.lemming_fx = LemmingFx(rng=self.lemming_fx.rng)
+        self.rock_bursts, self.boom_bursts = [], []
+        self.bubbles, self.bubble_bursts = [], []  # §2.45.d: every slot is freed
+        critter_rng = self.critters.rng.state
+        self.critters = new_critters(self.level)
+        self.critters.rng.state = critter_rng
 
     def apply_debug_start(self) -> None:
         """DBG-1: apply the session's QA options (a no-op when none is on)."""
@@ -2369,6 +2482,17 @@ def _placement_entities(level: Level) -> dict[str, list]:
     }
 
 
+def _plane_entities(
+    level: Level, exits: list[Exit] | None = None, revives: list[Revive] | None = None
+) -> Entities:
+    """The entities a level start creates for the plane ``level`` is the playfield of."""
+    if exits is None:
+        exits = [Exit(px_x // CELL_PX, px_y // CELL_PX, px_y=px_y) for px_x, px_y in level.exits]
+    if revives is None:
+        revives = [Revive(px_x, px_y) for px_x, px_y in level.revives]
+    return Entities(exits=list(exits), revives=list(revives), **_placement_entities(level))
+
+
 def rebuild_report(state: GameState) -> str:
     """One ``respawn: rebuild`` line per level rebuild; empty without one."""
     return "\n".join(
@@ -2437,21 +2561,10 @@ def new_game_state(
     player = Player(x=float(spawn_x), y=float(spawn_y))
     if fresh_entry:
         player.jump_straight = JUMP_STRAIGHT_AT_LEVEL_START  # 0x42AC3B, [V]
-    if exits is None:
-        exits = [
-            Exit(px_x // CELL_PX, px_y // CELL_PX, px_y=px_y)
-            for px_x, px_y in level.exits
-        ]
-    if revives is None:
-        revives = [Revive(px_x, px_y) for px_x, px_y in level.revives]
     state = GameState(
         level=level,
         player=player,
-        entities=Entities(
-            exits=list(exits),
-            revives=list(revives),
-            **_placement_entities(level),
-        ),
+        entities=_plane_entities(level, exits, revives),
         initial_spawn=(player.x, player.y),
         initial_jump_straight=player.jump_straight,
         rand=default_random_bits(seed),
@@ -2703,9 +2816,14 @@ class Snapshot:
     pot_hit_vx: tuple[int, ...] = ()
     #: FL49 (§2.31.c): ``gnmy`` indices of the pots whose persistent bit is set.
     pot_persist: tuple[int, ...] = ()
+    #: LV-13a: the hero's plane and the respawn plane (``None`` in a one-plane level), and
+    #: ``(plane, sub-snapshot dict)`` per dormant plane; ``playfield`` stays the home plane.
+    plane: int | None = None
+    respawn_plane: int | None = None
+    planes: tuple[tuple[int, dict], ...] = ()
 
     def to_dict(self) -> dict:
-        return {
+        data = {
             "world": self.world,
             "playfield": self.playfield,
             "tick": self.tick,
@@ -2857,6 +2975,11 @@ class Snapshot:
             "pot_hit_vx": list(self.pot_hit_vx),
             "pot_persist": list(self.pot_persist),
         }
+        if self.plane is not None:
+            data["plane"] = self.plane
+            data["respawn_plane"] = self.respawn_plane
+            data["planes"] = [[n, sub] for n, sub in self.planes]
+        return data
 
     @classmethod
     def from_dict(cls, data: dict) -> Snapshot:
@@ -3024,6 +3147,9 @@ class Snapshot:
             boom_coined=data.get("boom_coined", False),
             pot_hit_vx=tuple(data.get("pot_hit_vx", ())),
             pot_persist=tuple(data.get("pot_persist", ())),
+            plane=data.get("plane"),
+            respawn_plane=data.get("respawn_plane"),
+            planes=tuple((int(n), sub) for n, sub in data.get("planes", ())),
         )
 
 
@@ -3035,7 +3161,25 @@ def _freeze_tuple(value):
 
 
 def capture(state: GameState) -> Snapshot:
-    """Snapshot the mutable parts of ``state``."""
+    """Snapshot the mutable parts of ``state``; a multi-plane level adds every dormant plane."""
+    snapshot = _capture_plane(state)
+    level = state.level
+    if len(getattr(level, "hero_planes", ())) <= 1:
+        return snapshot
+    planes = []
+    for plane in sorted(state.dormant):
+        with state._in_plane(plane):
+            planes.append((plane, _capture_plane(state).to_dict()))
+    return replace(
+        snapshot,
+        playfield=level.home.playfield,
+        plane=state.player.plane,
+        respawn_plane=state.respawn_plane,
+        planes=tuple(planes),
+    )
+
+
+def _capture_plane(state: GameState) -> Snapshot:
     return Snapshot(
         world=state.level.name,
         playfield=state.level.playfield,
@@ -3158,14 +3302,40 @@ def restore(state: GameState, snapshot: Snapshot) -> None:
     ``snapshot.world``/``snapshot.playfield`` must match the loaded level; the
     caller is responsible for loading the right world before restoring.
     """
-    if snapshot.world != state.level.name:
-        raise ValueError(
-            f"snapshot is for world {snapshot.world!r}, state is {state.level.name!r}"
+    level = state.level
+    home = getattr(level, "home", level)
+    if snapshot.world != level.name:
+        raise ValueError(f"snapshot is for world {snapshot.world!r}, state is {level.name!r}")
+    if snapshot.playfield != home.playfield:
+        raise ValueError(f"snapshot is for plane {snapshot.playfield}, state is {home.playfield}")
+    if len(getattr(level, "hero_planes", ())) > 1:
+        target = snapshot.plane if snapshot.plane is not None else home.playfield
+        saved = {plane for plane, _sub in snapshot.planes} | {target}
+        for plane in (state.player.plane, *state.dormant):
+            if plane not in saved:  # an old or partial save: that plane is as at a level start
+                _reset_plane(state, plane)
+        for plane, sub in snapshot.planes:
+            with state._in_plane(plane):
+                _restore_plane(state, Snapshot.from_dict(sub))
+        state.enter_plane(target)
+        state.respawn_plane = (
+            snapshot.respawn_plane if snapshot.respawn_plane is not None else home.playfield
         )
-    if snapshot.playfield != state.level.playfield:
-        raise ValueError(
-            f"snapshot is for plane {snapshot.playfield}, state is {state.level.playfield}"
-        )
+    _restore_plane(state, snapshot)
+
+
+def _reset_plane(state: GameState, plane: int) -> None:
+    """Give ``plane`` the objects a level start creates for it, wherever they are held."""
+    view = state.level.on_plane(plane)
+    fresh = PlaneState(entities=_plane_entities(view), critters=new_critters(view))
+    if plane == state.player.plane:
+        for name in PLANE_FIELDS:
+            setattr(state, name, getattr(fresh, name))
+    else:
+        state.dormant[plane] = fresh
+
+
+def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     state.tick_count = snapshot.tick
     state.complete = snapshot.complete
     state.player.x = snapshot.x

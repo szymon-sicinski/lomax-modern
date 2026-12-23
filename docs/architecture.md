@@ -255,6 +255,50 @@ tick (input, gravity, axis-separated collision, collect, exit) to a 16-bit
   `MAIN.WLD` falls back to the marker. The keyframe's remaining fields are
   mapped in `file-formats.md` §2.6.1 (Q34).
 
+### Planes: one level, several playfields
+
+Most levels have one playfield. Three `VILLAGE` levels have more, joined by `Bridge`
+portals (`file-formats.md` §2.53.f, §2.57.d): 2.0 (planes 0, 1), 2.1 (2 to 10) and 4.0
+(11, 12). A *hero plane* is a plane the hero can be in; the other active planes (13 and 14
+in those levels, 11 to 16 in `MEDIEVAL`) hold only `ScrollMap`, `Parallax` and `Birds` and
+stay backdrops.
+
+| What | Where | Rule |
+|---|---|---|
+| Which planes are hero planes | `level.bridge_planes` | from the playfield, plane P + 1 is added while plane P holds a `Bridge` and P + 1 is active; `load_level(hero_planes=...)` overrides it |
+| Collision, placements, art, palette, own `ScrollMap` of a plane | `Level`, one view per hero plane, reached with `Level.on_plane(n)` | a view equals what `load_level(playfield=n, backdrop_planes=<active planes above n>)` returns; sprite banks and hero art are shared, not copied |
+| Which plane the hero is in | `Player.plane` (the original's `0x59F25E`) | written by `GameState.enter_plane(n)`, its only writer in play |
+| Entities, critters and effect particles of the other planes | `GameState.dormant[n]` (`PlaneState`) | swapped with the live fields by `enter_plane` |
+| Camera | `GameState.camera` for the hero's plane, `GameState.plane_camera(n)` for any | another plane's scroll follows the hero's camera through its own `ScrollMap` (§2.11.b) |
+| Census | `Level.census()` | one placement report per hero plane |
+
+**Invariant.** `state.level`, `state.entities` and `state.camera` always belong to the hero's
+plane. Every probe, contact test, spawn window, draw and sound reads those three, so they are
+keyed by plane without a plane argument, and a one-plane level runs the same code with
+`Level.planes` and `GameState.dormant` empty.
+
+**Entering a plane** keeps the hero's x, y and velocity. The camera's x follows the usual
+rule; its y starts at the entered plane's own scroll and the vertical speed carries on (the
+camera pass reloads y from the plane record at `0x4121CF`; the speed is the global
+`0x59E78C`). References into the plane left behind (platform, rope, pushed tree, box, hook)
+are dropped.
+
+**A lost life** returns the hero to the *respawn plane*: the plane of the last touched
+`Revive`, else the playfield. The rebuild re-creates the entities of every hero plane.
+
+**Save states** keep `playfield` as the level's identity. A level with several hero planes
+adds `plane`, `respawn_plane` and `planes` (one sub-snapshot per dormant plane); a one-plane
+save is unchanged.
+
+**Differences from the original, on purpose.** The original updates the entities of every
+active plane each tick, each in its own scroll window (§2.53.f). Here a plane the hero is not
+in is frozen until he returns, so today's output of 2.0, 2.1 and 4.0 does not change. What is
+drawn while the hero is in a plane above the first is a guess `[H]`: that plane's tiles over
+the backdrops numbered above it. Both are listed in Q110.
+
+Nothing in play calls `enter_plane` yet, apart from respawning and loading a save state: the
+`Bridge` that does is LV-13.
+
 ## 5. Future components and where they sit
 
 | Component | Language | Boundary |

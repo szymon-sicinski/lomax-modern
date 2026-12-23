@@ -136,7 +136,7 @@ def _dump(state: GameState) -> bytes:
 
 def _load(blob: bytes, level: Level) -> GameState:
     state = pickle.loads(blob)  # our own bytes, produced by _dump
-    state.level = level
+    state.level = level.on_plane(state.player.plane) if state.player.plane is not None else level
     return state
 
 
@@ -323,7 +323,7 @@ def _landing_key(state: GameState, goal: int | None = None, lives0: int = 0) -> 
     if p.on_rope:
         base: tuple = ("hang", p.rope, int(p.y))
     else:
-        base = (int(p.x) // 2, int(p.y), p.vx > 0, p.vx < 0)
+        base = (int(p.x) // 2, int(p.y), p.vx > 0, p.vx < 0, p.plane)
     total = None if goal is None else min(coin_total(state, lives0), goal)
     return base + (total, _fx_key(state))
 

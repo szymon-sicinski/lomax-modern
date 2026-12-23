@@ -2247,6 +2247,40 @@ class Level:
     #: FL36 (§2.23.d/e): ``Classic.CLA1..CLA6`` and ``Lemming.PLOP/EINS/ZWEI/DREI`` from
     #: ``MAIN.WLD``; empty when absent (nothing is drawn then).
     lemming_clips: dict[str, SpriteClip] = field(default_factory=dict)
+    #: This plane's own ``ScrollMap`` / ``Parallax`` placements after the keyed-variant rule.
+    scroll: tuple[GnmyEntry, ...] = ()
+    #: The plane the level was loaded for (the hero's start plane) when it has several hero
+    #: planes; ``None`` for a one-plane level.
+    home_plane: int | None = field(default=None, compare=False)
+    #: Every hero plane's view, the same dict object in each view; empty for one plane.
+    planes: dict[int, Level] = field(default_factory=dict, repr=False, compare=False)
+
+    @property
+    def hero_planes(self) -> tuple[int, ...]:
+        """The planes the hero can be in, ascending."""
+        return tuple(sorted(self.planes)) if self.planes else (self.playfield,)
+
+    @property
+    def home(self) -> Level:
+        """The view of the plane the level was loaded for."""
+        return self.planes[self.home_plane] if self.home_plane is not None else self
+
+    @property
+    def active_planes(self) -> tuple[int, ...]:
+        """Hero planes plus every backdrop plane of the home view, ascending."""
+        return tuple(sorted({*self.hero_planes, *(b.plane for b in self.home.backdrops)}))
+
+    def on_plane(self, plane: int) -> Level:
+        """The view whose playfield is hero plane ``plane``."""
+        if plane == self.playfield:
+            return self
+        if plane in self.planes:
+            return self.planes[plane]
+        raise ValueError(f"plane {plane} is not a hero plane (hero planes: {self.hero_planes})")
+
+    def census(self) -> dict[int, PlacementSpriteReport | None]:
+        """The placement report of every hero plane."""
+        return {p: self.on_plane(p).placement_report for p in self.hero_planes}
 
     def marker_entries(self) -> tuple[GnmyEntry, ...]:
         """Placements still drawn as grey markers (all of them if unresolved)."""
@@ -2288,8 +2322,8 @@ class Level:
 
     @property
     def music_cue(self) -> MusicCue | None:
-        """The playfield plane's ``Music`` placement (never drawn)."""
-        return music_cue_of(self.gnmy)
+        """The home plane's ``Music`` placement (never drawn; music ignores the plane)."""
+        return music_cue_of(self.home.gnmy)
 
     @property
     def plane(self) -> art.MapPlane:
@@ -2583,6 +2617,91 @@ def _load_sine_table(world_path: Path) -> tuple[int, ...] | None:
         return None
 
 
+def bridge_planes(
+    gnmy_planes: Sequence[Sequence[GnmyEntry]], playfield: int, active: Iterable[int]
+) -> tuple[int, ...]:
+    """The hero planes: the playfield, then P + 1 while plane P has a ``Brid*`` placement.
+
+    A plane joins only when it is in ``active``; the chain stops at the first plane that
+    has no ``Bridge`` or whose successor is not active.
+    """
+    active_set = set(active)
+    out = [playfield]
+    plane = playfield
+    while (
+        plane < len(gnmy_planes)
+        and any((e.name or "").startswith("Brid") for e in gnmy_planes[plane])
+        and plane + 1 in active_set
+    ):
+        plane += 1
+        out.append(plane)
+    return tuple(out)
+
+
+def _plane_fields(
+    source: Path,
+    world: wld.World,
+    sections: tuple[art.PlaneSection, ...],
+    gnmy_planes: tuple[tuple[GnmyEntry, ...], ...],
+    plane: int,
+    variant_key: int | None,
+    shared: dict,
+) -> dict:
+    """The :class:`Level` keyword arguments that depend on which plane is the playfield."""
+    gnmy = gnmy_planes[plane] if plane < len(gnmy_planes) else ()
+    main = source.parent / "MAIN.WLD"
+    placed, placement_report = resolve_placed_sprites(world, gnmy)
+    mega_art = resolve_mega_art(world, gnmy)
+    water_art = resolve_water_art(world, gnmy)
+    # One decode of the global bank feeds both the clip table and the standing
+    # sprite, which is the table's ``STA1`` pose: they cannot disagree.
+    wet = bool(water_art)
+    if wet not in shared["clips"]:
+        clips = shared["base_clips"]
+        if wet:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
+            clips = {**clips, **load_clip_table(main, clip_tags=(PLAYER_WATER_ANIM,))}
+        shared["clips"][wet] = (
+            clips,
+            load_overlay_table(main, clips),
+            load_extra_table(main, clips),
+        )
+    clips, overlays, extras = shared["clips"][wet]
+    stand_poses = clips.get(PLAYER_STAND_ANIM, ())
+    scroll_names = (e for e in gnmy if e.name in BACKDROP_SCROLL_NAMES)
+    return dict(  # noqa: C408
+        playfield=plane,
+        palette=art.head_palette(sections[plane].head, art.DEFAULT_PALETTE_SLOT),
+        gnmy=gnmy,
+        scroll=select_scroll_variants(scroll_names, variant_key),
+        player_sprite=stand_poses[0].pixels if stand_poses else None,
+        clips=clips,
+        overlays=overlays,
+        extras=extras,
+        placed_sprites=placed,
+        placement_report=placement_report,
+        pad_poses=resolve_pad_poses(world, gnmy),
+        mega_art=mega_art,
+        tree_art=resolve_tree_art(world, gnmy),
+        kipp_art=resolve_kippfelsen_art(world, gnmy),
+        boot_art=resolve_boot_art(world, gnmy),
+        fish_art=resolve_fish_art(world, gnmy),
+        tonn_art=resolve_tonn_art(world, gnmy),
+        magic_art=resolve_magic_art(world, gnmy),
+        swing_art=resolve_swing_art(world, gnmy),
+        flower_art=resolve_flower_art(world, gnmy),
+        spikes_box=resolve_spikes_boxes(world, gnmy),
+        water_art=water_art,
+        vissekop_art=resolve_vissekop_art(world, gnmy),
+        ballon_art=resolve_ballon_art(world, gnmy, main),
+        parallax_layers=resolve_parallax_layers(world, gnmy),
+        sine_table=shared["sine"] if mega_art else None,
+        revive_poses=resolve_revive_poses(world, gnmy),
+        enemy_clips=resolve_enemy_clips(world, gnmy),
+        lorock_clips=resolve_lorock_clips(world, gnmy),
+        moneybag_clip=resolve_moneybag_clip(world, gnmy),
+    )
+
+
 def load_level(
     path: str | Path,
     *,
@@ -2590,6 +2709,7 @@ def load_level(
     backdrop_planes: Sequence[int] = (),
     collision: CollisionModel | None = None,
     variant_key: int | None = None,
+    hero_planes: Sequence[int] | None = None,
 ) -> Level:
     """Load a ``.WLD`` into a :class:`Level`.
 
@@ -2603,6 +2723,11 @@ def load_level(
     resolving each entry's ``NMY`` record name (Q32 **[V]**: ``Start`` = spawn,
     ``Exit`` = level exit, ``Moneybag`` = collectable; every other name is
     unmapped).
+
+    ``hero_planes`` names the planes the hero can be in besides the playfield (each must be
+    the playfield or in ``backdrop_planes``); ``None`` applies :func:`bridge_planes`.  With
+    more than one, ``Level.planes`` holds one view per plane, each equal to what
+    ``load_level(playfield=<that plane>)`` returns.
     """
     source = Path(path)
     world = wld.parse_file(source)
@@ -2617,10 +2742,8 @@ def load_level(
         raise art.ArtError(
             f"playfield plane {playfield} is out of range for {len(sections)} planes"
         )
-    palette = art.head_palette(sections[playfield].head, art.DEFAULT_PALETTE_SLOT)
 
     gnmy_planes = _decode_gnmy_per_plane(world)
-    gnmy = gnmy_planes[playfield] if playfield < len(gnmy_planes) else ()
 
     backdrops: list[BackdropPlane] = []
     sprites = anim_clip.sprite_map(world) if backdrop_planes else {}
@@ -2641,29 +2764,23 @@ def load_level(
             )
         )
 
-    # One decode of the global bank feeds both the clip table and the standing
-    # sprite, which is the table's ``STA1`` pose — they cannot disagree.
-    placed, placement_report = resolve_placed_sprites(world, gnmy)
-    pad_poses = resolve_pad_poses(world, gnmy)
-    revive_poses = resolve_revive_poses(world, gnmy)
-    mega_art = resolve_mega_art(world, gnmy)
-    tree_art = resolve_tree_art(world, gnmy)
-    kipp_art = resolve_kippfelsen_art(world, gnmy)
-    boot_art = resolve_boot_art(world, gnmy)
-    fish_art = resolve_fish_art(world, gnmy)
-    tonn_art = resolve_tonn_art(world, gnmy)
-    magic_art = resolve_magic_art(world, gnmy)
-    swing_art = resolve_swing_art(world, gnmy)
-    flower_art = resolve_flower_art(world, gnmy)
-    spikes_box = resolve_spikes_boxes(world, gnmy)
-    water_art = resolve_water_art(world, gnmy)
-    vissekop_art = resolve_vissekop_art(world, gnmy)
-    ballon_art = resolve_ballon_art(world, gnmy, source.parent / "MAIN.WLD")
-    parallax_layers = resolve_parallax_layers(world, gnmy)
-    clips = load_clip_table(source.parent / "MAIN.WLD")
-    clips = {
-        **clips,
-        **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(
+    if hero_planes is None:
+        heroes = bridge_planes(gnmy_planes, playfield, backdrop_planes)
+    else:
+        for plane in hero_planes:
+            if plane != playfield and plane not in backdrop_planes:
+                raise art.ArtError(
+                    f"hero plane {plane} is neither the playfield nor a backdrop plane"
+                )
+        heroes = tuple(sorted({playfield, *hero_planes}))
+
+    main = source.parent / "MAIN.WLD"
+    base_clips = load_clip_table(main)
+    base_clips = {
+        **base_clips,
+        **load_clip_table(
+            main,
+            clip_tags=(
                 PLAYER_PUSH_ANIM,
                 PLAYER_WHEEL_ANIM,
                 PLAYER_BUI1_ANIM,
@@ -2671,76 +2788,56 @@ def load_level(
             ),
         ),
     }
-    if water_art:  # S0-10b: row 6's ``DROW``, loaded only for a level with water [H: pose step]
-        clips = {
-            **clips,
-            **load_clip_table(source.parent / "MAIN.WLD", clip_tags=(PLAYER_WATER_ANIM,)),
-        }
-    cset_font, puff_clip = load_text_box_clips(source.parent / "MAIN.WLD")
-    stand_poses = clips.get(PLAYER_STAND_ANIM, ())
-
-    return Level(
+    shared = {"base_clips": base_clips, "clips": {}, "sine": _load_sine_table(source)}
+    cset_font, puff_clip = load_text_box_clips(main)
+    common = dict(  # noqa: C408
         name=source.stem,
         path=source,
         sections=sections,
         cells=cells,
-        palette=palette,
-        playfield=playfield,
         collision=collision or CollisionModel(),
-        gnmy=gnmy,
-        player_sprite=stand_poses[0].pixels if stand_poses else None,
-        clips=clips,
-        overlays=load_overlay_table(source.parent / "MAIN.WLD", clips),
-        extras=load_extra_table(source.parent / "MAIN.WLD", clips),
-        overlay_counts=load_overlay_counts(source.parent / "MAIN.WLD"),
-        backdrops=tuple(backdrops),
+        overlay_counts=load_overlay_counts(main),
         variant_key=variant_key,
-        placed_sprites=placed,
-        placement_report=placement_report,
-        pad_poses=pad_poses,
-        mega_art=mega_art,
-        tree_art=tree_art,
-        kipp_art=kipp_art,
-        boot_art=boot_art,
-        fish_art=fish_art,
-        tonn_art=tonn_art,
-        magic_art=magic_art,
-        swing_art=swing_art,
-        flower_art=flower_art,
-        spikes_box=spikes_box,
-        water_art=water_art,
-        vissekop_art=vissekop_art,
-        ballon_art=ballon_art,
-        parallax_layers=parallax_layers,
-        sine_table=_load_sine_table(source) if mega_art else None,
-        wheel_sine=_load_sine_table(source),  # S0-18: the wheel needs it in every level
-        revive_poses=revive_poses,
-        hud=load_hud(source.parent / "MAIN.WLD"),
-        enemy_clips=resolve_enemy_clips(world, gnmy),
+        wheel_sine=shared["sine"],  # S0-18: the wheel needs it in every level
+        hud=load_hud(main),
         thief_clips=resolve_thief_clips(world),
-        helmet_clip=load_helmet_clip(source.parent / "MAIN.WLD"),
+        helmet_clip=load_helmet_clip(main),
         helmet_clips={
             tag: clip
             for tag in HELMET_CLIP_TAGS[1:]
-            if (clip := load_helmet_clip(source.parent / "MAIN.WLD", tag)) is not None
+            if (clip := load_helmet_clip(main, tag)) is not None
         },
         critter_clips=resolve_critter_clips(world),
-        lorock_clips=resolve_lorock_clips(world, gnmy),
         cset_font=cset_font,
         puff_clip=puff_clip,
-        entry_clips=load_entry_clips(source.parent / "MAIN.WLD"),
-        pot_clip=load_pot_clip(source.parent / "MAIN.WLD"),
-        lid_clip=load_lid_clip(source.parent / "MAIN.WLD"),
-        rock_clip=load_rock_clip(source.parent / "MAIN.WLD"),
-        boom_clip=load_boom_clip(source.parent / "MAIN.WLD"),
-        bubble_clip=_load_hero_clip(source.parent / "MAIN.WLD", "BUI2"),
-        bubble_boom_clip=_load_hero_clip(source.parent / "MAIN.WLD", "BOOM", per_keyframe=True),
-        helm_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "HELM"),
-        up_item_clip=load_pot_item_clip(source.parent / "MAIN.WLD", "UP"),
-        burst_clips=load_burst_clips(source.parent / "MAIN.WLD"),
-        moneybag_clip=resolve_moneybag_clip(world, gnmy),
-        coin_clip=load_coin_clip(source.parent / "MAIN.WLD"),
-        tail_clip=load_tail_clip(source.parent / "MAIN.WLD"),
-        star_item_clip=load_star_item_clip(source.parent / "MAIN.WLD"),
-        lemming_clips=load_lemming_clips(source.parent / "MAIN.WLD"),
+        entry_clips=load_entry_clips(main),
+        pot_clip=load_pot_clip(main),
+        lid_clip=load_lid_clip(main),
+        rock_clip=load_rock_clip(main),
+        boom_clip=load_boom_clip(main),
+        bubble_clip=_load_hero_clip(main, "BUI2"),
+        bubble_boom_clip=_load_hero_clip(main, "BOOM", per_keyframe=True),
+        helm_item_clip=load_pot_item_clip(main, "HELM"),
+        up_item_clip=load_pot_item_clip(main, "UP"),
+        burst_clips=load_burst_clips(main),
+        coin_clip=load_coin_clip(main),
+        tail_clip=load_tail_clip(main),
+        star_item_clip=load_star_item_clip(main),
+        lemming_clips=load_lemming_clips(main),
     )
+    multi = len(heroes) > 1
+    views: dict[int, Level] = {}
+    for plane in heroes:
+        fields = _plane_fields(
+            source, world, sections, gnmy_planes, plane, variant_key, shared
+        )
+        views[plane] = Level(
+            **common,
+            **fields,
+            backdrops=tuple(backdrops)
+            if plane == playfield
+            else tuple(b for b in backdrops if b.plane > plane),
+            home_plane=playfield if multi else None,
+            planes=views if multi else {},
+        )
+    return views[playfield]

@@ -301,6 +301,7 @@ question **Q105**) and in the open PRs (#261 touches neither file): **§2.53-§2
 | LV-10 | t_8f6d86d3 | builder, verify | section 1: smoke, census, checklist, README, `MODELLED_THROUGH` = 1.2 | — | **default `play` goes 0.0 → 1.2** |
 | LV-11 | t_725a1b75 | builder | VILLAGE loaders (existing roles right in 2.0, 2.1, 4.0) | — | 2.0/2.1 look right (objects still missing) |
 | LV-12 | t_420225f0 | specialist, docs | Barrel, Bridge, Boulders | §2.57, Q110 | — |
+| LV-13a | t_2572770e | specialist | Planes in the engine: collision, entities, camera, census per hero plane | — | none visible (no switch in play yet) |
 | LV-13 | t_a8643bee | builder | Bridge | — | bridges in 2.0, 4.0 |
 | LV-14 | t_a33a6c0b | builder | Barrel, Boulders | — | barrels in 2.0, 3.x, 5.0 |
 | LV-15 | t_9c6e5bba | specialist, docs | Clock, Zoom Colors, ScrollMap variant key | §2.58, Q111 | — |

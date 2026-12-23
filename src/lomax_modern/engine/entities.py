@@ -494,6 +494,8 @@ class Player:
     #: a rope grab) and the index of the pad that was the hero's platform last tick (-1 none).
     on_pad: bool = False
     pad_platform: int = -1
+    #: The plane the hero is in (``0x59F25E``); ``None`` until a ``GameState`` adopts the player.
+    plane: int | None = None
     #: S0-18 (§2.43.b row 2): the weapon wheel is open, so the selector shows ``WAHL`` at
     #: ``wheel_phase`` (1/256-pose position, rate 47, 30 poses; reset at creation).
     wheel_shown: bool = False
