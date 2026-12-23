@@ -174,9 +174,9 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Swing | 14 (1.1, 1.2, 4.0) | `0x425780`, 2,096 | M (read: a pendulum platform; 11 self-swinging, 3 hero-driven in 4.0) | LV-07 → §2.56 / Q109 | LV-08 |
 | Spikes | 70 (1.2, 3.0, 3.1, 3.2) | `0x427060`, 64 | S (read: a hit box on the hurt path; **hurts a spinning hero too**, `0x200000`) | LV-07 → §2.56 | LV-08 |
 | Flower | 28 (1.2, 2.1, 4.0) | `0x424F30`, 2,128 | M (read: the largest of the three; 3 frail placements in 1.2; LV-08 builds the shared vine helper) | LV-07 → §2.56 | LV-09 |
-| Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | **L** (a plane portal, §2.53.f: the hero changes plane; 2.1 is eight chained rooms) | LV-12 → §2.57 / Q110 | LV-13 |
-| Barrel | 44 (2.0, 3.0, 3.1, 3.2, 5.0) | `0x42DFE0`, 464 | S | LV-12 → §2.57 | LV-14 |
-| Boulders | 2 (2.0) | `0x428AB0`, 1,568 | S-M | LV-12 → §2.57 | LV-14 |
+| Bridge | 23 (2.0, 2.1, 4.0) | `0x432C20`, 1,712 | **L** (read by LV-12, §2.57: a plane portal, 125-update crossing, drawn as a 3-D arched footbridge; the cost is the second collision plane, the §2.65 quads and the transition blit, not the handler) | LV-12 → §2.57 / Q110 | LV-13 |
+| Barrel | 44 playfield (2.0, 3.0, 3.1, 3.2, 5.0) + 16 in 2.0's plane 1 and 2.1's rooms | `0x42DFE0`, 464 | **S-M** (read by LV-12: a `Henchlemming`-like walker that hops and **explodes** 80 ticks after the hero comes near; not a prop) | LV-12 → §2.57 | LV-14 |
+| Boulders | 2 playfield + 2 in 2.0's plane 1 = 4 (2.0) | `0x428AB0`, 1,568 | **M** (read by LV-12: a warning sign and a spawner of showers of three bouncing rocks that hurt by their centre point) | LV-12 → §2.57 | LV-14 |
 | Clock | 1 (2.0) | `0x4337E0`, 464 | S | LV-15 → §2.58 / Q111 | LV-16 |
 | Zoom Colors | 3 (2.0, 2.1, 4.0) | `0x427640`, 48 | S | LV-15 → §2.58 | LV-16 |
 | ScrollMap (variants) | 3 + backdrop line of most levels | `0x42B670`, 2,160 (§2.11.b documented) | S-M | LV-15 → §2.58 | LV-16 |
