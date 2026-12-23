@@ -44,7 +44,7 @@ WALK_IN_BANNER_TICK = 10  # [V] +0x90 := 10 (0x42AA88-0x42AA9F)
 
 #: LV-02: where the End-of-demo dialog appears by default (the last level the session carries
 #: through).  The ONE place: each section's verification card moves it later.
-MODELLED_THROUGH = (0, 2)
+MODELLED_THROUGH = (1, 2)
 #: LV-02: the highest value ``--modelled-through`` accepts (milestone end; sections beyond are
 #: other worlds).
 MODELLED_LIMIT = (5, 1)

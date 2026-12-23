@@ -101,7 +101,8 @@ def test_census_has_no_missing_placement(level_id: str) -> None:
 def test_the_section_chain_by_teleport_ends_in_the_section_end(table) -> None:
     """0.0 → 0.1 → 0.2 → ``Finish`` lift → section end, hero teleported at each stage."""
     first = resolve_level(table, 0, 0)
-    cursor = LevelCursor(table, 0, 0, _world_path)
+    # LV-10 moved the default cap to 1.2: pin this section-0 test to its own end (0.2)
+    cursor = LevelCursor(table, 0, 0, _world_path, limit=(0, 2))
 
     def script(tick, state):
         p = state.player
