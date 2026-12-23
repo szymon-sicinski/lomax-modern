@@ -768,7 +768,7 @@ def run_slice(
     tumb_spans: list[list[int]] = []  # FL41: [first tick, last tick] of each roll
     edge_lines: list[str] = []  # FL56
     if warm_up:
-        render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
+        render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
     if perf is not None:
         perf.start()
     pending = 0  # undrawn catch-up ticks still to run
@@ -795,14 +795,14 @@ def run_slice(
         if perf is not None:
             perf.lap("audio")
         _note_slope(state.player, tick, slope_peaks, tumb_spans)
-        _note_edge(level, state.player, tick, edge_lines)
+        _note_edge(state.level, state.player, tick, edge_lines)
         tag, _pose_index = select_clip(state.player)
         if tag in clip_ticks and not state.player.hidden:  # FL35: a hidden hero draws no clip
             clip_ticks[tag] += 1
         if on_frame is not None and not undrawn:
             if perf is not None:
                 perf.lap("other")
-            captured = render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)
+            captured = render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)
             if perf is not None:
                 perf.lap("draw")
                 if catch_up is not None:
@@ -863,7 +863,7 @@ def run_slice(
 
     final_frame = captured
     if final_frame is None:
-        final_frame = render_tiles(level, state, text_box=text_box, sprite_scale=sprite_scale)
+        final_frame = render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)
     next_level = worlds[1] if state.complete and len(worlds) > 1 else None
     if cursor is not None and (label := cursor.next_label()) is not None:
         next_level = label
