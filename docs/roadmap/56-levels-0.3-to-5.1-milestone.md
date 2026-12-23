@@ -174,8 +174,8 @@ upper bounds). Size class: **S** ≈ one note + one builder share, **M** ≈ a n
 | Bubble | 4 (3.2) | `0x421CA0`, 1,312 | S-M | LV-22 → §2.61 | LV-24 |
 | Lock | 1 (5.1) | `0x41A3D0`, 128 | S | LV-27 → §2.62 / Q115 | LV-30 |
 | ForceScrolling | 1 (5.1) | `0x41C270`, 448 (§2.11.f) | S | LV-27 → §2.62 | LV-30 |
-| Pinball | 1 (5.1) | `0x41E190`, 1,440 | S-M | LV-27 → §2.62 | LV-30 |
-| EndSpikes, Obstacle | 1 + 1 (5.1) | none: unknown-name fallback `0x434060` (§2.8) | S (read) | LV-27 → §2.62 | LV-30 |
+| Pinball | 1 (5.1) | `0x41E190`, 1,440 (5.1's placement is never spawned; the Airship builds its balls with the update `0x41E320`/draw `0x41E480`, §2.62.d) | S-M | LV-27 → §2.62 | LV-30 |
+| EndSpikes, Obstacle | 1 + 1 (5.1) | none; inert placements (flag `0x2000`), created by the Airship by name (§2.62.e, LV-27) | S (read) | LV-27 → §2.62 | LV-30 |
 | **Airship** | 1 (5.1) | `0x41A450`, **7,712** | **L** | LV-28, LV-29 → §2.63 / Q116, §2.64 / Q117 | LV-31, LV-32 |
 | Level sequencing across sections, world switch, 2.1 end | — | §2.10.a-b, §2.38 | M | LV-01 → §2.53 / Q106 | LV-02 |
 | VILLAGE loaders (existing roles with the second bank) | 2.0, 2.1, 4.0 | — | M | — (measured) | LV-11 |
