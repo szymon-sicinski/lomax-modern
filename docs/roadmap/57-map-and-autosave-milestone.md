@@ -142,7 +142,7 @@ chunks, none named; 17 NMY records. What they do was read by MAP-R1: `file-forma
 
 - The **21 `Little Hero` placements are the 21 journey positions**: node `p1` = story section + 1, one
   miniature at a time, no unlock or visited state (§2.66.b, §2.66.e) [V, M].
-- The **original shows a 320-px view of the 960-px picture**. `Map Control` starts it at the far right end,
+- The **original shows a 320-px view of the 960-px plane** (only 716 px of it are painted, A.6). `Map Control` starts it at the far right end,
   zoomed in, and pans and zooms out to the miniature (§2.66.c) [V, M]. A wider view is a port decision
   (Q120 d).
 - The **crate top left is `MapTrapdoor`**, the entry trapdoor of §2.20; it drops the full-size hero on to
@@ -151,7 +151,7 @@ chunks, none named; 17 NMY records. What they do was read by MAP-R1: `file-forma
   both `Message` placements delete themselves in the build (§2.66.f) [V, M]. What the shape is stays [H]
   (Q120 b).
 - The **password panel and its eight pad symbols are drawn by `0x4243C0`**; the frame is a separate call
-  from the symbols (§2.66.g) [V, M]. How the empty frame looks is MAP-R2's question (Q120 i).
+  from the symbols (§2.66.g) [V, M]. The empty frame can be drawn on its own (MAP-R2, A.5).
 
 ## 4. Scope and non-scope
 
@@ -206,8 +206,9 @@ progression, a pure level picker); (c) only the next section after the furthest 
 
 **D4 — Arrow art.** (a) an original sprite, if MAP-R2 finds one (usable as is or mirrored); (b) draw two
 small triangles in the picture's palette (procedural, no asset) **(rec. until MAP-R2 reports)**; (c) the
-text characters "<" and ">" in the HUD font if the font has them. No original arrow is *known* to exist
-today: nothing in `docs/` names one, and the 10 sprite banks (`ANIM` chunks) of `MAP.WLD` carry no names [M].
+text characters "<" and ">" in the HUD font if the font has them. **MAP-R2 (2026-12-24): (a) is possible.**
+`MAIN` `Cset` `STAR` is a right-pointing triangle, usable as is and mirrored, but dark on the black sky; (c) is
+ruled out, the font has neither character. Brightened original or (b) is a look decision for the maintainer (A.1).
 
 **D5 — The miniature's movement.** (a) a short glide along a straight line between the two node positions
 at a fixed speed, input ignored while gliding **(rec.)**; (b) an instant jump; (c) the original's
@@ -228,7 +229,7 @@ has a test that proves the round trip (write, read, equal) and the refusal.
 **D7 — What triggers the save.** (a) the section end only (the `Finish` hand-over, after the lift banner)
 **(rec., the maintainer's wording)**; (b) also every sub-level `Exit`; (c) also on quitting.
 
-**D8 — The screen's geometry.** The picture is 960 px wide. Rec.: the same view rules as a level
+**D8 — The screen's geometry.** The plane is 960 px wide, painted to x 715 (A.6; no effect in sections 0 … 5). Rec.: the same view rules as a level
 (`state.view_w` 320 or 426, "a wider window pillarboxes, it never shows more world", `--sprite-scale`
 applies as in levels), the camera follows the miniature horizontally and is clamped to the picture, the
 `Zoom Colors` and fade effects only if MAP-R1 says they are the screen's. Without MAP-R1 the camera rule is
@@ -236,8 +237,8 @@ applies as in levels), the camera follows the miniature horizontally and is clam
 
 **D9 — The top-right panel (Q15, decided).** The panel stays and shows the **lives, lemmings and coins**
 counts instead of the password. Art options: (a) **the original frame without the password art**, if
-MAP-R2 finds that the frame can be separated from the caption and pad symbols — as of this edit MAP-R2 has
-**not reported**, so whether it can is **open**; (b) **a procedural frame** in the picture's palette drawn
+MAP-R2 finds that the frame can be separated from the caption and pad symbols — **it can (MAP-R2, 2026-12-24,
+A.5): take (a)**, nothing of the panel is painted into the picture; (b) **a procedural frame** in the picture's palette drawn
 over the area, if the frame is baked into the picture together with the password art (the original
 picture cannot be edited in Git, and no art is committed); the numbers use the game's own HUD font (the
 renderer already draws lives and coins this way). The map-screen card (slice 6a) reads Appendix A and
@@ -467,9 +468,9 @@ to all is enough; please just correct the ones you want different.
 
 | # | Risk | Mitigation |
 |---|---|---|
-| R1 | **No original arrow asset.** None is known; the map file's sprite banks carry no names. | D4(b) procedural triangles are the fallback; MAP-R2 decides; the feature does not wait on art |
+| R1 | ~~**No original arrow asset.**~~ **Found by MAP-R2** (A.1): one dark triangle in `MAIN.WLD`; the risk left is its low contrast. | D4(b) procedural triangles are the fallback; MAP-R2 decides; the feature does not wait on art |
 | R2 | **The map's own logic is unread** (`Little Hero` handler, `Map Control` camera, the key mask). A faithful camera/animation is [H]. | MAP-R1 first; D5/D8 default to simple, documented rules; a note beats a guess |
-| R3 | **The picture is 960 px wide** against a 320/426-px view; the miniature's 21 positions are one journey, only 6 are reachable. | the camera follows and clamps (D8); only reachable nodes are stepped through |
+| R3 | **The plane is 960 px wide (painted: 716)** against a 320/426-px view; the miniature's 21 positions are one journey, only 6 are reachable. | the camera follows and clamps (D8); only reachable nodes are stepped through |
 | R4 | **The chain's verification cards move `MODELLED_THROUGH`.** The map slices read it, so an unfinished section never appears; a copied constant would break either feature or chain. | one source of truth; a test that the last unlocked section equals the constant |
 | R5 | **First file the game writes** (AGENTS rule 6, read-only by default): a bug could corrupt a save or write into the game folder. | D6: refuse paths in the game folder; atomic write; version; corrupt → aside; round-trip test; the debug runs never write (Q25) |
 | R6 | **Authentic output.** `--authentic` and the default output of finished levels are kept byte-identical to the original; a map at the start changes what `play` opens with. | levels are untouched; the map is a new screen; headless `slice` and `bench_play` stay on the debug path, so the benches and goldens do not change |
@@ -506,6 +507,122 @@ Tightened after the answers (2026-12-23). A line marked `*` is proven by a test 
 
 ## Appendix A — asset inventory (filled by MAP-R2)
 
-*Empty until card MAP-R2 (`t_8df6092c`) reports. It will list names, sizes and counts only; contact sheets
-stay under `artifacts/map-milestone/`. Verdict per candidate for the arrows: usable as is / usable mirrored /
-not an arrow.*
+*Card MAP-R2 (`t_8df6092c`), 2026-12-24. Names, sizes and counts only.* Every `ANIM` frame of `MAP.WLD` (10 sprite
+types, 49 frames), `MAIN.WLD` (148, 1,145) and `TITLE.WLD` (24, 148) and every `CELL` (982, 1, 2,044) was decoded and
+looked at on contact sheets [M]. A silhouette scan (four directions, solid or outline) was run over the same frames and
+cells as a cross-check: of its hits only A1 below is an arrow; the others are parts of figures, puffs, pots, digits or
+landscape [M, sorted by eye]. **No other world file was searched.** *Byte* is the 1-based sprite byte of a keyframe
+(`type_index` + 1); sizes are the opaque pixels, w × h. The sheets are in `artifacts/map-milestone/map-r2/` (outside
+Git).
+
+### A.1 Verdict
+
+1. **There is an original arrow.** `MAIN` `Cset` clip `STAR` (byte 141, frame 2) is a solid triangle **pointing right**,
+   13 × 9 px. **Right arrow: usable as is. Left arrow: usable mirrored.** Together with `SEL ` (frame 1, a rounded bar)
+   it reads as the START / SELECT buttons of a console pad [H, by its look and its neighbours, the pad symbols].
+   Nothing was found that draws either clip on the PC: the tag `SEL ` occurs nowhere in the executable, and none of the
+   three places that push `STAR` was seen to use the `Cset` record (`Items`, `Flash`/`Flash2`, and the `Flas` handler)
+   [V by scan; a computed tag cannot be excluded].
+2. **Its weakness is brightness.** On the black sky it has mean luminance 40 and peak 119 of 255; the font's letters
+   have 116 and 222 [M]. Drawn dimmed for "inactive" (Q12) it nearly disappears. Two ways out, both a choice for the
+   maintainer [H]: draw the **active** arrow brightened (about 2 ×) and the **inactive** one as stored; or draw a
+   procedural triangle in the font's greys. `arrow-choices-on-black.png` shows them side by side.
+3. **"LEVEL n" exists twice**: in the 8-px font, and as banner lettering (a whole-word sprite plus big digits).
+4. **The password panel can be drawn empty**, at any size, from original art: it is a nine-piece window, a separate call
+   from the symbols and the caption. D9 (a) holds; no procedural frame is needed.
+5. **The picture is painted only 716 px wide**, not 960 (A.6).
+
+### A.2 Arrow, cursor and marker candidates
+
+| Candidate | File, record, clip | Byte / frame | Size | Palette slot | Verdict |
+|---|---|---|---|---|---|
+| **START triangle** | `MAIN` `Cset` `STAR` | 141 / 2 | 13 × 9 | 6 | **arrow: right usable as is, left usable mirrored** (dark, see A.1) |
+| SELECT bar | `MAIN` `Cset` `SEL ` | 141 / 1 | 12 × 8 | 6 | not an arrow |
+| Pointing hand | `MAIN` `Cset` `HAND`, 2 frames | 138 / 1, 2 | 22 × 24, 21 × 22 | 6 | not an arrow: the finger points up and to the right, about 45°. **It is the original's selection cursor** (below); mirrored it points up-left |
+| Pad triangle | `MAIN` `Cset` `GREE` | 144 / 3 | 15 × 16 | 0 | points **up**; an arrow only if turned by 90°, which also turns the button's shading. Not recommended: it is a password symbol (§4 excludes those) |
+| Pad square, cross, circle; `R1` | `MAIN` `Cset` `PINK`, `BLUE`, `RED `; `R1  ` | 144 / 1, 2, 4; 5 | 15 × 16; 19 × 12 | 0 | not an arrow |
+| `+ - ( ) /` glyphs | `MAIN` `Cset` `CSET` | 143 / 41–46 | ≤ 6 × 7 | 6 | not an arrow; the font has **no `<` or `>`**, so D4 (c) is ruled out |
+| Empty icon box | `MAIN` `Icons` `SECH` (last pose) | 72 / 1 | 16 × 16 | 0 | not an arrow; possible frame for a marker |
+| Yellow star, 3 sizes | `MAIN` `Bonus` `STAR` | 116 / 1–3 | 15 × 16, 11 × 10, 7 × 6 | 9 | not an arrow; possible "finished" marker (Q16 decided: none) |
+| Blue sparkles | `MAIN` `Trapdoor` `STA1`, `STA2`, `STE1`–`STE4` | 90, 91, 127–130 | ≤ 23 × 23 | 9 | not an arrow |
+| Lock, padlock, chain, tick | — | — | — | — | **none exists in the three files** |
+| Any sprite of `MAP.WLD` | trees, stump, wizard, strip, miniature | 1–10 | — | 0, 1 | not an arrow |
+| Any sprite of `TITLE.WLD` | water, birds, insects, shark, logo, flashes, copyright line | 1–24 | — | — | not an arrow |
+| Any `CELL` of the three files | landscape pieces (`MAIN`: one cell) | — | 8 × 8 | — | not an arrow |
+
+**The hand as a cursor [V].** The `Lang` handler's draw (`0x417F00`, the language menu) prints five centred lines 8 px
+apart, puts `HAND` at (text left − 8, line y + 12) through `0x41EBB0` (its only caller, `0x418090`) and frames them with
+the window of A.5 at 4 × 2 cells. It is the original's own example of a menu on this window.
+
+### A.3 "LEVEL n" lettering
+
+| Set | File, record, clip | Byte / frames | Size | Verdict |
+|---|---|---|---|---|
+| 8-px font: `A`–`Z`, `0`–`9`, 10 signs | `MAIN` `Cset` `CSET` | 143 / 1–46 | ≤ 8 × 7, advance 8 | **usable as is**; "LEVEL n" = 7 cells = 56 px |
+| The whole word LEVEL | `MAIN` `Inserts` `FUNF`, second layer | 125 / 9 | 62 × 22 | **usable as is**, drawn alone (the clip also draws a second word, frame 10) |
+| Big digits `0`–`9`, same lettering | `MAIN` `Inserts` `ZAHL` | 126 / 1–10 | 13–15 × 16–17 | **usable as is** next to the word |
+| HUD digits, large | `MAIN` `Display` `GROS` | 79 / 1–10 | 6–10 × 9 | usable as is (digits only) |
+| HUD digits, small | `MAIN` `Display` `KLEI` | 78 / 1–10 | 5–7 × 7 | usable as is (digits only) |
+
+Free space at the top of a 320-px view at rest [M, derived]: the sky is black above y 39; the crate covers x 23 … 75
+from y 27 down, the panel x 177 … 310 from y 39 down. **A label centred on x 160 must therefore stay above y 39**: the
+banner word with one digit and two arrows is about 120 × 22 px and fits at y 8 … 30. Level with the panel only
+x 76 … 176 is free (centre 126).
+
+### A.4 The miniature and the crate
+
+| What | File, record, clip | Byte / frames | Size | Notes |
+|---|---|---|---|---|
+| **Miniature Lomax** | `MAP` record 8 `Little Hero`, `HERO` | 9 / 1, 2 | 16 × 16 standing, 15 × 16 arms up | offsets (−8, −16) and (−7, −18) from the node; slot 0; **2 frames, both facing the viewer**. No mirrored or walking frame exists, and no keyframe has a mirror bit; a glide (D5) can only use these two [M]. (§2.66.b gives the stored 18 × 17 and 16 × 17, which include the blank edge.) |
+| **Crate** | `MAIN` record 5 `Trapdoor`, `EINS` then `ZWEI` | 40 (13 frames), 41, 42 (15 each) | closed 53 × 29 | drawn by `MapTrapdoor`, whose own record has no clip (§2.66.d). Closed = first pose of `EINS`: frame 12 (53 × 26) with frame 1 (53 × 12) over it. Rests at (50, 53) |
+
+### A.5 The top-right panel
+
+| Part | Source | Separable? |
+|---|---|---|
+| Fill, 9 pieces | `MAIN` `Cset` `WIN1` (byte 137, slot 7), blend byte `0x82` = 130 / 255 | yes |
+| Frame, 8 pieces | `MAIN` `Cset` `WIN2` (byte 136, slot 6), opaque | yes |
+| Eight pad symbols | `MAIN` `Cset` `PINK`/`BLUE`/`GREE`/`RED ` (byte 144) | yes, own calls |
+| Caption | `GAME.TXT` message 78 in `CSET` | yes, own call |
+
+**None of it is in `MAP.WLD` or painted into the picture.** The window call `0x41EC10(self, columns, rows)` takes only a
+position and a size, and the original uses three sizes: 7 × 1 here, 4 × 2 in the language menu, 12 × ⌊n/2⌋ for the text
+box. Run alone under Unicorn it queues 47 pieces (20 without the fill) and no symbol or caption [M]. Exact geometry
+[V, M; the piece rule is in `file-formats.md` §2.18.e]:
+
+- anchor (188, 50), 7 × 1 cells: **frame x 177 … 310, y 39 … 76 (134 × 38)**, inside it the grey **x 180 … 307,
+  y 42 … 73 (128 × 32)**; against the maintainer's screenshot the outer size and one stray light pixel inside the
+  top-left corner piece agree [M].
+- To show the three counts (Q15), skip the caption and the symbols and keep the window. Icons that fit the 32-px
+  height: lives = `Cset` `ICON` (byte 140, two frames, 16 × 16, slot 3) or the HUD face `Display` `ZWEI` (byte 75 /
+  3, 29 × 25); lemmings = `Display` `DREI` (75 / 1, 22 × 20); coins = `Display` `VIER` (byte 76, 8 frames, 16 × 15).
+  With the 16-px face the three icons take 54 px and leave 74 px for digits [derived].
+- The original draws the panel only when the story section is > 0 (§2.66.g). For a panel that shows counts, whether it
+  also appears on section 0 is a port decision [H: yes].
+
+### A.6 The picture: palette, blend, scroll, width
+
+| Fact | Value | Grade |
+|---|---|---|
+| Declared plane | 960 × 240 px (60 × 15 tiles) | M |
+| **Painted part** | 268 of 900 tiles, all in columns 0–44, rows 2–10; opaque pixels **x 0 … 715, y 39 … 175** | M |
+| Rest of the plane | empty: colour index 0, black behind it | M |
+| Tile palette | slot 1 for all 1,072 cells drawn; no flip, no other flag bit | M |
+| Sprite palettes | miniature and wizard slot 0; trees, stump, island strip slot 1 | M |
+| `MAIN` sprites here | `MAIN`'s and `MAP`'s own palettes differ in at most 4 of a candidate's colours, by at most 9 of 255 per channel; which one the original uses stays Q53, and the eye cannot tell | M |
+| Blend | trees, stump, wizard, strip and pad symbols are drawn opaque (4th argument of `0x40C270` = 0); **the panel fill is the only blended art here** | V |
+| Order at the stump | drawn in two passes: the stump without its single near horn at depth index 2, then that horn alone at index 4 (skip mask `+0x70` = 4, then 2: §2.28.c). The wizard is index 3 and the depth table rises from 2 to 4 (+8, +10, +12, §2.11.a), so **he stands between the stump and the horn** | V |
+| Island strip | 6 pieces 128 px wide, x 0 … 767 at camera 0, scrolling at 110 % | M |
+| Scroll | §2.66.c: 320-px view, centred on the miniature, clamped at x = 0 only | V |
+
+**What the width means for the camera (D8) [derived].** For a view of width `V`, black shows at the right once the
+camera passes 716 − `V`: 396 at 320 px, 290 at 426 px. **Sections 0 … 5 never get there** (camera at most 70). The
+original does run into it: at section 20 (camera 501) the right-hand 105 px have no picture, only the stump and the
+strip. A later release with sections 17 and up (15 and up at 426 px) has to choose: clamp at 716 − `V`, or keep the
+black. Clamping at 960 − `V` does nothing useful.
+
+### A.7 Files for the maintainer (outside Git)
+
+`artifacts/map-milestone/map-r2/`: `NOTES.md`; `candidates.png`; `arrow-choices-on-black.png`; `panel-empty.png`;
+`map-plane-and-nodes.png`; layout mocks `mock-*.png` (sample numbers, positions not decided); full contact sheets
+`sheet-*.png`; and the scripts that made them.
