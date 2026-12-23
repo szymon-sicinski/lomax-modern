@@ -35,7 +35,13 @@ pytestmark = [
     ),
 ]
 
-CENSUS = Path(__file__).resolve().parents[2] / "docs" / "research" / "data" / "first-world-census.csv"
+CENSUS = (
+    Path(__file__).resolve().parents[2]
+    / "docs"
+    / "research"
+    / "data"
+    / "first-world-census.csv"
+)
 
 #: The names section 0 still lacks a handler for (roadmap 53 §3): the S0 object list.
 S0_MISSING = {
@@ -76,7 +82,9 @@ def test_census_counts_and_classes(level_id: str) -> None:
     report = level.placement_report
     assert report is not None
     # Counts per name equal the committed census.
-    assert Counter(e.name for e in level.gnmy) == {r["name"]: int(r["count"]) for r in rows}
+    assert Counter(e.name for e in level.gnmy) == {
+        r["name"]: int(r["count"]) for r in rows
+    }
     head = rows[0]
     assert (report.total, report.drawn, report.hidden_count, len(report.missing)) == (
         int(head["placements"]),
@@ -156,7 +164,9 @@ def test_modelled_clips_use_one_slot_per_pose(level_id: str) -> None:
                         for kf in run
                         if anim_clip.sprite_for(sprites, kf[0]) is not None
                     }
-                    assert len(slots) <= 1, f"{name} {anim_tag_name(anim.tag)} mixes slots"
+                    assert len(slots) <= 1, (
+                        f"{name} {anim_tag_name(anim.tag)} mixes slots"
+                    )
                     seen += 1
     assert seen > 0
 
@@ -166,7 +176,9 @@ def test_the_finish_rows_are_modelled() -> None:
     with CENSUS.open(newline="", encoding="utf-8") as handle:
         rows = [r for r in csv.DictReader(handle) if r["name"] == "Finish"]
     assert rows
-    assert {(r["census_role"], r["engine_status"]) for r in rows} == {("finish", "tested")}
+    assert {(r["census_role"], r["engine_status"]) for r in rows} == {
+        ("finish", "tested")
+    }
 
 
 #: LV-04: after the Kippfelsen / Turm / Tumble family levels 1.0 and 1.1 are no longer missing
@@ -174,7 +186,7 @@ def test_the_finish_rows_are_modelled() -> None:
 LV04_NAMES = {"Kippfelsen", "Turm", "Tumble"}
 LV04_STILL_MISSING = {
     "1.0": set(),  # LV-06 built Blowfish, Boot and Tonnetje
-    "1.1": {"Swing"},
+    "1.1": set(),  # LV-08 built Swing (hidden: drawn by engine.swing); 1.1 is fully modelled
 }
 
 
@@ -183,7 +195,9 @@ def test_levels_1_0_and_1_1_miss_none_of_the_lv04_names(level_id: str) -> None:
     rows, level = _load(level_id)
     report = level.placement_report
     assert report is not None
-    assert Counter(e.name for e in level.gnmy) == {r["name"]: int(r["count"]) for r in rows}
+    assert Counter(e.name for e in level.gnmy) == {
+        r["name"]: int(r["count"]) for r in rows
+    }
     head = rows[0]
     assert (report.total, report.drawn, report.hidden_count, len(report.missing)) == (
         int(head["placements"]),
@@ -198,3 +212,41 @@ def test_levels_1_0_and_1_1_miss_none_of_the_lv04_names(level_id: str) -> None:
         if row["name"] in LV04_NAMES:
             assert row["engine_status"] in ("tested", "partly")
             assert "engine." in row["engine_ref"]
+
+
+#: LV-08: ``Swing`` (hidden by design: engine.swing draws it) and ``Spikes`` (drawn as their static
+#: ``OUCH`` clip, hurting through engine.contact) are no longer missing in any level.
+LV08_NAMES = {"Swing", "Spikes"}
+
+
+def test_level_1_1_is_fully_modelled() -> None:
+    rows, level = _load("1.1")
+    report = level.placement_report
+    assert report is not None
+    assert int(rows[0]["missing"]) == 0 and len(report.missing) == 0
+    swings = {r["name"]: int(r["count"]) for r in rows}["Swing"]
+    assert swings == 3 and len(level.swing_art) == 3
+    assert {n for n, _c, _r in report.hidden} >= {"Swing"}
+
+
+def test_level_1_2_misses_only_what_is_not_built() -> None:
+    rows, level = _load("1.2")
+    report = level.placement_report
+    assert report is not None
+    assert {e.name for e in report.missing} <= {"Flower", "Foreground"}  # LV-09 / S0-12
+    assert not {e.name for e in report.missing} & LV08_NAMES
+    counts = {r["name"]: int(r["count"]) for r in rows}
+    assert (counts["Swing"], counts["Spikes"]) == (6, 15)
+    assert len(level.swing_art) == 6 and len(level.spikes_box) == 15
+
+
+def test_the_lv08_rows_name_their_engine_code() -> None:
+    with CENSUS.open(newline="", encoding="utf-8") as handle:
+        rows = [r for r in csv.DictReader(handle) if r["name"] in LV08_NAMES]
+    assert rows
+    for row in rows:
+        assert row["engine_status"] == "tested"
+        assert (
+            row["engine_ref"].startswith("LV-08 section 2.56.")
+            and "engine." in row["engine_ref"]
+        )

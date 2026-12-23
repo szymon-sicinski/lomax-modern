@@ -12,6 +12,7 @@ hook where they would return ``None`` [H].  No random number is drawn.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .confetti import start_burst
@@ -70,6 +71,7 @@ WATER_PIT_BELOW_VIEW = 240 + 30  # 0x410121: the water state's own threshold (st
 PIT_BELOW_VIEW = 240 + 60  # 0x4101CD: feet - camera top above this (strict), §2.10.d
 HURT_BY_EXPLOSION = 1 << 16  # S0-13: ``hurt_by`` of a death by the balloon's bomb (never an enemy index)
 HURT_BY_BLOWFISH = 1 << 17  # LV-06: ``hurt_by`` of a death by the Blowfish (§2.55.e)
+HURT_BY_SPIKES = 1 << 18  # LV-08: ``hurt_by`` of a death on a spike strip (§2.56.c)
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0
 KNOCKBACK_VX = 2.5  # sign by side; persistence while airborne is [H]
@@ -108,13 +110,69 @@ def boxes_overlap(
     a: tuple[int, int, int, int], a_origin: tuple[int, int],
     b: tuple[int, int, int, int], b_origin: tuple[int, int],
 ) -> bool:
-    """Open-interval overlap (strict ``<``; the original's edge convention is unread [H])."""
+    """Open-interval overlap (strict ``<``).
+
+    The original's hero contact loop is **closed** (``<=``/``>=``, [V] §2.56.i, Q59): this test
+    is one pixel short at each edge.  It is kept for every existing source (``Henchlemming``,
+    the pickups, the hit tests) so that their recorded behaviour does not move; :func:`boxes_touch`
+    is the closed test, used by the ``Spikes`` contact path.  Aligning the other sources is
+    Q59 / Q109 (open question: whether their own loops share the closed test)."""
     return (
         a_origin[0] + a[0] < b_origin[0] + b[2]
         and b_origin[0] + b[0] < a_origin[0] + a[2]
         and a_origin[1] + a[1] < b_origin[1] + b[3]
         and b_origin[1] + b[1] < a_origin[1] + a[3]
     )
+
+
+def boxes_touch(
+    a: tuple[int, int, int, int], a_origin: tuple[int, int],
+    b: tuple[int, int, int, int], b_origin: tuple[int, int],
+) -> bool:
+    """Closed-interval overlap: no contact only when one box is strictly beyond the other
+    (``0x41000C``-``0x41004F``, [V] §2.56.c / §2.56.i); boxes whose edges touch are in contact."""
+    return not (
+        a_origin[0] + a[0] > b_origin[0] + b[2]
+        or b_origin[0] + b[0] > a_origin[0] + a[2]
+        or a_origin[1] + a[3] < b_origin[1] + b[1]
+        or b_origin[1] + b[3] < a_origin[1] + a[1]
+    )
+
+
+@dataclass(frozen=True)
+class HurtSource:
+    """One hurting box of the hero's contact loop (§2.10.d, §2.56.c).
+
+    ``ignores_spin_exemption`` is the entity flag ``0x200000``: the hero's ``SPIN`` / ``TUMB``
+    clip does not protect against it (every other source keeps the exemption).  ``closed``
+    selects :func:`boxes_touch` (the original's test) over :func:`boxes_overlap`; ``stompable``
+    is the ``0x10000`` flag (a landing from above bounces instead of hurting)."""
+
+    box: tuple[int, int, int, int]
+    origin: tuple[int, int]
+    ignores_spin_exemption: bool
+    closed: bool
+    stompable: bool
+    label: str
+    hurt_by: int
+    source: object = None
+
+
+def hurt_sources(state: GameState):
+    """The hurting boxes in visiting order: the living ``Henchlemming``s, then the spike
+    strips [H: the original visits one entity list in slot order; with one effect per tick the
+    order only matters when the hero touches both on the same tick]."""
+    for e in state.entities.enemies:
+        if not e.spawned or e.static_fallback:
+            continue
+        yield HurtSource(
+            enemy_box(e), (e.x, e.y), False, False, True, f"henchlemming {e.index}", e.index, e
+        )
+    for sp in getattr(state.entities, "spikes", ()):
+        yield HurtSource(
+            sp.box, (sp.x, sp.y), sp.ignores_spin_exemption, True, False,
+            f"spikes {sp.index}", HURT_BY_SPIKES, sp,
+        )  # fmt: skip
 
 
 def is_stomp(player: Player, feet_y: int, hero_bottom: int, e: Henchlemming) -> bool:
@@ -196,29 +254,31 @@ def hero_hurtable(state: GameState) -> bool:
 
 
 def step_contact(state: GameState) -> None:
-    """Test the hero against every living enemy; at most one effect per tick."""
+    """Test the hero against every hurting box; at most one effect per tick."""
     from .state import _feet, select_clip
 
     if not hero_hurtable(state):
         return
-    if state.spin_seen_by_targets or state.tumb_seen_by_targets:
-        return  # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop; TUMB the same (§2.14.g)
+    # [V] 0x40FF28-0x40FF3C: SPIN skips the contact loop; TUMB the same (§2.14.g) -- per source:
+    # an entity with 0x200000 (Spikes) is not exempted (§2.56.c)
+    exempt = state.spin_seen_by_targets or state.tumb_seen_by_targets
     player = state.player
     feet = _feet(player)
     box = hero_box(select_clip(player)[0], player.facing)
-    for e in state.entities.enemies:
-        if not e.spawned or e.static_fallback:
+    for src in hurt_sources(state):
+        if exempt and not src.ignores_spin_exemption:
             continue
-        if not boxes_overlap(box, feet, enemy_box(e), (e.x, e.y)):
+        test = boxes_touch if src.closed else boxes_overlap
+        if not test(box, feet, src.box, src.origin):
             continue
-        if is_stomp(player, feet[1], box[3], e):
+        if src.stompable and is_stomp(player, feet[1], box[3], src.source):
             _apply_stomp(player)
             state.emit_sound(SND_BOUNCE3, 0)  # 0x412E10
             effect = EFFECT_STOMP
         else:
-            effect = hurt_hero(state, feet, e.x, (e.x, e.y), e.index)
+            effect = hurt_hero(state, feet, src.origin[0], src.origin, src.hurt_by)
         state.contacts.append(
-            f"contact at tick {state.tick_count}: henchlemming {e.index}, effect {effect}"
+            f"contact at tick {state.tick_count}: {src.label}, effect {effect}"
         )
         return
 
@@ -290,6 +350,8 @@ def step_dying(state: GameState) -> None:
             state._take_life(" (bomb explosion)")
         elif state.hurt_by == HURT_BY_BLOWFISH:  # LV-06
             state._take_life(" (blowfish contact)")
+        elif state.hurt_by == HURT_BY_SPIKES:  # LV-08
+            state._take_life(" (spikes contact)")
         else:
             state._take_life(
                 f" (henchlemming {state.hurt_by} contact)" if state.hurt_by >= 0 else ""
