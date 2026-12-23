@@ -262,6 +262,19 @@ def camera(
     return rig.cam_x, rig.cam_y
 
 
+def plane_copies(cam_x: int, vw: int, plane_w: int) -> tuple[int, ...]:
+    """The camera x values to draw the playfield tiles at.
+
+    A clamped camera never runs past the plane (one value, the camera itself).  The camera of a
+    ``ForceScrolling`` is not clamped (§2.62.c): past the right edge the tiles wrap, so the view
+    is the plane at ``cam_x mod plane_w`` plus a copy one plane width to the left.
+    """
+    if plane_w < vw or (0 <= cam_x and cam_x + vw <= plane_w):
+        return (cam_x,)
+    first = cam_x % plane_w
+    return (first, first - plane_w) if first + vw > plane_w else (first,)
+
+
 def shaken_camera(level: Level, state: GameState, vw: int, vh: int) -> tuple[int, int]:
     """:func:`camera` with the landing shake's vertical offset (FL97, §2.46.d) added to y.
 
@@ -1092,24 +1105,27 @@ def render_tiles(
     if fb.scale > 1 and bake.ENABLED:
         # UPS-7: the tile plane never changes in a level, so at k > 1 it is baked once (in
         # bands) and only the camera window is copied; every moving thing is drawn below.
-        bake.tile_bake(level, fb.scale, CELL_PX).draw(fb, cam_x, cam_y)
+        baked = bake.tile_bake(level, fb.scale, CELL_PX)
+        for copy_x in plane_copies(cam_x, vw, level.width_px):
+            baked.draw(fb, copy_x, cam_y)
     else:
-        cx0 = max(0, cam_x // CELL_PX)
         cy0 = max(0, cam_y // CELL_PX)
-        cx1 = min(plane.width_cells - 1, (cam_x + vw - 1) // CELL_PX)
         cy1 = min(plane.height_cells - 1, (cam_y + vh - 1) // CELL_PX)
-        for cell_y in range(cy0, cy1 + 1):
-            for cell_x in range(cx0, cx1 + 1):
-                tile_word = plane.at(cell_x, cell_y).tile_word
-                if 0 <= tile_word < len(tiles):
-                    fb.blit_tile(
-                        tiles[tile_word],
-                        cells,
-                        tile_palette,
-                        cell_x * CELL_PX - cam_x,
-                        cell_y * CELL_PX - cam_y,
-                        layout="2x2",
-                    )
+        for copy_x in plane_copies(cam_x, vw, level.width_px):
+            cx0 = max(0, copy_x // CELL_PX)
+            cx1 = min(plane.width_cells - 1, (copy_x + vw - 1) // CELL_PX)
+            for cell_y in range(cy0, cy1 + 1):
+                for cell_x in range(cx0, cx1 + 1):
+                    tile_word = plane.at(cell_x, cell_y).tile_word
+                    if 0 <= tile_word < len(tiles):
+                        fb.blit_tile(
+                            tiles[tile_word],
+                            cells,
+                            tile_palette,
+                            cell_x * CELL_PX - copy_x,
+                            cell_y * CELL_PX - cam_y,
+                            layout="2x2",
+                        )
 
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
