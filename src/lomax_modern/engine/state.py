@@ -224,6 +224,14 @@ from .bridge import (
     step_hero_crossing,
 )
 from .spikes import new_spikes
+from .finale import (
+    CRUSH_VY,
+    apply_lock,
+    capture_finale,
+    new_finale,
+    restore_finale,
+    step_finale,
+)
 from .flower import capture_flowers, new_flowers, restore_flowers
 from .swing import capture_swings, new_swings, restore_swings
 from .tonnetje import capture_tonnetjes, new_tonnetjes, restore_tonnetjes
@@ -1489,12 +1497,15 @@ class CameraRig:
         *,
         freeze_y: bool = False,
         bias: int = 0,
+        lock_y: int | None = None,
+        force_x: bool = False,
     ) -> None:
         """One camera pass.  ``freeze_y`` is hero state bit ``0x40`` (the ``Finish`` lift's launch,
         ``0x42B082``): step 6 is skipped (``0x4121C6``) but the speed still integrates and x
         follows (§2.50.c)."""
         feet_x, feet_y = _feet(player)
-        self.cam_x = _clamp_cam_x(level, feet_x, vw)
+        if not force_x:  # LV-30: hero state 0x20 -- a ForceScrolling is cam.x's only writer
+            self.cam_x = _clamp_cam_x(level, feet_x, vw)
         anchor_y = (2 * vh) // 3
         # Step 4: target speed (positive = cam_y decreases); bias 0 or -40 (LV-23, ``0x52C590``).
         target = ((self.cam_y - bias - feet_y + anchor_y) << 16) // CAM_EASE_DIVISOR
@@ -1509,6 +1520,8 @@ class CameraRig:
         self.speed_fp = speed
         if not freeze_y:
             self.cam_y_fp -= speed  # step 6
+        if lock_y is not None:  # LV-30: the Lock's write, then the clamp (§2.62.b)
+            self.cam_y_fp = lock_y << 16
         self._clamp_y(level, vh)
 
 
@@ -1737,6 +1750,7 @@ class GameState:
             self.requested_view_w = self.view_w
         if self.camera is None:
             self.camera = CameraRig.snap(self.level, self.player, self.view_w)
+            apply_lock(self)  # LV-30: the Lock is created at the level build (§2.62.b)
         if self.critters is None:
             self.critters = new_critters(self.level)
         if self.player.plane is None:
@@ -1863,6 +1877,7 @@ class GameState:
             inp = step_bridges(self, inp, up_new, down_new)  # LV-13: the portal's update (§2.57.d)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
+            step_finale(self)  # LV-30: the Lock's write, ForceScrolling's spawn and update (§2.62)
             step_magic_boxes(self, inp)  # LV-23: the cannon, before the hero (§2.61.b)
             step_rising_bubbles(self, inp)  # LV-24: the Bubble spawners and their bubbles (§2.61.e)
             self.pad = inp  # LV-06: the barrel reads the held keys (the input after the locks)
@@ -1964,8 +1979,10 @@ class GameState:
                     self.level,
                     self.player,
                     self.view_w,
-                    freeze_y=finish_launched(self),
+                    freeze_y=finish_launched(self) or self._lock_y() is not None,
                     bias=magic_box_bias(self),  # LV-23: -40 while seated (§2.11.f)
+                    lock_y=self._lock_y(),
+                    force_x=self._forced_scroll(),
                 )
                 self._step_shake()
         step_exit_run(self)
@@ -2304,6 +2321,7 @@ class GameState:
             respawn_standing(self, self.player)
         self.rebuild_level()
         self.camera = CameraRig.snap(self.level, self.player, self.view_w)
+        apply_lock(self)
         self.hurt_timer = self.death_timer = 0
         self.crossing = None  # LV-13: a respawn ends a crossing
         self.player.door_clip = ""
@@ -2449,6 +2467,10 @@ class GameState:
         # timer 300, vy -6.0, no knockback, sound 0x20 at 0x410238); ``step_dying`` plays the
         # hop, the burst and the life loss; ``step_exit_run`` then dissolves the view and
         # calls ``respawn`` (FIX-T2: a pit death only; ``hurt_by`` -1 marks it).
+        self._begin_plain_death(PIT_VY)
+
+    def _begin_plain_death(self, vy: float) -> None:
+        """The shared death start of the pit and of the crush (no knockback, sound OHNO)."""
         self.emit_sound(SND_OHNO, 0)  # pit death, 0x410238
         player = self.player
         player.cancel_spin()
@@ -2456,11 +2478,25 @@ class GameState:
         self.death_timer = DEATH_TIMER
         self.hurt_timer = DEATH_HURT_TIMER
         self.hurt_by = -1  # not a Henchlemming: the life-lost event carries no contact note
-        player.vy = PIT_VY
+        player.vy = vy
         player.on_ground = False
         player.in_water = False  # a death clears state 0x200 (0x412E9F, §2.41.f)
         player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
         player.knockback_vx = 0.0
+
+    def _lock_y(self) -> int | None:
+        """LV-30: the ``Lock``'s camera y (hero state ``0x40``), or ``None``."""
+        fin = self.entities.finale
+        return None if fin is None else fin.lock_y
+
+    def _forced_scroll(self) -> bool:
+        """LV-30: a running ``ForceScrolling`` owns cam.x (hero state ``0x20``)."""
+        fin = self.entities.finale
+        return fin is not None and fin.scrolling
+
+    def start_crush_death(self) -> None:
+        """``ForceScrolling``'s crush (``0x41C3xx``, §2.62.c): the pit's death with vy -5.0."""
+        self._begin_plain_death(CRUSH_VY)
 
     def _check_drown(self) -> None:
         """FL107 (§2.50.a, ``0x41011A``-``0x4101AF`` [V]): the water state's own death branch.
@@ -2519,6 +2555,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "spikes": new_spikes(level),
         "bridges": new_bridges(level),
         "flowers": new_flowers(level),
+        "finale": new_finale(level),  # LV-30: Lock + ForceScrolling (§2.62)
         "barrels": new_barrels(level),
         "boulders": new_boulders(level),
         "finishes": new_finishes(level),
@@ -2798,6 +2835,8 @@ class Snapshot:
     prev_down_raw: bool = False
     #: LV-09: per ``Flower`` its fields (:func:`flower.capture_flowers`).  Defaults let old saves load.
     flowers: tuple[tuple[int, ...], ...] = ()
+    #: LV-30: per ``ForceScrolling`` (spawned, speed, accumulator, ticks); ``()`` = none.
+    finale: tuple[tuple[int, ...], ...] = ()
     #: LV-14a: per ``Barrel`` :func:`barrel.barrel_to_tuple`.  Defaults let old saves load.
     barrels: tuple[tuple, ...] = ()
     #: LV-14b: per ``Boulders`` :func:`boulders.boulders_to_tuple`.  Defaults let old saves load.
@@ -2996,6 +3035,7 @@ class Snapshot:
             **({"prev_up_raw": True} if self.prev_up_raw else {}),
             **({"prev_down_raw": True} if self.prev_down_raw else {}),
             "flowers": [list(t) for t in self.flowers],
+            **({"finale": [list(t) for t in self.finale]} if self.finale else {}),
             **({"barrels": [list(t) for t in self.barrels]} if self.barrels else {}),
             **({"boulders": [list(t) for t in self.boulders]} if self.boulders else {}),
             "finishes": [list(t) for t in self.finishes],
@@ -3172,6 +3212,7 @@ class Snapshot:
             prev_up_raw=data.get("prev_up_raw", False),
             prev_down_raw=data.get("prev_down_raw", False),
             flowers=tuple(tuple(t) for t in data.get("flowers", ())),
+            finale=_tupled(data.get("finale", ())),
             barrels=_tupled(data.get("barrels", ())),
             boulders=_tupled(data.get("boulders", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
@@ -3346,6 +3387,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         prev_up_raw=state.prev_up_raw,
         prev_down_raw=state.prev_down_raw,
         **capture_flowers(state),
+        **capture_finale(state),
         **capture_barrels(state),
         **capture_boulders(state),
         **capture_finishes(state),
@@ -3513,6 +3555,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_rising_bubbles(state, snapshot)
     restore_swings(state, snapshot)
     restore_flowers(state, snapshot)
+    restore_finale(state, snapshot)
     restore_barrels(state, snapshot)
     restore_boulders(state, snapshot)
     restore_finishes(state, snapshot)

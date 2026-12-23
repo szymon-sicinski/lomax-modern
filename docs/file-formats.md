@@ -11746,7 +11746,7 @@ Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-mileston
 
 **Wake and tags** [V]: placement flags `0x0` → **windowed** spawn, 2-bit field 0 → margins (80, 80): x ∈ [cam.x − 80, cam.x + 400], y ∈ [cam.y − 80, cam.y + 320]; after the opening the **inner no-pop box** [cam.x − 40, cam.x + 360] × [cam.y − 30, cam.y + 270] excludes it (§2.13.f). The init sets `+0x62 := 3` → never despawned. For the 5.1 placement (403, 113): x ≥ cam.x + 360 + 1 and ≤ cam.x + 400 → it is created while **cam.x ∈ [3, 42]** [derived]; the spawn phase repeats every 4 ticks and the band is 40 px wide, so the hero (≤ 3 px/tick) cannot skip it [derived; the first spawn tick is not run]. Not drawn (`+0x58 & 4`); no clip; sound `0x20` only at the crush.
 
-**In the engine**: `engine/state.py` `CameraRig` (§2.11.f; "`ForceScrolling` … not implemented") — nothing of this exists. Known answers [M]: §2.62.g.
+**In the engine**: `engine/finale.py` and `CameraRig` (LV-30, §2.62.j). Known answers [M]: §2.62.g.
 
 #### §2.62.d `Pinball` (`0x41E190`–`0x41E729`)
 
@@ -11856,6 +11856,18 @@ Engine modules: `engine/state.py` (`CameraRig`: add (1) a **vertical lock** and 
 #### §2.62.i What stays open (Q115)
 
 See `05-open-questions.md` Q115: (a) the **x wrap** of tiles and backdrop at cam.x > plane width − 320 (5.1's Airship reaches cam.x ≥ 850); (b) **what stops `ForceScrolling`** in 5.1 and whether the Airship clears hero bits `0x20`/`0x28000020` (LV-29); (c) the other readers of hero state `0x40` and `0x08000000`; (d) the `Pinball` draw's blit flags and size word, not run; (e) the reader of `+0x58` bit `0x200000`; (f) the `Obstacle`'s blast and `EndSpikes`' rise (Airship, §2.63); (g) WEST plane 11's `Pinball (0, 0, 0, 0, 0)` with `K` = 5 (a divide by zero if ever spawned: flag `0x2000` keeps it inert) and HAUNTED 24's, which look like copies of 5.1's end level; (h) which row of the `0x466740` table (the Airship's variant `+0x108`) 5.1 selects; (i) the first spawn tick of `ForceScrolling` in a real run (derived only).
+
+#### §2.62.j What LV-30 built (2026-12-23) and what it did not
+
+`engine/finale.py` (new), wired by `engine/state.py` (`CameraRig.update(lock_y=, force_x=)`, `GameState.tick`), `engine/level.py` (`Level.x_wrap`, the five names hidden by design) and `engine/render.py` (`plane_copies`). Tests: `tests/unit/test_finale.py` (§2.62.g rows as synthetic known answers), `tests/integration/test_finale_real.py` (opt-in).
+
+- **`Lock`**: `cam.y := p0` at the build and every tick before the clamp; hero state `0x40` = no vertical follow. Test: §2.62.g row 1. In 5.1 the camera's y is 50 on every tick of a real run [M, engine].
+- **`ForceScrolling`**: the ramp, the equal-case +1, the hold and the crush are `finale.force_step` (plain integers, the 20-tick table and rows 2–5 of §2.62.g). The camera is **not** clamped; the floor and wall probes wrap in x while it runs (`Level.x_wrap`, hero state `0x20000000`); the tiles are drawn twice at the seam (`plane_copies`). The backdrop is not wrapped here (Q115 a stays open for it). The crush uses a wall probe built from §2.9.c (`finale.wall_probe`). **Real 5.1, hero walking right** [M, engine, 320 view]: the scroll wakes at tick 33 with cam.x 8 (the band [3, 42]); the camera then moves 1 px per tick; the hero reaches the wall at x 532 and the crush fires at tick 514 with cam.x 519 (death timer 300).
+- **Wide view**: the right hold edge is `view_w − 16` (the original's 304 at 320) [H] and the spawn band is measured on the 320 × 240 view [H]: Q119 a/b.
+- **`Pinball`**: `finale.Swing` (placed init with the pre-roll, the update, the hurt window, the sound request) on the §2.62.g rows; **not wired into 5.1** (no ball exists there, §2.63.d) and **not drawn**.
+- **`EndSpikes`, `Obstacle`**: placements are hidden by design (inert, flag `0x2000`); `finale.airship_child_spawn`, `obstacle_due` and `end_spikes_due` are the query side for LV-31/LV-32 (§2.62.e rows). No entity, no draw.
+- Census of 5.1: 10 placements, 0 drawn, **9 hidden by design, 1 missing (`Airship`)**.
+
 
 ### 2.63 The `Airship`, part 1: a sequencer that morphs between a bomber and a crushing hull, what it throws and what it makes — 5.1 never builds a `Pinball` (2026-12-23, LV-28)
 

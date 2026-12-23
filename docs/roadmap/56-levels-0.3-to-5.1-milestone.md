@@ -321,7 +321,7 @@ question **Q105**) and in the open PRs (#261 touches neither file): **§2.53-§2
 | LV-27 | t_14b2fe0d | specialist, docs | Lock, ForceScrolling, Pinball (+ EndSpikes/Obstacle roles) | §2.62, Q115 | — |
 | LV-28 | t_4133e5af | specialist, docs | Airship, part 1 | §2.63, Q116 | — |
 | LV-29 | t_76f9c616 | specialist, docs | Airship, part 2: damage, defeat, end of 5.1, what follows | §2.64, Q117 | — |
-| LV-30 | t_906ab6e7 | builder | 5.1's props | — | 5.1's props |
+| LV-30 | t_906ab6e7 | builder | 5.1's props: `Lock`, `ForceScrolling`, `Pinball` swing, `EndSpikes`/`Obstacle` query side (`engine/finale.py`) | §2.62.j, Q119 | 5.1's props (census: only the Airship missing) |
 | LV-31 | t_fec2cf65 | builder | Airship, part 1 | — | 5.1 up to the fight |
 | LV-32 | t_65fe9c82 | builder | Airship, part 2, end of 5.1, End of demo | — | **the whole range plays; the Airship can be beaten** |
 | LV-33 | t_eecfc13e | builder, verify + closing | whole range census/smoke, checklist, README, synthesis | — | the milestone |
