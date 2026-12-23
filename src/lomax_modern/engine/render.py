@@ -100,6 +100,7 @@ from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
 from .flower import flower_draw_sprites
 from .swing import swing_draw_sprites
+from .bridge import apply_crossing_dim
 from .tonnetje import draw_tonnetje_children, tonnetje_draw_sprites
 from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
@@ -1338,6 +1339,7 @@ def render_tiles(
     draw_wheel(fb, level, state, palettes, sprite_palette, cam_x, cam_y)  # S0-18: depth 249
     apply_exit_fade(fb, state)  # [H] S0-02: the dissolve out of an Exit (§2.38.b)
     apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
+    apply_crossing_dim(fb, state)  # [H] LV-13: the Bridge crossing's transition stand-in
 
     if sprite_scale > 1:  # the frame is PHYSICAL (logical size * k)
         frame = Frame(1, 1)

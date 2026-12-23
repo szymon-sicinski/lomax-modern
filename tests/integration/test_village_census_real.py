@@ -46,9 +46,11 @@ LEVELS = ["2.0", "2.1", "4.0"]
 
 #: Placements drawn, by name (one entry = one placement, however many layers it has).
 EXPECTED_DRAWN = {
-    "2.0": {"Exit": 1},
-    "2.1": {"Foreground": 1},
-    "4.0": {"Beestjes": 10, "Henchlemming": 9, "Mega platform": 5, "Revive": 1},
+    "2.0": {"Exit": 1, "Bridge": 10},
+    "2.1": {"Foreground": 1, "Bridge": 1},
+    "4.0": {
+        "Beestjes": 10, "Henchlemming": 9, "Mega platform": 5, "Revive": 1, "Bridge": 12,
+    },
 }
 #: Hidden by design, by name (drawn by their own module, spawned later, or invisible).
 EXPECTED_HIDDEN = {
@@ -61,9 +63,9 @@ EXPECTED_HIDDEN = {
 }  # fmt: skip
 #: Still missing, by name: the objects of LV-12..LV-16, none of the roles modelled before LV-11.
 EXPECTED_MISSING = {
-    "2.0": {"Zoom Colors": 1, "ScrollMap": 1, "Barrel": 6, "Bridge": 10, "Boulders": 2, "Clock": 1},
-    "2.1": {"ScrollMap": 1, "Zoom Colors": 1, "Bridge": 1},
-    "4.0": {"ScrollMap": 1, "Bridge": 12, "Zoom Colors": 1},
+    "2.0": {"Zoom Colors": 1, "ScrollMap": 1, "Barrel": 6, "Boulders": 2, "Clock": 1},
+    "2.1": {"ScrollMap": 1, "Zoom Colors": 1},
+    "4.0": {"ScrollMap": 1, "Zoom Colors": 1},
 }  # fmt: skip
 
 

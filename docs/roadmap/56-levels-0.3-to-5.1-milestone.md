@@ -124,12 +124,12 @@ spawned things, `Foreground` handled by its own layer, …); "missing" = no hand
 | 1.0 | 43 | 12 | 8 | **23** | Kippfelsen 9, Boot 5, Tonnetje 3, Turm 3, Tumble 2, Blowfish 1 | clean; `game over` at tick 807 |
 | 1.1 | 34 | 16 | 9 | **9** | Swing 3, Kippfelsen 2, Tonnetje 2, Blowfish 1, Tumble 1 | clean; `game over` at 897 |
 | 1.2 | 108 | 56 | 15 | **37** | Flower 16, Spikes 15, Swing 6 | clean |
-| 2.0 | 32 | 1 | 10 | **21** | Bridge 10, Barrel 6, Boulders 2, Clock 1, ScrollMap 1, Zoom Colors 1 | clean |
-| 2.1 | 10 | 1 | 4 | **5** | Flower 2, Bridge 1, ScrollMap 1, Zoom Colors 1 (playfield plane only: planes 3-10 hold 46 more placements, §2.53.f) | clean |
+| 2.0 | 32 | 11 | 10 | **11** | Barrel 6, Boulders 2, Clock 1, ScrollMap 1, Zoom Colors 1 | clean |
+| 2.1 | 10 | 2 | 6 | **2** | ScrollMap 1, Zoom Colors 1 (playfield plane only: planes 3-10 hold 46 more placements, §2.53.f) | clean |
 | 3.0 | 112 | 42 | 45 | **25** | Barrel 13, Spikes 8, Pole 4 | clean |
 | 3.1 | 112 | 33 | 25 | **54** | Spikes 43, Pole 6, Barrel 4, Tonnetje 1 | clean |
 | 3.2 | 96 | 50 | 20 | **26** | Barrel 9, Magic box 8, Spikes 4, Bubble 4, Blowfish 1 | clean; `game over` at 878 |
-| 4.0 | 74 | 25 | 20 | **29** | Bridge 12, Flower 10, Swing 5, ScrollMap 1, Zoom Colors 1 | clean |
+| 4.0 | 74 | 37 | 35 | **2** | ScrollMap 1, Zoom Colors 1 | clean |
 | 5.0 | 58 | 5 | 17 | **36** | Magic box 24, Barrel 12 | clean |
 | 5.1 | 10 | 0 | 4 | **6** | Airship, Lock, Pinball, ForceScrolling, EndSpikes, Obstacle (1 each) | clean |
 | **Total** | **689** | **241** | **177** | **271 (39 %)** | **24 names** | 11 / 11 run 900 ticks, exit 0 |

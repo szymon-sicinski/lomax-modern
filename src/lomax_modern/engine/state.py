@@ -213,6 +213,14 @@ from .jumppad import (
     step_jumppads,
 )
 from .boot import capture_boots, new_boots, restore_boots
+from .bridge import (
+    Crossing,
+    capture_crossing,
+    new_bridges,
+    restore_crossing,
+    step_bridges,
+    step_hero_crossing,
+)
 from .spikes import new_spikes
 from .flower import capture_flowers, new_flowers, restore_flowers
 from .swing import capture_swings, new_swings, restore_swings
@@ -594,6 +602,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     """
     if player.wheel_shown:  # WAHL while the weapon wheel is open (S0-18, §2.43.b row 2)
         return PLAYER_WHEEL_ANIM, (player.wheel_phase >> 8) % HERO_CLIP_POSES
+    if player.door_clip:  # IN / OUT while crossing a Bridge (LV-13, §2.57.d; poses looped [H])
+        return player.door_clip, player.door_phase >> 8
     if player.hook_tag and not _pad_rising(player):
         # The hook's HEL* (LV-21, §2.60.c): selector row 3, above the throw and BUI1.
         return player.hook_tag, hook_pose_of(player)
@@ -1695,6 +1705,11 @@ class GameState:
     #: S0-20 (§2.45.b row 1): the true previous raw weapon key, for its new-press edge.  In
     #: :class:`Snapshot`.
     prev_weapon_raw: bool = False
+    #: LV-13 (§2.57.d): the running ``Bridge`` crossing (``None`` = none) and the true previous
+    #: raw Up / Down, for the bridge's fresh-press edge.  In :class:`Snapshot`.
+    crossing: Crossing | None = None
+    prev_up_raw: bool = False
+    prev_down_raw: bool = False
     #: LV-06: this tick's input after the locks (what the object pass reads: ``Tonnetje``).
     #: Set by :meth:`tick` before the object pass; not in :class:`Snapshot`.
     pad: Input = field(default_factory=Input)
@@ -1798,6 +1813,9 @@ class GameState:
         self.prev_select_raw = raw.select
         weapon_new = raw.weapon and not self.prev_weapon_raw  # §2.45.b: the TRUE previous raw tick
         self.prev_weapon_raw = raw.weapon
+        up_new = raw.up and not self.prev_up_raw  # §2.57.d: the fresh press 0x464439
+        down_new = raw.down and not self.prev_down_raw
+        self.prev_up_raw, self.prev_down_raw = raw.up, raw.down
         if not self.game_over:
             if self.wheel is not None:
                 self._update_wheel(raw, select_new)  # entity phase: before the hero (§2.43.d)
@@ -1831,6 +1849,7 @@ class GameState:
                 inp = Input()  # the lock 0x52C52C (§2.38.b)
             inp = step_water(self, inp)  # S0-10b: the Water's update, after the entities (§2.41)
             inp = step_hook(self, inp)  # LV-21: the hook's update and its input locks (§2.60)
+            inp = step_bridges(self, inp, up_new, down_new)  # LV-13: the portal's update (§2.57.d)
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_magic_boxes(self, inp)  # LV-23: the cannon, before the hero (§2.61.b)
@@ -1851,6 +1870,8 @@ class GameState:
                 forced_run_step(self.player)  # S0-02: exit run / walk-in, no collision
             elif finish_launched(self):
                 forced_rise_step(self.player)  # S0-10: the lift's rise, no collision
+            elif self.crossing is not None:
+                step_hero_crossing(self)  # LV-13: state 0x10, frozen for the crossing
             elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
@@ -2269,6 +2290,8 @@ class GameState:
         self.rebuild_level()
         self.camera = CameraRig.snap(self.level, self.player, self.view_w)
         self.hurt_timer = self.death_timer = 0
+        self.crossing = None  # LV-13: a respawn ends a crossing
+        self.player.door_clip = ""
         self.drowned = False
         self.blink_frames = 0
         self.hurt_by = -1
@@ -2473,6 +2496,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "magic_boxes": new_magic_boxes(level),
         "swings": new_swings(level),
         "spikes": new_spikes(level),
+        "bridges": new_bridges(level),
         "flowers": new_flowers(level),
         "finishes": new_finishes(level),
         "water": new_water(level),
@@ -2740,6 +2764,11 @@ class Snapshot:
     #: LV-08: per ``Swing`` its fields (:func:`swing.capture_swings`); a ``Spikes`` strip has no
     #: state.  Defaults let old saves load.
     swings: tuple[tuple[int, ...], ...] = ()
+    #: LV-13: the running ``Bridge`` crossing ``(plane, c, d, tween, base, cam_offset, phase)``
+    #: (``()`` = none) and the previous raw Up / Down.  Defaults let old saves load.
+    crossing: tuple[int, ...] = ()
+    prev_up_raw: bool = False
+    prev_down_raw: bool = False
     #: LV-09: per ``Flower`` its fields (:func:`flower.capture_flowers`).  Defaults let old saves load.
     flowers: tuple[tuple[int, ...], ...] = ()
     #: S0-10: per ``Finish`` lift ``(launched, launch tick, banner tick, banner ttl, dissolving,
@@ -2922,6 +2951,9 @@ class Snapshot:
             "tonnetjes": [[*b[:14], [list(c) for c in b[14]]] for b in self.tonnetjes],
             **({"magic_boxes": [list(b) for b in self.magic_boxes]} if self.magic_boxes else {}),
             "swings": [list(t) for t in self.swings],
+            **({"crossing": list(self.crossing)} if self.crossing else {}),
+            **({"prev_up_raw": True} if self.prev_up_raw else {}),
+            **({"prev_down_raw": True} if self.prev_down_raw else {}),
             "flowers": [list(t) for t in self.flowers],
             "finishes": [list(t) for t in self.finishes],
             "section_end": self.section_end,
@@ -3091,6 +3123,9 @@ class Snapshot:
             ),
             magic_boxes=tuple(tuple(b) for b in data.get("magic_boxes", ())),
             swings=tuple(tuple(t) for t in data.get("swings", ())),
+            crossing=tuple(data.get("crossing", ())),
+            prev_up_raw=data.get("prev_up_raw", False),
+            prev_down_raw=data.get("prev_down_raw", False),
             flowers=tuple(tuple(t) for t in data.get("flowers", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
             section_end=data.get("section_end", False),
@@ -3259,6 +3294,9 @@ def _capture_plane(state: GameState) -> Snapshot:
         **capture_tonnetjes(state),
         **capture_magic_boxes(state),
         **capture_swings(state),
+        **capture_crossing(state),
+        prev_up_raw=state.prev_up_raw,
+        prev_down_raw=state.prev_down_raw,
         **capture_flowers(state),
         **capture_finishes(state),
         **capture_water(state),
@@ -3441,6 +3479,9 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     state.sound_locks = dict(snapshot.sound_locks)
     state.prev_select_raw = snapshot.prev_select_raw
     state.prev_weapon_raw = snapshot.prev_weapon_raw
+    state.prev_up_raw = snapshot.prev_up_raw
+    state.prev_down_raw = snapshot.prev_down_raw
+    restore_crossing(state, snapshot)
     state.player.bui1_active = snapshot.bui1_active
     state.player.bui1_tag = snapshot.bui1_tag
     state.player.bui1_pos = snapshot.bui1_pos

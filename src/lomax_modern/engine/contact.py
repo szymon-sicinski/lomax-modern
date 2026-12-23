@@ -248,6 +248,8 @@ def hero_hurtable(state: GameState) -> bool:
     """The gates of the contact loop before the SPIN/TUMB exemption (§2.13.g, §2.38.b/c, §2.20.c)."""
     if state.hurt_timer != 0 or state.death_timer > 0 or state.game_over:
         return False
+    if state.crossing is not None:  # 0x52C568 != 0: the contact loop skips (§2.57.d)
+        return False
     if state.complete or state.hurt_immune:  # 0x412E4C: a hurt is ignored (§2.38.b/c)
         return False
     return not (state.entry is not None and state.entry.holding)  # [V] 0x42B24A-0x42B279

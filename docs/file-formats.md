@@ -11044,6 +11044,23 @@ The hero's box is `0x59F208 + 0x10` (the current clip box, §2.13.e) at `(0x59F2
 
 See `05-open-questions.md` Q110.
 
+#### §2.57.l What the engine does with `Bridge` (LV-13b, 2026-12-23)
+
+`engine/bridge.py` builds §2.57.d's update [V by reading, K5/K6 as unit tests on synthetic placements; not run against the original, Q110 a]:
+
+| Part | Engine | Grade |
+|---|---|---|
+| Object | one static `Bridge` per placement of a plane, y = placement − 4; flag bit 0 = no tween; `p0` read as a signed word | [V] |
+| Start | grounded hero, |Δx| < 8, |Δy| < 10 of the *feet*, no input lock, fresh **Up** in plane P / fresh **Down** in plane P + 1 (the object is looked up in the lower plane's dormant set) | [V]; the lock `0x52C52C` is approximated by the entry hold / walk-in, the exit run and a forced run [H] |
+| Crossing | `GameState.crossing` (`plane`, counter 1000 ↔ 750, step ±2, tween, camera offset, clip phase): the hero's plane changes on the first update through `enter_plane`, x and y stay, SPIN ends, he is frozen (`step_hero_crossing`) and the contact loop is off (`hero_hurtable`); update 125 clears everything and he moves in the same tick; the opposite *held* key reverses (Down first); a respawn or a restored save ends it | [V] |
+| Hero clip | `IN` / `OUT` from `MAIN.WLD`'s `Hero`, one pose per 4 ticks (rate 64), **looped**; the pose list and whether it holds are unread | [H] |
+| Camera offset `0x52C5C4` | computed (`camera_offset`: base at counter ≥ 942, base − 335 at 808) and kept on the crossing; **applied nowhere** | [V] value, [H] use |
+| Transition blit `0x40C431` | not read; the finished frame is dimmed by `blit_shift(c)` / 64 (0 … 24 of 64, K5) | [H] |
+| Draw | the 2-D `EINS` marker through the generic placed-sprite path, at the placement point, **in the placement's plane only**; the 3-D footbridge needs `engine/quad.py` (§2.65), which does not exist; the arrival plane's marker (6 px below, depth 4) is not drawn | placeholder |
+| Guards | `bridge.freeze_word(state)` is the original's `0x52C568`; `Barrel` and `Boulders` (LV-14) read it | — |
+
+The planes the hero is not in stay frozen (`docs/architecture.md` §4), so a bridge that is not in the hero's plane is only found by the OUT test. Census after LV-13b [M, `load_level` on the maintainer's install]: 2.0 drawn 11 / missing 11 (before 1 / 21), 2.1 2 / 2 (1 / 3), 4.0 37 / 2 (25 / 14); `Bridge` is gone from every missing list.
+
 ### 2.59 `Pole` and the four tall levels: a post with no behaviour, the vertical camera above 704 px, the pit under the plane, and the backdrop's keyed vertical scroll (2026-12-22, LV-18)
 
 Recovered for the milestone [`roadmap/56`](roadmap/56-levels-0.3-to-5.1-milestone.md) (§3 gap table, rows `Pole` and *Tall-level camera, pit and backdrop rules*). Grades are those of §2.10 (**[V]** an instruction in `LOMAX.EXE`, **[M]** measured by a command on the maintainer's install, **[derived]** arithmetic on graded numbers, **[H]** a guess). Numbers, names and addresses only: nothing of the game is in the repository. Method for the handler: name index → `0x4647B8[index]` → `objdump -d -M intel` (§2.19, §2.39). The tall levels were measured with `python3 -m lomax_modern play --section N --sublevel M --seconds 2 --no-sound --authentic --skip-entry` under `SDL_VIDEODRIVER=dummy` (the `camera=` line) and with scratch scripts that drive `CameraRig` / `GameState.tick` on the real levels (not committed; their outputs are in the card's artifact folder, outside Git).
