@@ -373,3 +373,60 @@ Static art at k = 2 and 4 is drawn once and only a camera window is copied per f
 - **Not done / left as it was.** The entry fade (`fade_rgb`, about 20 ms per frame at 1704x960,
   UPS-6) and the live sprite and alpha draws are untouched, so the p99 frame (30-40 ms) is
   still the fade and the busy scenes. The stamp warm-up UPS-6 measured was not added.
+
+## 14. UPS-8: the level-change hitch, measured and moved
+
+The maintainer saw the start of the next level at 6.9 fps, then 25.8, 24.4, then 46.4
+(`play --sprite-scale 4 --widescreen --perf`). This section is what was measured (timings only,
+1-CPU sandbox, `LOMAX_GAME_DIR` install, view 480 wide so 1920x960 at x4; **[M]**, the
+maintainer's Ryzen 7 5700G and a real Wayland present were not available) and what changed.
+The harness (a throw-away script, not in the repo) timed `run_slice` across an injected Exit
+(0.0 -> 0.1) and an injected Finish (0.2 -> 1.0), wrapping `TileBake`, the backdrop index,
+`_scale_stamp`, the fades, the level load and `prepare_scaled_art`.
+
+- **Cause.** The hypothesis was right for the Exit hand-over and only half right for the Finish
+  one. `run_slice` called `prepare_scaled_art` at start-up and after a Finish, but **not after an
+  Exit** (the sub-level swap, the case in the report), and in neither case did anything build
+  the new level's tile bands, window indexes or first-view stamps. They were built inside the
+  first frame shown.
+- **The hitch, split** (Exit 0.0 -> 0.1, x4, one frame = the interval between two frames
+  shown):
+
+  | | before | after |
+  |---|---|---|
+  | pause at the swap | 2536 ms | 2665 ms |
+  | of which loading the next world (`load_level`, unchanged) | 1553 ms | 1621 ms |
+  | of which art built in the first frame | 984 ms (scaled backdrops 705, tile band 173, stamps 21, rest 85) | 0 |
+  | of which "preparing art" (new, with its one stderr line) | 0 | 1007 ms |
+  | first frame shown, render only | 984 ms | 37 ms (with the fade) |
+  | peak RSS | 215 MiB | 216 MiB |
+
+  A Finish hand-over (0.2 -> 1.0, x4): pause 2694 -> 2612 ms, first frame shown, render only,
+  128 -> 34 ms; peak RSS 280 -> 281 MiB.
+- **What it does not fix.** The pause itself is about as long as before: **60% of it is
+  `load_level`** (the clip table, overlay counts and plane fields of the next world; about
+  1.6 s here), which is a decode of the world file and cannot move. It is now one labelled
+  loading phase instead of an unlabelled stall that ended in a 1 s frame. The pacer drops a
+  stall (`MAX_CATCH_UP_TICKS`), so it does not leave the game catching up.
+- **What the first 150 frames after the swap look like** (Exit, x4): frames 1..149 average
+  22 ms before and after, 62 of them over 25 ms in both, **all of them the level-entry fade**
+  (`fade_rgb`, 1.35 s over those frames, about 20 ms each; UPS-6/UPS-7 left it untouched). That
+  is the 25-29 fps stretch after the pause. Tile bands beyond the first view are still built
+  ahead 3 cell rows per frame (2 to 18 ms in 5 frames).
+- **The busy spot, not reproduced.** Pinning the camera at (265, 391) in 0.0 and drawing the
+  scene 60 times gives 9.4 ms per frame at x4, split backdrops 4.4, tile plane 2.9, HUD 1.1,
+  every other draw call under 0.3 ms, nothing else on screen (a frozen scene, no ticks). With
+  the hero teleported there and 200 ticks run, frames are 9 to 12 ms and scaled-stamp builds
+  stop after about 70 frames (at most 1.6 ms per frame). So the 43 -> 35 fps dip is not a
+  stable draw cost at that position; it needs the maintainer's own `--perf-out` capture there.
+- **The one big draw cost found on the way: water.** In 1.0 (a level with `Water`) the frame
+  is 70 ms at x4 and `draw_water_front` is about 55% of the profile: `blit_sprite_alpha` blends
+  the translucent WAV3 layer pixel by pixel in Python on the k x frame, 1501 calls over 150
+  frames. 0.0 has no water. A byte-identical speed-up (blend per run through a table instead of
+  per pixel) is not a one-line change, so it is proposed as its own card, not done here.
+- **Exactness.** Every frame of synthetic runs across an Exit and a Finish hashes to the same
+  known answer as before the change at x2 and x4, with and without the warm-up draw
+  (`tests/unit/test_level_change_prepare.py`); against the install, a real 0.0 -> 0.1 swap is
+  drawn with and without the preparation at x2 and x4 and all 81 frames of each are equal
+  (counts only, `tests/integration/test_level_change_prepare_real.py`). `--sprite-scale none`
+  prints nothing and draws nothing extra.

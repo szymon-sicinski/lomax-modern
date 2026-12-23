@@ -33,6 +33,7 @@ import sys
 import time
 import weakref
 from array import array
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from .. import anim_clip
@@ -958,13 +959,20 @@ def backdrop_cache(level: Level) -> BackdropCache:
     return cache
 
 
-def prepare_scaled_art(level: Level, k: int) -> None:
-    """Build the level's k-scaled backdrop art up front, with one stderr line (none at k == 1)."""
+def prepare_scaled_art(level: Level, k: int, warm: Callable[[], object] | None = None) -> None:
+    """Build the level's k-scaled backdrop art up front, with one stderr line (none at k == 1).
+
+    ``warm`` (UPS-8) runs after the backdrops and inside the same message: a discarded draw of
+    the level's first frame, which builds the tile bands, the window indexes and the scaled
+    stamps of the first view now rather than during the first frame shown.
+    """
     if k <= 1:
         return
     print(f"sprite scale {k}: preparing art ...", file=sys.stderr, flush=True)
     t0 = time.perf_counter()
     backdrop_cache(level).prepare_scaled(k)
+    if warm is not None:
+        warm()
     print(f"sprite scale {k}: ... done in {time.perf_counter() - t0:.1f} s", file=sys.stderr, flush=True)
 
 
