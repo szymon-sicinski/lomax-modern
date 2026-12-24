@@ -35,7 +35,9 @@ def test_launcher_argv_for_0_1_runs_headless(capsys) -> None:
     settings = core.LauncherSettings(
         game_dir=GAME_DIR, level=(0, 1), sound=False, music=False
     )
-    argv = core.play_argv(settings, frozen=False, executable="PY")
+    argv = core.play_argv(
+        settings, start_at_level=True, frozen=False, executable="PY"
+    )
     code = cli.main([*argv[argv.index("play") :], "--seconds", "3"])
     assert code == 0
     assert "sub-level 1" in capsys.readouterr().out
@@ -43,7 +45,9 @@ def test_launcher_argv_for_0_1_runs_headless(capsys) -> None:
 
 def test_launcher_start_at_0_1_then_a_death_before_any_revive_does_not_loop() -> None:
     settings = core.LauncherSettings(game_dir=GAME_DIR, level=(0, 1))
-    argv = core.play_argv(settings, frozen=False, executable="PY")
+    argv = core.play_argv(
+        settings, start_at_level=True, frozen=False, executable="PY"
+    )
     args = cli.build_parser().parse_args(argv[argv.index("play") :])
     assert (args.section, args.sublevel) == (0, 1)
     from lomax_modern.install import check_install

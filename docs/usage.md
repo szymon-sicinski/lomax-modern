@@ -153,7 +153,8 @@ map opens, without asking.
 `--playfield` and every `--debug-*` option start a level directly, without the map: levels flow on
 by themselves as before and the save is neither read nor written. `--new-game` is refused with
 them. An install whose section table or `MAP.WLD` cannot be found also starts directly, with a
-note. The launcher still passes `--section`, so it uses this path.
+note. The launcher's **Play** button uses the map; its **Debug: start at a level** control passes
+`--section`, so it uses this path.
 
 **Controls.** `lomax-modern play "<install>"` opens the same window as `window`
 and reads the keyboard every tick (it prints the active controls at start):
@@ -376,7 +377,11 @@ lomax-modern launcher            # window (needs tkinter); plain `lomax-modern` 
 lomax-modern launcher --report   # no window: what was found; exit 1 if the install is not OK
 ```
 
-It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
+It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`.
+**Play** passes no level option, so the game opens on the level map and uses the save.
+**Start over** asks for a confirmation (the default answer is No) and then runs `play --new-game`,
+which resets the save and opens the map; the debug options are left out of that run, because
+`play` refuses them with `--new-game`. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
 they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--sprite-scale`. Widescreen,
 filter and sprite scaling are not passed with the authentic profile (the Sprite scaling control is greyed out there, with the reason shown). `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
@@ -402,15 +407,18 @@ LOMAX_GAME_DIR=<folder> python scripts/make_upscale_examples.py
 
 It runs level 0.0 idle (no input, level entry kept) three times, at None, x2 and x4, and keeps the frame of tick 420 (0-based: the trapdoor entry holds the hero 240 ticks, then he drops and stands on the floor). From each frame it cuts the same window in source pixels (x 20, y 48, 160 × 120; the camera keeps the hero's feet at two thirds of the 240-pixel view) and enlarges it by a whole number to 640 × 480. It writes only the three PNGs into the package folder above and prints their names and sizes. It exits with 2 and writes nothing when there is no valid game folder, when `--out` is anything but that folder, or when `--out` is inside the game folder. The budget (at most those three files, each at most 400 KiB, 1 MiB in all, at most 1280 × 960) is checked by `tests/unit/test_upscale_examples_budget.py`, which reads only file names, sizes and the PNG header. No test reads the pixels or the game.
 
-#### Start at
+#### Debug: start at a level
 
-The **Start at** list shows every level of the chosen game folder, read from its
+For testing. The list, in the window's **Debug (for testing)** frame, shows every level of the chosen game folder, read from its
 `LOMAX.EXE`, as section.level and world (for example `0.1  MEDIEVAL`). Levels of the
 first world (sections 0 to 5) are the ones the game models; the others are listed too
 and marked "not modelled yet". Until a usable game folder is set the list offers only
-`0.0`. The choice is saved as `level` (`[section, level]`, default `[0, 0]`)
-and passed to `play --section N --sublevel M` in both the modern and the authentic
-profile; the game then carries on from that level to the next as usual. Starting at 0.1
+`0.0`. The choice is saved as `level` (`[section, level]`, default `[0, 0]`).
+Only its **Start level** button passes it, as `play --section N --sublevel M`, in both the modern
+and the authentic profile; the game then carries on from that level to the next as usual.
+A level started this way never reads or writes the save, and there is no map. **Play** ignores
+the list. The debug checkboxes apply to both buttons (modern profile); while any is on, **Play**
+also skips the map and the save and starts at the first level. Starting at 0.1
 or 0.2 enters the level the same way as arriving from the previous one, and the debug
 options still apply. `lomax-modern launcher --report` prints a `Start:` line.
 

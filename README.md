@@ -94,7 +94,8 @@ In the launcher:
    image if you want music.
 2. Check the status lines under the folders. They say what was found: the
    install, the sound effects, the music and the SDL2 libraries.
-3. Press **Play**.
+3. Press **Play**. The game opens on the level map and saves your progress.
+   **Start over** resets the save after asking.
 
 ### Run from source
 
@@ -162,7 +163,7 @@ Message boxes use the `shadow` look by default (the original look with
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,
 music and its volume, picture profile, widescreen, fullscreen and filter, and
-the level you start at)
+the level picked for "Debug: start at a level")
 in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).

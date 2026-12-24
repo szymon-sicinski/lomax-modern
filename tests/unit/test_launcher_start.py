@@ -23,8 +23,11 @@ TABLE = SectionTable(
 
 
 def _argv(**changes) -> list[str]:
+    """The 'Debug: start at a level' command line."""
     settings = core.LauncherSettings(game_dir="/g", **changes)
-    return core.play_argv(settings, frozen=False, executable="PY")
+    return core.play_argv(
+        settings, start_at_level=True, frozen=False, executable="PY"
+    )
 
 
 def _report(**changes) -> str:
@@ -118,9 +121,9 @@ def test_an_old_config_without_a_new_key_loads_and_unknown_keys_still_refuse() -
 
 def test_report_has_a_start_line_after_keys() -> None:
     text = _report()
-    assert "Start: section 0 sub-level 0 (MEDIEVAL level 1)" in text
+    assert "debug start level section 0 sub-level 0 (MEDIEVAL level 1)" in text
     assert text.index("Keys:") < text.index("Start:") < text.index("Debug:")
-    assert "Start: section 2 sub-level 1" in _report(level=(2, 1))
+    assert "debug start level section 2 sub-level 1" in _report(level=(2, 1))
 
 
 # -- drift against `play --help` ------------------------------------------------------------------
