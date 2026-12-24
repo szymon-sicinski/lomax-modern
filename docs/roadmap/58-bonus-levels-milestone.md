@@ -273,7 +273,7 @@ other build card is its descendant, so one unblock releases the chain.
 | R2 | `t_d2e9f34e` | BON-R2 the objects of the five levels (docs) — **done**, PR #317 | specialist | — | M |
 | B0 | `t_f03aa332` | Fold the answers and R1/R2 into this page; create the cards (this card) | lead | R1, R2 | S |
 | B1 | `t_b6bbde3f` | **Pending state and cursor**: pure functions (`earn`, `take`, wrap 0…4), `bonus_cursor` on `CarriedState`; **blocked until the map release** | builder | B0 | S |
-| B2 | `t_71af973e` | **Save field**: `bonus_cursor`, `SAVE_VERSION` 1 → 2, 1 → 2 migration, tests incl. an old file (Q16, Q18) | builder | B1 | S |
+| B2 | `t_71af973e` | **Save field**: `bonus_cursor`, `SAVE_VERSION` 1 → 2, 1 → 2 migration, tests incl. an old file (Q16, Q18); **done**, format in [`usage.md`](../usage.md) | builder | B1 | S |
 | B3a | `t_f54ace2a` | **`Timer`** (O1): the 54 s clock, digits, the `timed_out` signal | builder | B1 | M |
 | B3b | `t_8a418adc` | **`Jumppad` numbers from the clip (O4) and open cells below the plane (O5)**; story levels proven unchanged | builder | B3a | S |
 | B3c | `t_cc7d3993` | **`Flash` (O2) and `Geld` landing coins (O3)**: the look | builder | B3b | S |
