@@ -372,6 +372,13 @@ class SoundMixer:
             self.play_event(event, plane_depth=depth, **context)
         self._apply_mix_limit()
 
+    def stop_loops(self) -> None:
+        """Halt the looping voices: their level was left for the map (MAP-09)."""
+        for channel in self._loops.values():
+            self.backend.halt(channel)
+            self._voices.pop(channel, None)
+        self._loops.clear()
+
     def close(self) -> None:
         """Close an owned backend; on a shared one only halt this mixer's voices."""
         if self.owns_backend:
