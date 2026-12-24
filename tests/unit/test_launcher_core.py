@@ -341,7 +341,7 @@ def test_key_help_matches_the_play_parser() -> None:
 
 # -- play argv ----------------------------------------------------------------
 
-HEAD = ["PY", "-m", "lomax_modern", "play", "/g", "--section", "0", "--sublevel", "0"]
+HEAD = ["PY", "-m", "lomax_modern", "play", "/g"]
 
 
 @pytest.mark.parametrize(
@@ -391,10 +391,6 @@ def test_play_argv_frozen(monkeypatch) -> None:
         "APP",
         "play",
         "/g",
-        "--section",
-        "2",
-        "--sublevel",
-        "1",
         "--modern",
         "--keys",
         "default",

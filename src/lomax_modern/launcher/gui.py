@@ -12,7 +12,7 @@ import tkinter as tk
 from collections import deque
 from dataclasses import replace
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from .. import __version__
 from . import core
@@ -155,13 +155,6 @@ class Launcher:
         self.volume_text = ttk.Label(box)
         self.volume_text.pack(side="left")
 
-        _, box = labelled("Start at")
-        self.level = ttk.Combobox(box, state="readonly", width=34)
-        self.level.pack(side="left", padx=4)
-        self._levels_for: str | None = None
-        self._start_rows: tuple[core.StartLevel, ...] = ()
-        self.fill_levels(s.level)
-
         _, box = labelled("Text box style")
         ttk.Combobox(
             box,
@@ -228,22 +221,43 @@ class Launcher:
         # DBG-1: developer options, set apart in their own frame; off by default.
         debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
         full(debug_frame)
+        checks = ttk.Frame(debug_frame)
+        checks.pack(fill="x")
         self.debug_checks = []
         for key, label, _flag in core.DEBUG_OPTIONS:
-            check = ttk.Checkbutton(
-                debug_frame, text=label, variable=self.debug_vars[key]
-            )
+            check = ttk.Checkbutton(checks, text=label, variable=self.debug_vars[key])
             check.pack(side="left", padx=4)
             self.debug_checks.append(check)
         ttk.Label(
             debug_frame,
-            text="Modern profile only. The window title says DEBUG while any is on.",
-        ).pack(side="left", padx=8)
+            text="Modern profile only. While any is on, Play skips the map and the save, "
+            "and the window title says DEBUG.",
+            wraplength=640,
+        ).pack(anchor="w", padx=4)
+        start = ttk.Frame(debug_frame)
+        start.pack(fill="x", pady=(6, 0))
+        ttk.Label(start, text="Debug: start at a level").pack(side="left", padx=4)
+        self.level = ttk.Combobox(start, state="readonly", width=34)
+        self.level.pack(side="left", padx=4)
+        self._levels_for: str | None = None
+        self._start_rows: tuple[core.StartLevel, ...] = ()
+        self.fill_levels(s.level)
+        self.start_button = ttk.Button(
+            start, text="Start level", command=self.start_level
+        )
+        self.start_button.pack(side="left", padx=4)
+        ttk.Label(
+            debug_frame, text="A level started here never reads or writes the save."
+        ).pack(anchor="w", padx=4)
 
         buttons = ttk.Frame(frame)
         full(buttons)
         self.play_button = ttk.Button(buttons, text="Play", command=self.play)
         self.play_button.pack(side="left")
+        self.over_button = ttk.Button(
+            buttons, text="Start over", command=self.start_over
+        )
+        self.over_button.pack(side="left", padx=4)
         ttk.Button(buttons, text="Copy report", command=self.copy_report).pack(
             side="left", padx=4
         )
@@ -406,15 +420,44 @@ class Launcher:
     # -- play --------------------------------------------------------------
 
     def play(self) -> None:
-        if self.process is not None:
+        """Play: no level option, so the game opens on the level map."""
+        if self._ready():
+            self._launch(core.play_argv(self.settings))
+
+    def start_level(self) -> None:
+        """Debug: start at the picked level; the save is not used."""
+        if self._ready():
+            self._launch(core.play_argv(self.settings, start_at_level=True))
+
+    def start_over(self) -> None:
+        """Ask first; then `play --new-game` resets the save and opens the map."""
+        if not self._ready():
             return
+        argv = core.start_over_argv(self.settings, self._confirm)
+        if argv is not None and self.process is None:
+            self._launch(argv)
+
+    def _confirm(self, title: str, question: str) -> bool:
+        return bool(
+            messagebox.askyesno(
+                title, question, default="no", icon="warning", parent=self.root
+            )
+        )
+
+    def _ready(self) -> bool:
+        """Read and save the settings; ``False`` while running or without a usable folder."""
+        if self.process is not None:
+            return False
         self.message.set("")
         self.refresh()
         self.save()  # a failed save is shown but does not stop the game
         blocker = core.play_blocker(self.settings)
         if blocker:
             self.message.set(blocker)
-            return
+            return False
+        return True
+
+    def _launch(self, argv: list[str]) -> None:
         self.tail.clear()
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
@@ -422,7 +465,7 @@ class Launcher:
         self._open_log()
         try:
             self.process = subprocess.Popen(
-                core.play_argv(self.settings),
+                argv,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -439,9 +482,13 @@ class Launcher:
             self._close_log()
             self.message.set(f"Cannot start the game: {exc}")
             return
-        self.play_button.state(["disabled"])
+        self._set_launch_buttons("disabled")
         threading.Thread(target=self._read, args=(self.process,), daemon=True).start()
         self.root.after(POLL_MS, self._poll)
+
+    def _set_launch_buttons(self, state: str) -> None:
+        for button in (self.play_button, self.start_button, self.over_button):
+            button.state([state])
 
     def _read(self, process: subprocess.Popen) -> None:
         """Worker thread: no tkinter calls here, only the queue."""
@@ -458,7 +505,7 @@ class Launcher:
             if isinstance(item, int):
                 self.process = None
                 self._close_log()
-                self.play_button.state(["!disabled"])
+                self._set_launch_buttons("!disabled")
                 self.message.set(core.exit_summary(item, self.tail))
                 return
             self._append(item)

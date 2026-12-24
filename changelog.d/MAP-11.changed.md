@@ -1,0 +1,1 @@
+**The launcher's Play button now opens the level map.** The level picker moved to the debug frame as "Debug: start at a level" (it never reads or writes the save), and a new "Start over" button asks for a confirmation before running `play --new-game`.

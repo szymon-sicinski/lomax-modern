@@ -32,6 +32,8 @@ __all__ = [
     "SPRITE_SCALE_FLAG_AVAILABLE",
     "START_FLAGS",
     "START_FLAG_AVAILABLE",
+    "START_OVER_QUESTION",
+    "START_OVER_TITLE",
     "VIA_CHOSEN",
     "VIA_ENV",
     "VIA_FLAG",
@@ -65,6 +67,7 @@ __all__ = [
     "sdl_libraries",
     "sfx_report",
     "start_levels",
+    "start_over_argv",
     "startup_detection",
     "startup_settings",
     "validate_install",
@@ -81,9 +84,16 @@ FILTER_FLAG_AVAILABLE = True
 # UPS-4: `play --sprite-scale none|2|4` exists (UPS-1..3); passed only when not "none".
 SPRITE_SCALE_FLAG_AVAILABLE = True
 # FL98: the starting level. `play` has had --section/--sublevel since S0-02; they are passed
-# in both profiles (starting elsewhere is not a modernisation).
+# in both profiles (starting elsewhere is not a modernisation). MAP-11: only for
+# "Debug: start at a level"; Play passes no level option, so `play` opens the map.
 START_FLAG_AVAILABLE = True
 START_FLAGS = ("--section", "--sublevel")
+#: MAP-11: the confirmation "Start over" asks before `play --new-game` resets the save.
+START_OVER_TITLE = "Start over"
+START_OVER_QUESTION = (
+    "Start a new game?\n\nThe saved progress will be reset and the game will open "
+    "on the level map. This cannot be undone."
+)
 
 # DBG-1: `play`'s QA options.  Off by default, written to the config only when on, never passed
 # in the authentic profile.  Every flag exists in `play`, so all four are on.
@@ -759,12 +769,16 @@ class Report:
         return "\n".join(lines)
 
 
-def _start_summary(level: tuple[int, int]) -> str:
+def _start_summary(settings: LauncherSettings) -> str:
+    level = settings.level
     text = f"section {level[0]} sub-level {level[1]}"
     for label, section, sublevel in DEMO_LEVELS:
         if (section, sublevel) == level:
             text += f" ({label})"
-    return text
+    play = "Play opens the level map"
+    if settings.modern and _active_debug(settings):
+        play = "Play skips the map and the save (debug options on)"
+    return f"{play}; debug start level {text}"
 
 
 def _output_summary(settings: LauncherSettings) -> str:
@@ -839,7 +853,7 @@ def build_report(
         ),
         keys=settings.keys,
         level=settings.level,
-        start=_start_summary(settings.level),
+        start=_start_summary(settings),
         output=_output_summary(settings),
         text_box=settings.textbox if settings.modern else "original (authentic)",
         debug=_debug_summary(settings),
@@ -873,23 +887,35 @@ def _path_arg(value: str) -> str:
 def play_argv(
     settings: LauncherSettings,
     *,
+    start_at_level: bool = False,
+    new_game: bool = False,
     frozen: bool | None = None,
     executable: str | None = None,
 ) -> list[str]:
     """The ``play`` subprocess command line.
+
+    With neither keyword (the Play button) no level option is passed, so ``play`` opens
+    the level map with the save. ``start_at_level`` ("Debug: start at a level") passes
+    ``settings.level``; ``play`` then neither reads nor writes the save. ``new_game``
+    ("Start over") passes ``--new-game`` and drops the debug options, which ``play``
+    refuses with it. The other debug options make ``play`` skip the map and the save.
 
     A frozen (PyInstaller) build re-executes itself without ``-m lomax_modern``: its own
     entry point dispatches to the CLI.
     """
     if not settings.game_dir:
         raise ConfigError("no game folder chosen")
+    if new_game and start_at_level:
+        raise ConfigError("start over cannot be combined with a level start")
     frozen = getattr(sys, "frozen", False) if frozen is None else frozen
     argv = [executable or sys.executable]
     if not frozen:
         argv += ["-m", "lomax_modern"]
     section, sublevel = settings.level
     argv += ["play", _path_arg(settings.game_dir)]
-    if START_FLAG_AVAILABLE:
+    if new_game:
+        argv.append("--new-game")
+    if start_at_level and START_FLAG_AVAILABLE:
         argv += [START_FLAGS[0], str(section), START_FLAGS[1], str(sublevel)]
     argv.append("--modern" if settings.modern else "--authentic")
     argv += ["--keys", settings.keys]
@@ -923,7 +949,7 @@ def play_argv(
     if settings.modern:
         argv += ["--textbox", settings.textbox]
     # DBG-1: QA options; `play --authentic` refuses them, so the authentic profile drops all four.
-    if settings.modern:
+    if settings.modern and not new_game:
         for (key, _label, flag), available in zip(
             DEBUG_OPTIONS,
             (
@@ -937,6 +963,19 @@ def play_argv(
             if available and getattr(settings, key):
                 argv.append(flag)
     return argv
+
+
+def start_over_argv(
+    settings: LauncherSettings,
+    confirm: Callable[[str, str], bool],
+    *,
+    frozen: bool | None = None,
+    executable: str | None = None,
+) -> list[str] | None:
+    """The "Start over" command line, or ``None`` unless ``confirm(title, question)``."""
+    if not confirm(START_OVER_TITLE, START_OVER_QUESTION):
+        return None
+    return play_argv(settings, new_game=True, frozen=frozen, executable=executable)
 
 
 def exit_summary(code: int, lines: Sequence[str], keep: int = 5) -> str:
