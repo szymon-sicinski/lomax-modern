@@ -1,0 +1,1 @@
+**The save file is now format version 2 and keeps the bonus level position (BON-B2).** It adds `bonus_cursor` (0 to 4; a new game starts at 0). Version-1 saves are still read, with cursor 0, and are only rewritten by the next save. A release that only knows version 1 sets a version-2 save aside and starts a new game. No level plays differently yet.

@@ -82,6 +82,13 @@ def test_capture_values(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize("cursor", range(5))
+def test_game_over_keeps_the_bonus_cursor(tmp_path: Path, cursor: int) -> None:
+    state = _fresh(tmp_path)
+    restore_after_game_over(SaveData(bonus_cursor=cursor), state, 3)
+    assert state.bonus_cursor == cursor
+
+
 def test_restored_weapon_counts_are_not_shared(tmp_path: Path) -> None:
     saved = SaveData(weapon_counts=(1, 0, 0, 0, 0, 0))
     state = _fresh(tmp_path)

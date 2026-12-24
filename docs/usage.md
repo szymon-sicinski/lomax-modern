@@ -149,6 +149,13 @@ The save is one JSON file, never in the game folder: `%LOCALAPPDATA%\lomax-moder
 damaged file is renamed aside and a new game starts. `play --new-game` resets the save before the
 map opens, without asking.
 
+**Save format version 2.** The file has a `version` number and these fields: `lives`, `coins`,
+`freed_lemmings`, `helmet`, `spare_helmet`, `weapon_select`, `weapon_counts`, `furthest_section` and
+`bonus_cursor` (0 to 4, the next bonus level; values out of range are clamped, as for the other
+numbers). A version-1 save is still read, with `bonus_cursor` 0; reading it leaves the file as it is,
+and the next save writes version 2. A release that only knows version 1 cannot read a version-2 file:
+it renames it aside as written by a newer version and starts a new game.
+
 **Debug override.** `--section`, `--sublevel`, `--modelled-through`, `--skip-entry`, `--world`,
 `--playfield` and every `--debug-*` option start a level directly, without the map: levels flow on
 by themselves as before and the save is neither read nor written. `--new-game` is refused with
