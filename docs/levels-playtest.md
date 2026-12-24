@@ -82,12 +82,60 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 
 ## Section 2 (levels 2.0, 2.1)
 
-Not verified yet (card LV-17); no block here.
+Added by LV-17. Plain `play` goes on from the lift at the end of 1.2 to 2.0 and, since LV-26, from the
+lift at the end of 2.1 on to 3.0 (the cap was `2.1` when this block was written). Start in the section with
+`play "<game folder>" --section 2 --sublevel 0`. Scripts
+(`tests/integration/test_levels_section2_verify_real.py`, `test_levels_section2_chain_real.py`): each
+level runs 900 ticks, the census has nothing missing, and the chain 1.2 → 2.0 → 2.1 → End of demo
+works when the hero is *teleported* (into 2.0's `Exit` zone; into plane 10 under 2.1's lift); with
+an explicit cap of 3.0 the lift of 2.1 hands over to 3.0. Nobody has walked these levels
+from `Start` to the end by script. Several things are **modelled but not drawn** (listed below):
+please say what looks wrong.
+
+### The section (B1, B2, B12)
+
+- [ ] **B1** The lift at the end of 1.2 no longer ends the demo: a banner, then 2.0 starts with the trapdoor entry. **The art changes world here: 1.x is `MEDIEVAL`, 2.x is `VILLAGE`** (different tiles and backdrop; check that nothing in 2.0 looks like a wrong palette or a blank hole).
+- [ ] **B1** The `Exit` at the end of 2.0 leads to 2.1 with the hero walking in from the left.
+- [ ] **B1** The lift at the end of 2.1 launches you, the banner appears, the music stops and (since LV-26) 3.0 starts.
+- [ ] **B2** Lives, coins, helmet, spare helmet and weapon charges are the same after the 1.2 → 2.0 hand-over and after the `Exit` (HUD agrees). Die once in 2.1: only 2.1 restarts.
+- [ ] **B12** 1.2 → 2.0 changes the cue; 2.0 → 2.1 changes it again; the music stops at the end.
+
+### 2.0 (4880 × 384 px)
+
+- [ ] **Entry** after the 1.2 lift: the trapdoor entry, then the banner and you can move.
+- [ ] **Music** `MEDI1`, disc track 2 (the section table's cue, fade on exit).
+- [ ] **Objects** `Start`, `Barrel` (6), `Boulders` (2), `Bridge` (10), `Clock`, `Generator` (4), `Pots` (4), `ScrollMap`, `Zoom Colors`, `Music`, `Exit`.
+- [ ] **B5** `Barrel` (6 of them): they behave as the engine models them (§2.57.c: wake, contact, debris); no spec beyond the census, so this is a maintainer check.
+- [ ] **B5** `Boulders` (2): modelled in §2.57.e (an arming latch, a shower of three rocks, a hurt box); no spec beyond the census, so this is a maintainer check.
+- [ ] **B5** `Bridge`: stepping onto a portal takes you across (about 125 ticks, you are frozen while crossing); the 3-D footbridge itself is **not drawn**, a flat marker stands in.
+- [ ] **B5** `Clock`: a static column the engine only models; **nothing is drawn for it** (known gap) and it changes nothing about how you move; the floor has a gap near it (x about 3040–3440), check you can pass it.
+- [ ] **B5** `ScrollMap`, `Zoom Colors`: invisible; nothing should look different from the original except what you notice.
+- [ ] **Weapons** two of the four pots give five coins, two hold the helmet; no weapon is needed.
+- [ ] **B3** Nothing placed is a blank hole (the census lists none missing; the `Clock` and the `Bridge` are the marked-partial rows).
+- [ ] **B15** With `--widescreen`, no seam, camera as at 320.
+- [ ] **End** the `Exit` at the right end ends the level (see B1).
+
+### 2.1 (960 × 352 px, chained rooms)
+
+- [ ] **Entry** you arrive by walking in; the banner appears shortly after.
+- [ ] **Music** `MEDI2`, disc track 3 (a new cue: the track changes from 2.0).
+- [ ] **Objects** `Start`, `Bridge` (portal), `Flower` (2), `Foreground`, `Generator`, `Pots`, `ScrollMap`, `Zoom Colors`, `Music`; the `Finish` lift is in the tenth room (plane 10).
+- [ ] **B5** The level is **nine chained rooms** (planes 2 to 10) joined by `Bridge` portals; the lift is in the last room. Check you can get from the first room to the lift.
+- [ ] **B5** `Flower`: as in 1.2 (stand on it, it sways and tips).
+- [ ] **B5** `Foreground` strip draws in front of the hero.
+- [ ] **Weapons** one pot (a helmet pot); no weapon is needed.
+- [ ] **B3** Nothing placed is missing.
+- [ ] **B15** With `--widescreen`, no seam, camera as at 320.
+- [ ] **End** stand on the lift at the end and press Up: you are launched, the banner appears, the music stops, and after the pause 3.0 starts (since LV-26; the End-of-demo dialog used to appear here).
+
+### Performance (B4)
+
+- [ ] On your machine the game holds 60 fps in 2.0 and 2.1 (the sandbox numbers are in the *Verification (section 2)* section of the milestone page).
 
 ## Section 3 (levels 3.0, 3.1, 3.2)
 
-Added by LV-25. Since LV-26 plain `play` does reach section 3 and goes on to 5.0 (the default End-of-demo cap is
-5.0; it was 1.2 when this block was written). Start in it with
+Added by LV-25. Since LV-26 plain `play` does reach section 3 and goes on to 5.0 (the default
+End-of-demo cap is 5.0; it was 2.1 when this block was written). Start in it with
 `play "<game folder>" --section 3 --sublevel 0`: that plays 3.0, then the `Exit` hop to 3.1, the
 `Exit` hop to 3.2; since LV-26 the lift of 3.2 hands over to 4.0 (the old end after 3.2 is gone;
 `--modelled-through` now accepts only 5.0 and 5.1). Scripts
@@ -150,10 +198,9 @@ widescreen view): the camera follows the hero up and down.
 
 ## Sections 4 and 5 (levels 4.0 and 5.0)
 
-Added by LV-26. Since LV-26 the default End-of-demo cap is **5.0**: plain `play` flows 0.0 → … → 1.2
-→ section 2 → section 3 → 4.0 → 5.0, and the End-of-demo dialog appears after 5.0's `Exit`. Section 2
-(2.0, 2.1) is still unchecked by hand (no checklist block yet), so to look at these two levels
-directly start in them: `play "<game folder>" --section 4 --sublevel 0` runs 4.0, hands over to 5.0
+Added by LV-26. Since LV-26 the default End-of-demo cap is **5.0**: plain `play` flows 0.0 → … → 2.1
+→ 3.0 → 3.1 → 3.2 → 4.0 → 5.0, and the End-of-demo dialog appears after 5.0's `Exit`. To look at these
+two levels directly start in them: `play "<game folder>" --section 4 --sublevel 0` runs 4.0, hands over to 5.0
 and ends after 5.0's `Exit`; `play "<game folder>" --section 5 --sublevel 0` runs 5.0 only. With
 `--modelled-through 5.1` the `Exit` of 5.0 goes on to 5.1 (its `Airship` is not built: LV-32).
 Scripts (`tests/integration/test_levels_section45_verify_real.py`): each level runs 900 ticks, the

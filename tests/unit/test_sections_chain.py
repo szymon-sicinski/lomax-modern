@@ -225,9 +225,9 @@ def test_level_over_waits_for_the_handover() -> None:
 # --- 3. parse_modelled_through -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("text, value", [("1.2", (1, 2)), ("2.0", (2, 0)), ("5.1", (5, 1))])
+@pytest.mark.parametrize("text, value", [("2.1", (2, 1)), ("3.0", (3, 0)), ("5.1", (5, 1))])
 def test_parse_accepts(monkeypatch, text, value) -> None:
-    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 2))  # the floor moves with each card
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (2, 1))  # the floor moves with each card
     assert parse_modelled_through(text) == value
 
 
@@ -240,7 +240,7 @@ def test_parse_floor_is_the_default_cap() -> None:
 
 @pytest.mark.parametrize(
     "text",
-    ["", "1", "1.", ".1", "1.2.3", "a.b", "-1.0", "1.a", " 1.0", "0.1", "1.1", "5.2", "6.0"],
+    ["", "1", "1.", ".1", "1.2.3", "a.b", "-1.0", "1.a", " 1.0", "0.1", "1.1", "1.2", "2.0", "5.2", "6.0"],
 )
 def test_parse_rejects(text) -> None:
     with pytest.raises(ValueError):
@@ -248,7 +248,7 @@ def test_parse_rejects(text) -> None:
 
 
 def test_parse_checks_the_table(monkeypatch) -> None:
-    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 2))
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))  # the synthetic default
     assert parse_modelled_through("2.0", _table3()) == (2, 0)
     with pytest.raises(ValueError):
         parse_modelled_through("2.5", _table3())
@@ -454,10 +454,10 @@ def test_play_parses_modelled_through() -> None:
 
 
 def test_play_cursor_carries_the_limit(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))  # the synthetic default
     from lomax_modern.cli import _play_cursor
     from lomax_modern.install import check_install
 
-    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 2))
     root = _install(tmp_path)
     manifest = check_install(root)
     cursor, _ = _play_cursor(manifest, _play_args(str(root), "--modelled-through", "2.0"))

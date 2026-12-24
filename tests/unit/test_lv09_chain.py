@@ -11,7 +11,6 @@ import pytest
 
 from lomax_modern.engine import load_level
 from lomax_modern.engine import run as run_mod
-from lomax_modern.engine import sequence as seq_mod
 from lomax_modern.engine.run import run_slice
 from lomax_modern.engine.sequence import (
     MODELLED_LIMIT,
@@ -45,11 +44,11 @@ def _cursor(paths, *, start=(1, 0), limit=(1, 2)) -> LevelCursor:
     )
 
 
-def test_modelled_through_accepts_1_2_and_the_default_is_5_0(monkeypatch) -> None:
-    # LV-26 moved the default to 5.0; the synthetic table is parsed with the old floor of 1.2
+def test_modelled_through_default_is_5_0_and_1_2_is_below_it() -> None:
+    # LV-10 moved the default to 1.2, LV-17 to 2.1, LV-26 to 5.0: lower values are rejected
+    with pytest.raises(ValueError):
+        parse_modelled_through("1.2", _table())
     assert MODELLED_THROUGH == (5, 0) and MODELLED_LIMIT == (5, 1)
-    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 2))
-    assert parse_modelled_through("1.2", _table()) == (1, 2)
 
 
 def test_the_cursor_walks_1_0_1_1_1_2_and_stops() -> None:

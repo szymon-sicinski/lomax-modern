@@ -8,7 +8,7 @@ stored.  Modelled on ``test_section0_verify_real.py``; the class of proof is sta
   run early and is allowed, it is reported).  It proves the engine does not crash and the level
   loads, nothing about whether the level can be *won*.
 * **census** (B3): no placement of 1.0/1.1/1.2 is ``missing``, counts as in the committed CSV.
-* **chain by teleport** (B1): with an explicit cap of 1.2, the hero is
+* **chain by teleport** (B1): with the cap pinned to 1.2 (the default moved on), the hero is
   *teleported* under 0.2's lift, into 1.0's and 1.1's ``Exit`` zone and under 1.2's lift; the walk
   through each level is NOT scripted.  It proves the glue (lift -> section hand-over -> Exit ->
   Exit -> lift -> End of demo), not that the levels can be completed by playing them.
@@ -58,8 +58,8 @@ def _world_path(resolved) -> Path:
     return Path(GAME_DIR or "") / "WORLDS" / resolved.world_file
 
 
-def test_the_default_cap_is_5_0_since_lv26() -> None:
-    assert MODELLED_THROUGH == (5, 0)
+def test_the_default_cap_is_not_below_1_2() -> None:
+    assert MODELLED_THROUGH >= (1, 2)  # LV-17 moved it to 2.1
 
 
 @pytest.mark.parametrize("sublevel", [0, 1, 2])
@@ -104,7 +104,7 @@ def test_census_has_no_missing_placement(level_id: str) -> None:
 def test_the_chain_0_2_to_1_2_by_teleport_ends_in_the_section_end(table) -> None:
     """0.2's lift -> 1.0 -> Exit -> 1.1 -> Exit -> 1.2 -> lift -> End of demo (default cursor)."""
     first = resolve_level(table, 0, 2)
-    cursor = LevelCursor(table, 0, 2, _world_path, limit=(1, 2))  # LV-26: explicit cap 1.2
+    cursor = LevelCursor(table, 0, 2, _world_path, limit=(1, 2))  # pinned: LV-17 raised the default
     lifts: list[tuple[int, int]] = []
 
     last: list = []

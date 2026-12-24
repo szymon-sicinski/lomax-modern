@@ -12,7 +12,7 @@ stored.  Modelled on ``test_levels_section1_verify_real.py``; the class of proof
   the ``Music`` placement's ``p1`` per level (the disc track is ``p1 + 1``).
 * **chain by teleport** (B1): from 2.1 (the hero is put into plane 10, where its ``Finish`` is),
   through 3.0's and 3.1's ``Exit`` zones and under 3.2's lift, with a cap of 3.2
-  (the default cap stays 1.2, see below), and again with a cap of 4.0 to see the hand-over to section 4.  The
+  (the default cap is 5.0 since LV-26), and again with a cap of 4.0 to see the hand-over to section 4.  The
   walk through each level is NOT scripted: it proves the glue (lift -> hand-over -> Exit -> Exit
   -> lift -> End of demo or section 4), not that the levels can be completed by playing them.
 """
@@ -73,7 +73,7 @@ def _level(table, sublevel: int):
 
 
 def test_the_default_cap_is_5_0_since_lv26() -> None:
-    # LV-25 left it at 1.2; LV-26 raised it to 5.0 (4.0 and 5.0 verified, coordinator decision)
+    # LV-17 had raised it to 2.1; LV-26 raised it to 5.0 (4.0 and 5.0 verified)
     assert MODELLED_THROUGH == (5, 0)
 
 
