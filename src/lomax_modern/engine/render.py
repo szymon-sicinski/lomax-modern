@@ -101,7 +101,7 @@ from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .airship import BEHIND as AIR_BEHIND
 from .airship import BELOW as AIR_BELOW
 from .airship import FRONT as AIR_FRONT
-from .airship import draw_airship
+from .airship import draw_airship, draw_airship_banner
 from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
 from .barrel import draw_barrel_blasts, draw_barrels
@@ -1388,6 +1388,7 @@ def render_tiles(
     draw_text_boxes(fb, level, state, palettes, style=text_box)
     draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)
     draw_finish_banner(fb, state, palettes)  # S0-10: banner kind 4, drawn while locked
+    draw_airship_banner(fb, state, palettes)  # LV-32: banner kind 6, the Airship's defeat
 
     # The HUD goes last, in screen coordinates (not camera-relative).
     if level.hud is not None:

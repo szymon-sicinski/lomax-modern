@@ -8,7 +8,7 @@ not affiliated with or endorsed by the rights holders.
 **A demo.** Levels **0.0** to **2.1** play and, run from the source, go on through section 3 to
 levels **4.0** and **5.0**: the first section of the first world, MEDIEVAL (0.0, 0.1, 0.2), the second
 section (1.0, 1.1, 1.2), the third in the VILLAGE world (2.0, 2.1), then the tall levels of sections 3,
-4 and 5. The game ends with an "End of demo" screen after the `Exit` at the end of 5.0. The other
+4 and 5. The game ends with an "End of demo" screen after the Airship of level 5.1 is beaten (it is hurt only by its own bombs coming back off a barrier; whether it can be won by hand is not yet verified). The other
 levels of the original are not part of the game yet. The released 0.6.0 archive still ends after 0.2.
 
 ## What you can do in the demo
@@ -44,8 +44,9 @@ levels of the original are not part of the game yet. The released 0.6.0 archive 
 - **Levels 4.0 and 5.0, from the source only.** Section 3 leads on to
   4.0 (a tall village level with bridges that move you to another plane,
   swings, flowers and bomber balloons, ending with a lift) and then to 5.0
-  (a tall level of cannon boxes and barrels, ending with an `Exit`, after
-  which the "End of demo" screen appears). Start them with `play <game folder>
+  (a tall level of cannon boxes and barrels, ending with an `Exit`), then to
+  5.1 (the Airship; once it is beaten the "End of demo" screen appears, a
+  stand-in for the original's next world). Start them with `play <game folder>
   --section 4 --sublevel 0`. Scripts show that both load, run and have no
   missing object and that the hand-over 3.2, 4.0, 5.0 works when the hero is
   moved to each end; nobody has played them through yet. The plain run now

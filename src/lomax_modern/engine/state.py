@@ -225,10 +225,12 @@ from .bridge import (
 )
 from .spikes import new_spikes
 from .airship import (
+    airship_dissolving,
     capture_airship,
     new_airship,
     restore_airship,
     step_airship,
+    step_airship_end,
 )
 from .finale import (
     CRUSH_VY,
@@ -1726,6 +1728,11 @@ class GameState:
     #: S0-10: the ``Finish`` lift's section end (§2.38.e): ``complete`` with no sub-level swap,
     #: even when the table has a next sub-level.
     section_end: bool = False
+    #: LV-32 (§2.64): the Airship's counted hits (the node's ``+0x14``: kept by a plain death,
+    #: zero in a fresh level state) and its defeat (the level-end words: the hero is immune, the
+    #: scroll stops).  In the ``airship`` entry of :class:`Snapshot`.
+    airship_hits: int = 0
+    airship_defeated: bool = False
     #: S0-18 (§2.43): the weapon wheel while it exists (``None`` = closed) and the **true**
     #: previous raw ``Select`` level, so a held key never re-triggers (§2.43.f).  In
     #: :class:`Snapshot` (an open wheel is game state).
@@ -1995,6 +2002,7 @@ class GameState:
                 self._step_shake()
         step_exit_run(self)
         step_finish_end(self)  # S0-10: after the Exit's counter; the Finish has its own
+        step_airship_end(self)  # LV-32: the Airship's dissolve and the end of 5.1 (§2.64.d)
         self._tick_sound_locks()
         track_spin_chain(self)
         self.tick_count += 1
@@ -2147,7 +2155,7 @@ class GameState:
     @property
     def hurt_immune(self) -> bool:
         """``0x59F174`` (§2.38.b/c): every hero hurt is ignored during the exit run and walk-in."""
-        return self.forced_run or finish_launched(self)
+        return self.forced_run or finish_launched(self) or self.airship_defeated
 
     @property
     def level_over(self) -> bool:
@@ -2165,7 +2173,7 @@ class GameState:
         else the level-complete flag (a single-level run)."""
         # S0-10: the Finish dissolve is not the Exit fade (the jingle ran, §2.38.g); the CD is
         # stopped by ``section_end`` (music.py), so neither of its triggers applies to it.
-        if finish_dissolving(self) or self.section_end:
+        if finish_dissolving(self) or airship_dissolving(self) or self.section_end:
             return False
         if self.exit_run is None and not self.complete:
             # FIX-X: a pit death's black-out (§2.22.b) reuses the counter, but a lost life neither
