@@ -316,15 +316,21 @@ run keeps going for the End-of-demo dialog. A game over writes nothing and ends 
 jingle is heard ([H]: the engine draws no game-over banner and the original's length is not read). The lives
 top-up is remembered by the session, not in the file: after quitting and restarting, a section is entered with the
 saved lives. A failed write is reported in the run's events and `SaveSession.error`, and the game goes on.
-`SectionResult.LEFT_TO_MAP` is defined but nothing sets it before MAP-10.
+`SectionResult.LEFT_TO_MAP` is set by the confirmed Esc of MAP-10.
 
 **As built, MAP-09** (`engine/mapflow.py`, `play`). With no level option `play` alternates the map and the
 chosen section's first level under one `SaveSession`. The debug override is `--section`, `--sublevel`,
 `--modelled-through`, `--skip-entry`, `--world`, `--playfield` and `--debug-*`; `--new-game` is refused with it.
 An install without a readable section table or `MAP.WLD` starts directly, with a note, and leaves the save
-alone. After a section has ended, Esc (or the dialog's key) leads to the map; before that Esc quits until
-MAP-10. Esc on the map quits without a confirmation until MAP-10. The window close button always quits.
-`--seconds` counts map and level ticks together.
+alone. After a section has ended, Esc (or the dialog's key) leads to the map. The window close button always
+quits. `--seconds` counts map and level ticks together.
+
+**As built, MAP-10** (`confirm.py`, `engine/mapscreen_loop.py`, `play`). Esc in an unfinished section asks
+"RETURN TO THE MAP?", Esc on the map "QUIT THE GAME?"; `Enter`/`Y` confirms, `Esc`/`N` cancels, other keys are
+ignored. Nothing is ticked while the question is open, so the level needs no pause state and
+`engine/run.py` is unchanged; the music plays on and `P` still pauses it. The words are this project's, the
+glyphs the install's `CSET`. The close button leaves at once, also from the open dialog. Frames of the open
+dialog count towards `--seconds`. The debug override has no dialog.
 
 **Order and shared files.** The running level chain (LV-16 `t_d725904d`, LV-17 `t_47fcec78`, LV-26
 `t_ea3438e3`, LV-31 `t_fec2cf65`, LV-32 `t_65fe9c82`, LV-33 `t_eecfc13e`) edits `engine/sequence.py` (the

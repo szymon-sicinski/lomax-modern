@@ -130,7 +130,7 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Climb a rope | Up arrow, or `W` |
 | Pause the music | `P` |
 | Fullscreen | `F11` (or `play --fullscreen`) |
-| Quit | Esc |
+| Back to the map / quit | `Esc`, then `Enter` or `Y` to confirm (`Esc` or `N` cancels); closing the window quits at once, without asking |
 
 ### Window and picture
 

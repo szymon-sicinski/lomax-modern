@@ -1,0 +1,1 @@
+**Esc now asks before it leaves.** In a level entered from the map, Esc asks whether to return to the map; on the map it asks whether to quit (`Enter`/`Y` confirms, `Esc`/`N` cancels, the game stands still meanwhile). Nothing is saved when you leave a section, closing the window still quits at once, and a direct level start behaves as before.
