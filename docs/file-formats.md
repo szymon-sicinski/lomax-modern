@@ -12783,6 +12783,7 @@ Read again here for the objects census; the measured behaviour, the freeze rules
 - **Spawn:** once, class 3 (never released), screen space (`+0x58 |= 0x40`), depth index −1, record replaced by `MAIN` `Inserts`, clip `ZAHL` (`0x427ECE`–`0x427EFB`) [V].
 - **Draw:** (ticks + 59) / 60 as digits, y = 220, one digit at x 160, two at 154 and 166 (§2.67.d) [V].
 - **Effect:** at 0 with lives left: banner kind 3 and the input lock `0x59F174` := 1; the level ends, no life is lost (§2.67.c) [V; M].
+- **Built (BON-B3a, `engine/timer.py`):** the count, the freeze rules, the digits and the time-out signal `GameState.timed_out`; the banner and the level end are not built (BON-B4), so a hero stays locked in the level. The first count is the first tick whose input counts, which gives the §2.67.d ticks on all five planes [M, engine]; the engine raises `LET'S GO!` one tick before that (§2.20.c [H]). The picture-on word `0x59F1DC` and the 50 Hz word are not modelled; the digits shift with a wider view, as the banners do (a modern option).
 
 #### §2.68.e `Jumppad` and `Magic box`: modelled, but not for these levels
 

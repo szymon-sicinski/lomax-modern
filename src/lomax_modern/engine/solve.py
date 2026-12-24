@@ -200,6 +200,8 @@ def _key(state: GameState, enemies: bool, goal: int | None, lives0: int) -> tupl
         # FL35: the death burst (PLOP, confetti, its own rand stream) is left out on
         # purpose: it reads and writes nothing the hero, enemies or rules use (§2.22.g).
     )
+    if state.timed_out:
+        key += ("timed out",)  # BON-B3a: the input is dead; the ticks left are not keyed
     if enemies:
         cam = state.camera
         key += (
