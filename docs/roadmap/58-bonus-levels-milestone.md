@@ -284,7 +284,7 @@ other build card is its descendant, so one unblock releases the chain.
 | B6 | `t_96654b77` | **Debug start**: `play --bonus N`, launcher rows | builder | B5c, **MAP-11** `t_10b681f6` | S |
 | B7 | `t_1cfa7f19` | **Verification**: five levels at 320/426, `docs/bonus-playtest.md`, frame time, one end-to-end flow test | builder (verify) | B6, B5b | M |
 | O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4 | builder | — (**not held**) | S |
-| O6 | `t_ebd3d05c` | **Playfield `Parallax` drawn behind the hero** (Q24): fixes 5.0 (and 13.0); same acceptance | builder | — (**not held**) | S |
+| O6 | `t_ebd3d05c` | **Playfield `Parallax` drawn behind the hero** (Q24): fixes 5.0 (and 13.0); same acceptance. **Built:** 2 story placements (5.0, 13.0) and 43 bonus ones now drawn, none of index 1 | builder | — (**not held**) | S |
 | O7b | `t_7474be3a` | **Backdrop `Parallax` poses, layers, order, lift, `p7`, sway, blend** (bonus-only); **blocked until the map release** | builder | O7a | M |
 | B8 | — | Review; **release decision (human)**; the maintainer's hand-play first (C9) | reviewer; human | B7 | — |
 

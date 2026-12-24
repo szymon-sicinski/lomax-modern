@@ -92,7 +92,7 @@ from .level import (
 from .lorock import draw_lorocks, draw_particles, draw_text_boxes, lorock_draw_sprites
 from .megaplatform import mega_draw_sprites
 from .moneybag import HANG, bag_draw_sprites
-from .parallax_fg import draw_parallax_layers
+from .parallax_fg import draw_parallax_behind, draw_parallax_layers
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
@@ -1072,7 +1072,10 @@ def backdrop_report(level: Level) -> str:
         "backdrop: palette set = playfield HEAD (original's mask A not threaded "
         "through; equals it in L1) [H]"
     )
-    lines.append("backdrop: playfield Parallax is drawn in front of the hero (S0-13, §2.42.g)")
+    lines.append(
+        "backdrop: playfield Parallax is drawn in front of the hero (S0-13, §2.42.g) "
+        "or behind it by its depth index (BON-O6, §2.68.g)"
+    )
     return "\n".join(lines)
 
 
@@ -1155,6 +1158,7 @@ def render_tiles(
                             layout="2x2",
                         )
 
+    draw_parallax_behind(fb, state, palettes, cam_x, cam_y)  # BON-O6: depth 147/148, on the tiles
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,

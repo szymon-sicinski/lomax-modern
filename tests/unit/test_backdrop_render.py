@@ -383,7 +383,7 @@ def test_slice_report_backdrop_block(tmp_path: Path, ratio_level) -> None:
     lines = [ln for ln in text.splitlines() if ln.startswith("backdrop")]
     assert lines[0] == "backdrop plane 2: tiles, fixed at (0, 0) [H], tile slot 2 [V]"
     assert lines[1] == "backdrop plane 1: tiles, scroll 25%/5% +0/+24, tile slot 3 [V]"
-    assert "backdrop: playfield Parallax is drawn in front of the hero (S0-13, §2.42.g)" in lines
+    assert any("playfield Parallax is drawn in front of the hero" in line for line in lines)
     assert any("palette set = playfield HEAD" in ln and ln.endswith("[H]") for ln in lines)
     assert any("without ScrollMap" in ln for ln in lines)
 

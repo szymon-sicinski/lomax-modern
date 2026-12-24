@@ -8,16 +8,19 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 
+from lomax_modern.art import SPRITE_PALETTE_SLOT
 from lomax_modern.engine import load_level, new_game_state, render_tiles
 from lomax_modern.engine.level import PLACEMENT_HIDDEN
 from lomax_modern.engine.parallax_fg import (
     blit_positions,
+    draw_parallax_behind,
     draw_parallax_layers,
     is_spawned,
     pose_box,
 )
-from lomax_modern.engine.render import COLOUR_PLAYER
+from lomax_modern.engine.render import COLOUR_PLAYER, COLOUR_SKY, slot_palettes
 from lomax_modern.engine.water import stipple
+from lomax_modern.renderer import cached_head_palette565, mix565
 from tests.fixtures.synth import anim_payload, backdrop_world, gnmy_entries_payload
 from tests.fixtures.water import RecordingFB, slot_palette
 
@@ -270,3 +273,68 @@ def test_foreground_is_above_the_tiles_and_below_the_hero(tmp_path: Path) -> Non
     assert frame.pixels[first] != COLOUR_PLAYER
     # the hero's top-left pixel sits on the sprite and wins.
     assert frame.pixels[(53 - cy) * w + 42 - cx] == COLOUR_PLAYER
+
+# --- depth indices 0 / 1: behind the hero (§2.68.g, BON-O6) --------------------------------
+
+FLAT = (0, 0, 0, 100, 0, 100)  # no period, no drift, 100 %: stands still in the level
+TILES = {(x, y): 1 for x in range(12) for y in range(12)}
+
+
+def _drawn(level, cam=(0, 0), draw=draw_parallax_behind):
+    fb = RecordingFB()
+    fb.width, fb.height = 320, 240
+    draw(fb, SimpleNamespace(level=level, tick_count=0), slot_palette, *cam)
+    return fb
+
+
+def test_behind_layers_are_alpha_blended_with_p6_and_zero_is_opaque(tmp_path: Path) -> None:
+    for p6, alpha in ((80, 80), (100, 100), (0, None)):
+        level = _level(tmp_path, [(1, 100, 100, 0x0, (*FLAT, p6), None)])
+        fb = _drawn(level)
+        assert fb.alphas == [alpha] * 3
+        # the art is not stippled: the blend is the alpha path
+        assert fb.calls[0][5] == (1, 0, 1, 1, 1, 0)
+
+
+def test_each_pass_draws_only_its_own_depth_indices(tmp_path: Path) -> None:
+    for index in range(8):
+        level = _level(tmp_path, [(1, 100, 100, 0x4000 | index << 10, (*FLAT, 80), None)])
+        behind, front = _drawn(level), _drawn(level, draw=draw_parallax_layers)
+        assert bool(behind.calls) == (index in (0, 1)), index
+        assert bool(front.calls) == (index in (2, 3)), index
+
+
+def test_index_0_is_drawn_before_index_1(tmp_path: Path) -> None:
+    gnmy = [(1, 100, 100, 0x400, (*FLAT, 80), None), (0, 120, 100, 0x0, (*FLAT, 80), None)]
+    fb = _drawn(_level(tmp_path, gnmy))
+    assert [c[4] for c in fb.calls] == [("slot", 9), ("slot", 3), ("slot", 7), ("slot", 5)]
+
+
+def test_a_behind_layer_is_never_released(tmp_path: Path) -> None:
+    # 5.0's case: a windowed, repeating strip stays when the camera leaves its placement behind.
+    level = _level(tmp_path, [(1, 100, 100, 0x0, (128, 0, 0, 120, 0, 150, 100), None)])
+    assert not is_spawned(0x0, 100, 500, 320)
+    assert _drawn(level, cam=(500, 0)).calls
+
+
+def test_render_order_is_tile_then_parallax_then_hero(tmp_path: Path) -> None:
+    placed = [(1, 40, 50, 0x0, (*FLAT, 80), None)]
+    level = _level(tmp_path, placed, tiles=TILES)
+    bare = _level(tmp_path, [], tiles=TILES)
+    state = new_game_state(level)
+    state.player.x, state.player.y = 46.0, 41.0
+    frame = render_tiles(level, state)
+    other = new_game_state(bare)
+    other.player.x, other.player.y = 46.0, 41.0
+    without = render_tiles(bare, other)
+    cx, cy, w = state.camera.cam_x, state.camera.cam_y, frame.width
+    # L1 sits at (40 + 5, 50 - 10): its first pixel is opaque, left of the hero.
+    at = (40 - cy) * w + 45 - cx
+    head = level.sections[level.playfield].head
+    colour = slot_palettes(head, cached_head_palette565(head, SPRITE_PALETTE_SLOT))(3).words[1]
+    tile = without.pixels[at]
+    assert tile not in (colour, COLOUR_SKY)
+    assert frame.pixels[at] == mix565(colour, tile, 80) != tile
+    # L1's pixel (1, 1) lies under the hero's top-left corner: the hero wins.
+    assert frame.pixels[(41 - cy) * w + 46 - cx] == COLOUR_PLAYER
+    assert without.pixels[(41 - cy) * w + 46 - cx] == COLOUR_PLAYER
