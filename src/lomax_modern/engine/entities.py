@@ -690,6 +690,8 @@ class Entities:
     clocks: list = field(default_factory=list)
     #: BON-B3a: one per ``Timer`` placement (:mod:`timer`, §2.67.d).
     timers: list = field(default_factory=list)
+    #: BON-B3c: one per ``Flash`` placement with resolved art (:mod:`flash`).
+    flashes: list = field(default_factory=list)
     #: LV-06: one per ``Blowfish`` (:mod:`blowfish`) / ``Boot`` (:mod:`boot`) placement with
     #: resolved art.
     blowfish: list = field(default_factory=list)

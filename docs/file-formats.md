@@ -12736,7 +12736,7 @@ Written for the bonus-level milestone (card BON-R2); the flow, the end rules and
 
 #### §2.68.a Verdict
 
-1. **Three names have no engine code: `Flash`, `Geld`, `Timer`.** `Flash` is decoration. `Timer` is the level's clock. The `Geld` *placement* does nothing at all; the `Geld` *record* is the shower of small coins at each landing, and those coins cannot be picked up (§2.68.b–d) [V; M].
+1. **Three names had no engine code: `Flash`, `Geld`, `Timer`** (`Timer` built by BON-B3a, `Flash` and the landing coins by BON-B3c). `Flash` is decoration. `Timer` is the level's clock. The `Geld` *placement* does nothing at all; the `Geld` *record* is the shower of small coins at each landing, and those coins cannot be picked up (§2.68.b–d) [V; M].
 2. **Three modelled objects are wrong or incomplete here** (§2.68.e, g): the `Jumppad` has a different clip in `BONUS.WLD`; two of the five `Magic box`es of 21.3 sit so low that the engine did not fire the hero correctly, so the lift of 21.3 could not be reached (both `Jumppad` and box fixed by BON-B3b, §2.68.e); all 43 playfield `Parallax` are behind the hero, where the engine drew none (fixed by BON-O6).
 3. **The backdrop was wrong in one way that also affected story levels already built** (fixed by card O7a, §2.68.g row 1): the engine drew every backdrop `Parallax` with the art of the world's *first* `Parallax` record. In the bonus levels 20 of 21 got the wrong art, in 1.0, 1.1, 1.2, 3.2 and 5.1 three of 3, in 2.0, 2.1 and 4.0 three of 4 (§2.68.g) [M, engine].
 4. **`Mega platform` is fully modelled**; the census row was stale. All 13 match the original tick for tick (§2.68.f) [M].
@@ -12756,6 +12756,7 @@ Written for the bonus-level milestone (card BON-R2); the flow, the end rules and
 - **Measured over 3,000 ticks** [M]: dark runs of 60–187 ticks; visible runs of **19 (sometimes 18)** ticks for record A and **17 or 18** for record B. The leftover fraction of the clip position is kept from one pass to the next, hence the two lengths.
 - **Draw:** at the placement's x, y, depth index 0 → 147 (in front of the tiles, behind the hero), scale 1000, no rotation, no blend [V; M].
 - **Effect on hero or state: none.** No contact call, no sound, no global written except the shared random stream [V by reading the whole handler].
+- **Built (BON-B3c, `engine/flash.py`):** the two states, each placement with the `STAR` clip of its own record, drawn after the tiles and the depth-0 `Parallax` and before every sprite. Engine choices [H]: its **own** random stream (so no other object's sequence changes), the spawn and release phases (every 4th and 3rd tick), the init tick counted as the first dark tick, the order within depth 147. Not in the snapshot: a restored state makes its twinkles afresh.
 
 #### §2.68.c `Geld`: an inert placement, and the coins of a landing
 
@@ -12768,12 +12769,16 @@ Written for the bonus-level milestone (card BON-R2); the flow, the end rules and
 | Clip | `EINS` or `ZWEI`, one random bit each; 6 poses, rate 60; 8–12 px wide; slot 6; mirrored by a random bit | [V; M] |
 | Start | x = hero x − 4 … + 3, y = hero y | [V] |
 | vx | (r₅ − 15) · 7/64 + hero vx / 2 px/tick, then towards 0 by 1/128 per tick | [V] |
-| vy | −2.5 − r₅ / 8 (−2.5 … −6.375), + 0.1875 per tick; + 0.09375 while the hero's own material word is 0, e.g. while he rides an object | [V] |
+| vy | −2.5 − r₅ / 8 (−2.5 … −6.375), + 0.1875 per tick; **instead** + 0.09375 while the hero's own material word `0x46AB40` is 0, e.g. while he rides an object (`0x430B45`–`0x430B61`) | [V] |
 | Draw | depth index 3 → 154, **in front of the hero**; no collision, falls through the ground | [V; M] |
 | End | released by the window, class 0, margin 80; 68–80 ticks in the measured landing | [M] |
 | Effect | none: no contact code, the coin counter does not move | [V; M] |
 
-(r₅ = `rand` & 31, drawn separately each time.) Seen in the first landing of 21.0: tick 265, hero (134, 788), three coins, highest point 45–80 px above the hero's feet [M]. The engine has no landing particles in any world (`Gras` neither), so this is a missing effect, not a missing placement.
+(r₅ = `rand` & 31, drawn separately each time.) Seen in the first landing of 21.0: tick 265, hero (134, 788), three coins, highest point 45–80 px above the hero's feet [M]. When BON-R2 was written the engine had no landing particles in any world (`Gras` neither), so this was a missing effect, not a missing placement.
+
+**Order and draws** [V, `0x4309F0`–`0x430B97`, read again by BON-B3c]: per coin five `rand` draws (clip: bit `0x4` set = `EINS`; mirror: bit `0x8`; x: `& 7`; vx: `& 31`; vy: `& 31`); hero vx / 2 is truncated toward zero; each update advances the clip, moves `vx` towards 0, adds the gravity, then adds the new speed to the position. The probe `0x413B90` leaves the material word alone when it finds no floor (`0x413C59`), so in the air it keeps the last ground's.
+
+**Built (BON-B3c, `engine/landingcoins.py`):** the coins, in the `BONUS` world only, on a landing that is not on a platform or a `Jumppad`; the placement is hidden by design. `Gras` is still not built. Engine choices [H]: its **own** random stream, the position's low word starting at 0, the release phase (every 3rd tick), a coin first moving the tick after its landing. The 50 Hz variant (`0x46441C`) and the 96-slot pool are not modelled. Not in the snapshot: a restore drops the coins in flight.
 
 #### §2.68.d `Timer` (index 55, `0x427EB0`; update `0x427F60`; draw `0x427FE0`): the clock
 
@@ -12886,8 +12891,8 @@ S = part of a builder card (two or three fit in one), M = one full card, L = mor
 | # | What | Size | One line |
 |---|---|---|---|
 | O1 | `Timer` | **M** | entity with §2.67.d's freeze rules, digits from `ZAHL`, `TIME OUT` banner; the end of the level itself belongs to the flow card |
-| O2 | `Flash` | **S** | two-state counter plus one clip, 149 static placements at depth 147; own random stream |
-| O3 | `Geld` landing coins | **S** | three particles per landing on material 2, `BONUS` only; the placement itself becomes "hidden by design" |
+| O2 | `Flash` | **S** | two-state counter plus one clip, 149 static placements at depth 147; own random stream (**done**, BON-B3c) |
+| O3 | `Geld` landing coins | **S** | three particles per landing on material 2, `BONUS` only; the placement itself becomes "hidden by design" (**done**, BON-B3c) |
 | O4 | `Jumppad` numbers from the clip | **S** | box top, rate, pose count, launch pose per world instead of constants; story levels must not change (**done**, BON-B3b) |
 | O5 | Cells below the plane are open | **S** | for a hero fired from a low `Magic box`; needed to finish 21.3 (**done** for the `BONUS` world, BON-B3b) |
 | O6 | Playfield `Parallax` of depth index 0 (and 1) | **S** | draw before the hero, after the tiles, with the blend (**done**, BON-O6) |
