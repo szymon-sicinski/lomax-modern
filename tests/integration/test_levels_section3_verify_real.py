@@ -72,9 +72,9 @@ def _level(table, sublevel: int):
     )
 
 
-def test_the_default_cap_stays_1_2_until_section_2_is_verified() -> None:
-    # LV-25 deliberately does NOT raise it: the raise waits for LV-17 (section 2)
-    assert MODELLED_THROUGH == (1, 2)
+def test_the_default_cap_is_5_0_since_lv26() -> None:
+    # LV-25 left it at 1.2; LV-26 raised it to 5.0 (4.0 and 5.0 verified, coordinator decision)
+    assert MODELLED_THROUGH == (5, 0)
 
 
 @pytest.mark.parametrize("sublevel", [0, 1, 2])

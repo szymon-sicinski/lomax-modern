@@ -554,3 +554,62 @@ machine is not measured.
 | B15 | widescreen | only 3.2 benchmarked at 426 px (it runs, no seam checked); tall levels not run at 426 | maintainer check |
 | B16 | checklist and README match what runs | **written**; whether they match the game is the hand-play | maintainer check |
 | B5, B6, B10, B11 | sections 1, 2, 4, 5 | out of this slice | LV-17, LV-26 |
+
+## 17. Verification (4.0 and 5.0)
+
+Run 2026-12-24 by LV-26 on `main` after PR #301, in the 1-CPU sandbox, against the maintainer's
+install, read-only. Nothing was observed in a running `LOMAX.EXE`; the maintainer's hand-play
+([`../levels-playtest.md`](../levels-playtest.md), block *Sections 4 and 5*) is the real proof. No
+release, tag or version bump. The census had nothing missing for either level, so no object was built
+here: 4.0 has 74 placements (37 drawn, 37 hidden by design, 0 missing), 5.0 has 58 (5 drawn, 53 hidden,
+0 missing). Section 2 is **not** verified (LV-17 has not run), and the default cap now passes through it.
+
+**What changed in the engine (the only two fixes the checks forced).**
+
+1. `MODELLED_THROUGH` is `(5, 0)` (item (f) of the card). The End-of-demo dialog now follows 5.0's
+   `Exit`; `--modelled-through` accepts `5.0` and `5.1` only (its floor is the default cap).
+2. `LevelCursor.has_next()` (the `Exit` hop inside a section) is now bounded by the default cap too,
+   not only by an explicit `limit`. Without this, 5.0's `Exit` would have hopped to 5.1, whose `Airship`
+   is unbuilt (LV-32), instead of ending the run. For sections 0-4 nothing changes (every hop there is at
+   or below 5.0). A mutation check (back to the unbounded hop) fails the new unit test and the new
+   default-cap chain test.
+
+Updated tests that asserted the old default: `test_sections_chain.py`, `test_lv09_chain.py` (the floor
+of `parse_modelled_through` is monkeypatched where a synthetic table needs 1.2), the section 1 and 3
+verification tests, and `test_sections_chain_real.py` (`has_next_section` at 1.0 is now true).
+
+**What was run.** `slice --section {4,5} --sublevel 0 --ticks 900 --skip-entry`: 900 frames, exit 0,
+"run exit: clean" on both; the default script (walk right, jump) is not a player: 4.0 lost its three
+lives at ticks 122, 482 and 842, 5.0 at ticks 138, 501 and 864 (barrel contact), neither reached its end.
+The new opt-in tests are in `tests/integration/test_levels_section45_verify_real.py` (12 tests, all
+passed). Counts measured at run time: pots by `p1` (4.0: three helmets, one six-coin, one four-coin, one
+`p1` = 5; 5.0: two helmets, one `UP`, one five-coin); `Music` `p1` 2 (fade off) in 4.0, 3 (fade on) in
+5.0.
+
+**Frame time** (`scripts/bench_play.py`, 900 ticks, no pacing or audio, dummy SDL video, 1 CPU, ms per
+frame of the whole frame; one run each):
+
+| Level | mean | p50 | p99 | max | fps equivalent |
+|---|---:|---:|---:|---:|---:|
+| 4.0 | 7.26 | 6.85 | 10.38 | 11.23 | 137.8 |
+| 4.0 at 16:9 (426) | 8.92 | - | 12.77 | - | 112.1 |
+| 5.0 | 6.20 | 5.83 | 9.11 | 12.84 | 161.4 |
+| 5.0 at 16:9 (426) | 7.34 | - | 11.45 | - | 136.3 |
+
+Both are inside the 16.7 ms budget on this machine at 320 and at 426 px. The maintainer's machine is
+not measured.
+
+| # | Item | Status | Evidence / what is left |
+|---|---|---|---|
+| B1\* | `play` flows 3.2 → 4.0 → 5.0 → End of demo; with `--modelled-through 5.1` on to 5.1 | **proven by test for the glue only** (hero put under 3.2's and 4.0's lift, teleported into 5.0's `Exit` zone; default cap ends after 5.0, cap 5.1 hops to 5.1); not proven for playing through; section 2 is between 1.2 and 3.0 and unverified | `test_the_chain_3_2_to_5_0_with_the_default_cap_ends_in_the_end_of_demo`, `test_the_chain_with_a_cap_of_5_1_hands_over_from_5_0_to_5_1`; maintainer check |
+| B2 | carry-over and the hand-over | existing tests only; not proven for a played run | maintainer check |
+| B3\* | census `missing == 0` | **proven for 4.0 and 5.0** (74 and 58 placements) | `test_census_has_no_missing_placement[4.0/5.0]` |
+| B4\* | 900 ticks, clean, frame time | **900 ticks and clean: proven for 4.0 and 5.0** (the script loses its lives, see above); frame time **measured**, inside the budget | `test_smoke_900_ticks_headless_ends_clean`, the `slice` and bench runs above |
+| B5, B6, B9 | Flower, Swing, Bridge, Ballon, Henchlemming, Mega platform, Magic box, Barrel behave as §2.54-§2.61 | per-family tests exist; **not proven in these two levels**; the 3-D footbridge of `Bridge` is not drawn (Q110); `Loose tree` is the one census row marked not tested; whether a `Bridge` crossing is needed in 4.0 is not proven | maintainer check |
+| B7 | tall levels: camera, climbable to the lift and the `Exit` | camera rule exists (§2.59); **not proven that either level can be climbed** | maintainer check |
+| B8\* | `p1` = 5 pot (one in 4.0) | pot count **proven by test**; use in 4.0 not proven | `test_the_pots_the_checklist_names`; maintainer check |
+| B12 | cue per level | cue **numbers** proven (4.0 `p1` 2 = MEDI2, 5.0 `p1` 3 = MEDI3, fade on 5.0); nothing heard | `test_the_music_cue_per_level`; maintainer check |
+| B13\* | palette slots | not re-audited | maintainer check |
+| B14\* | default and `--authentic` of 0.0-3.2 byte-identical | **by construction** for the engine (the changed `has_next` only differs where a hop passes 5.0); the realgame suite with its goldens passed (see the PR) | maintainer check |
+| B15 | widescreen | 4.0 and 5.0 benchmarked at 426 px (they run, no seam checked) | maintainer check |
+| B16 | checklist and README match what runs | **written**; whether they match the game is the hand-play | maintainer check |

@@ -98,11 +98,12 @@ def test_the_finish_of_0_2_hands_over_to_1_0_with_a_limit(table) -> None:
 
 
 def test_the_default_hands_over_to_1_0_since_lv10(table) -> None:
-    """LV-10: the default cap is 1.2, so without a limit 0.2's lift hands over to 1.0."""
+    """LV-10: without a limit 0.2's lift hands over to 1.0 (LV-26: the default cap is now 5.0)."""
     report, seen, cursor = _run(table, None, max_ticks=700)
     assert (cursor.section, cursor.sublevel) == (1, 0)
     assert any(e.startswith("finish at tick ") for e in report.events)
-    assert seen[-1].has_next_section is False  # 1.0 is not a section's last level, 1.2 is the cap
+    # 1.0 is not a section's last level; with the cap at 5.0 a section 2 follows 1.2
+    assert seen[-1].has_next_section is True
 
 
 def test_a_limit_of_1_2_ends_after_1_2_not_after_0_2(table) -> None:

@@ -44,7 +44,7 @@ WALK_IN_BANNER_TICK = 10  # [V] +0x90 := 10 (0x42AA88-0x42AA9F)
 
 #: LV-02: where the End-of-demo dialog appears by default (the last level the session carries
 #: through).  The ONE place: each section's verification card moves it later.
-MODELLED_THROUGH = (1, 2)
+MODELLED_THROUGH = (5, 0)
 #: LV-02: the highest value ``--modelled-through`` accepts (milestone end; sections beyond are
 #: other worlds).
 MODELLED_LIMIT = (5, 1)
@@ -111,17 +111,18 @@ class LevelCursor:
         self.sublevel = sublevel
         self.world_path = world_path
         #: LV-02: the explicit ``--modelled-through``; ``None`` = the default cap (section hops
-        #: stop at :data:`MODELLED_THROUGH`, the Exit hop inside a section is unbounded).
+        #: stop at :data:`MODELLED_THROUGH`, and so does the Exit hop inside a section, LV-26).
         self.limit = limit
 
     def current(self) -> ResolvedLevel:
         return resolve_level(self.table, self.section, self.sublevel)
 
     def has_next(self) -> bool:
-        """The Exit hop inside the section (bounded by ``limit`` when one is given)."""
+        """The Exit hop inside the section, bounded by ``limit`` (default :data:`MODELLED_THROUGH`)."""
         if self.sublevel + 1 >= len(self.table.entries[self.section].sublevels):
             return False
-        return self.limit is None or (self.section, self.sublevel + 1) <= self.limit
+        cap = self.limit if self.limit is not None else MODELLED_THROUGH
+        return (self.section, self.sublevel + 1) <= cap
 
     def next_section_target(self) -> tuple[int, int] | None:
         """``(section + 1, 0)`` when it exists and is within the cap, else ``None``."""

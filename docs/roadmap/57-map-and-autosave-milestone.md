@@ -105,7 +105,7 @@ villain standing on the right; a small blue shape in the bottom-left corner.
 | Piece | State on `main` | Source |
 |---|---|---|
 | Level chain | `play --section S --sublevel M` starts one level and chains on `Exit` (inside a section) and `Finish` (to the next section) up to a limit | `engine/sequence.py` (`LevelCursor`, LV-02, [`../file-formats.md`](../file-formats.md) §2.53.j) |
-| Where a session ends | `MODELLED_THROUGH = (1, 2)` today (the End-of-demo dialog); `--modelled-through S.M` raises it up to `MODELLED_LIMIT = (5, 1)` | `engine/sequence.py` |
+| Where a session ends | `MODELLED_THROUGH = (5, 0)` since LV-26 (the End-of-demo dialog); `--modelled-through S.M` raises it up to `MODELLED_LIMIT = (5, 1)` | `engine/sequence.py` |
 | Hand-over rule | `carry_across_exit` / `carry_across_section`: lives, coins, freed lemmings, bonus flag (cleared at a section hand-over), worn helmet, helmet in flight (returns to the head), spare helmet, weapon selection, six weapon counts, HUD flash timer | `engine/sequence.py`, §2.38.f, §2.53.c/h |
 | `play` default | with no `--section`, `play` takes the old single-world path (`--world`, default `VILLAGE`) | `play --help` [M] |
 | Launcher | a level picker (`DEMO_LEVELS`, one row "MEDIEVAL level 1" plus every section of the executable's table marked modelled or not), passing `--section/--sublevel`; the debug toggles map to `--debug-lives/-helmet/-spare/-weapons` | `launcher/core.py` |

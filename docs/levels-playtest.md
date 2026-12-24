@@ -29,7 +29,7 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 
 - [ ] **B1** With plain `play`, the lift at the end of 0.2 hands you over to 1.0 (a trapdoor entry, a banner, then control). No End-of-demo dialog appears there any more.
 - [ ] **B1** The `Exit` at the end of 1.0 leads to 1.1, and the `Exit` at the end of 1.1 to 1.2, each with the hero walking in from the left.
-- [ ] **B1** The lift at the end of 1.2 launches you, the banner appears, the music stops and the End-of-demo dialog shows (only here, never after an `Exit`).
+- [ ] **B1** The lift at the end of 1.2 launches you and the banner appears; since LV-26 it hands over to section 2 (the End-of-demo dialog now follows 5.0's `Exit`).
 - [ ] **B2** Lives, coins, helmet, spare helmet and weapon charges you hold at an `Exit` or at the 0.2 lift are the same on arrival (the HUD agrees).
 - [ ] **B2** Die once in 1.1: only 1.1 restarts; you are not sent back to 1.0 or 0.0.
 - [ ] **B12** Each level has music; 1.0 → 1.1 does not restart the track (same cue); the music stops at the end.
@@ -74,7 +74,7 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 - [ ] **Weapons** the plan lists the helmet and the bubble weapon (`p1` = 3) for the pots; as in 1.1.
 - [ ] **B3** Nothing placed is missing.
 - [ ] **B15** With `--widescreen`, no seam, camera as at 320; the level is 800 px high, so check the camera going up and down.
-- [ ] **End** stand on the lift at the end and press Up: you are launched, the banner appears, the music stops, and after the pause the End-of-demo dialog shows.
+- [ ] **End** stand on the lift at the end and press Up: you are launched and the banner appears; since LV-26 section 2 starts after the pause (the dialog used to appear here).
 
 ### Performance (B4)
 
@@ -86,11 +86,11 @@ Not verified yet (card LV-17); no block here.
 
 ## Section 3 (levels 3.0, 3.1, 3.2)
 
-Added by LV-25. Plain `play` does **not** reach section 3 yet (the default End-of-demo cap is still
-1.2, because section 2 is unverified). Start in it with
+Added by LV-25. Since LV-26 plain `play` does reach section 3 and goes on to 5.0 (the default End-of-demo cap is
+5.0; it was 1.2 when this block was written). Start in it with
 `play "<game folder>" --section 3 --sublevel 0`: that plays 3.0, then the `Exit` hop to 3.1, the
-`Exit` hop to 3.2 and ends with the End-of-demo dialog after 3.2's lift. To see the hand-over to
-section 4 as well add `--modelled-through 4.0` (work in progress; 4.0 is not verified). Scripts
+`Exit` hop to 3.2; since LV-26 the lift of 3.2 hands over to 4.0 (the old end after 3.2 is gone;
+`--modelled-through` now accepts only 5.0 and 5.1). Scripts
 (`tests/integration/test_levels_section3_verify_real.py`): each level runs 900 ticks, the census has
 nothing missing, and the chain 2.1 → 3.0 → 3.1 → 3.2 → section 4 works when the hero is
 *teleported* to each exit. Nobody has walked these levels from `Start` to the end by script.
@@ -100,7 +100,7 @@ widescreen view): the camera follows the hero up and down.
 
 ### The section (B1, B2, B12)
 
-- [ ] **B1** `Exit` at the end of 3.0 → 3.1, `Exit` at the end of 3.1 → 3.2, each with a walk-in from the left; the lift at the end of 3.2 launches you, the banner shows, the music stops and the End-of-demo dialog appears (with `--modelled-through 4.0`: 4.0 starts instead).
+- [ ] **B1** `Exit` at the end of 3.0 → 3.1, `Exit` at the end of 3.1 → 3.2, each with a walk-in from the left; the lift at the end of 3.2 launches you, the banner shows and (since LV-26) 4.0 starts.
 - [ ] **B2** Lives, coins, helmet, spare helmet and weapon charges are the same after each `Exit` (HUD agrees); die once in 3.1: only 3.1 restarts.
 - [ ] **B12** 3.0 and 3.1 share a cue: no restart between them; 3.2 changes the cue; the music stops at the end.
 
@@ -142,11 +142,66 @@ widescreen view): the camera follows the hero up and down.
 - [ ] **Weapons** 6 pots: three helmets, two `UP`, one coin pot. No weapon pot here.
 - [ ] **B3** Nothing placed is missing.
 - [ ] **B15** With `--widescreen`, no seam, camera as at 320.
-- [ ] **End** stand on the lift and press Up: you are launched, the banner appears, the music stops, then the End-of-demo dialog (or 4.0 with `--modelled-through 4.0`).
+- [ ] **End** stand on the lift and press Up: you are launched, the banner appears and (since LV-26) 4.0 starts.
 
 ### Performance (B4)
 
 - [ ] On your machine the game holds 60 fps in 3.0, 3.1 and 3.2. The sandbox measured 3.0 at about 6.3 ms and 3.1 at about 5.9 ms per frame (inside the 16.7 ms budget), and **3.2 at about 12.2 ms mean with p99 22 ms and a max of 39 ms** (above budget on some frames; 15.1 ms mean at 426 px). Look at 3.2 first.
+
+## Sections 4 and 5 (levels 4.0 and 5.0)
+
+Added by LV-26. Since LV-26 the default End-of-demo cap is **5.0**: plain `play` flows 0.0 → … → 1.2
+→ section 2 → section 3 → 4.0 → 5.0, and the End-of-demo dialog appears after 5.0's `Exit`. Section 2
+(2.0, 2.1) is still unchecked by hand (no checklist block yet), so to look at these two levels
+directly start in them: `play "<game folder>" --section 4 --sublevel 0` runs 4.0, hands over to 5.0
+and ends after 5.0's `Exit`; `play "<game folder>" --section 5 --sublevel 0` runs 5.0 only. With
+`--modelled-through 5.1` the `Exit` of 5.0 goes on to 5.1 (its `Airship` is not built: LV-32).
+Scripts (`tests/integration/test_levels_section45_verify_real.py`): each level runs 900 ticks, the
+census has nothing missing, and the chain 3.2 → 4.0 → 5.0 → End (or 5.1) works when the hero is
+*teleported* under each lift and into the `Exit` zone. Nobody has walked either level from `Start` to
+the end by script.
+
+Both levels are **tall** (4.0: 1200 × 2928 px, 5.0: 832 × 2720 px, both wider than the 426-px
+widescreen view): the camera follows the hero up and down. In both the start is near the bottom and
+the end (the lift of 4.0, the `Exit` of 5.0) in the upper part of the plane.
+
+### The two levels (B1, B2, B12)
+
+- [ ] **B1** The lift at the end of 3.2 hands you over to 4.0 (a fresh trapdoor entry); the lift at the end of 4.0 hands you over to 5.0 (a trapdoor entry too: a section hand-over); the `Exit` at the end of 5.0 ends the run and the End-of-demo dialog appears (with `--modelled-through 5.1`: the `Exit` hop goes on to 5.1 with a walk-in).
+- [ ] **B2** Lives, coins, helmet, spare helmet and weapon charges are the same after each hand-over (HUD agrees); die once in 5.0: only 5.0 restarts.
+- [ ] **B12** 3.2 plays `MEDI3`, 4.0 changes the cue to `MEDI2`, 5.0 changes it back to `MEDI3`; no restart inside a level; the music stops (4.0 has no fade) or fades (5.0) at its end.
+
+### 4.0 (tall, 1200 × 2928 px)
+
+- [ ] **Entry** the trapdoor entry (from 3.2's lift, or with `--section 4`): banner, then control, near the bottom of the plane.
+- [ ] **Music** `MEDI2`, disc track 3 (the section table's cue; no fade on exit).
+- [ ] **Objects** `Start`, `Mega platform` (5), `Ballon`, `Henchlemming` (10), `Flower` (10), `Swing` (5), `Bridge` (12), `Beestjes` (10), `Ufos` (2), `Generator` (7), `Pots` (6), `Revive`, `ScrollMap`, `Zoom Colors`, `Music`, `Finish`.
+- [ ] **B5** `Flower` and `Swing`: as in section 1 (stand on a flower, it sways; the log pendulum swings and carries you).
+- [ ] **B6** `Bridge` (12 portals): standing on its marker and pressing Up crosses to the next plane (Down comes back); the crossing takes about 125 ticks (2 s), you are frozen and cannot be hurt; holding the opposite key reverses it. The 3-D footbridge is not drawn (a flat marker stands in, Q110). Whether a crossing is needed to finish 4.0 is **not proven**.
+- [ ] **B6** `Ballon` (the bomber balloon with its bomb), `Henchlemming` (10 enemies) and `Mega platform` (5, can be stood on): as in the earlier levels (the bomber balloon is section 0's, the enemies section 1's, the platform section 3's).
+- [ ] **Weapons** 6 pots: three hold the helmet, one holds six coins, one four coins and **one is a `p1` = 5 pot** (selection 0, the *grappling hook*: pick it up, select it with `Tab`, wear the helmet; `Q` shoots a chain, Up held on the ground = up hook; a latch on a `Mega platform` pulls you to it). There is no bubble-weapon pot here.
+- [ ] **B7** Tall camera, **bottom**: at the start the view shows the floor with no wrap or gap under it; falling never shows the plane's end.
+- [ ] **B7** Tall camera, **top**: climb to the lift and the view stops at the plane's upper end; the camera lags when you rise or fall fast and catches up. Backdrop (planes 12-14) scrolls with you and does not jump; `ScrollMap` and `Zoom Colors` change nothing visible.
+- [ ] **B3** Nothing placed is missing (census 0; 74 placements, 37 drawn, 37 hidden by design).
+- [ ] **B15** With `--widescreen` (426): the level is 1200 px wide; check the camera at both edges.
+- [ ] **End** stand on the lift at the top and press Up: you are launched, the banner appears, the music stops and 5.0 starts. Whether the level can be climbed (with or without the hook) is **not proven**.
+
+### 5.0 (tall, 832 × 2720 px)
+
+- [ ] **Entry** the trapdoor entry (after 4.0's lift, or with `--section 5`): banner, then control, near the bottom of the plane.
+- [ ] **Music** `MEDI3`, disc track 4, fade on exit (a cue change from 4.0).
+- [ ] **Objects** `Start`, `Magic box` (24), `Barrel` (12), `Loose tree` (2), `Parallax` (2), `Generator` (9), `Moneybag`, `Pots` (4), `Revive`, `Music`, `Exit`.
+- [ ] **B9** `Magic box` (24 cannons): drop into its mouth from above while falling; you sink in, it turns, press jump to be fired out (left, straight up or right by the angle). It gives nothing. Whether the boxes carry you up the level is **not proven**.
+- [ ] **B5/B6** `Barrel` (12): walks, hops, counts down and explodes; contact hurts. `Loose tree` (2) is the one object whose census row is marked as not tested (an unmapped name; what it does in the original is not proven). `Parallax` (2) is scenery (census: partly).
+- [ ] **Weapons** 4 pots: two helmets, one extra life (`UP`) and one holding five coins. No weapon pot.
+- [ ] **B7** Tall camera as in 4.0 (2720 px high), bottom and top; the plane's bottom is where the pit is.
+- [ ] **B3** Nothing placed is missing (census 0; 58 placements, 5 drawn, 53 hidden by design).
+- [ ] **B15** With `--widescreen`, the 832-px level has no seam; the camera as at 320.
+- [ ] **End** walk into the last 50 px of the plane at the `Exit`'s height, grounded: the 94-tick exit run starts, then the End-of-demo dialog (with `--modelled-through 5.1`: 5.1 starts, with its walk-in). **Not proven** that the `Exit` can be reached by playing; the hand-over is proven by teleport only.
+
+### Performance (B4), sections 4 and 5
+
+- [ ] On your machine the game holds 60 fps in 4.0 and 5.0. The sandbox measured 4.0 at about 7.3 ms and 5.0 at about 6.2 ms per frame (inside the 16.7 ms budget; p99 10.4 ms and 9.1 ms), at 426 px 8.9 ms and 7.3 ms. The maintainer's machine is not measured.
 
 ## What the scripts did not show
 
