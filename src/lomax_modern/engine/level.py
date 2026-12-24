@@ -570,6 +570,9 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "(FL30, §2.20) from tick 136 [V]",
     "Fini": "the lift's open trapdoor is drawn by engine.finish (S0-10, §2.38.e) [V]",
     "Time": "the clock is drawn in screen space by engine.timer (BON-B3a, §2.67.d) [V]",
+    "Flas": "the twinkle is drawn by engine.flash (BON-B3c, §2.68.b) [V]",
+    "Geld": "inert placement (flag 0x2000), never made; the landing coins are "
+    "engine.landingcoins (BON-B3c, §2.68.c) [V]",
     "Wate": "the water layers are drawn by engine.water (S0-10b, §2.41.g) [V]",
     "Viss": "the swimming platform is drawn by engine.vissekop (S0-11, §2.41.i) [V]",
     "Ball": "the spawner is invisible; its balloon, bomb and explosion are drawn by engine.ballon (S0-13, §2.42) [V]",
@@ -1622,6 +1625,35 @@ def resolve_parallax_layers(
     return tuple(out)
 
 
+def resolve_flash_art(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, SpriteClip]:
+    """Per ``Flash`` placement index: the ``STAR`` clip of **its** record (two share the name)."""
+    records = _records_for(world)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[int, SpriteClip] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "flash":
+            continue
+        anim = _clip_of(_record_of(records, entry), "STAR")
+        clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
+        if clip is not None and clip.poses and clip.rate > 0:
+            out[index] = clip
+    return out
+
+
+def resolve_landing_coin_art(world: wld.World) -> dict[str, SpriteClip]:
+    """``Geld``'s ``EINS`` / ``ZWEI`` (§2.68.c); the record needs no placement to be read."""
+    record = next((r for r in _records_for(world) if placement_role(r.name) == "geld"), None)
+    sprites = anim_clip.sprite_map(world)
+    out: dict[str, SpriteClip] = {}
+    for tag in ("EINS", "ZWEI"):
+        clip = _sprite_clip(_clip_of(record, tag), sprites, per_keyframe=False, slot=True)
+        if clip is not None and clip.poses:
+            out[tag] = clip
+    return out
+
+
 #: ``PAD`` has nine poses in ``MEDIEVAL`` and ``VILLAGE`` (FL18, §2.15.f, [M]).
 PAD_POSE_COUNT = PadClip().poses
 
@@ -2412,6 +2444,9 @@ class Level:
     placement_report: PlacementSpriteReport | None = None
     #: FL18: ``Jumppad`` placement index -> per-pose layers of ``PAD`` (empty when unresolved).
     pad_poses: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = field(default_factory=dict)
+    #: BON-B3c: ``Flash`` placement index -> ``STAR``; the ``Geld`` record's clips by tag.
+    flash_art: dict[int, SpriteClip] = field(default_factory=dict)
+    landing_coin_art: dict[str, SpriteClip] = field(default_factory=dict)
     #: ``Jumppad`` placement index -> its ``PAD`` clip's numbers (empty: the ``MEDIEVAL`` ones).
     pad_clips: dict[int, PadClip] = field(default_factory=dict)
     #: S0-05: ``Mega`` placement index -> :class:`MegaArt` (empty when none resolves).
@@ -2658,6 +2693,17 @@ class Level:
                     self.collision.floor_mirror(byte),
                 )
         return None
+
+    def floor_material(self, feet_x: int, feet_y: int) -> int | None:
+        """The low 3 bits of the cell :meth:`floor_probe` finds; ``None`` = no floor."""
+        if self.floor_probe(feet_x, feet_y) is None:
+            return None
+        if self.x_wrap[0]:
+            feet_x %= self.width_px
+        row = max(0, (feet_y - CELL_PX) // CELL_PX)
+        while not self.collision.one_way(self.collision_at(feet_x >> 4, row)):
+            row += 1
+        return self.collision_at(feet_x >> 4, row) & 7
 
     def floor_at(self, feet_x: int, feet_y: int, rows: int = 4) -> tuple[int, int] | None:
         """Floor probe (original ``0x413B90``): ``(surface_y, kind)`` or ``None``."""
@@ -2971,6 +3017,8 @@ def _plane_fields(
         placement_report=placement_report,
         pad_poses=resolve_pad_poses(world, gnmy),
         pad_clips=resolve_pad_clips(world, gnmy),
+        flash_art=resolve_flash_art(world, gnmy),
+        landing_coin_art=resolve_landing_coin_art(world),
         mega_art=mega_art,
         tree_art=resolve_tree_art(world, gnmy),
         kipp_art=resolve_kippfelsen_art(world, gnmy),

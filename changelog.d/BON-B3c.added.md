@@ -1,0 +1,1 @@
+**The bonus levels have their twinkles and landing coins.** The hidden `Flash` stars now appear for a moment behind the hero and go dark again, and every landing on the ground of a bonus level throws up three small coins; both are look only (they cannot be picked up and change nothing in play).

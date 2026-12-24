@@ -115,6 +115,8 @@ from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .wheel_draw import draw_wheel
 from .timer import draw_timers
+from .flash import draw_flashes
+from .landingcoins import draw_coins
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
 from .vissekop import draw_vissekops
@@ -1160,6 +1162,7 @@ def render_tiles(
                         )
 
     draw_parallax_behind(fb, state, palettes, cam_x, cam_y)  # BON-O6: depth 147/148, on the tiles
+    draw_flashes(fb, state, palettes, cam_x, cam_y)  # BON-B3c: depth 147 [H: order within it]
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
     draw_placed_sprites(
         fb,
@@ -1373,6 +1376,7 @@ def render_tiles(
             fb.fill_rect(sx, top, state.player.width, sy + state.player.height - top, COLOUR_PLAYER)
 
     draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
+    draw_coins(fb, state, palettes, cam_x, cam_y)  # BON-B3c: landing coins, depth 154
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_FRONT)  # FL36: the umbrella, depth 154
     origin = pose_origin(state.player)  # FL50: depth key 1000, over the hero
     draw_clinging_thieves(fb, level, state, palettes, origin, cam_x, cam_y)
