@@ -360,6 +360,8 @@ from .thief import (
 from .clock import capture_clocks, new_clocks, restore_clocks
 from .bonus_end import bonus_fading, step_bonus_end
 from .timer import capture_timers, new_timers, restore_timers, step_timers, timers_held
+from .flash import new_flash_rand, new_flashes, step_flashes
+from .landingcoins import LandingCoins, after_hero, step_coins
 from .tower import capture_towers, new_tumbles, new_turms, restore_towers
 from .trees import (
     FALL_VEL,
@@ -1738,6 +1740,9 @@ class GameState:
     in_bonus: bool = False
     bonus_end: str = ""
     bonus_pit_tick: int = -1
+    #: BON-B3c: look only, their own random streams, not in :class:`Snapshot`.
+    flash_rand: MsvcRand = field(default_factory=new_flash_rand)
+    landing_coins: LandingCoins = field(default_factory=LandingCoins)
     #: LV-32 (§2.64): the Airship's counted hits (the node's ``+0x14``: kept by a plain death,
     #: zero in a fresh level state) and its defeat (the level-end words: the hero is immune, the
     #: scroll stops).  In the ``airship`` entry of :class:`Snapshot`.
@@ -1889,6 +1894,8 @@ class GameState:
             step_ballons(self)  # S0-13: spawner, balloon, bomb, explosion (§2.42), before the hero
             step_blowfish(self)  # LV-06: the follower, an entity update before the hero (§2.55.f)
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
+            step_flashes(self)  # BON-B3c: the bonus twinkles
+            step_coins(self)  # BON-B3c: a coin thrown on tick K first updates on K + 1
             step_lorocks(self)  # so does the wizard's hat (FL28)
             clock_held = timers_held(self)  # BON-B3a: the entry lock as the tick starts
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
@@ -1920,6 +1927,8 @@ class GameState:
             self.player.bui1_spawn_tick = False  # re-armed by the head's advance (§2.45.d)
             pre_feet = _feet(self.player)  # 0x428550 reads the position the last tick left
             free = False  # set by the branch that runs step_player (not rope/hurt/dying)
+            was_grounded = self.player.on_ground  # BON-B3c: for the landing below
+            walked = False  # BON-B3c: step_player ran (free or hurt), so he can land
             if self.entry is not None and self.entry.frozen:
                 pass  # the hero is held inside the trapdoor (§2.20.c)
             elif self.forced_run:
@@ -1931,6 +1940,7 @@ class GameState:
             elif self.death_timer > 0:
                 step_dying(self)
             elif self.hurt_timer > 0:
+                walked = True
                 step_hurt(self)  # input zeroed (no use); its step_player keeps the BUI1 clip running
                 if self.player.on_ground:
                     touch_down_hurt(self)  # §2.27.a: input back from the next tick
@@ -1945,7 +1955,7 @@ class GameState:
                 bui1_idle_tick(self.player)
                 step_hero_in_box(self, inp)  # LV-24: state 0x10, the bubble wrote his position
             else:
-                free = True
+                free = walked = True
                 # §2.45.b rows 1-3; ``inp.weapon`` is False wherever the hero's input was zeroed
                 # (entry lock, exit run, lift, water lock), so such a press is lost, not buffered.
                 bui1_press = (
@@ -1982,6 +1992,18 @@ class GameState:
                 spawn_bubble(self, pre_feet[0], pre_feet[1], self.player.facing < 0)
             hook_after_hero(self)  # the hero's draw: event keyframe, the hook's draw (§2.60.c)
             self._step_push(free)
+            if walked:  # BON-B3c: 0x410E01, not on an object (0x59C744 != 0)
+                p = self.player
+                on_object = self.support.rider is not None or (
+                    p.on_ground and pad_surface is not None and int(p.y + p.height) == pad_surface
+                )
+                after_hero(
+                    self,
+                    _feet(p),
+                    pre_feet[1],
+                    landed=p.on_ground and not was_grounded,
+                    on_object=on_object,
+                )
             finish_jumppads(self, pad_index, pad_surface)
             step_projectile(self)  # after the hero update; a new helmet first moves next tick
             if self.player.throw_release_now:
@@ -2482,6 +2504,7 @@ class GameState:
         ents.generated = set()
         ents.coins, ents.lids, ents.pot_items = [], [], []
         ents.fading_trails = []  # not part of the logged "cleared" count
+        self.landing_coins.coins = []  # BON-B3c: likewise; the stream stays
         self.freed = []
         self.lemming_fx = LemmingFx(rng=self.lemming_fx.rng)
         self.rock_bursts, self.boom_bursts = [], []
@@ -2600,6 +2623,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "turms": new_turms(level),
         "clocks": new_clocks(level),
         "timers": new_timers(level),
+        "flashes": new_flashes(level),
         "tumbles": new_tumbles(level),
         "blowfish": new_blowfish(level),
         "boots": new_boots(level),
@@ -3637,6 +3661,8 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_clocks(state, snapshot)
     restore_timers(state, snapshot)
     state.bonus_pit_tick = snapshot.bonus_pit_tick
+    state.landing_coins.coins = []  # BON-B3c: not saved; a restored run has none in flight
+    state.entities.flashes = new_flashes(state.level)  # likewise: made again by the window
     restore_blowfish(state, snapshot)
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)

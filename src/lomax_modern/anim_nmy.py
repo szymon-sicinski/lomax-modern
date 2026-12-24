@@ -379,6 +379,8 @@ PLACEMENT_ROLES: dict[str, str] = {
     "Star": "start",
     "Thie": "thief",
     "Time": "timer",
+    "Flas": "flash",
+    "Geld": "geld",
     "Ufos": "ufos",
 }
 
@@ -432,6 +434,8 @@ ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Star": ("hero entry point", "[V]"),
     "Thie": ("coin thief", "[V]"),
     "Time": ("level clock", "[V], [M]; the TIME OUT banner and the level end are not built (§2.67.d)"),
+    "Flas": ("hidden twinkle", "[V], [M]; wake phase, random stream [H] (§2.68.b)"),
+    "Geld": ("inert placement; its record is the coins of a landing", "[V], [M] (§2.68.c)"),
     "Ufos": ("ambient spawner", "[V] ('UFOs/bubbles' [H])"),
 }
 
