@@ -17,7 +17,9 @@ player can win a level; this list is the real proof.
 
 Start: `lomax-modern play "<game folder>" --modelled-through 5.1` (starts at 0.0 and flows on by
 itself, without the map and the save). To start in a level: `play "<game folder>" --section 1
---sublevel 0`. Keys: arrows/`A` `D` move, Space jump (again
+--sublevel 0`. Where this page says plain `play` goes on to the next section, use such a direct start:
+a plain `play` now opens the level map and plays one section at a time (its sheet is
+[`map-playtest.md`](map-playtest.md)). Keys: arrows/`A` `D` move, Space jump (again
 in the air = spin), `E` throw helmet, `Q` use weapon, `Tab` weapon wheel, Esc quit (see the README).
 
 ## Index of the levels
