@@ -198,13 +198,14 @@ widescreen view): the camera follows the hero up and down.
 
 ## Sections 4 and 5 (levels 4.0 and 5.0)
 
-Added by LV-26. Since LV-26 the default End-of-demo cap is **5.0**: plain `play` flows 0.0 → … → 2.1
-→ 3.0 → 3.1 → 3.2 → 4.0 → 5.0, and the End-of-demo dialog appears after 5.0's `Exit`. To look at these
-two levels directly start in them: `play "<game folder>" --section 4 --sublevel 0` runs 4.0, hands over to 5.0
-and ends after 5.0's `Exit`; `play "<game folder>" --section 5 --sublevel 0` runs 5.0 only. With
-`--modelled-through 5.1` the `Exit` of 5.0 goes on to 5.1 (its `Airship` is not built: LV-32).
+Added by LV-26, updated by LV-32. Since LV-32 the default End-of-demo cap is **5.1**: plain `play` flows
+0.0 → … → 2.1 → 3.0 → 3.1 → 3.2 → 4.0 → 5.0 → 5.1, and the End-of-demo dialog appears after the Airship
+of 5.1 is beaten (it was 5.0's `Exit` between LV-26 and LV-32). To look at these levels directly start
+in them: `play "<game folder>" --section 4 --sublevel 0` runs 4.0, hands over to 5.0 and on to 5.1;
+`play "<game folder>" --section 5 --sublevel 0` runs 5.0 and 5.1; `--section 5 --sublevel 1` runs 5.1
+only. (`--modelled-through 5.1` is accepted and is now the default.)
 Scripts (`tests/integration/test_levels_section45_verify_real.py`): each level runs 900 ticks, the
-census has nothing missing, and the chain 3.2 → 4.0 → 5.0 → End (or 5.1) works when the hero is
+census has nothing missing, and the chain 3.2 → 4.0 → 5.0 → 5.1 works when the hero is
 *teleported* under each lift and into the `Exit` zone. Nobody has walked either level from `Start` to
 the end by script.
 
@@ -214,7 +215,7 @@ the end (the lift of 4.0, the `Exit` of 5.0) in the upper part of the plane.
 
 ### The two levels (B1, B2, B12)
 
-- [ ] **B1** The lift at the end of 3.2 hands you over to 4.0 (a fresh trapdoor entry); the lift at the end of 4.0 hands you over to 5.0 (a trapdoor entry too: a section hand-over); the `Exit` at the end of 5.0 ends the run and the End-of-demo dialog appears (with `--modelled-through 5.1`: the `Exit` hop goes on to 5.1 with a walk-in).
+- [ ] **B1** The lift at the end of 3.2 hands you over to 4.0 (a fresh trapdoor entry); the lift at the end of 4.0 hands you over to 5.0 (a trapdoor entry too: a section hand-over); the `Exit` at the end of 5.0 runs on into 5.1 with a walk-in (the End-of-demo dialog now follows the Airship's defeat, see the 5.1 block).
 - [ ] **B2** Lives, coins, helmet, spare helmet and weapon charges are the same after each hand-over (HUD agrees); die once in 5.0: only 5.0 restarts.
 - [ ] **B12** 3.2 plays `MEDI3`, 4.0 changes the cue to `MEDI2`, 5.0 changes it back to `MEDI3`; no restart inside a level; the music stops (4.0 has no fade) or fades (5.0) at its end.
 
@@ -244,7 +245,14 @@ the end (the lift of 4.0, the `Exit` of 5.0) in the upper part of the plane.
 - [ ] **B7** Tall camera as in 4.0 (2720 px high), bottom and top; the plane's bottom is where the pit is.
 - [ ] **B3** Nothing placed is missing (census 0; 58 placements, 5 drawn, 53 hidden by design).
 - [ ] **B15** With `--widescreen`, the 832-px level has no seam; the camera as at 320.
-- [ ] **End** walk into the last 50 px of the plane at the `Exit`'s height, grounded: the 94-tick exit run starts, then the End-of-demo dialog (with `--modelled-through 5.1`: 5.1 starts, with its walk-in). **Not proven** that the `Exit` can be reached by playing; the hand-over is proven by teleport only.
+- [ ] **End** walk into the last 50 px of the plane at the `Exit`'s height, grounded: the 94-tick exit run starts, then 5.1 starts with its walk-in. **Not proven** that the `Exit` can be reached by playing; the hand-over is proven by teleport only.
+
+### 5.1 (the Airship; LV-31, LV-32)
+
+- [ ] **Fight** the bomber drops bombs at where you stand; a bomb that lands on a barrier (`Obstacle`) explodes it and **flies back**: if it reaches the Airship while the Airship is near the centre of the view it counts as a hit. The Airship is hurt by nothing else (no jump, helmet or pot). Two counted hits beat it; one hit per bomber pass at most, so the second hit comes in a later pass, after the hull has come down once.
+- [ ] **Hit** after a hit: for two seconds smoke puffs and, every 16th tick, an explosion with four pieces and a sound; nothing happens at the moment of the hit. The three smoke vents on the bomber are **not drawn** (unread).
+- [ ] **Defeat** at the second hit the Airship drifts down and left, the screen stops scrolling, you cannot be hurt (not even by the pit) for the next five seconds; after one second the banner and the `WORLDEND` jingle, after four more the picture fades, and the End-of-demo dialog appears about 304 ticks after the hit.
+- [ ] **Unverified** whether the fight can be won by hand (the bomb has to be steered onto a barrier twice); the tests reach the defeat by *setting* the hit count (a teleport).
 
 ### Performance (B4), sections 4 and 5
 

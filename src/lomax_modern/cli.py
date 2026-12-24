@@ -2495,9 +2495,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="S.M",
         default=None,
         help=(
-            "work in progress: keep the session going past 5.0 (instead of the End-of-demo "
-            "dialog) through level S.M of the section table (only 5.0 and 5.1 are accepted); "
-            "5.1 needs engine work (default: stop after 5.0)"
+            "the last level the session carries through before the End-of-demo dialog: since "
+            "LV-32 the default is 5.1 (the Airship's defeat ends it) and the only value accepted"
         ),
     )
     play_profile = p_play.add_mutually_exclusive_group()

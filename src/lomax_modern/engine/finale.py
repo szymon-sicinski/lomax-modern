@@ -304,6 +304,7 @@ def force_stopped(state: GameState) -> bool:
         or state.player.water_lock
         or state.exit_run is not None
         or state.complete
+        or state.airship_defeated  # LV-32: the defeat writes 0x59E75C (§2.64.c)
         or state.game_over
     )
 

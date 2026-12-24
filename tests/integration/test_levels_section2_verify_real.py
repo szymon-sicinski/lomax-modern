@@ -58,8 +58,8 @@ def _world_path(resolved) -> Path:
     return Path(GAME_DIR or "") / "WORLDS" / resolved.world_file
 
 
-def test_the_default_cap_is_5_0_since_lv26() -> None:
-    assert MODELLED_THROUGH == (5, 0)  # LV-17 had 2.1; LV-26 raised it
+def test_the_default_cap_is_5_1_since_lv32() -> None:
+    assert MODELLED_THROUGH == (5, 1)  # LV-17 had 2.1; LV-26 raised it to 5.0, LV-32 to 5.1
 
 
 @pytest.mark.parametrize("sublevel", [0, 1])
