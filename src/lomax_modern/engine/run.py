@@ -49,6 +49,7 @@ from .moneybag import coin_trail_report, coins_line, moneybags_report
 from .pot_hop import pots_report
 from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
+from .savesession import SaveSession
 from .sections import ResolvedLevel
 from .blowfish import blowfish_report
 from .boot import boot_report
@@ -655,6 +656,7 @@ def run_slice(
     sprite_scale: int = 1,
     catch_up: CatchUp | None = None,
     variant_key: int | None = None,
+    save_session: SaveSession | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -719,7 +721,17 @@ def run_slice(
     start, a sub-level that is not the first is only ever arrived at.  ``None`` = when the
     ``cursor`` is past sub-level 0.  The walk-in has no trapdoor hold, so ``skip_entry`` and a
     witness's entry prefix do not apply to it.
+
+    ``save_session`` (MAP-05) is a section entered from the map: the state starts with the saved
+    carried state, the ``Finish`` writes the save and ends the run instead of handing over, and a
+    game over ends it too; ``save_session.result`` says which.  It needs a ``cursor`` and refuses
+    the debug options (``ValueError``, Q25).  ``None`` (the default) never touches a save.
     """
+    if save_session is not None:
+        if cursor is None:
+            raise ValueError("a save session needs a level cursor")
+        if debug.any() or start_helmet or start_spare or skip_entry or cursor.limit is not None:
+            raise ValueError("a debug run never reads or writes the save")
     script = script or default_script
     root = Path(game_dir)
     world_name = worlds[0]
@@ -771,6 +783,8 @@ def run_slice(
     state.helmet = start_helmet
     state.spare_helmet = start_spare
     state.apply_debug_start()
+    if save_session is not None:
+        save_session.enter(state)
     start_helmet = start_helmet or debug.helmet
     start_spare = start_spare or debug.spare
     state.has_next = cursor is not None and cursor.has_next()
@@ -828,6 +842,7 @@ def run_slice(
         if perf is not None:
             perf.lap("tick")
         ticks += 1
+        leave = save_session is not None and save_session.after_tick(state, cursor.section)
         sound_lines.extend(event.line() for event in state.sounds)
         if music is not None:
             music.update(state)  # before the mixer, which consumes state.sounds
@@ -871,7 +886,8 @@ def run_slice(
                 music.build(level)  # a sub-level advance: no stop (§2.38.g)
             if on_frame is not None:  # the next frame is the new level's
                 captured = None
-        if cursor is not None and state.section_end and state.has_next_section:
+        hand_over = cursor is not None and save_session is None  # MAP-05: else back to the map
+        if hand_over and state.section_end and state.has_next_section:
             # LV-02 (§2.53.d/e): the Finish lift's hand-over to sub-level 0 of the next section.
             # The old Level is simply dropped: every per-level cache is keyed by Level identity
             # (render ``_CACHES`` weakref), so the plane list, banks, palettes and NMY records
@@ -898,7 +914,9 @@ def run_slice(
                     music.build(level)
             if on_frame is not None:
                 captured = None
-        if stop_on_end and (state.level_over or state.game_over):
+        # with a save session a game over ends the run after its hold, not at once
+        over = state.level_over or (state.game_over and save_session is None)
+        if leave or (stop_on_end and over):
             break
         if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:
             life_lost = (tick, state.hurt_by)
@@ -975,7 +993,11 @@ def run_slice(
         clip_ticks=tuple(clip_ticks.items()),
         next_level=next_level,
         debug=f"debug: {' '.join(debug.names())}" if debug.any() else "",
-        events=(*transition_events, *state.events),
+        events=(
+            *transition_events,
+            *state.events,
+            *([f"save: {save_session.error}"] if save_session and save_session.error else ()),
+        ),
         lives=state.lives,
         game_over=state.game_over,
         coins=state.coins,
