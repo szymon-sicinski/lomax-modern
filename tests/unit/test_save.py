@@ -27,6 +27,7 @@ PLAYED = SaveData(
     weapon_select=4,
     weapon_counts=(1, 2, 3, 4, 5, 6),
     furthest_section=3,
+    bonus_cursor=2,
 )
 
 
@@ -47,8 +48,9 @@ def _files(folder: Path) -> list[str]:
 
 
 def _document(**changes: object) -> dict:
+    """A current (version 2) file, built by hand."""
     document = {
-        "version": 1,
+        "version": 2,
         "lives": 3,
         "coins": 0,
         "freed_lemmings": 0,
@@ -57,7 +59,16 @@ def _document(**changes: object) -> dict:
         "weapon_select": 1,
         "weapon_counts": [0, 0, 0, 0, 0, 0],
         "furthest_section": 0,
+        "bonus_cursor": 0,
     }
+    document.update(changes)
+    return document
+
+
+def _version_1(**changes: object) -> dict:
+    """A file as the released version-1 build wrote it: no ``bonus_cursor``."""
+    document = _document(version=1)
+    del document["bonus_cursor"]
     document.update(changes)
     return document
 
@@ -71,7 +82,46 @@ def test_round_trip(target: Path, game: Path) -> None:
     write_save(target, PLAYED, game)
     assert load_save(target) == (PLAYED, None)
     assert _files(target.parent) == ["save.json"]
-    assert json.loads(target.read_text(encoding="utf-8"))["version"] == 1
+    # 2, not 1: the file format gained ``bonus_cursor`` (BON-B2).
+    assert json.loads(target.read_text(encoding="utf-8"))["version"] == 2
+
+
+@pytest.mark.parametrize("cursor", range(5))
+def test_round_trip_of_every_bonus_cursor(target: Path, game: Path, cursor: int) -> None:
+    write_save(target, SaveData(bonus_cursor=cursor), game)
+    assert load_save(target) == (SaveData(bonus_cursor=cursor), None)
+
+
+# The rule: a version bump needs a migration, or the player's save is set aside as damaged.
+def test_a_version_1_file_loads_with_cursor_0_and_is_not_rewritten(
+    target: Path, game: Path
+) -> None:
+    values = {
+        "lives": 7,
+        "coins": 42,
+        "freed_lemmings": 13,
+        "helmet": True,
+        "spare_helmet": True,
+        "weapon_select": 4,
+        "weapon_counts": [1, 2, 3, 4, 5, 6],
+        "furthest_section": 3,
+    }
+    _put(target, json.dumps(_version_1(**values)))
+    before = target.read_bytes()
+
+    data, notice = load_save(target, game)
+
+    assert notice is None
+    assert data == SaveData(**values, bonus_cursor=0)
+    assert target.read_bytes() == before
+    assert _files(target.parent) == ["save.json"]
+    write_save(target, data, game)  # the next normal save writes version 2
+    assert json.loads(target.read_text(encoding="utf-8")) == _document(**values)
+
+
+def test_a_version_1_file_cannot_bring_its_own_cursor(target: Path) -> None:
+    _put(target, json.dumps(_version_1(bonus_cursor=3)))
+    assert load_save(target) == (SaveData(), None)
 
 
 def test_missing_file_is_a_new_game_without_notice(target: Path) -> None:
@@ -103,6 +153,8 @@ def test_unknown_keys_are_ignored(target: Path) -> None:
         ({"furthest_section": 99}, {"furthest_section": 20}),
         # not capped to the modelled sections here (Q26)
         ({"furthest_section": 12}, {"furthest_section": 12}),
+        ({"bonus_cursor": -1}, {"bonus_cursor": 0}),
+        ({"bonus_cursor": 5}, {"bonus_cursor": 4}),  # clamped like the rest, not wrapped
     ],
 )
 def test_values_are_clamped(target: Path, changes: dict, expected: dict) -> None:
@@ -125,6 +177,12 @@ def test_values_are_clamped(target: Path, changes: dict, expected: dict) -> None
         json.dumps(_document(version="1")),
         json.dumps(_document(version=True)),
         json.dumps(_document(version=0)),
+        json.dumps(_document(version=-1)),
+        json.dumps({k: v for k, v in _document().items() if k != "bonus_cursor"}),  # version 2
+        json.dumps(_document(bonus_cursor="1")),
+        json.dumps(_document(bonus_cursor=True)),
+        json.dumps({k: v for k, v in _version_1().items() if k != "coins"}),
+        json.dumps(_version_1(lives="3")),
         json.dumps(_document(lives="3")),
         json.dumps(_document(lives=True)),
         json.dumps(_document(coins=1.5)),
@@ -152,7 +210,7 @@ def test_non_utf8_file_is_renamed_aside(target: Path) -> None:
 
 
 def test_newer_version_says_so(target: Path) -> None:
-    _put(target, json.dumps({"version": 2, "something": "else"}))
+    _put(target, json.dumps({"version": 3, "something": "else"}))  # 2 is current since BON-B2
     data, notice = load_save(target)
     assert data is None
     assert "newer version" in notice
@@ -314,10 +372,18 @@ def test_reset_replaces_the_save_with_a_new_game(target: Path, game: Path) -> No
     write_save(target, PLAYED, game)
     assert reset_save(target, game) is None
     assert load_save(target) == (SaveData(), None)
+    assert load_save(target)[0].bonus_cursor == 0
+
+
+def test_reset_of_a_version_1_save_needs_no_set_aside(target: Path, game: Path) -> None:
+    _put(target, json.dumps(_version_1(coins=5)))
+    assert reset_save(target, game) is None
+    assert json.loads(target.read_text(encoding="utf-8")) == _document()
+    assert _files(target.parent) == ["save.json"]
 
 
 def test_reset_keeps_a_newer_save_aside(target: Path, game: Path) -> None:
-    text = json.dumps({"version": 2})
+    text = json.dumps({"version": 3})
     _put(target, text)
     assert "newer version" in reset_save(target, game)
     assert (target.parent / "save.json.bad-1").read_text() == text

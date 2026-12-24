@@ -17,7 +17,6 @@ from lomax_modern.engine.bonus import (
 from lomax_modern.engine.progress import CarriedState
 from lomax_modern.engine.savestate import capture, progress_from_save, restore
 from lomax_modern.engine.sequence import carry_across_exit, carry_across_section
-from lomax_modern.save import SaveData
 from tests.unit.test_savestate import CAP, _fresh
 from tests.unit.test_sequence import _old_state
 
@@ -74,13 +73,12 @@ def test_the_cursor_crosses_a_hand_over(tmp_path: Path, carry, flag_after: bool)
     assert (new.bonus_cursor, new.bonus_flag) == (3, flag_after)
 
 
-def test_the_cursor_is_not_saved_yet(tmp_path: Path) -> None:
-    # BON-B2 adds the save field; until then a capture drops it and a restore starts at 0.
+def test_the_cursor_is_saved_and_restored(tmp_path: Path) -> None:
     old = _old_state(tmp_path)
     old.bonus_cursor = 3
     saved = capture(None, old, 0, CAP)
-    assert isinstance(saved, SaveData) and not hasattr(saved, "bonus_cursor")
-    assert progress_from_save(saved, CAP).carried.bonus_cursor == 0
+    assert saved.bonus_cursor == 3
+    assert progress_from_save(saved, CAP).carried.bonus_cursor == 3
     new = _fresh(tmp_path)
     restore(saved, new)
-    assert new.bonus_cursor == 0
+    assert new.bonus_cursor == 3

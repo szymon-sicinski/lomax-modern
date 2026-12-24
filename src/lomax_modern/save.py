@@ -23,6 +23,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 
+from .engine.bonus import BONUS_LEVELS
 from .engine.entities import COINS_PER_LIFE, MAX_LIVES, STARTING_LIVES
 from .engine.hits import FREED_BONUS_AT
 from .install import is_inside_tree
@@ -37,8 +38,13 @@ __all__ = [
     "write_save",
 ]
 
-#: Schema version of the save file.  Bumped only on an incompatible change.
-SAVE_VERSION = 1
+#: Schema version of the save file, written by every save.  A version bump needs a migration
+#: in :data:`_MIGRATIONS`, or the player's save is set aside as damaged.
+SAVE_VERSION = 2
+
+#: ``old version -> the values of the fields it did not have``.  Any other old version is unknown.
+#: Version 1 (the first released format) had no ``bonus_cursor``.
+_MIGRATIONS = {1: {"bonus_cursor": 0}}
 
 WEAPON_SLOTS = 6
 #: The largest count the engine sets (pots and the debug grant).
@@ -53,6 +59,7 @@ _RANGES = {
     "freed_lemmings": (0, FREED_BONUS_AT - 1),  # the counter restarts at 50
     "weapon_select": (0, WEAPON_SLOTS - 1),
     "furthest_section": (0, LAST_STORY_SECTION),
+    "bonus_cursor": (0, BONUS_LEVELS - 1),
 }
 
 
@@ -81,6 +88,7 @@ class SaveData:
     weapon_select: int = 1
     weapon_counts: tuple[int, ...] = (0,) * WEAPON_SLOTS
     furthest_section: int = 0
+    bonus_cursor: int = 0  # the next bonus level (roadmap 58, D4)
 
     def __post_init__(self) -> None:
         for name, (low, high) in _RANGES.items():
@@ -209,7 +217,10 @@ def _parse(raw: bytes) -> tuple[SaveData | None, str]:
     if version > SAVE_VERSION:
         return None, "was written by a newer version of lomax-modern"
     if version != SAVE_VERSION:
-        return None, "has an unknown version"
+        added = _MIGRATIONS.get(version)
+        if added is None:
+            return None, "has an unknown version"
+        mapping.update(added)  # in memory only: reading never rewrites the file
     names = [item.name for item in fields(SaveData)]
     missing = [name for name in names if name not in mapping]
     if missing:
