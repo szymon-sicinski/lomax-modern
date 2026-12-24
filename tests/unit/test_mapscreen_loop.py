@@ -257,7 +257,11 @@ def drawn(monkeypatch):
     return views
 
 
-ASSETS = loop.MapAssets(SimpleNamespace(nodes=NODES, view_w=320), None, "MAP level")
+GLYPH = SimpleNamespace(dx=0, dy=4, width=1, height=1, indices=(1,), palette_slot=6)
+ART = SimpleNamespace(font=((GLYPH,),) * 46, palettes=(SimpleNamespace(words=(0, 1)),) * 7)
+ASSETS = loop.MapAssets(SimpleNamespace(nodes=NODES, view_w=320), ART, "MAP level")
+YES = {"keys": [loop.SDLK_RETURN]}
+NO = {"keys": [ord("n")]}
 PACER = SimpleNamespace(wait=lambda: None)
 
 
@@ -299,20 +303,53 @@ def test_loop_close_quits_at_once(drawn) -> None:
     assert "stop" not in music.calls  # the caller closes the director
 
 
-def test_loop_passes_esc_up_and_resumes(drawn) -> None:
+def test_loop_confirmed_esc_is_passed_up_and_resumes(drawn) -> None:
     music = _Music()
-    first = _run_map(_Window({2: {"keys": [SDLK_d]}, 40: {"esc": True}}), music=music)
+    window = _Window({2: {"keys": [SDLK_d]}, 40: {"esc": True}, 43: YES})
+    first = _run_map(window, music=music)
 
     assert (first.kind, first.state.selected, first.tick) == ("esc", 1, 40)
+    assert len(window.frames) == 40 + 3  # the dialog's frames are not ticks
     assert music.calls == [("load_section", "MAP level")]
 
     window = _Window({30: {"keys": [SDLK_SPACE]}})
     again = _run_map(window, music=music, resume=first)
 
     assert (again.kind, again.section) == ("start", 1)
-    assert drawn[40].fade == 40  # the fade-in goes on, it does not start again
+    assert drawn[-95].fade == 40  # the fade-in goes on, it does not start again
     assert len(window.frames) == 30 + 64 + 1
     assert music.calls == [("load_section", "MAP level"), "stop"]
+
+
+@pytest.mark.parametrize("cancel", [NO, {"esc": True}])
+def test_loop_cancelled_esc_keeps_selection_and_glide(drawn, cancel) -> None:
+    keys = {2: {"keys": [SDLK_RIGHT]}, 120: {"keys": [SDLK_SPACE]}}
+    plain = _run_map(_Window(keys))
+    views = list(drawn)
+    drawn.clear()
+
+    # Esc on the 5th tick, in the glide; six dialog polls (P, focus and Enter-less keys) later
+    # the same choices follow, seven polls late
+    asked = {
+        2: keys[2], 5: {"esc": True}, 7: {"keys": [loop.SDLK_p]}, 8: {"focus": [False]},
+        9: {"keys": [SDLK_SPACE]}, 11: cancel, 127: keys[120],
+    }  # fmt: skip
+    music = _Music()
+    window = _Window(asked)
+    result = _run_map(window, music=music)
+
+    assert (result.kind, result.section, result.tick) == (plain.kind, plain.section, plain.tick)
+    assert plain.section == 1
+    assert drawn == views[:5] + [views[5]] + views[5:]  # plus the dialog's background
+    assert "pause" in music.calls and ("focus", False) in music.calls
+
+
+def test_loop_close_in_the_dialog_quits(drawn) -> None:
+    window = _Window({3: {"esc": True}, 5: {"close": True}})
+
+    result = _run_map(window)
+
+    assert (result.kind, result.section, result.tick, window.polls) == ("quit", None, 3, 6)
 
 
 def test_loop_original_layout_ignores_a_and_d(drawn) -> None:

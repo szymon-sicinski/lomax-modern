@@ -202,7 +202,8 @@ switches to the retail layout: arrows only to move, climb and duck, `W` to jump,
   a grounded player holding it draws `DUCK` (a one-shot 6-pose clip that holds
   its last pose, §2.6.2 a row 23) and releasing it stands back up; in the air
   the down key has no effect.
-- **Esc** (or closing the window) quits.
+- **Esc** quits a direct level start at once. In a game opened on the level map it asks first
+  (`Enter`/`Y` confirms, `Esc`/`N` cancels). Closing the window always quits at once.
 - `--seconds N` (default 60) bounds the run so the headless
   `SDL_VIDEODRIVER=dummy` check exits cleanly; without the bound a real session
   ends when you reach the exit or quit.

@@ -6,6 +6,7 @@ real ``run_slice`` and the real save session.
 
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,6 +41,12 @@ def game(tmp_path: Path) -> Path:
     return root
 
 
+def snapshot(state) -> str:
+    """Every field of ``state`` but the level and object addresses."""
+    fields = {k: v for k, v in vars(state).items() if k != "level"}
+    return re.sub(r" at 0x[0-9a-f]+", "", repr(fields))
+
+
 @pytest.fixture
 def save_path(tmp_path: Path, monkeypatch) -> Path:
     path = tmp_path / "data" / "save.json"
@@ -52,16 +59,23 @@ class Play:
 
     ``choices``: one section (or ``None`` = close) per map.  ``ending``: what happens to the
     level at tick 5: ``"finish"``, ``"last"`` (a Finish with no next section), ``"game over"``.
-    ``press``: ``(poll, "key" | "esc" | "close")`` for the level's own polls.
+    ``press``: ``(poll, "key" | "esc" | "close" | "repeat")``, or a dict of them, for the
+    level's own polls.
+    ``dialog``: one per poll while the Esc question is open: ``"yes"``, ``"no"``, ``"esc"``,
+    ``"close"``, ``"repeat"`` (a held Esc), ``"p"``, ``"blur"`` or ``None``.
     """
 
-    def __init__(self, monkeypatch, choices=(), ending=None, press=None) -> None:
+    def __init__(self, monkeypatch, choices=(), ending=None, press=None, dialog=()) -> None:
         self.choices = list(choices)
+        self.dialog = list(dialog)
+        self.questions: list = []
+        self.states: list = []  # one snapshot per level tick
         self.maps: list = []  # (progress, event)
         self.levels: list[dict] = []  # run_slice keywords
         self.entered: list = []  # (lives, coins) at each level's first tick
         self.windows: list = []
         play = self
+        presses = dict([press] if isinstance(press, tuple) else press or {})
         holder: dict = {"polls": 0}
 
         class Window(_FakeWindow):
@@ -81,6 +95,15 @@ class Play:
             def poll_input(self):
                 self.poll_count += 1
                 self.close_requested = self.esc_pressed = False
+                if holder.get("asking"):
+                    step = play.dialog.pop(0)
+                    self.close_requested = step == "close"
+                    self.esc_pressed = step == "esc"
+                    self.focus_events = (False,) if step == "blur" else ()
+                    keys = {"yes": KEY, "no": frozenset({ord("n")}), "p": frozenset({0x70})}.get(
+                        step, NONE
+                    )
+                    return NONE, keys, step in ("esc", "close", "repeat")
                 holder["polls"] += 1
                 assert self.poll_count < 1500, "play did not end"
                 if ending and holder["polls"] == 5 and "state" in holder:
@@ -92,11 +115,12 @@ class Play:
                         state.complete = state.section_end = True
                         if ending == "last":
                             state.has_next = state.has_next_section = False
-                if press and holder["polls"] == press[0]:
-                    if press[1] == "key":
-                        return NONE, KEY, False
-                    self.close_requested = press[1] == "close"
-                    self.esc_pressed = press[1] == "esc"
+                kind = presses.get(holder["polls"])
+                if kind == "key":
+                    return NONE, KEY, False
+                if kind is not None:
+                    self.close_requested = kind == "close"
+                    self.esc_pressed = kind == "esc"
                     return NONE, NONE, True
                 return NONE, NONE, False
 
@@ -109,6 +133,7 @@ class Play:
             inner = kwargs["script"]
 
             def script(tick, state):
+                play.states.append(snapshot(state))
                 if tick == 0:
                     play.entered.append((state.lives, state.coins))
                 holder["state"] = state
@@ -124,10 +149,25 @@ class Play:
                 return SimpleNamespace(kind="quit", section=None)
             return SimpleNamespace(kind="start", section=section)
 
+        real_ask = cli.ask
+
+        def ask(window, frame, question, *args, **kwargs):
+            play.questions.append(question)
+            holder["asking"] = True
+            try:
+                return real_ask(window, frame, question, *args, **kwargs)
+            finally:
+                holder["asking"] = False
+
+        glyph = SimpleNamespace(dx=0, dy=4, width=1, height=1, indices=(1,), palette_slot=6)
+        art = SimpleNamespace(
+            font=((glyph,),) * 46, palettes=(SimpleNamespace(words=(0, 1)),) * 7
+        )
+        monkeypatch.setattr(cli, "ask", ask)
         monkeypatch.setattr(cli, "Window", Window)
         monkeypatch.setattr(cli, "run_slice", run_slice)
         monkeypatch.setattr(cli, "run_map", run_map)
-        monkeypatch.setattr(cli, "load_map_assets", lambda root, view_w: "assets")
+        monkeypatch.setattr(cli, "load_map_assets", lambda root, view_w: SimpleNamespace(art=art))
         monkeypatch.setattr(time, "sleep", lambda *_: None)
 
     def __call__(self, game: Path, *extra: str) -> int:
@@ -200,16 +240,88 @@ def test_game_over_writes_nothing_and_restarts_with_lives_topped_up(
     assert "game over: to the map" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("key", ["esc", "close"])
-def test_leaving_an_unfinished_section_quits_and_saves_nothing(
-    game, save_path, monkeypatch, key
+def test_close_quits_at_once_from_a_level_and_saves_nothing(
+    game, save_path, monkeypatch
 ) -> None:
-    play = Play(monkeypatch, [0], press=(10, key))  # until MAP-10, Esc in a level quits
+    play = Play(monkeypatch, [0], press=(10, "close"))
+    assert play(game) == 0
+    assert len(play.maps) == 1 and len(play.levels) == 1 and not play.questions
+    assert not save_path.exists()
+
+
+def test_esc_then_confirm_returns_to_the_map_and_writes_nothing(
+    game, save_path, monkeypatch
+) -> None:
+    write_save(save_path, SaveData(lives=7, coins=9, furthest_section=2), game)
+    before = save_path.read_bytes()
+    dialog = [None, "repeat", "yes"]
+    play = Play(monkeypatch, [1, None], press=(10, "esc"), dialog=dialog)
+    assert play(game) == 0
+    assert play.questions == ["RETURN TO THE MAP?"] and not play.dialog
+    assert [(e.outcome.value, e.section) for _p, e in play.maps] == [
+        ("start", None),
+        ("left", 1),
+    ]
+    assert len(play.states) == 10  # no tick ran after the Esc tick
+    assert save_path.read_bytes() == before
+
+
+@pytest.mark.parametrize("cancel", ["no", "esc"])
+def test_esc_then_cancel_leaves_the_level_as_it_was_tick_for_tick(
+    game, save_path, monkeypatch, cancel
+) -> None:
+    plain = Play(monkeypatch, [0], press=(60, "close"))
+    assert plain(game) == 0
+    monkeypatch.undo()
+    monkeypatch.setattr(cli, "default_save_path", lambda: save_path)
+    dialog = [None] * 5 + [cancel]
+    asked = Play(monkeypatch, [0], press={10: "esc", 60: "close"}, dialog=dialog)
+    assert asked(game) == 0
+    assert asked.questions == ["RETURN TO THE MAP?"] and not asked.dialog
+    assert len(plain.states) == 60 and len(set(plain.states)) == 60  # each tick shows
+    assert asked.states == plain.states
+    assert not save_path.exists()
+
+
+def test_close_in_the_dialog_quits_the_game(game, save_path, monkeypatch) -> None:
+    play = Play(monkeypatch, [0], press=(10, "esc"), dialog=["close"])
     assert play(game) == 0
     assert len(play.maps) == 1 and len(play.levels) == 1
     assert not save_path.exists()
 
 
+def test_the_repeat_of_a_held_esc_neither_asks_nor_quits(game, save_path, monkeypatch) -> None:
+    play = Play(monkeypatch, [0], press={10: "repeat", 20: "close"})
+    assert play(game) == 0
+    assert len(play.states) == 20 and not play.questions
+
+
+def test_focus_and_p_still_reach_the_music_while_the_question_is_open(
+    game, save_path, monkeypatch
+) -> None:
+    calls: list = []
+    director = SimpleNamespace(
+        build=lambda level: None,
+        update=lambda state: None,
+        set_focus=lambda focused: calls.append(focused),
+        toggle_pause=lambda: calls.append("p"),
+    )
+    monkeypatch.setattr(cli, "_open_play_audio", lambda args, root: (None, director, lambda: None))
+    play = Play(monkeypatch, [0, None], press=(10, "esc"), dialog=["p", "blur", "yes"])
+    assert play(game) == 0
+    assert calls == ["p", False]
+
+
+@pytest.mark.parametrize("extra", [("--section", "0"), ("--skip-entry",)])
+def test_a_direct_level_start_quits_on_esc_without_asking(
+    game, save_path, monkeypatch, extra
+) -> None:
+    play = Play(monkeypatch, press=(10, "esc"))
+    assert play(game, *extra) == 0
+    assert len(play.states) == 10 and not play.questions
+
+
+# no dialog script: a question here would fail on the empty list
 @pytest.mark.parametrize(("key", "maps"), [("key", 2), ("esc", 2), ("close", 1)])
 def test_the_last_section_shows_the_end_dialog_then_the_map(
     game, save_path, monkeypatch, capsys, key, maps

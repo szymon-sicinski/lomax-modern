@@ -30,7 +30,7 @@ class SectionResult(Enum):
 
     FINISHED = "finished"
     GAME_OVER = "game_over"
-    LEFT_TO_MAP = "left_to_map"  # set by the confirmation of MAP-10
+    LEFT_TO_MAP = "left_to_map"  # Esc confirmed in a level (MAP-10)
     QUIT = "quit"
 
 
