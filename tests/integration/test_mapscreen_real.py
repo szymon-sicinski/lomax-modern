@@ -1,4 +1,8 @@
-"""MAP-06 against a real installation (opt-in).  Read-only; integers only."""
+"""MAP-06 / MAP-07 against a real installation (opt-in).  The game folder is read-only.
+
+The drawing smoke writes PNGs, which hold game art: to the test's temporary
+folder, or to ``LOMAX_MAP_SMOKE_DIR`` (keep it outside Git).
+"""
 
 from __future__ import annotations
 
@@ -7,7 +11,17 @@ from pathlib import Path
 
 import pytest
 
-from lomax_modern.engine.mapscreen import Rect, camera_x, load_map_data
+from lomax_modern import png
+from lomax_modern.engine.mapscreen import (
+    MapView,
+    Rect,
+    camera_x,
+    draw_map,
+    load_map_art,
+    load_map_data,
+)
+from lomax_modern.presenter import image_to_rgba
+from lomax_modern.renderer import new_framebuffer
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -43,3 +57,25 @@ def test_real_camera_for_the_first_six_sections() -> None:
     data = load_map_data(GAME_DIR or "", 320)
     cameras = [camera_x(x, data.view_w, data.picture_w) for x, _ in data.nodes[:6]]
     assert cameras == [0, 0, 2, 8, 38, 70]  # the original's targets, §2.66.b
+
+
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_real_map_draws(view_w: int, tmp_path: Path) -> None:
+    data, map_art = load_map_data(GAME_DIR or "", view_w), load_map_art(GAME_DIR or "")
+
+    assert len(map_art.front) == 21
+    assert [map_art.front[k] for k in (0, 1, 2, 3, 4, 5)] == [True, False, False, True, True, False]
+    assert (map_art.arrow.width, map_art.arrow.height) == (13, 9)  # A.2
+    assert (len(map_art.strip), len(map_art.font)) == (6, 46)
+
+    fb = new_framebuffer(view_w, 240, 0)
+    view = MapView(1, data.nodes[1], True, True, lives=3, lemmings=12, coins=45, tick=1)
+    draw_map(fb, data, map_art, view)
+
+    assert len(set(fb.pixels)) > 100
+    out = Path(os.environ.get("LOMAX_MAP_SMOKE_DIR") or tmp_path)
+    out.mkdir(parents=True, exist_ok=True)
+    image = fb.to_image()
+    path = out / f"map-{view_w}.png"
+    png.write(path, image.width, image.height, image_to_rgba(image))
+    print(f"map smoke: {path}")

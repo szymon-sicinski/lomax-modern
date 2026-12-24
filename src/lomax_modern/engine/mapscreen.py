@@ -1,4 +1,4 @@
-"""MAP-06: the data of the level map screen (no drawing, no input).
+"""MAP-06 / MAP-07: the data and the drawing of the level map screen (no input, no loop).
 
 ``docs/roadmap/57-map-and-autosave-milestone.md`` (D8, D9, Appendix A) and
 ``docs/file-formats.md`` §2.66.  Read from the user's ``MAP.WLD`` at run time:
@@ -11,19 +11,33 @@ Two coordinate systems:
 * **plane** (world) pixels, independent of the view: :attr:`MapData.nodes`;
 * **screen** pixels for the view width asked for: the crate, the panel and the
   arrows.  Draw them without subtracting the camera.
+
+Drawing: :func:`draw_map` paints one frame of a :class:`MapView` into a
+``view_w`` x 240 framebuffer (any sprite scale).  Every pixel of art comes from
+the user's ``MAP.WLD`` and ``MAIN.WLD`` at run time.  Scaling to the window
+(``--scale``, ``--widescreen``, ``--authentic``) is the presenter's, as in a level.
 """
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from .. import art
-from ..anim_nmy import GnmyEntry
+from .. import anim_clip, art, wld
+from ..anim_nmy import GnmyEntry, anim_tag_name, decode_nmy
 from ..install import _child
-from .hud import anchor_offset
-from .level import CELL_PX, load_level
+from ..renderer import (
+    Framebuffer,
+    Palette565,
+    head_palette565,
+    rgb565_to_rgb8,
+)
+from .entry import FADE_TICKS, _fade_tables
+from .hud import Hud, HudClip, HudElement, HudPart, HudSprite, anchor_offset, load_hud
+from .level import CELL_PX, _records_by_name, _sprite_clip, _star_clip, load_level
+from .lorock import GLYPH_ADVANCE, glyph_index
 
 MAP_WORLD_NAME = "MAP.WLD"
 NODE_RECORD = "Little Hero"
@@ -176,3 +190,389 @@ def load_map_data(game_dir: str | Path, view_w: int) -> MapData:
     return map_data(
         level.sections[level.playfield], level.cells, level.palette, level.gnmy, view_w
     )
+
+
+# -- MAP-07: what moves --------------------------------------------------------
+
+#: The miniature's glide, plane pixels per tick (D5, Q9): a port choice [H].
+GLIDE_SPEED = 2
+#: The hop of §2.66.b: ticks standing, then gravity 1/16 from vy = -1.
+HOP_REST, HOP_CYCLE = 30, 60
+
+
+def fade_level(tick: int, *, fade_out: bool = False) -> int:
+    """Kept brightness 0 ... 64 after ``tick`` ticks of the 64-tick fade (Q10)."""
+    done = max(0, min(tick, FADE_TICKS))
+    return FADE_TICKS - done if fade_out else done
+
+
+def glide_ticks(from_node: tuple[int, int], to_node: tuple[int, int]) -> int:
+    """How long the glide between two nodes takes."""
+    return math.ceil(math.dist(from_node, to_node) / GLIDE_SPEED)
+
+
+def glide_position(
+    from_node: tuple[int, int], to_node: tuple[int, int], t: int
+) -> tuple[int, int]:
+    """Where the miniature is ``t`` ticks into the straight glide (D5); ends are exact."""
+    if t <= 0:
+        return from_node
+    if t >= glide_ticks(from_node, to_node):
+        return to_node
+    share = t * GLIDE_SPEED / math.dist(from_node, to_node)
+    (x0, y0), (x1, y1) = from_node, to_node
+    return round(x0 + (x1 - x0) * share), round(y0 + (y1 - y0) * share)
+
+
+def hop(tick: int) -> tuple[int, int]:
+    """``(pose, y offset)`` of the miniature's hop at ``tick`` (§2.66.b); 0 = standing."""
+    t = (tick - 1) % HOP_CYCLE + 1 if tick > 0 else 0
+    if t < HOP_REST:
+        return 0, 0
+    n = t - HOP_REST + 1  # ticks in the air; y moves by sum(-1 + i/16)
+    return int(t < HOP_CYCLE), (n * (n + 1) // 2 - 16 * n) // 16
+
+
+def label_text(section: int) -> str:
+    """Q2: players count from 1."""
+    return f"LEVEL {section + 1}"
+
+
+@dataclass(frozen=True)
+class MapView:
+    """What changes on the map screen from frame to frame."""
+
+    section: int
+    #: The miniature's node or glide position, plane pixels (bottom centre).
+    miniature: tuple[int, int]
+    left_active: bool
+    right_active: bool
+    lives: int
+    lemmings: int
+    coins: int
+    #: Kept brightness, 0 (black) ... 64 (:func:`fade_level`).
+    fade: int = FADE_TICKS
+    #: Drives the hop and the coin's spin.
+    tick: int = 0
+
+    @property
+    def tick_count(self) -> int:  # what Hud.draw reads
+        return self.tick
+
+
+# -- MAP-07: the art -------------------------------------------------------------
+
+Layers = tuple[HudSprite, ...]
+
+#: §2.66.c: where the flowered tree, the horned stump and the wizard always end,
+#: screen pixels of the 320 view [V, M].  In a wider view the stump and the wizard
+#: keep their distance from the right edge, like the panel [H].
+TREE_XY, STUMP_XY, WIZARD_XY = (50, 186), (280, 186), (280, 136)
+#: §2.28.c: the stump's one near horn is the layer with ``flags & 7`` = 2; it is
+#: drawn after the wizard (roadmap 57 A.6).
+HORN_LAYER = 2
+#: §2.11.a: the depth field of a node placement that puts it before the island strip.
+FRONT_DEPTH = 1
+#: The window call ``0x41EC10(188, 50, 7, 1)`` relative to :data:`PANEL_FRAME_320` (§2.18.e).
+WINDOW_DX, WINDOW_DY, WINDOW_COLS, WINDOW_ROWS = 11, 11, 7, 1
+#: The window fill's blend byte ``0x82`` as alpha (A.5).
+FILL_ALPHA = 130
+#: Maintainer, 2026-12-24 (Q120 k): the active arrow is the original twice as bright.
+ARROW_GAIN = 2
+#: Text top of the label: 8 px glyphs level with the arrows [H].
+LABEL_Y = 19
+
+#: The panel's counts (Q15) with the HUD's own icons and small digits.  Origins
+#: are a port layout [H], authored for 320 and right-anchored like the panel.
+PANEL_ELEMENTS: tuple[HudElement, ...] = tuple(
+    HudElement(
+        name,
+        True,
+        (
+            HudPart(1, icon, "sprite", (icon_x, icon_y), pose=pose, anchor="right"),
+            HudPart(
+                2,
+                "Display.KLEI",
+                "digits",
+                (digit_x + 6, 62),
+                (digit_x, 62),
+                value,
+                anchor="right",
+            ),
+        ),
+        value,
+    )
+    for name, icon, icon_x, icon_y, pose, digit_x, value in (
+        ("lives", "Display.ZWEI", 198, 78, lambda _t: 0, 217, lambda v: max(0, v.lives)),
+        ("lemmings", "Display.DREI", 243, 77, lambda _t: 0, 259, lambda v: max(0, v.lemmings)),
+        ("coins", "Display.VIER", 281, 76, lambda t: (t >> 2) & 7, 295, lambda v: max(0, v.coins)),
+    )
+)
+
+
+@dataclass(frozen=True)
+class MapArt:
+    """The sprites and palettes of the map screen.  Game pixels stay in memory only."""
+
+    #: One per ``HEAD`` slot; the picture's tiles use slot 1.
+    palettes: tuple[Palette565, ...]
+    #: ``HERO``: standing, in the air.
+    miniature: tuple[Layers, Layers]
+    #: Per node: in front of the island strip.
+    front: tuple[bool, ...]
+    #: The island strip: ``(x at camera 0, y, scroll per cent, layers)``.
+    strip: tuple[tuple[int, int, int, Layers], ...]
+    tree: Layers
+    stump: Layers
+    wizard: Layers
+    crate: Layers
+    #: The right-pointing triangle, trimmed to its opaque pixels.
+    arrow: HudSprite
+    #: ``CSET``: one single-layer pose per glyph, offsets from the ``ANIM`` frame.
+    font: tuple[Layers, ...]
+    #: The window's nine fill and eight frame pieces in ``0x41EC10`` index order.
+    window_fill: tuple[Layers, ...]
+    window_frame: tuple[Layers, ...]
+    hud_clips: dict[str, HudClip]
+
+
+def trimmed(sprite: HudSprite) -> HudSprite:
+    """``sprite`` cut to its opaque box, offsets dropped."""
+    w = sprite.width
+    opaque = [i for i, v in enumerate(sprite.indices) if v]
+    if not opaque:
+        raise ValueError("an empty sprite cannot be trimmed")
+    x0, x1 = min(i % w for i in opaque), max(i % w for i in opaque) + 1
+    y0, y1 = opaque[0] // w, opaque[-1] // w + 1
+    indices = tuple(v for y in range(y0, y1) for v in sprite.indices[y * w + x0 : y * w + x1])
+    return HudSprite(0, 0, x1 - x0, y1 - y0, indices, sprite.palette_slot)
+
+
+def _required(value, what: str):
+    if value is None:
+        raise ValueError(f"the map screen needs {what}; is this a Lomax installation?")
+    return value
+
+
+def load_map_art(game_dir: str | Path) -> MapArt:
+    """Read the map's sprites from ``WORLDS/MAP.WLD`` and ``MAIN.WLD`` (read-only)."""
+    root = Path(game_dir)
+    worlds = _child(root, "WORLDS") or root / "WORLDS"
+    map_path = _child(worlds, MAP_WORLD_NAME) or worlds / MAP_WORLD_NAME
+    main_path = _child(worlds, "MAIN.WLD") or worlds / "MAIN.WLD"
+    level = load_level(map_path)
+    map_world, main_world = wld.parse_file(map_path), wld.parse_file(main_path)
+    head = level.sections[level.playfield].head
+    hud = _required(load_hud(main_path), "the HUD clips of MAIN.WLD")
+
+    def clip(world_sprites, record, tag: str, **kwargs):
+        anim = next(
+            (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
+        )
+        made = _sprite_clip(anim, world_sprites, slot=True, **kwargs)
+        return _required(made, f"clip {record.name}.{tag}").poses
+
+    map_sprites = anim_clip.sprite_map(map_world)
+    main_sprites = anim_clip.sprite_map(main_world)
+    nmy = _required(
+        next((c for c in map_world.chunks if c.tag == "NMY"), None), "MAP.WLD's records"
+    )
+    records = _required(decode_nmy(nmy.payload), "MAP.WLD's records")[0]
+    main_records = _records_by_name(main_world)
+
+    def main_frames(tag: str) -> tuple[Layers, ...]:
+        record = _required(main_records.get("Cset"), "record Cset")
+        anim = next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
+        made = _required(_star_clip(anim, main_sprites), f"clip Cset.{tag}")
+        # _star_clip keeps the slot on the clip; the window's two banks differ.
+        return tuple(
+            tuple(replace(layer, palette_slot=made.palette_slot) for layer in pose)
+            for pose in made.poses
+        )
+
+    strip, scenery = [], {}
+    for entry in level.gnmy:
+        if entry.name != "Mapforeground":
+            continue
+        record = records[entry.type_index]
+        tag = anim_tag_name(record.anims[0].tag).strip()
+        layers = clip(map_sprites, record, tag, per_keyframe=False, keep_flags=True)[0]
+        depth = entry.flags >> 10 & 7
+        if tag == "ZOOM":
+            strip.append((entry.x, entry.y, entry.params[0], layers))
+        else:
+            scenery["wizard" if tag == "ATEM" else {1: "tree", 2: "stump"}.get(depth)] = layers
+
+    heroes = sorted(
+        (e for e in level.gnmy if e.name == NODE_RECORD), key=lambda e: e.params[0]
+    )
+    hero = records[_required(heroes[0] if heroes else None, "the miniature").type_index]
+    crate = _required(main_records.get("Trapdoor"), "record Trapdoor")
+    return MapArt(
+        palettes=tuple(head_palette565(head, slot) for slot in range(art.PALETTE_SLOT_COUNT)),
+        miniature=clip(map_sprites, hero, "HERO", per_keyframe=True)[:2],
+        front=tuple(e.flags >> 10 & 7 == FRONT_DEPTH for e in heroes),
+        strip=tuple(strip),
+        tree=_required(scenery.get("tree"), "the flowered tree"),
+        stump=_required(scenery.get("stump"), "the tree stump"),
+        wizard=_required(scenery.get("wizard"), "the wizard"),
+        crate=clip(main_sprites, crate, "EINS", per_keyframe=False)[0],
+        arrow=trimmed(main_frames("STAR")[0][0]),
+        font=main_frames("CSET"),
+        window_fill=main_frames("WIN1"),
+        window_frame=main_frames("WIN2"),
+        hud_clips=hud.clips,
+    )
+
+
+# -- MAP-07: drawing -----------------------------------------------------------
+
+
+def _blit(
+    fb: Framebuffer, map_art: MapArt, layers: Layers, x: int, y: int, alpha: int = 255
+) -> None:
+    for layer in layers:
+        palette = map_art.palettes[layer.palette_slot or art.SPRITE_PALETTE_SLOT]
+        args = (layer.indices, layer.width, layer.height, palette, x + layer.dx, y + layer.dy)
+        if alpha < 255:
+            fb.blit_sprite_alpha(*args, alpha)
+        else:
+            fb.blit_sprite(*args)
+
+
+#: Brightened palettes by ``id`` of the source; the entry keeps the source alive,
+#: and one object per source keeps the stamp cache working.
+_BRIGHT: dict[int, tuple[Palette565, Palette565]] = {}
+
+
+def brightened(palette: Palette565) -> Palette565:
+    """``palette`` with every channel times :data:`ARROW_GAIN`, clipped."""
+    hit = _BRIGHT.get(id(palette))
+    if hit is None or hit[0] is not palette:
+        words = []
+        for word in palette.words:
+            r, g, b = (min(255, c * ARROW_GAIN) for c in rgb565_to_rgb8(word))
+            words.append((r >> 3) << 11 | (g >> 2) << 5 | b >> 3)
+        hit = _BRIGHT[id(palette)] = (palette, Palette565(palette.slot, tuple(words)))
+    return hit[1]
+
+
+def _draw_picture(fb: Framebuffer, data: MapData, map_art: MapArt, cam: int) -> None:
+    plane, tiles = data.picture.plane, data.picture.tiles
+    palette = map_art.palettes[art.DEFAULT_PALETTE_SLOT]
+    last = min(plane.width_cells - 1, (cam + fb.width - 1) // CELL_PX)
+    for cy in range(min(plane.height_cells, -(-fb.height // CELL_PX))):
+        for cx in range(cam // CELL_PX, last + 1):
+            word = plane.at(cx, cy).tile_word
+            if word < len(tiles):
+                fb.blit_tile(
+                    tiles[word], data.cells, palette,
+                    cx * CELL_PX - cam, cy * CELL_PX, layout="2x2",
+                )  # fmt: skip
+
+
+def _draw_scenery(
+    fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView, cam: int
+) -> None:
+    """The island strip, the two trees, the wizard and the miniature, back to front (§2.11.a)."""
+    right = anchor_offset("right", data.view_w)
+    pose, lift = hop(view.tick)
+    x, y = view.miniature
+
+    def miniature() -> None:
+        _blit(fb, map_art, map_art.miniature[pose], x - cam, y + lift)
+
+    front = map_art.front[view.section]
+    horn = tuple(s for s in map_art.stump if s.flags & 7 == HORN_LAYER)
+    if not front:
+        miniature()
+    stump = tuple(s for s in map_art.stump if s not in horn)
+    _blit(fb, map_art, stump, STUMP_XY[0] + right, STUMP_XY[1])
+    for base_x, base_y, ratio, layers in map_art.strip:
+        _blit(fb, map_art, layers, base_x - cam * ratio // 100, base_y)
+    _blit(fb, map_art, map_art.wizard, WIZARD_XY[0] + right, WIZARD_XY[1])
+    _blit(fb, map_art, map_art.tree, *TREE_XY)
+    _blit(fb, map_art, horn, STUMP_XY[0] + right, STUMP_XY[1])
+    if front:
+        miniature()
+
+
+def _draw_header(fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView) -> None:
+    """The arrows and the label."""
+    arrow = map_art.arrow
+    base = map_art.palettes[arrow.palette_slot or art.SPRITE_PALETTE_SLOT]
+    w = arrow.width
+    mirrored = tuple(
+        v for y in range(arrow.height) for v in arrow.indices[y * w : (y + 1) * w][::-1]
+    )
+    for rect, indices, active in (
+        (data.left_arrow, mirrored, view.left_active),
+        (data.right_arrow, arrow.indices, view.right_active),
+    ):
+        fb.blit_sprite(
+            indices, arrow.width, arrow.height,
+            brightened(base) if active else base, rect.x, rect.y,
+        )  # fmt: skip
+    text = label_text(view.section)
+    left = data.view_w // 2 - len(text) * GLYPH_ADVANCE // 2
+    for j, ch in enumerate(text):
+        k = glyph_index(ord(ch))
+        if k is not None:  # a space only advances
+            _blit(fb, map_art, map_art.font[k], left + j * GLYPH_ADVANCE, LABEL_Y - 4)
+
+
+def window_pieces(x: int, y: int, cols: int, rows: int) -> list[tuple[int, int, int]]:
+    """``(piece index, x, y)`` call positions of ``0x41EC10`` (§2.18.e), fill (8) first."""
+    w, h = 16 * cols, 16 * rows
+    out = [(8, x + 16 * i, y + 16 * j) for j in range(rows) for i in range(cols)]
+    out += [(0, x - 16, y - 16), (1, x + w, y - 16), (2, x + w, y + h), (3, x - 16, y + h)]
+    for i in range(cols):
+        out += [(4, x + 16 * i, y - 16), (6, x + 16 * i, y + h)]
+    for j in range(rows):
+        out += [(5, x + w, y + 16 * j), (7, x - 16, y + 16 * j)]
+    return out
+
+
+def _draw_panel(fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView) -> None:
+    """D9 (a): the original window without caption and symbols, then the three counts."""
+    pieces = window_pieces(
+        data.panel.x + WINDOW_DX, data.panel.y + WINDOW_DY, WINDOW_COLS, WINDOW_ROWS
+    )
+    for bank, alpha in ((map_art.window_fill, FILL_ALPHA), (map_art.window_frame, 255)):
+        for index, x, y in pieces:
+            if index < len(bank):  # the frame has no fill piece
+                _blit(fb, map_art, bank[index], x, y, alpha)
+    Hud(map_art.hud_clips, PANEL_ELEMENTS).draw(
+        fb, view, map_art.palettes[art.SPRITE_PALETTE_SLOT]
+    )
+
+
+def _apply_fade(fb: Framebuffer, level: int) -> None:
+    if level >= FADE_TICKS:
+        return
+    red, green, blue = _fade_tables(max(0, level))
+    fade_rgb = getattr(fb, "fade_rgb", None)
+    if fade_rgb is not None:
+        fade_rgb(red, green, blue)
+        return
+    fb.remap(
+        {w: red[w >> 11 & 31] | green[w >> 5 & 63] | blue[w & 31] for w in set(fb.pixels)}
+    )
+
+
+def draw_map(fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView) -> None:
+    """Paint one frame of the map into ``fb``, which is ``data.view_w`` wide.
+
+    The camera follows the miniature and is clamped to the painted picture (D8).
+    Finished sections carry no mark (Q16).
+    """
+    if fb.width != data.view_w:
+        raise ValueError(f"framebuffer is {fb.width} wide, map data is for {data.view_w}")
+    cam = camera_x(view.miniature[0], data.view_w, data.picture_w)
+    fb.fill_all(0)
+    _draw_picture(fb, data, map_art, cam)
+    _draw_scenery(fb, data, map_art, view, cam)
+    _blit(fb, map_art, map_art.crate, *data.crate)  # Q14: decoration
+    _draw_header(fb, data, map_art, view)
+    _draw_panel(fb, data, map_art, view)
+    _apply_fade(fb, view.fade)

@@ -208,7 +208,7 @@ progression, a pure level picker); (c) only the next section after the furthest 
 small triangles in the picture's palette (procedural, no asset) **(rec. until MAP-R2 reports)**; (c) the
 text characters "<" and ">" in the HUD font if the font has them. **MAP-R2 (2026-12-24): (a) is possible.**
 `MAIN` `Cset` `STAR` is a right-pointing triangle, usable as is and mirrored, but dark on the black sky; (c) is
-ruled out, the font has neither character. Brightened original or (b) is a look decision for the maintainer (A.1).
+ruled out, the font has neither character. ~~Brightened original or (b) is a look decision for the maintainer (A.1).~~ **DECIDED (maintainer, 2026-12-24): (a), the original mirrored for left, twice as bright when active, as stored when inactive.**
 
 **D5 — The miniature's movement.** (a) a short glide along a straight line between the two node positions
 at a fixed speed, input ignored while gliding **(rec.)**; (b) an instant jump; (c) the original's
@@ -527,6 +527,7 @@ Git).
    have 116 and 222 [M]. Drawn dimmed for "inactive" (Q12) it nearly disappears. Two ways out, both a choice for the
    maintainer [H]: draw the **active** arrow brightened (about 2 ×) and the **inactive** one as stored; or draw a
    procedural triangle in the font's greys. `arrow-choices-on-black.png` shows them side by side.
+   **Decided (maintainer, 2026-12-24): the first way** (active brightened 2 ×, inactive as stored; see D4).
 3. **"LEVEL n" exists twice**: in the 8-px font, and as banner lettering (a whole-word sprite plus big digits).
 4. **The password panel can be drawn empty**, at any size, from original art: it is a nine-piece window, a separate call
    from the symbols and the caption. D9 (a) holds; no procedural frame is needed.
