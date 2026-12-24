@@ -7,6 +7,9 @@ which is the debug path (Q25).
 With one, a run is one section: it is entered with the saved carried state, its ``Finish`` writes
 the save once and returns to the caller instead of handing over to the next section, and a game
 over writes nothing.
+
+An ``unlock_map`` session (the debug ``play --unlock-map``) reads the save and never changes
+anything on disk: a ``Finish`` keeps the carried state in memory only.
 """
 
 from __future__ import annotations
@@ -44,8 +47,14 @@ class SaveSession:
     """
 
     def __init__(
-        self, path: str | Path, game_dir: str | Path, data: SaveData | None = None
+        self,
+        path: str | Path,
+        game_dir: str | Path,
+        data: SaveData | None = None,
+        *,
+        unlock_map: bool = False,
     ) -> None:
+        self.unlock_map = unlock_map  # the map opens fully, and nothing is written
         self.path = Path(path)
         self.game_dir = game_dir
         self.data = data
@@ -56,10 +65,12 @@ class SaveSession:
         self._over_ticks = 0
 
     @classmethod
-    def load(cls, path: str | Path, game_dir: str | Path) -> tuple[SaveSession, str | None]:
+    def load(
+        cls, path: str | Path, game_dir: str | Path, *, unlock_map: bool = False
+    ) -> tuple[SaveSession, str | None]:
         """A session over the file at ``path``, and the loader's one-line notice if any."""
-        data, notice = load_save(path, game_dir)
-        return cls(path, game_dir, data), notice
+        data, notice = load_save(path, game_dir, move_bad=not unlock_map)
+        return cls(path, game_dir, data, unlock_map=unlock_map), notice
 
     def enter(self, state: GameState) -> None:
         """Start a section run: give the fresh ``state`` the saved carried state (Q6, Q18)."""
@@ -99,6 +110,8 @@ class SaveSession:
         self.result = SectionResult.FINISHED
         self._lost = False
         self.data = capture(self.data, state, section)
+        if self.unlock_map:
+            return
         try:
             write_save(self.path, self.data, self.game_dir)
         except SaveError as exc:  # never end the game over a save: report and go on

@@ -725,12 +725,14 @@ def run_slice(
     ``save_session`` (MAP-05) is a section entered from the map: the state starts with the saved
     carried state, the ``Finish`` writes the save and ends the run instead of handing over, and a
     game over ends it too; ``save_session.result`` says which.  It needs a ``cursor`` and refuses
-    the debug options (``ValueError``, Q25).  ``None`` (the default) never touches a save.
+    the debug options (``ValueError``, Q25) unless it is an ``unlock_map`` session, which writes nothing.  ``None`` (the default) never touches a save.
     """
     if save_session is not None:
         if cursor is None:
             raise ValueError("a save session needs a level cursor")
-        if debug.any() or start_helmet or start_spare or skip_entry or cursor.limit is not None:
+        writes = not save_session.unlock_map  # that one writes nothing, so it may carry QA options
+        options = start_helmet or start_spare or skip_entry or cursor.limit is not None
+        if (debug.any() and writes) or options:
             raise ValueError("a debug run never reads or writes the save")
     script = script or default_script
     root = Path(game_dir)
@@ -785,6 +787,7 @@ def run_slice(
     state.apply_debug_start()
     if save_session is not None:
         save_session.enter(state)
+        state.apply_debug_start()  # the restored equipment must not undo the QA options
     start_helmet = start_helmet or debug.helmet
     start_spare = start_spare or debug.spare
     state.has_next = cursor is not None and cursor.has_next()

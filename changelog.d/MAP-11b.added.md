@@ -1,0 +1,1 @@
+**Debug: unlock the full map.** `play --unlock-map` and the launcher checkbox "Unlock full map (save not written)" open the map with every modelled section selectable. Such a run reads the save for the carried equipment and never writes it.

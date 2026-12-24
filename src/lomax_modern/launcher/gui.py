@@ -85,6 +85,7 @@ class Launcher:
             key: tk.BooleanVar(value=getattr(s, key))
             for key, _label, _flag in core.DEBUG_OPTIONS
         }
+        self.unlock_map = tk.BooleanVar(value=s.unlock_map)
         self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
@@ -228,12 +229,10 @@ class Launcher:
             check = ttk.Checkbutton(checks, text=label, variable=self.debug_vars[key])
             check.pack(side="left", padx=4)
             self.debug_checks.append(check)
-        ttk.Label(
-            debug_frame,
-            text="Modern profile only. While any is on, Play skips the map and the save, "
-            "and the window title says DEBUG.",
-            wraplength=640,
-        ).pack(anchor="w", padx=4)
+        unlock = ttk.Checkbutton(debug_frame, text=core.UNLOCK_MAP_LABEL, variable=self.unlock_map)
+        unlock.pack(anchor="w", padx=4)
+        self.debug_checks.append(unlock)
+        ttk.Label(debug_frame, text=core.DEBUG_HELP, wraplength=640).pack(anchor="w", padx=4)
         start = ttk.Frame(debug_frame)
         start.pack(fill="x", pady=(6, 0))
         ttk.Label(start, text="Debug: start at a level").pack(side="left", padx=4)
@@ -284,6 +283,7 @@ class Launcher:
             self.filter,
             self.sprite_scale,
             *self.debug_vars.values(),
+            self.unlock_map,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -311,6 +311,7 @@ class Launcher:
             filter=self.filter.get(),
             sprite_scale=self.sprite_scale.get(),
             **{key: var.get() for key, var in self.debug_vars.items()},
+            unlock_map=self.unlock_map.get(),
         )
 
     def schedule(self) -> None:
@@ -371,7 +372,7 @@ class Launcher:
         self.sprite_reason.configure(
             text="" if self.settings.modern else "off: the authentic profile keeps the art untouched"
         )
-        for check in self.debug_checks:  # the authentic profile drops all four
+        for check in self.debug_checks:  # the authentic profile drops them all
             check.state(["!disabled" if self.settings.modern else "disabled"])
 
     def update_example(self) -> None:

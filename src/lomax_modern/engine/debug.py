@@ -77,6 +77,10 @@ def apply_debug_start(state: GameState) -> None:
         give_all_weapons(state)
 
 
-def title_suffix(options: DebugOptions) -> str:
-    """``" [DEBUG: lives helmet]"`` for the window title, ``""`` when nothing is on."""
-    return f" [DEBUG: {' '.join(options.names())}]" if options.any() else ""
+def title_suffix(options: DebugOptions, extra: tuple[str, ...] = ()) -> str:
+    """``" [DEBUG: lives helmet]"`` for the window title, ``""`` when nothing is on.
+
+    ``extra`` names debug switches that are not level options (``unlock-map``).
+    """
+    names = options.names() + extra
+    return f" [DEBUG: {' '.join(names)}]" if names else ""

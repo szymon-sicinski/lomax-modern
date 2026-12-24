@@ -109,6 +109,14 @@ DEBUG_OPTIONS: tuple[tuple[str, str, str], ...] = (
     ("debug_spare", "Start with a spare helmet", "--debug-spare"),
     ("debug_weapons", "All weapons", "--debug-weapons"),
 )
+#: MAP-11b: the fifth debug checkbox. Not in ``DEBUG_OPTIONS``: it keeps the map (those skip it).
+UNLOCK_MAP_LABEL = "Unlock full map (save not written)"
+UNLOCK_MAP_FLAG = "--unlock-map"
+DEBUG_HELP = (
+    "Modern profile only, and the window title says DEBUG. \"Unlock full map\": Play opens the "
+    "map with every modelled section and never writes the save (the other options then apply in "
+    "its levels). Without it, while any other option is on, Play skips the map and the save."
+)
 
 # Keys an earlier build wrote under `launcher` and the launcher no longer has.
 # `scanlines` was removed in FL80 (scanlines are `play --scanlines` only): an old
@@ -198,6 +206,7 @@ class LauncherSettings:
     debug_helmet: bool = False
     debug_spare: bool = False
     debug_weapons: bool = False
+    unlock_map: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -213,6 +222,7 @@ class LauncherSettings:
             "music",
             "fullscreen",
             *(key for key, _label, _flag in DEBUG_OPTIONS),
+            "unlock_map",
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -256,6 +266,7 @@ class LauncherSettings:
             "filter",
             "sprite_scale",
             *(key for key, _label, _flag in DEBUG_OPTIONS),
+            "unlock_map",
         ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
@@ -776,7 +787,9 @@ def _start_summary(settings: LauncherSettings) -> str:
         if (section, sublevel) == level:
             text += f" ({label})"
     play = "Play opens the level map"
-    if settings.modern and _active_debug(settings):
+    if settings.modern and settings.unlock_map:
+        play = "Play opens the unlocked level map, the save is not written"
+    elif settings.modern and _active_debug(settings):
         play = "Play skips the map and the save (debug options on)"
     return f"{play}; debug start level {text}"
 
@@ -808,7 +821,8 @@ def _active_debug(settings: LauncherSettings) -> tuple[str, ...]:
 
 
 def _debug_summary(settings: LauncherSettings) -> str:
-    active = " ".join(_active_debug(settings))
+    unlock = ("unlock-map",) if settings.unlock_map else ()
+    active = " ".join(_active_debug(settings) + unlock)
     if not active:
         return "none"
     if not settings.modern:
@@ -898,7 +912,8 @@ def play_argv(
     the level map with the save. ``start_at_level`` ("Debug: start at a level") passes
     ``settings.level``; ``play`` then neither reads nor writes the save. ``new_game``
     ("Start over") passes ``--new-game`` and drops the debug options, which ``play``
-    refuses with it. The other debug options make ``play`` skip the map and the save.
+    refuses with it. The other debug options make ``play`` skip the map and the save, unless
+    ``unlock_map`` is on: that passes ``--unlock-map`` (Play only; modern profile).
 
     A frozen (PyInstaller) build re-executes itself without ``-m lomax_modern``: its own
     entry point dispatches to the CLI.
@@ -962,6 +977,9 @@ def play_argv(
         ):
             if available and getattr(settings, key):
                 argv.append(flag)
+    # MAP-11b: only Play has a map to unlock.
+    if settings.modern and settings.unlock_map and not (new_game or start_at_level):
+        argv.append(UNLOCK_MAP_FLAG)
     return argv
 
 

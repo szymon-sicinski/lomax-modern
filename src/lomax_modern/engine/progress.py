@@ -78,6 +78,11 @@ def unlocked_through(progress: Progress, modelled_through: Cap = None) -> int:
     return min(progress.furthest, _last_section(modelled_through))
 
 
+def unlock_all(progress: Progress, modelled_through: Cap = None) -> Progress:
+    """Debug: ``progress`` with every modelled section selectable; the carried state is kept."""
+    return replace(progress, furthest=_last_section(modelled_through))
+
+
 def step_left(selected: int, progress: Progress, modelled_through: Cap = None) -> int:
     """LEFT: the previous section; nothing on the first one."""
     return max(min(selected - 1, unlocked_through(progress, modelled_through)), 0)

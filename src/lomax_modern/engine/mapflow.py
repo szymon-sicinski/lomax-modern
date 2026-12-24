@@ -38,10 +38,14 @@ def run_map_flow(
 
     The progress is read from ``session.data`` before every map: only a finished section changes
     it (the session wrote it), so after a game over or a leave the map shows what is saved.
+    An ``unlock_map`` session opens every modelled section.
     """
     event = rules.MapEvent(rules.Outcome.START)
     while True:
-        section = show_map(progress_from_save(session.data, modelled_through), event)
+        progress = progress_from_save(session.data, modelled_through)
+        if session.unlock_map:
+            progress = rules.unlock_all(progress, modelled_through)
+        section = show_map(progress, event)
         if section is None:
             return
         result = play_section(section)
