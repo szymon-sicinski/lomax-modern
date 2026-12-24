@@ -155,11 +155,20 @@ def test_cursor_section_boundary_with_a_limit() -> None:
 
 def test_cursor_default_cap_is_modelled_through(monkeypatch) -> None:
     cursor = LevelCursor(_table3(), 0, 1, lambda r: Path(r.world_file))
-    assert MODELLED_THROUGH == (2, 1) and MODELLED_LIMIT == (5, 1)  # LV-17: through 2.1
+    assert MODELLED_THROUGH == (5, 0) and MODELLED_LIMIT == (5, 1)  # LV-26: through 5.0
     monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (0, 2))  # the synthetic default
     assert not cursor.has_next_section() and cursor.next_label() is None
     monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))
     assert cursor.has_next_section() and cursor.next_label() == "1.0"
+
+
+def test_the_default_cap_also_bounds_the_exit_hop(monkeypatch) -> None:
+    """LV-26: with no explicit limit, the Exit hop stops at ``MODELLED_THROUGH`` (5.0 -> End)."""
+    cursor = LevelCursor(_table3(), 0, 0, lambda r: Path(r.world_file))
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (0, 0))
+    assert not cursor.has_next() and cursor.next_label() is None
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (0, 1))
+    assert cursor.has_next() and cursor.next_label() == "0.1"
 
 
 def test_the_last_level_of_the_table_has_no_next() -> None:
@@ -217,8 +226,16 @@ def test_level_over_waits_for_the_handover() -> None:
 
 
 @pytest.mark.parametrize("text, value", [("2.1", (2, 1)), ("3.0", (3, 0)), ("5.1", (5, 1))])
-def test_parse_accepts(text, value) -> None:
+def test_parse_accepts(monkeypatch, text, value) -> None:
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (2, 1))  # the floor moves with each card
     assert parse_modelled_through(text) == value
+
+
+def test_parse_floor_is_the_default_cap() -> None:
+    """LV-26: the default cap is 5.0, so only 5.0 and 5.1 parse without a patched floor."""
+    assert parse_modelled_through("5.0") == (5, 0) and parse_modelled_through("5.1") == (5, 1)
+    with pytest.raises(ValueError):
+        parse_modelled_through("4.0")
 
 
 @pytest.mark.parametrize(
