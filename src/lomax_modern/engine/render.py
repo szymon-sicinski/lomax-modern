@@ -98,6 +98,10 @@ from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
 from .rotate import blit_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
+from .airship import BEHIND as AIR_BEHIND
+from .airship import BELOW as AIR_BELOW
+from .airship import FRONT as AIR_FRONT
+from .airship import draw_airship
 from .blowfish import draw_blowfish
 from .boot import boot_draw_sprites, draw_boot_children
 from .barrel import draw_barrel_blasts, draw_barrels
@@ -1125,6 +1129,7 @@ def render_tiles(
         backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
     draw_water_back(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV1 + BACK, depth 134
     draw_ballons(fb, state, palettes, cam_x, cam_y, BELOW)  # S0-13: a young balloon, depth 136
+    draw_airship(fb, state, palettes, cam_x, cam_y, AIR_BELOW)  # LV-31: BOSS 28, smoke 27, bombs 22-9
     if fb.scale > 1 and bake.ENABLED:
         # UPS-7: the tile plane never changes in a level, so at k > 1 it is baked once (in
         # bands) and only the camera window is copied; every moving thing is drawn below.
@@ -1244,6 +1249,7 @@ def render_tiles(
     draw_boot_children(fb, state, palettes, cam_x, cam_y)  # LV-06: cork + SPL4, depth 1 [H]
     draw_tonnetje_children(fb, state, palettes, cam_x, cam_y)  # LV-06: SPL4; clears the cap
     draw_ballons(fb, state, palettes, cam_x, cam_y, BEHIND)  # S0-13: balloon 146-148, the bomb 148
+    draw_airship(fb, state, palettes, cam_x, cam_y, AIR_BEHIND)  # LV-31: Obstacle 7, EndSpikes 0, hull 1
     draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
@@ -1372,6 +1378,7 @@ def render_tiles(
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=True)  # SPL4 154
     draw_kippfelsen_children(fb, state, palettes, cam_x, cam_y)  # LV-04: SPL3 + SPL4, 154
     draw_ballons(fb, state, palettes, cam_x, cam_y, FRONT)  # S0-13: explosion 152, big balloon 152/154
+    draw_airship(fb, state, palettes, cam_x, cam_y, AIR_FRONT)  # LV-31: bombs from size 1000, debris, blast
     draw_barrel_blasts(fb, state, palettes, cam_x, cam_y)  # LV-14a: EINS, debris, BOOM, 152
     draw_boulder_rocks(fb, state, palettes, cam_x, cam_y)  # LV-14b: the three rocks, 152
     draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154

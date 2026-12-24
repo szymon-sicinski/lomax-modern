@@ -224,6 +224,12 @@ from .bridge import (
     step_hero_crossing,
 )
 from .spikes import new_spikes
+from .airship import (
+    capture_airship,
+    new_airship,
+    restore_airship,
+    step_airship,
+)
 from .finale import (
     CRUSH_VY,
     apply_lock,
@@ -1879,6 +1885,7 @@ class GameState:
             rope_hop = step_ropes(self, inp)  # the ropes update before the hero (§2.13.f)
             pad_surface, pad_index = step_jumppads(self)  # so do the pads (FL18)
             step_finale(self)  # LV-30: the Lock's write, ForceScrolling's spawn and update (§2.62)
+            step_airship(self)  # LV-31: the Airship, after the camera moved (§2.63)
             step_magic_boxes(self, inp)  # LV-23: the cannon, before the hero (§2.61.b)
             step_rising_bubbles(self, inp)  # LV-24: the Bubble spawners and their bubbles (§2.61.e)
             self.pad = inp  # LV-06: the barrel reads the held keys (the input after the locks)
@@ -2558,6 +2565,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "bridges": new_bridges(level),
         "flowers": new_flowers(level),
         "finale": new_finale(level),  # LV-30: Lock + ForceScrolling (§2.62)
+        "airship": new_airship(level),  # LV-31: the Airship (§2.63)
         "barrels": new_barrels(level),
         "boulders": new_boulders(level),
         "finishes": new_finishes(level),
@@ -2669,6 +2677,13 @@ def first_passable_cell(level: Level) -> tuple[int, int]:
             if level.passable(cell_x, cell_y):
                 return cell_x, cell_y
     raise ValueError("level has no passable cell")
+
+
+def _listed(value):
+    """The nested tuples of a :class:`Snapshot` as the JSON lists :func:`_tupled` reads back."""
+    if isinstance(value, (list, tuple)):
+        return [_listed(v) for v in value]
+    return value
 
 
 def _tupled(value):
@@ -2841,6 +2856,8 @@ class Snapshot:
     flowers: tuple[tuple[int, ...], ...] = ()
     #: LV-30: per ``ForceScrolling`` (spawned, speed, accumulator, ticks); ``()`` = none.
     finale: tuple[tuple[int, ...], ...] = ()
+    #: LV-31: the Airship (:func:`airship.capture_airship`); ``()`` = none.  Defaults let old saves load.
+    airship: tuple = ()
     #: LV-14a: per ``Barrel`` :func:`barrel.barrel_to_tuple`.  Defaults let old saves load.
     barrels: tuple[tuple, ...] = ()
     #: LV-14b: per ``Boulders`` :func:`boulders.boulders_to_tuple`.  Defaults let old saves load.
@@ -3041,6 +3058,7 @@ class Snapshot:
             **({"prev_down_raw": True} if self.prev_down_raw else {}),
             "flowers": [list(t) for t in self.flowers],
             **({"finale": [list(t) for t in self.finale]} if self.finale else {}),
+            **({"airship": _listed(self.airship)} if self.airship else {}),
             **({"barrels": [list(t) for t in self.barrels]} if self.barrels else {}),
             **({"boulders": [list(t) for t in self.boulders]} if self.boulders else {}),
             "finishes": [list(t) for t in self.finishes],
@@ -3219,6 +3237,7 @@ class Snapshot:
             prev_down_raw=data.get("prev_down_raw", False),
             flowers=tuple(tuple(t) for t in data.get("flowers", ())),
             finale=_tupled(data.get("finale", ())),
+            airship=_tupled(data.get("airship", ())),
             barrels=_tupled(data.get("barrels", ())),
             boulders=_tupled(data.get("boulders", ())),
             finishes=tuple(tuple(t) for t in data.get("finishes", ())),
@@ -3395,6 +3414,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         prev_down_raw=state.prev_down_raw,
         **capture_flowers(state),
         **capture_finale(state),
+        **capture_airship(state),
         **capture_barrels(state),
         **capture_boulders(state),
         **capture_finishes(state),
@@ -3564,6 +3584,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_swings(state, snapshot)
     restore_flowers(state, snapshot)
     restore_finale(state, snapshot)
+    restore_airship(state, snapshot)
     restore_barrels(state, snapshot)
     restore_boulders(state, snapshot)
     restore_finishes(state, snapshot)

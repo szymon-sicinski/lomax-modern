@@ -83,6 +83,7 @@ from .state import (
     rebuild_report,
     select_clip,
 )
+from .airship import airship_report
 from .ballon import ballon_report
 from .thief import thief_report
 from .trees import trees_report
@@ -288,6 +289,8 @@ class SliceReport:
     vissekop: str = ""
     #: The ``ballon:`` block (:func:`lomax_modern.engine.ballon.ballon_report`, S0-13).
     ballon: str = ""
+    #: LV-31: the ``airship:`` block (:func:`lomax_modern.engine.airship.airship_report`, §2.63).
+    airship: str = ""
     #: The ``trees:`` block (:func:`lomax_modern.engine.trees.trees_report`, S0-07).
     trees: str = ""
     #: The ``seesaws:`` block (:func:`lomax_modern.engine.seesaw.seesaw_report`, S0-08).
@@ -479,6 +482,8 @@ class SliceReport:
             lines.append(self.vissekop)
         if self.ballon:
             lines.append(self.ballon)
+        if self.airship:
+            lines.append(self.airship)
         if self.trees:
             lines.append(self.trees)
         if self.seesaws:
@@ -991,6 +996,7 @@ def run_slice(
         megas=megas_report(state),
         vissekop=vissekop_report(state),
         ballon=ballon_report(state),
+        airship=airship_report(state),
         trees=trees_report(state),
         seesaws=seesaw_report(state),
         kippfelsen=kippfelsen_report(state),

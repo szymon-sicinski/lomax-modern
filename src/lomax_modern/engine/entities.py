@@ -707,6 +707,8 @@ class Entities:
     flowers: list = field(default_factory=list)
     #: LV-30: the level's ``Lock`` + ``ForceScrolling`` (:mod:`finale`); ``None`` = neither.
     finale: object = None
+    #: LV-31: the level's ``Airship`` (:mod:`airship`); ``None`` = none.
+    airship: object = None
     tumbles: list = field(default_factory=list)
     #: S0-10: one per ``Finish`` placement with flag 0x4000 clear (:mod:`finish`).
     finishes: list = field(default_factory=list)
