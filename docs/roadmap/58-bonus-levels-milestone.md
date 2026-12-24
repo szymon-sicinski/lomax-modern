@@ -1,0 +1,365 @@
+# 58. Milestone — "Bonus levels, unlocked by freeing 50 lemmings"
+
+> **Status: PLAN, questions open — no build card exists, none may be created until the maintainer
+> answers [§9](#9-questions-for-the-maintainer)** (plan card t_73a46086, 2026-12-24). Written against
+> `main` = `88b02b5`. Docs only: no code, no game bytes, frames, art, text or hashes are in this page.
+> Grades as in [`57`](57-map-and-autosave-milestone.md) and [`../file-formats.md`](../file-formats.md):
+> **[V]** an instruction of `LOMAX.EXE` carries it (cited there), **[M]** measured on the maintainer's
+> install (names and integers only), **[derived]** arithmetic, **[H]** a judgement or an unread step.
+> **Anything not read is [H] and, where it matters, a question.** Two docs-only research cards read the
+> rest of the original: **BON-R1** `t_d246a749` (flow, rules) and **BON-R2** `t_d2e9f34e` (the objects).
+
+## Contents
+
+0. [The maintainer's decision](#0-the-maintainers-decision)
+1. [What exists today](#1-what-exists-today)
+2. [What the original does, and where it differs from the decision](#2-what-the-original-does-and-where-it-differs-from-the-decision)
+3. [The five bonus levels: census](#3-the-five-bonus-levels-census)
+4. [Scope and non-scope](#4-scope-and-non-scope)
+5. [Design options](#5-design-options)
+6. [Research cards (docs only)](#6-research-cards-docs-only)
+7. [Dependencies on the unfinished MAP cards](#7-dependencies-on-the-unfinished-map-cards)
+8. [Slice list with owners (no cards yet)](#8-slice-list-with-owners-no-cards-yet)
+9. [Questions for the maintainer](#9-questions-for-the-maintainer)
+10. [Risks](#10-risks)
+11. [Acceptance sketch](#11-acceptance-sketch)
+
+---
+
+## 0. The maintainer's decision
+
+> "Plan an implementation of bonus levels. They are not accessible via map, we unlock bonus level when
+> we free 50 lemmings." (2026-12-24)
+
+Taken as **two decisions**, kept as given, never silently changed:
+
+- **D-B1** the bonus levels are **not on the level map**: the player cannot pick one with LEFT/RIGHT.
+- **D-B2** a bonus level is **unlocked by freeing 50 lemmings**.
+
+Everything else (when it starts, what the counter does after, which level plays, the rules inside, the
+save) was not said; [§2](#2-what-the-original-does-and-where-it-differs-from-the-decision) shows what the
+original does for each, and [§9](#9-questions-for-the-maintainer) asks.
+
+## 1. What exists today
+
+| Piece | State on `main` | Where |
+|---|---|---|
+| The 50 rule | The 50th freed lemming sets `bonus_flag` and the counter goes back to 0; the flag is **never read** by play | `engine/hits.py` `kill_enemy`, `FREED_BONUS_AT = 50` |
+| Hand-over | `carry_across_section` **clears the bonus flag**; `carry_across_exit` keeps it. A flag set during a section therefore dies at the hand-over | `engine/sequence.py` (§2.53.h item 8 says this is the stand-in on purpose) |
+| The lift | The `Finish` lift has no "bonus look"; `play` prints "bonus flag set (BONUS not built)" | `engine/finish.py` |
+| HUD | `Hud.bonus_level` exists (default False): draws the BONUS text layer in the box, [H] on when it is drawn | `engine/hud.py` |
+| Save | `SaveData.freed_lemmings` is clamped to 0…49; `bonus_flag` is **not** saved (Q20/Q21); `SAVE_VERSION = 1`; a file whose version is not 1 is renamed aside as "unknown version" | `save.py`, `engine/progress.py`, `engine/savestate.py` |
+| Map | The panel shows the lemmings count (Q15); the map has no bonus entry (D-B1) | roadmap 57, `engine/mapscreen.py` |
+| Levels | `BONUS.WLD` is read by the loader; no BONUS level is built or played; `MODELLED_THROUGH` = 5.0 | `engine/sequence.py`, [`56`](56-levels-0.3-to-5.1-milestone.md) §2 ("out") |
+| Debug | `play --section S --sublevel M` starts a level directly and never reads or writes the save (Q25) | `cli.py` |
+
+The save has been **designed but not released** (roadmap 57); this matters for the schema question
+(Q16 below).
+
+## 2. What the original does, and where it differs from the decision
+
+All **[V]** from `LOMAX.EXE` unless marked; sources: [`../file-formats.md`](../file-formats.md) §2.10.a (2),
+§2.23.f, §2.38.f, §2.53.h item 8, §2.22.d, §2.34.d, §2.12.d.
+
+| Topic | The original | Maintainer's decision | Same? |
+|---|---|---|---|
+| Reachable from the map? | No. The map handler hands the story section to the selector and the player chooses nothing; `BONUS` is loaded by the **selector**, not by a map node | not on the map (D-B1) | **same** |
+| What unlocks it | The shared enemy-defeat routine adds 1 to the freed-lemming counter; **at 50 it sets the bonus flag and resets the counter to 0** | 50 freed lemmings (D-B2) | **same** |
+| When it starts | The flag is set mid-level. The selector (run only when a level *ends*: after the `Finish` lift banner, 120 + 64 ticks) loads `BONUS` **first**, before `MAP`. So **at the end of the section**, not at the 50th lemming | not said | **asked** (Q1) |
+| Counter afterwards | 0 at the 50th; later kills count on from 0; a second 50 before the bonus is played sets the already-set flag (**no stacking**) | not said | **asked** (Q2, Q3) |
+| Which level | `BONUS` has five sub-levels (planes 0…4 [M]); the selector uses a counter `0x59F178` that **cycles 0…4, one step per bonus**; a new game sets it to 0 | not said | **asked** (Q4, Q5) |
+| Where play goes after | The map flag stays set, so the bonus level's end returns to `MAP`, which then loads the next story section | not said | **asked** (Q13) |
+| Pit inside a bonus | The level ends and returns to `MAP`; **no life is taken** [V, §2.22.d] | not said | **asked** (Q9) |
+| Pending flag, game over | The Continue handler clears the flag (`0x4245C0`); a new game clears it | not said | **asked** (Q10) |
+| Music | cue 23 → disc track 24 `BONUS`, paused while a "Bonus tally" runs [V, §2.34.d]; what the tally counts is **unread** [H] | not said | R1 |
+| Time limit, rewards, death rules | A `Timer` object (`p1 · 60` ticks) is placed in every bonus level [V partial]; its expiry, the tally's awards and death inside are **unread** [H] | not said | R1, asked (Q7, Q8, Q9) |
+| Replays | **None**: the original has no way to replay a section | the new map allows replays (roadmap 57 Q6/Q7) | **differs by design of the map** (Q12) |
+| Saving the count | **None**: the password never carried lemmings (roadmap 57 §3) | the new save keeps it (57 Q21) | **differs by design of the save** (Q15, Q16) |
+
+**What this means for the decision.** D-B1 and D-B2 both match the original, so nothing needs to be
+overruled. The original has no *immediate* bonus: a plan that starts it at the 50th lemming is a
+**departure**, not a port (Q1).
+
+## 3. The five bonus levels: census
+
+From the committed census (`docs/research/data/first-world-census.csv`, [M], names and integers only):
+five sub-levels, one playfield plane each, **no sub-level reaches another by `Exit`** (each has a
+`Finish`, no `Exit`; whether a `Finish` ends a bonus level is R1 (b), [H]).
+
+| Level | Plane | Size px | Placements | Names that the engine does not have |
+|---|---|---|---|---|
+| 21.0 | 0 | 560 × 848 | 78 | `Flash` 44, `Geld` 1, `Timer` 1 |
+| 21.1 | 1 | 640 × 976 | 107 | `Flash` 62, `Geld` 1, `Timer` 1 |
+| 21.2 | 2 | 640 × 848 | 91 | `Flash` 42, `Geld` 1, `Timer` 1 |
+| 21.3 | 3 | 2960 × 320 | 39 | `Geld` 1, `Timer` 1 |
+| 21.4 | 4 | 640 × 976 | 44 | `Flash` 1, `Geld` 1, `Timer` 1 |
+| **Σ** | | | 359 | `Flash` 149, `Geld` 5, `Timer` 5 |
+
+- **Missing:** `Flash` (149; handler `0x4280E0`, 176 bytes), `Geld` (5; the fallback handler `0x434060`),
+  `Timer` (5; `0x427EB0`, 560 bytes) — all **unread** (BON-R2).
+- **Modelled elsewhere and used here:** `Generator` 29, `Moneybag` 52, `Pots` 28, `Jumppad` 11,
+  `Magic box` 5, `Rope` 2, `Thief` 2, `Start` 5, `Finish` 5; `Mega platform` 13 (the census row says
+  "not" but `engine/megaplatform.py` exists: a stale row, BON-R2 corrects it); `Parallax` 43 and `Music`
+  5 are "partly".
+- 21.3 is a **wide, flat** level (2960 × 320) unlike the four tall ones — the camera may need a check [H].
+- **Sources of freed lemmings** inside: 29 `Generator`s [M]; whether kills in a bonus count toward the
+  next 50 is Q6.
+
+## 4. Scope and non-scope
+
+**In scope**
+
+- The five bonus levels (section 21, sub-levels 0…4) playable through the same engine as the story levels.
+- The trigger (50th freed lemming), the pending state, the **start at the chosen moment**, the cursor
+  (which of the five), the **return** to the map, and the rules inside as the answers fix them.
+- The save fields and the schema decision (Q15, Q16); the debug start (Q19).
+- The missing objects `Flash`, `Geld`, `Timer` (sized by BON-R2) and the bonus look of the `Finish` lift.
+
+**Out of scope**
+
+- Any bonus entry on the map (D-B1); a bonus chooser; a bonus menu; scores or high-score tables [V: no
+  score exists, `hits.py`].
+- Story sections 6 … 20; new music; any change to the story levels.
+- The password system; new text (no new strings are written: only what the original draws).
+
+## 5. Design options
+
+Each option names its cost. The recommended one is marked **(rec.)** and repeated in [§9](#9-questions-for-the-maintainer).
+
+**D1 — When the bonus starts.** (a) **at the end of the section** — after the `Finish` lift banner,
+before the map — as the original **(rec.)**; (b) **immediately** at the 50th freed lemming, suspending the
+level: needs a mid-level snapshot and resume that the engine does not have (the same missing mechanism
+that roadmap 57 Q19 rules out), the largest option; (c) at the end of the current **sub-level** (`Exit`):
+a hybrid with no original precedent.
+
+**D2 — Shape of the flow.** A new **bonus step** between the `Finish` hand-over and the map: the section
+ends → bonus pending? → run bonus level `21.k` → on its end the map opens (as for a finished section).
+The map is untouched (D-B1). This reuses `LevelCursor`, `sections`, the carry rule and the map's
+`MapEvent`; the new parts are the pending state, the cursor and the bonus level's own end rule (R1 (b)).
+
+**D3 — Where the pending state lives.** (a) **in memory only**, consumed at the next section end
+(exactly the original's lifetime) **(rec.)**; (b) also in the save (`bonus_pending`), so a quit between the
+50th lemming and the section end keeps it. Today (a) holds by accident: the flag is cleared at the
+hand-over. Under roadmap 57 Q19 a quit mid-section saves nothing, so a flag set mid-section is lost with
+the section anyway; (b) would only matter if the bonus could start before the save (Q14).
+
+**D4 — The cursor.** The next bonus level (0…4) must outlive a game session, or the first bonus plays every
+time after a restart. It is **one number in the save**. (a) save it **(rec.)**; (b) derive it from
+something already saved (for example the number of 50s earned) — needs a second counter anyway; (c) do not
+save it: restart ⇒ bonus 0.
+
+**D5 — Save timing around a bonus.** (a) **write at the `Finish` (as 57 Q17) with the bonus already counted
+as taken, then write again when the bonus ends** (what the player collected inside) **(rec.)**: the section
+is safe even if the player quits inside the bonus; a quit inside forfeits that bonus and what it gave;
+(b) one write after the bonus: a quit inside loses the **section**, which breaks Q17; (c) write at the
+`Finish` with a saved `bonus_pending` and replay the bonus at next start: a new rule the original does not
+have.
+
+**D6 — Schema.** Fields to add: `bonus_cursor` (0…4) and nothing else under D3(a)/D5(a). The file format
+version is the question (Q16): `SAVE_VERSION` stays 1 **only if no save was released**; otherwise it goes
+to 2 with a 1→2 migration that fills `bonus_cursor` = 0. The loader today rejects every version other than
+its own and renames the file aside, so a version bump **without** a migration would put the player's save
+aside as damaged.
+
+**D7 — Rules inside.** Everything not read is R1/R2 ([H]): lives, coins, weapons, helmet and the freed
+counter **cross** into and out of a `BONUS` load as they cross any level load ([V by scan], §2.12.c,
+§2.38.f: no level load resets them), so the baseline is "a bonus is a level played with the carried
+state". Time limit (`Timer`), tally, death: per R1; the options are in Q7–Q9.
+
+**D8 — The player's cue.** In the original the `Finish` lift changes look when the flag is set (a `Bonus`
+clip with a star puff), and the HUD box changes while it is set [V, §2.23.f, §2.12.d]. These are the only
+warnings the player gets; no text is involved. Reproduce (rec.), or skip.
+
+## 6. Research cards (docs only)
+
+Created with this plan; routing reason 1 (binary reverse-engineering); both docs-only, no code:
+
+| Card | Id | Answers | Writes |
+|---|---|---|---|
+| **BON-R1** | `t_d246a749` | every caller of the selector and writer of its trigger; how a bonus level ends and where play goes; the cursor's writers; death inside; the tally; the `Timer`; what the pending flag changes for the player | `file-formats.md`, Q121 |
+| **BON-R2** | `t_d2e9f34e` | per level: what `Flash`, `Geld`, `Timer` do; goals; lemming sources; stale census rows; builder-size list | `file-formats.md`, census CSV, Q122 |
+
+Slices that need their answers say so in [§8](#8-slice-list-with-owners-no-cards-yet).
+
+## 7. Dependencies on the unfinished MAP cards
+
+Board state on 2026-12-24 (roadmap 57 §8):
+
+| Card | State | Why the bonus waits |
+|---|---|---|
+| MAP-02 progress, MAP-03 save file, MAP-04 save ↔ state, MAP-06 reader, MAP-07 drawing | **done** | the bonus adds a field to `SaveData`/`CarriedState`/`savestate` (cheap now, a migration later) |
+| **MAP-05** `t_da5bbd49` wire the save to the chain | running | the bonus step sits **between** the `Finish` hand-over and the map: it edits the same place in `engine/sequence.py` / `engine/run.py` |
+| MAP-08 `t_71f151b7` map interaction | ready | independent (the map gets no bonus entry) |
+| **MAP-09** `t_0253ccbc` flow (`play` opens the map; map → level → section end → map) | todo | the bonus step is inserted in this loop; **cannot start before it** |
+| MAP-10 `t_d9a23c2e` Esc confirmations | todo | defines Esc/quit inside a level; a bonus level must follow it (Q11) |
+| MAP-11 `t_10b681f6` launcher | todo | the debug picker gains the bonus rows (Q19) |
+| MAP-12 `t_75815022` verification and hand-play checklist | todo | a bonus checklist is a separate document |
+
+**Hard dependency:** every code slice of this page that touches the flow waits for **MAP-09** (and MAP-05
+before it). **Shared files** (`engine/sequence.py`, `engine/run.py`, `cli.py`) run one after the other,
+as in 57 §8. The research cards and the docs have no dependency and can run now.
+
+## 8. Slice list with owners (no cards yet)
+
+**No build card is created by this plan.** The list is the proposal; sizes are [H].
+
+| # | Slice | Owner | Needs | Size |
+|---|---|---|---|---|
+| R1 | BON-R1 the original's flow and rules (docs) | specialist | — (card `t_d246a749`) | M |
+| R2 | BON-R2 the objects of the five levels (docs) | specialist | — (card `t_d2e9f34e`) | M |
+| B0 | Fold the maintainer's answers and R1/R2 into this page; create the build cards | lead | answers, R1, R2 | S |
+| B1 | **Pending state and cursor**: pure functions (`earn`, `consume`, next level, wrap), no I/O, synthetic tests | builder | B0 | S |
+| B2 | **Save fields and schema**: `bonus_cursor`, version decision (Q16), migration if needed, tests incl. old file | builder | B0, MAP-03 (done) | S |
+| B3 | **Missing objects**: `Timer`, `Geld`, `Flash` (and any R2 finds) — one card each if R2 sizes them L | builder; specialist only if R2 hands one back | B0, R2 | M–L |
+| B4 | **Loading and ending a bonus level**: `21.k` through `LevelCursor`, its end rule, the return, the pit rule, HUD BONUS layer | builder | B0, R1, B3 | M |
+| B5 | **Flow**: the bonus step between `Finish` and the map; the lift's bonus look; the two writes (D5); game over and quit rules | builder | B1, B2, B4, **MAP-09** | M |
+| B6 | **Debug start** (`--bonus`, launcher rows), never touching the save | builder | B4, MAP-11 | S |
+| B7 | **Verification**: five levels smoke at 320/426, bonus hand-play checklist (`docs/bonus-playtest.md`, no game text), frame time | builder (verify) | B5, B6 | M |
+| B8 | Review; **release decision (human)**; the maintainer's hand-play first | reviewer; human | B7 | — |
+
+`specialist` is used only for R1 and R2 (routing reason 1). Every build slice is a `builder` card, as the
+routing table says.
+
+## 9. Questions for the maintainer
+
+One list; each has a **recommended answer** and options in plain words. "As recommended" to all is a valid answer.
+
+**When and how a bonus starts**
+
+1. **When does the bonus level start?** *Recommended: at the end of the section* — after the lift banner, before
+   the map opens — as the original does; the 50th lemming only "earns" it. *Other options:* immediately at the
+   50th lemming (the level you are in is suspended; a big new mechanism); at the end of the current level
+   (the next `Exit`), which is neither the original nor immediate.
+2. **What does the counter do after the 50th?** *Recommended: it goes back to 0* (as the original); the next 50
+   earns the next bonus. *Other options:* reduced by 50 (the same result when exactly 50 is reached); never
+   reset — a bonus at every total of 50, 100, 150 (looks the same on screen, but the counter would need to
+   grow past the 49 the save allows).
+3. **Can a bonus be earned again, and can two be waiting?** *Recommended: yes, every 50 freed lemmings, with no
+   limit; if a second 50 is reached before the first bonus has been played, still only one bonus plays*
+   (the original does not stack them). *Other options:* each 50 queues one bonus (two waiting = two in a row);
+   a bonus can be earned only once per game.
+4. **Which bonus level plays?** *Recommended: the five levels in the original's order, one per bonus, and after
+   the fifth it starts again at the first* (the original's counter cycles 0…4). *Other options:* a random one;
+   one chosen by the section just finished.
+5. **Is the position in that order remembered?** *Recommended: yes, saved with the game* (so quitting does not
+   restart at the first bonus; a new game restarts it, as the original). *Other options:* not saved (every
+   start of the game begins with the first bonus); saved but also reset when a new bonus cycle is complete.
+
+**What it gives and takes**
+
+6. **Do lemmings freed inside a bonus level count toward the next 50?** *Recommended: as the original after BON-R1
+   reads it; until then, yes* — the bonus levels hold 29 enemy generators and the counter is carried like every
+   other value. *Other options:* no (the counter is frozen inside a bonus); yes, and a bonus can chain straight
+   into the next one.
+7. **What do lives, coins, weapons and helmet do inside and after?** *Recommended: nothing special — they are
+   carried in, what you collect or lose stays when you come out* (that is how every level load works in the
+   original [V]; BON-R1 will report anything the bonus does on top). *Other options:* the bonus is a sealed
+   room — you come out with exactly what you went in with, whatever you picked up (a new rule); or the bonus
+   gives its own reward and nothing else is kept.
+8. **Is there a time limit, and an end-of-bonus count?** *Recommended: as the original* — each bonus level places
+   a `Timer`, and the original pauses the music for a "tally"; BON-R1 reads both, and what they do is
+   reproduced as found. *Other options:* no time limit; no tally (the level just ends).
+9. **What happens on death, and on falling into a pit, inside a bonus?** *Recommended: as the original, which
+   BON-R1 reads* — known today: a pit ends the bonus and returns to the map **without losing a life**.
+   *Other options:* death costs a life and restarts the same bonus; death ends the bonus with no life lost, so a
+   bonus can never cost the player the game.
+10. **What happens to a waiting bonus when the player runs out of lives and the section restarts?**
+    *Recommended: it is lost* (the original's Continue clears the flag; with the saved-state restart of
+    roadmap 57 Q18 the counter returns to its saved value anyway). *Other options:* the bonus is kept;
+    the 50 freed lemmings are kept but the bonus is not.
+11. **What if the player quits (Esc, with the confirmation of 57 Q4) inside a bonus?** *Recommended: Esc leaves the
+    bonus and opens the map; the bonus counts as played (the cursor moves on) and what was collected inside is not
+    saved*; the window close button quits at once, as now. *Other options:* the bonus stays waiting and plays
+    again at the next section end; Esc is disabled inside a bonus.
+
+**Edges of the map flow**
+
+12. **Do replays of a finished section count freed lemmings, and can they earn a bonus?** *Recommended: yes,
+    everything counts and a replay's end can start a bonus* — the same as lives and coins, which you already
+    accepted can be collected by replaying (57 Q7); simplest and nothing to remember per section. *Other
+    options:* replays count lemmings but never start a bonus; replays do not count lemmings at all (needs the
+    game to know the section was already beaten).
+13. **Where does play go after the bonus?** *Recommended: to the map, exactly as after a finished section* — the
+    miniature stands on the newly unlocked section (57 Q8). *Other options:* straight into the next section
+    without the map; back to the map on the section just finished.
+14. **Is the game saved before the bonus, after it, or both?** *Recommended: both* — once at the end of the
+    section (as 57 Q17, so the section is safe), with the bonus already counted as taken, and again when the
+    bonus ends, with what you collected inside. A quit inside a bonus then forfeits only that bonus.
+    *Other options:* only after the bonus (a quit inside loses the finished section); at the section end with
+    the bonus saved as "still waiting", played at the next start (a new rule).
+
+**The save**
+
+15. **What new thing does the save need to remember?** *Recommended: one number, which bonus level is next (0…4)*;
+    the waiting flag is not saved (it is used up at the section end, Q1) and the counter already is.
+    *Other options:* also a "bonus waiting" flag (only needed if Q14's third option is chosen); nothing new (the
+    first bonus plays every time).
+16. **Does the file format version change, and what about old saves?** *Recommended: it depends on the release
+    (Q17).* If the bonus ships **in the same release as the map**, no save has ever been released, so the new
+    field is added to version 1 in place and no old file exists to break. If it ships **later**, the version
+    goes from 1 to 2 and the loader reads old files by filling the missing number with 0 — the loader today
+    would otherwise set an old save aside as "unknown version". *Other options:* add the field to version 1 even
+    after the release (an old file is read with the field missing; a newer file in an older game is accepted
+    and the field is ignored — works only if the new game never relies on the field); refuse old saves.
+    *Note:* if you already hold test saves from the map builds, tell us, because a version change would set
+    them aside.
+
+**Release and debug**
+
+17. **Same release as the map, or the next?** *Recommended: the next release.* The map and the save are still
+    being built (MAP-05 running, MAP-09 to MAP-12 waiting), 57 Q21 already says "no bonus rooms in that
+    release", and the bonus needs three unread object types. *Other options:* the same release, only if BON-R1
+    and BON-R2 come back small and the maintainer accepts a later hand-play; or a later release together with
+    the sections beyond 5.
+18. **Reserve the save field now?** *Recommended: no, decide with Q17.* If the answer to Q17 is "next release",
+    the field and the 1→2 migration are one small card then. *Other options:* add `bonus_cursor` to the unreleased
+    version-1 save now (one small change to a finished card, no migration ever); add it only when the bonus is
+    built.
+19. **How does the maintainer start a bonus directly for testing?** *Recommended: a command-line option that starts
+    bonus level 1…5 (`play --bonus N`) and a row for each in the launcher's "Debug: start at a level" list; they
+    never read or write the save* (57 Q25). *Other options:* only through `--section 21 --sublevel N` (works only
+    if the section table allows it, unchecked [H]); plus an option that starts a game with the counter at 49 so
+    one freed lemming triggers it.
+20. **What does the player see when a bonus is waiting?** *Recommended: what the original shows* — the lift at the
+    end of the section changes its look and the HUD box changes; no new text. *Other options:* nothing (the
+    bonus just starts); a new message (needs new text and a font check).
+21. **What does the map's panel show?** *Recommended: unchanged, the lemmings count 0…49* (57 Q15). *Other options:*
+    "n / 50"; hide the count.
+22. **If the section just finished is the last one the build models, is the bonus played before the End-of-demo
+    dialog?** *Recommended: yes, bonus first, then the dialog* (57 Q26). *Other options:* the dialog first
+    and the bonus is skipped; no bonus in a build whose last section is the demo end.
+
+## 10. Risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | **Three object types are unread** (`Flash` 149 placements, `Geld`, `Timer`) and the level end, tally and death rules are unread; the plan's rules are [H] until BON-R1/R2 report | the two research cards run first; no build card before B0 |
+| R2 | **Same files as the MAP cards** (`engine/sequence.py`, `engine/run.py`, `cli.py`): a parallel PR collides | slices wait for MAP-09 (§7); one shared-file card at a time |
+| R3 | **Save schema** — the loader rejects any other version; a bump without migration sets a player's save aside | Q16; round-trip and old-file tests in B2; `bonus_cursor` is one number |
+| R4 | **A bonus costs the player a section's progress** if it is saved after the bonus only | D5(a): save at the section end first |
+| R5 | **Farming**: replays count lemmings (Q12) and bonuses give coins; lives can be collected | accepted by the maintainer for lives (57 Q7); revisit if Q12 is answered differently |
+| R6 | **Census is stale** (`Mega platform`) and `Parallax`/`Music` are "partly": a bonus level may show a missing backdrop | BON-R2 corrects the rows; B7 compares the five levels by eye |
+| R7 | **21.3 is 2960 × 320** (wide and flat), the others tall; camera and view rules were built for the story levels | B7 checks all five at 320 and 426 |
+| R8 | **Authentic output**: `--authentic` must still match the original; the bonus step changes the order at a section end | the step exists only when a bonus is pending; levels are untouched |
+| R9 | **Scope creep** toward scores, a bonus chooser or a bonus menu | out of scope (§4); any addition is a new decision |
+
+## 11. Acceptance sketch
+
+Written for the recommended answers; tightened after the answers. A line marked `*` is proven by a test.
+
+- **C1\*** Freeing the 50th lemming sets the pending state and the counter becomes 0; the 51st counts from 1;
+  a second 50 before the bonus plays still means one bonus (Q2, Q3).
+- **C2\*** At the end of a section with a bonus pending, the bonus level `21.k` runs before the map; with none
+  pending the flow is exactly as in roadmap 57; the map has no bonus entry (D-B1).
+- **C3\*** The bonus levels follow the cursor 0…4 and wrap; the cursor is saved; a new game resets it (Q4, Q5).
+- **C4\*** After the bonus, play returns to the map on the newly unlocked section (Q13).
+- **C5\*** A pit inside a bonus returns to the map without losing a life; death, quit and game over follow the
+  answers to Q9–Q11 (each has a test).
+- **C6\*** Save: written at the section end and again after the bonus; a quit inside a bonus keeps the finished
+  section; an old save loads; a damaged save is set aside (Q14, Q16).
+- **C7\*** Debug start: `--bonus N` and the launcher rows never read or write the save (Q19).
+- **C8** All five levels load and can be finished at 320 and 426 px; the missing objects are implemented as
+  R2 reads them (B3).
+- **C9** The bonus hand-play checklist (`docs/bonus-playtest.md`) is done by the maintainer before any version
+  number or tag is decided.
+- **C10\*** No game bytes, art or text are in the repository; no file is written into the game folder.
