@@ -5,25 +5,29 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**A demo.** Levels **0.0** to **2.1** play and, run from the source, go on through section 3 to
-levels **4.0** and **5.0**: the first section of the first world, MEDIEVAL (0.0, 0.1, 0.2), the second
-section (1.0, 1.1, 1.2), the third in the VILLAGE world (2.0, 2.1), then the tall levels of sections 3,
-4 and 5. The game ends with an "End of demo" screen after the Airship of level 5.1 is beaten (it is hurt only by its own bombs coming back off a barrier; whether it can be won by hand is not yet verified). The other
-levels of the original are not part of the game yet. The released 0.6.0 archive still ends after 0.2.
+**A demo.** Levels **0.0** to **5.1** play, one after the other, in the worlds MEDIEVAL and VILLAGE:
+section 0 (0.0, 0.1, 0.2), section 1 (1.0, 1.1, 1.2), section 2 in the VILLAGE world (2.0, 2.1),
+section 3 (3.0, 3.1, 3.2), section 4 (4.0) and section 5 (5.0, 5.1), 14 levels in all. The map screen
+between sections is skipped: a lift hands you straight to the next section. The game ends with an "End
+of demo" screen after the Airship of level 5.1 is beaten (it is hurt only by its own bombs coming back
+off a barrier; whether it can be won by hand is not yet verified). The other levels of the original are
+not part of the game yet. The released 0.6.0 archive still ends after 0.2: levels 1.0 to 5.1 are in
+the source only, and the maintainer has not played them through yet.
 
 ## What you can do in the demo
 
-- Play levels 0.0 to 2.1 with the keyboard, one after the other: the `Exit` at
-  the end of 0.0, 0.1, 1.0, 1.1 and 2.0 and the lifts at the end of 0.2 and 1.2 lead to the
-  next level, and your lives, coins, helmets and weapon charges carry over.
+- Play levels 0.0 to 5.1 with the keyboard, one after the other: the `Exit` at
+  the end of 0.0, 0.1, 1.0, 1.1, 2.0, 3.0, 3.1 and 5.0 and the lifts at the end of 0.2, 1.2, 2.1, 3.2
+  and 4.0 lead to the next level, and your lives, coins, helmets and weapon charges carry over.
 - Hear the original's sound effects and the CD music, both taken from your own
   copy of the game.
 - Start everything from a small launcher window, or from the command line.
 
 ## What plays
 
-- **Levels 0.0 to 2.1, end to end.** The hero walks into each level, and the
-  lift at the end of 2.1 leads on to section 3 when run from the source. Section 2 (2.0, 2.1) is in the VILLAGE
+- **Levels 0.0 to 5.1, one after the other** (from the source; see the hand-play
+  checklist in `docs/levels-playtest.md`). The hero walks into each level and the
+  lift or `Exit` at its end leads on. Section 2 (2.0, 2.1) is in the VILLAGE
   world: the barrels, the boulders and the bridge portals; 2.1 is nine small
   rooms joined by bridges, with the lift in the last. The clock of 2.0 and the
   3-D footbridges are modelled but **not drawn** yet.
@@ -34,31 +38,34 @@ levels of the original are not part of the game yet. The released 0.6.0 archive 
   rocks, the boot, the barrel and the blowfish, the swinging log, the spike
   strips and the bending flowers. The falling-rock helpers `Tumble` and `Turm`
   of 1.0 and 1.1 draw nothing yet.
-- **Weapons:** `Tab` opens the weapon wheel, and the pot in 0.2 gives the
-  bubble weapon, used with `Q`.
+- **Weapons:** `Tab` opens the weapon wheel and `Q` uses the selected weapon.
+  Pots give the bubble weapon (0.2, 1.1, 1.2 and 3.0) and a hook that pulls you
+  to a platform or pole (3.0, 3.1 and 4.0).
 - **Section 3 (3.0, 3.1, 3.2), from the source only.** Start it with `play
   <game folder> --section 3 --sublevel 0`: two tall levels, the first hook
   weapon pots, the magic boxes and the rising bubbles, ending with a lift that
   leads on to 4.0. Scripts show that 3.0 to 3.2 load, run and have no missing
   object; nobody has played them through yet.
-- **Levels 4.0 and 5.0, from the source only.** Section 3 leads on to
+- **Levels 4.0, 5.0 and 5.1.** Section 3 leads on to
   4.0 (a tall village level with bridges that move you to another plane,
   swings, flowers and bomber balloons, ending with a lift) and then to 5.0
   (a tall level of cannon boxes and barrels, ending with an `Exit`), then to
   5.1 (the Airship; once it is beaten the "End of demo" screen appears, a
   stand-in for the original's next world). Start them with `play <game folder>
-  --section 4 --sublevel 0`. Scripts show that both load, run and have no
-  missing object and that the hand-over 3.2, 4.0, 5.0 works when the hero is
-  moved to each end; nobody has played them through yet. The plain run now
-  passes through section 3 as well, which nobody has played through either.
-- **Left out:** the map screen, saving and every level after 5.0.
+  --section 4 --sublevel 0`. Scripts show that every level of the range loads,
+  runs and has no missing object, and that the whole chain 0.0 to 5.1 and the
+  End of demo works when the hero is moved to each end and the Airship is set
+  to its last hit point; nobody has played the levels through yet, and
+  whether the Airship can be beaten by hand is not verified.
+- **Left out:** the map screen (a lift or `Exit` hands you straight to the next
+  level), saving and every level after 5.1.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels
-1.0 to 2.1 have been run by scripts but not played through by the maintainer
-yet; levels 1.0 and 1.1 ran slower than 60 frames a second, and level 2.1 had slow single frames, on the one
-test machine measured (not your machine). If you see a difference, please
-report it (see "Reporting bugs" below).
+1.0 to 5.1 have been run by scripts but not played through by the maintainer
+yet; on the one test machine measured (not your machine) levels 1.0 and 1.1
+ran slower than 60 frames a second, and levels 2.1 and 3.2 had slow single
+frames. If you see a difference, please report it (see "Reporting bugs" below).
 
 ## What you need
 

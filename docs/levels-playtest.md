@@ -19,6 +19,39 @@ Start: `lomax-modern play "<game folder>"` (starts at 0.0 and flows on by itself
 level: `play "<game folder>" --section 1 --sublevel 0`. Keys: arrows/`A` `D` move, Space jump (again
 in the air = spin), `E` throw helmet, `Q` use weapon, `Tab` weapon wheel, Esc quit (see the README).
 
+## Index of the levels
+
+Eleven levels in five sections (the plan's target, 1.0 to 5.1; there is no 0.3), after section 0's
+three. `Ends with`: `Exit` = walk into the last 50 px of the level, grounded; lift = `Finish`, press
+Up on it. Cue: `p1` of the section table's `Music` placement, disc track = `p1` + 1 (numbers read
+by LV-33 from the install at run time). Weapons: what the level's pots hold (counts measured by
+LV-33; helmet = a helmet pot, `UP` = an extra life, coins = a coin pot). *Bubble* = the bubble
+weapon (selection 4, `p1` = 3), *hook* = the stretching hook (selection 0, `p1` = 5); `Tab` opens
+the wheel, `Q` uses it. Whether any level *needs* a weapon is not proven.
+
+| Level | Where | Size px (w × h) | Ends with | Cue (stem, track) | Weapons in its pots |
+|---|---|---|---|---|---|
+| 1.0 | MEDIEVAL | 6400 × 368 | `Exit` | `MEDI2`, 3 | none (2 helmets) |
+| 1.1 | MEDIEVAL | 4768 × 448 | `Exit` | `MEDI2`, 3, fade | bubble ×1; one 6-coin pot |
+| 1.2 | MEDIEVAL | 3728 × 800 | lift | `MEDI3`, 4 | bubble ×1; one helmet |
+| 2.0 | VILLAGE | 4880 × 384 | `Exit` | `MEDI1`, 2, fade | none (2 helmets, 2 five-coin pots) |
+| 2.1 | VILLAGE | 960 × 352 (9 chained rooms) | lift (in room 10) | `MEDI2`, 3 | none (1 helmet) |
+| 3.0 | MEDIEVAL | 704 × 2112 (tall) | `Exit` | `AMAZON2`, 17 | bubble ×1, **hook ×8**; 5 helmets |
+| 3.1 | MEDIEVAL | 800 × 1360 (tall) | `Exit` | `AMAZON2`, 17, fade | **hook ×5**; 5 helmets, 1 `UP` |
+| 3.2 | MEDIEVAL | 3840 × 640 | lift | `MEDI3`, 4 | none (3 helmets, 2 `UP`, 1 eight-coin pot) |
+| 4.0 | VILLAGE | 1200 × 2928 (tall) | lift | `MEDI2`, 3 | hook ×1; 3 helmets, two coin pots |
+| 5.0 | MEDIEVAL | 832 × 2720 (tall) | `Exit` | `MEDI3`, 4, fade | none (2 helmets, 1 `UP`, 1 five-coin pot) |
+| 5.1 | MEDIEVAL | 896 × 384 | the Airship's second hit | `EOL2`, 14 | none (no pots) |
+
+Sections: **1** = 1.0, 1.1, 1.2 · **2** = 2.0, 2.1 · **3** = 3.0, 3.1, 3.2 · **4** = 4.0 · **5** =
+5.0, 5.1. The map screen between sections is skipped. Your `Exit`s lead on by a walk-in; a lift leads
+to the next section's first level by the trapdoor entry; the end of 5.1 is the End-of-demo dialog.
+
+How the whole range was checked by script (LV-33, `tests/integration/test_levels_range_verify_real.py`):
+all 14 levels 0.0-5.1 have no missing placement, each runs 900 ticks headless, and the chain 0.0 →
+… → 5.1 → End of demo works **with the hero teleported to every exit and the Airship set to its last
+hit point (glue only)**. The scripts did **not** win any level by playing it; this list is the proof.
+
 ## Section 0 (levels 0.0, 0.1, 0.2)
 
 See [`section-0-playtest.md`](section-0-playtest.md).
@@ -58,7 +91,7 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 - [ ] **B5** `Rope`: it behaves as the engine models it (the census marks it tested); no new behaviour in this slice, a maintainer check.
 - [ ] **B5** `Lorock`: the text box behaves as in section 0 (not changed by this slice).
 - [ ] **B5** `Foreground` strip draws in front of the hero.
-- [ ] **Weapons** the plan lists the bubble weapon (`p1` = 3) for pots of 1.1 and coins for the others; pick one up, open the wheel with `Tab`, select it, and `Q` makes the bubble you can hop on (as 0.2). The split between the two pots was not read here.
+- [ ] **Weapons** the plan lists the bubble weapon (`p1` = 3) for pots of 1.1 and coins for the others; pick one up, open the wheel with `Tab`, select it, and `Q` makes the bubble you can hop on (as 0.2). Measured by LV-33: of the two pots one holds the bubble weapon, the other six coins.
 - [ ] **B3** Nothing placed is missing.
 - [ ] **B15** With `--widescreen`, no seam, camera as at 320.
 - [ ] **End** the `Exit` at the right end ends the level.
@@ -71,7 +104,7 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 - [ ] **B5** `Flower`: you can stand on it; it sways after a landing (harder with a running start) and comes to rest; the three small-head flowers bend further under you and tip over after about 100 ticks.
 - [ ] **B5** `Spikes`: hurt you whether you walk, jump, spin or tumble; cannot be stomped; ceiling strips are drawn mirrored.
 - [ ] **B5** `Beestjes` and `Ufos` move and hurt as the original's critters do (no spec beyond the census: a maintainer check).
-- [ ] **Weapons** the plan lists the helmet and the bubble weapon (`p1` = 3) for the pots; as in 1.1.
+- [ ] **Weapons** two pots (measured by LV-33): one helmet and one bubble weapon (`p1` = 3); as in 1.1.
 - [ ] **B3** Nothing placed is missing.
 - [ ] **B15** With `--widescreen`, no seam, camera as at 320; the level is 800 px high, so check the camera going up and down.
 - [ ] **End** stand on the lift at the end and press Up: you are launched and the banner appears; since LV-26 section 2 starts after the pause (the dialog used to appear here).
@@ -247,21 +280,42 @@ the end (the lift of 4.0, the `Exit` of 5.0) in the upper part of the plane.
 - [ ] **B15** With `--widescreen`, the 832-px level has no seam; the camera as at 320.
 - [ ] **End** walk into the last 50 px of the plane at the `Exit`'s height, grounded: the 94-tick exit run starts, then 5.1 starts with its walk-in. **Not proven** that the `Exit` can be reached by playing; the hand-over is proven by teleport only.
 
-### 5.1 (the Airship; LV-31, LV-32)
+### 5.1 (the Airship, 896 × 384 px; LV-30, LV-31, LV-32, checked by LV-33)
 
+Not tall: 896 × 384 px, a single screen height. Nothing in it is placed to be picked up or stood on:
+the census lists ten placements (`Start`, `Music`, `Parallax`, `Ufos`, `Lock`, `ForceScrolling`,
+`Pinball`, `EndSpikes`, `Obstacle`, `Airship`), none missing (0 drawn, 10 hidden: the engine draws
+the props itself). There are no pots, so **no weapon** is used or found here; the helmet you carry is
+thrown with `E` as everywhere, but the Airship is hurt by nothing you do (see *Fight*).
+
+- [ ] **Entry** you arrive from 5.0's `Exit` by walking in (the walk-in), then control; the level scrolls only after you have walked right.
+- [ ] **Music** `EOL2`, disc track 14, no fade (the section table's cue, the only `EOL2` in the range; 5.0 plays `MEDI3`, so the cue changes here).
+- [ ] **Lock** the view stays on the same rows for the whole level (the camera's y is pinned; jumping does not move the view up or down).
+- [ ] **ForceScrolling** once you have walked right a little, the view starts to scroll on its own (about 1 px per tick after a short ramp) and never stops by itself; you are held on screen between about 16 and 304 px from the left edge (at `--widescreen` the right edge moves with the view, a port choice, Q119 a); standing against a wall at the left edge **kills** you; the ground and the tiles wrap at the level's width.
+- [ ] **Pinball, EndSpikes, Obstacle** the placements of `Pinball`, `EndSpikes` and `Obstacle` are inert (nothing at their own places); the Airship makes `EndSpikes` and `Obstacle` itself during the fight, and **no swinging ball ever appears in 5.1** (`Pinball` is modelled, not reachable here).
 - [ ] **Fight** the bomber drops bombs at where you stand; a bomb that lands on a barrier (`Obstacle`) explodes it and **flies back**: if it reaches the Airship while the Airship is near the centre of the view it counts as a hit. The Airship is hurt by nothing else (no jump, helmet or pot). Two counted hits beat it; one hit per bomber pass at most, so the second hit comes in a later pass, after the hull has come down once.
 - [ ] **Hit** after a hit: for two seconds smoke puffs and, every 16th tick, an explosion with four pieces and a sound; nothing happens at the moment of the hit. The three smoke vents on the bomber are **not drawn** (unread).
 - [ ] **Defeat** at the second hit the Airship drifts down and left, the screen stops scrolling, you cannot be hurt (not even by the pit) for the next five seconds; after one second the banner and the `WORLDEND` jingle, after four more the picture fades, and the End-of-demo dialog appears about 304 ticks after the hit.
-- [ ] **Unverified** whether the fight can be won by hand (the bomb has to be steered onto a barrier twice); the tests reach the defeat by *setting* the hit count (a teleport).
+- [ ] **End** the End-of-demo dialog appears (a stand-in: the original goes on to the next world through its map, which is not part of the game); nothing follows it, no credits.
+- [ ] **B15** With `--widescreen` (426): the forced scroll, the hold at the right edge and the bomber's passes show no seam and no jump.
+- [ ] **B3** Nothing placed is missing (census 0; 10 placements, 0 drawn, 10 hidden by design).
+- [ ] **Unverified** whether the fight can be won by hand (the bomb has to be steered onto a barrier twice); the tests reach the defeat by *setting* the hit count (a teleport). If you cannot win it, say how far you got and what you saw: that is the most useful report this level can give.
 
 ### Performance (B4), sections 4 and 5
 
 - [ ] On your machine the game holds 60 fps in 4.0 and 5.0. The sandbox measured 4.0 at about 7.3 ms and 5.0 at about 6.2 ms per frame (inside the 16.7 ms budget; p99 10.4 ms and 9.1 ms), at 426 px 8.9 ms and 7.3 ms. The maintainer's machine is not measured.
 
+### Performance (B4), 5.1
+
+- [ ] On your machine the game holds 60 fps in 5.1. The sandbox numbers are in the *Verification (5.1 and the whole range)* section of the milestone page; the maintainer's machine is not measured.
+
 ## What the scripts did not show
 
-See the table in the *Verification (section 1)* section of
-[`roadmap/56-levels-0.3-to-5.1-milestone.md`](roadmap/56-levels-0.3-to-5.1-milestone.md). In short:
+See the tables in the *Verification* sections of
+[`roadmap/56-levels-0.3-to-5.1-milestone.md`](roadmap/56-levels-0.3-to-5.1-milestone.md) (section
+1, 3, 2, 4 and 5, and the closing one, *5.1 and the whole range*, which collects the open `[H]`
+items of §2.53-§2.64 and Q106-Q117). In short:
 no input script walks any level from `Start` to its end, nothing was observed in a running
-`LOMAX.EXE`, and every `[H]` named in the changelog for these levels (Q109: the `Swing` leaf anchor
-and head pivot, the `Flower` pivot, anchor and draw order) is still a hypothesis.
+`LOMAX.EXE`, whether the Airship can be beaten by hand is not proven, and every `[H]` named in the
+changelog for these levels (Q109: the `Swing` leaf anchor and head pivot, the `Flower` pivot,
+anchor and draw order) is still a hypothesis.
