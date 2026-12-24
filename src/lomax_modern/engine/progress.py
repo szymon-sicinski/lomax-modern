@@ -22,6 +22,8 @@ Cap = tuple[int, int] | None
 class CarriedState:
     """What crosses a section hand-over and is saved (§2.38.f, §2.53.c; Q20).
 
+    ``bonus_cursor`` crosses but is not in the save file yet (BON-B2).
+
     The defaults are a new game's.  The rest of the carry table is not saved: the bonus flag is
     cleared at a section hand-over, a helmet in flight returns to the head, and the HUD flash
     timer is only a display timer.
@@ -34,6 +36,7 @@ class CarriedState:
     spare_helmet: bool = False
     weapon_select: int = 1
     weapon_counts: tuple[int, ...] = (0, 0, 0, 0, 0, 0)
+    bonus_cursor: int = 0  # BON-B1: crosses hand-overs; saved from BON-B2 on
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "weapon_counts", tuple(self.weapon_counts))

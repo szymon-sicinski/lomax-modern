@@ -18,6 +18,7 @@ from ..anim_nmy import placement_role
 from .attack import attack_sources
 from .barrel import Barrel, group_chain
 from .barrel import spawn_by_generator as spawn_barrel_by_generator
+from .bonus import FREED_BONUS_AT, earn  # noqa: F401  (FREED_BONUS_AT: still imported from here)
 from .boom import spawn_boom, trunc_div
 from .contact import boxes_overlap, boxes_touch, enemy_box, hero_box
 from .enemies import init_enemy
@@ -54,7 +55,6 @@ if TYPE_CHECKING:
     from .state import GameState, Snapshot
 
 # --- Henchlemming defeat (0x42CD00, §2.14.h) ------------------------------------
-FREED_BONUS_AT = 50  # [V] 0x42CD1B-0x42CD37: at 50 the bonus flag is set, counter 0
 FLASH_TICKS = 60  # [V] HUD flash timer 0x52C700 := 60
 
 # --- Pots (0x42C067, §2.14.h) ---------------------------------------------------
@@ -219,10 +219,7 @@ def kill_enemy(
     e.spawned = False
     e.released = False
     e.killed = True  # +0x4 := 0: never respawns
-    state.freed_lemmings += 1
-    if state.freed_lemmings >= FREED_BONUS_AT:
-        state.bonus_flag = True
-        state.freed_lemmings = 0
+    state.freed_lemmings, state.bonus_flag = earn(state.freed_lemmings, state.bonus_flag)
     state.flash_timer = FLASH_TICKS
     hero_vx16 = int(state.player.vx * 65536)  # C truncation; the hero's vx even for a helmet kill
     coin_line = spawn_freed(state, e, hero_vx16)  # lemming, DIEXPLOS, YIPPEE, odd-x coin entity
