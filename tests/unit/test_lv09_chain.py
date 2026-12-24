@@ -44,11 +44,11 @@ def _cursor(paths, *, start=(1, 0), limit=(1, 2)) -> LevelCursor:
     )
 
 
-def test_modelled_through_default_is_2_1_and_1_2_is_below_it() -> None:
-    # LV-10 moved the default to 1.2, LV-17 to 2.1: the value must now be 2.1 or later
+def test_modelled_through_default_is_5_0_and_1_2_is_below_it() -> None:
+    # LV-10 moved the default to 1.2, LV-17 to 2.1, LV-26 to 5.0: lower values are rejected
     with pytest.raises(ValueError):
         parse_modelled_through("1.2", _table())
-    assert MODELLED_THROUGH == (2, 1) and MODELLED_LIMIT == (5, 1)
+    assert MODELLED_THROUGH == (5, 0) and MODELLED_LIMIT == (5, 1)
 
 
 def test_the_cursor_walks_1_0_1_1_1_2_and_stops() -> None:

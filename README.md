@@ -5,12 +5,11 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**A demo.** Levels **0.0** to **2.1** play: the first section of the first world,
-MEDIEVAL (0.0, 0.1, 0.2), the second section (1.0, 1.1, 1.2), and the third,
-in the VILLAGE world (2.0, 2.1). The game ends there, with an "End of demo"
-screen after the lift at the end of 2.1. The other levels of the original are
-not part of the game yet. The released 0.6.0 archive still ends after 0.2;
-running from this source goes on to 2.1.
+**A demo.** Levels **0.0** to **2.1** play and, run from the source, go on through section 3 to
+levels **4.0** and **5.0**: the first section of the first world, MEDIEVAL (0.0, 0.1, 0.2), the second
+section (1.0, 1.1, 1.2), the third in the VILLAGE world (2.0, 2.1), then the tall levels of sections 3,
+4 and 5. The game ends with an "End of demo" screen after the `Exit` at the end of 5.0. The other
+levels of the original are not part of the game yet. The released 0.6.0 archive still ends after 0.2.
 
 ## What you can do in the demo
 
@@ -24,7 +23,7 @@ running from this source goes on to 2.1.
 ## What plays
 
 - **Levels 0.0 to 2.1, end to end.** The hero walks into each level, and the
-  lift at the end of 2.1 ends the demo. Section 2 (2.0, 2.1) is in the VILLAGE
+  lift at the end of 2.1 leads on to section 3 when run from the source. Section 2 (2.0, 2.1) is in the VILLAGE
   world: the barrels, the boulders and the bridge portals; 2.1 is nine small
   rooms joined by bridges, with the lift in the last. The clock of 2.0 and the
   3-D footbridges are modelled but **not drawn** yet.
@@ -37,13 +36,21 @@ running from this source goes on to 2.1.
   of 1.0 and 1.1 draw nothing yet.
 - **Weapons:** `Tab` opens the weapon wheel, and the pot in 0.2 gives the
   bubble weapon, used with `Q`.
-- **Section 3 (3.0, 3.1, 3.2), from the source only, not in the normal run.**
-  Start it with `play <game folder> --section 3 --sublevel 0`: two tall levels,
-  the first hook weapon pots, the magic boxes and the rising bubbles, ending
-  with a lift. The normal run stops after 2.1 (`--modelled-through 3.0` goes
-  on to section 3). Scripts show that 3.0 to 3.2 load, run and have no missing
+- **Section 3 (3.0, 3.1, 3.2), from the source only.** Start it with `play
+  <game folder> --section 3 --sublevel 0`: two tall levels, the first hook
+  weapon pots, the magic boxes and the rising bubbles, ending with a lift that
+  leads on to 4.0. Scripts show that 3.0 to 3.2 load, run and have no missing
   object; nobody has played them through yet.
-- **Left out:** the map screen, saving, and every level after 3.2.
+- **Levels 4.0 and 5.0, from the source only.** Section 3 leads on to
+  4.0 (a tall village level with bridges that move you to another plane,
+  swings, flowers and bomber balloons, ending with a lift) and then to 5.0
+  (a tall level of cannon boxes and barrels, ending with an `Exit`, after
+  which the "End of demo" screen appears). Start them with `play <game folder>
+  --section 4 --sublevel 0`. Scripts show that both load, run and have no
+  missing object and that the hand-over 3.2, 4.0, 5.0 works when the hero is
+  moved to each end; nobody has played them through yet. The plain run now
+  passes through section 3 as well, which nobody has played through either.
+- **Left out:** the map screen, saving and every level after 5.0.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels

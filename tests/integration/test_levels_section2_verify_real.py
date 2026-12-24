@@ -9,7 +9,7 @@ stored.  Modelled on ``test_levels_section1_verify_real.py``; the class of proof
   about whether the level can be *won*.
 * **census** (B3): no placement of 2.0/2.1 is ``missing``, counts as in the committed CSV.
 * **music cue** (B12): the cue *numbers* of 2.0 and 2.1; nothing is heard.
-* **chain by teleport** (B1): with the *default* cursor (``MODELLED_THROUGH``), the hero is put
+* **chain by teleport** (B1): with an explicit cap of 2.1, the hero is put
   under 1.2's lift, into 2.0's ``Exit`` zone and (plane 10) under 2.1's lift; the walk through each
   level is NOT scripted.  With the default the lift of 2.1 ends the session; with an explicit
   cap of 3.0 it hands over to section 3.  It proves the glue, not that 2.0 or 2.1 can be completed.
@@ -58,8 +58,8 @@ def _world_path(resolved) -> Path:
     return Path(GAME_DIR or "") / "WORLDS" / resolved.world_file
 
 
-def test_the_default_cap_is_2_1() -> None:
-    assert MODELLED_THROUGH == (2, 1)
+def test_the_default_cap_is_5_0_since_lv26() -> None:
+    assert MODELLED_THROUGH == (5, 0)  # LV-17 had 2.1; LV-26 raised it
 
 
 @pytest.mark.parametrize("sublevel", [0, 1])
@@ -178,7 +178,7 @@ def _run_chain(table, limit, *, max_ticks: int, stop_on_end: bool):
 def test_the_default_chain_1_2_to_2_1_by_teleport_ends_in_the_end_of_demo(table) -> None:
     """Plain ``play`` (default cursor, no limit): 1.2 -> 2.0 -> 2.1, then the End of demo."""
     report, seen, cursor, lifts = _run_chain(
-        table, None, max_ticks=3 * (EXIT_RUN_TICKS + 300) + 2400, stop_on_end=True
+        table, (2, 1), max_ticks=3 * (EXIT_RUN_TICKS + 300) + 2400, stop_on_end=True
     )
     exits = [e for e in report.events if e.startswith("exit at")]
     finishes = [e for e in report.events if e.startswith("finish at")]
