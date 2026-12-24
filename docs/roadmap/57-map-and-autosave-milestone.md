@@ -27,6 +27,7 @@
 10. [Risks](#10-risks)
 11. [Acceptance sketch](#11-acceptance-sketch)
 12. [Appendix A — asset inventory (filled by MAP-R2)](#appendix-a--asset-inventory-filled-by-map-r2)
+13. [Verification (MAP-12)](#verification-map-12)
 
 ---
 
@@ -649,3 +650,104 @@ black. Clamping at 960 − `V` does nothing useful.
 `artifacts/map-milestone/map-r2/`: `NOTES.md`; `candidates.png`; `arrow-choices-on-black.png`; `panel-empty.png`;
 `map-plane-and-nodes.png`; layout mocks `mock-*.png` (sample numbers, positions not decided); full contact sheets
 `sheet-*.png`; and the scripts that made them.
+
+## Verification (MAP-12)
+
+*Card `t_75815022`, 2026-12-24, on `main` = `4791a3c` (MAP-10 = PR #320, MAP-11 = PR #321). Linux
+container, Python 3.14.10, one CPU, SDL2 through `sdl2-compat`, the maintainer's install read-only.
+No file under `src/` changed, so what the levels draw is unchanged; the golden tests are in the unit
+run.* The hand-play sheet is [`../map-playtest.md`](../map-playtest.md) and **is not done** (Q30, C6).
+
+### Test runs
+
+```text
+$ python3 -m compileall -q src tests scripts                  -> exit 0
+$ python3 -m pytest tests -m "not realgame" -q
+SKIPPED [1] tests/unit/test_launcher_cli.py:110: could not import 'tkinter': No module named 'tkinter'
+5520 passed, 1 skipped, 557 deselected in 377.36s (0:06:17)
+$ DISPLAY=:98 SDL_AUDIODRIVER=dummy LOMAX_GAME_DIR=<install> python3 -m pytest tests -m realgame -q
+571 passed, 5521 deselected in 1156.18s (0:19:16)
+$ ... python3 -m pytest tests/integration/test_map_milestone_real.py -v
+11 passed in 168.18s (0:02:48)
+```
+
+(`PYTHONPATH=src`, `-p no:cacheprovider` for the two full runs; pytest from a virtual environment.)
+
+### Save round trip on real sections
+
+`tests/integration/test_map_milestone_real.py` runs the shipped `play` with a temporary save and a
+stand-in window. **Glue, not play:** the hero is teleported to every `Exit` and lift, the Airship is
+set to its last hit point, the game over is set by hand. Asserted, integers only:
+
+- New game, sections 0 … 5 finished in turn (14 levels, End-of-demo dialog, map): each section is
+  entered with what the one before ended with; the last write is lives 10, coins 16, lemmings 26,
+  helmet and spare worn, weapon 5, charges 5 … 10, furthest 5.
+- A second `play`: the map gets furthest 5 and those values, the miniature is on section 5, the level
+  starts with them; leaving by the close button keeps the file byte-identical.
+- A replay of section 0 starts with the current values, overwrites them, and leaves furthest at 5.
+- Game over: file byte-identical, map on the same section, saved lives 1 -> 3 on the next entry.
+- Close button, and Esc then confirm, mid-section: file byte-identical.
+- `--section 0`, `--skip-entry`, `--debug-lives`, the three other cheats: a whole section and its lift
+  finished, no map, file byte-identical, loader never called.
+- `--new-game` resets; a damaged file gives one notice and is kept as `save.json.bad-1`.
+
+Mutation check: with the furthest mark allowed to fall, the top-up removed, or the write removed,
+the matching tests fail.
+
+### Smoke: the real `play` under a virtual X server
+
+`play <install> --seconds 10 --no-sound --no-music` plus the options below, one screen grab each,
+with a temporary `XDG_DATA_HOME` (new save, or one with furthest 5):
+
+| Options | Save | Source size | Mean fps |
+|---|---|---|---|
+| `--scale 4` | new | 320 × 240 | 58.9 |
+| `--widescreen --scale 4` | new | 426 × 240 | 53.4 |
+| `--scale 4` | furthest 5 | 320 × 240 | 58.9 |
+| `--widescreen --scale 4` | furthest 5 | 426 × 240 | 52.7 |
+| `--sprite-scale 2 --scale 2` | furthest 5 | 640 × 480 | 57.6 |
+| `--widescreen --sprite-scale 2 --scale 2` | furthest 5 | 852 × 480 | 48.6 |
+| `--widescreen --sprite-scale 4 --scale 1` | furthest 5 | 1704 × 960 | 28.2 |
+| `--authentic` | furthest 5 | 320 × 240 | 60.0 |
+
+All eight exited 0 after 600 frames; the save file was not created for a new game. `--authentic` with
+`--widescreen` or `--sprite-scale` is refused, as designed. **Seen in the grabs:** the map picture in
+all eight; LEVEL 1 with both arrows dimmed (new) and LEVEL 6 with the left one bright (furthest 5);
+the panel with 3 / 0 / 0 or 7 / 12 / 33 and no password art; the crate; the miniature. These fps are
+of a virtual server that renders in software on a loaded machine, not of a real screen.
+
+A second run drove `play` with real X key events: LEFT to LEVEL 5 and on to LEVEL 1, LEFT again (no
+change), `D`, `A`, Esc on the map then `N`, Enter into section 0 (HUD shows the saved counts), Esc then
+`N`, Esc then `Y` back to the map, Esc then `Y`: exit 0, save unchanged.
+
+The scripts of both runs and the grabs are outside Git, in `artifacts/map-milestone/map-12/`.
+
+### Map frame time
+
+`python3 scripts/bench_map.py <install>`: 900 frames of the map loop, miniature gliding part of the
+time, dummy video driver, no pacing, no music. ms per frame after the 64-frame fade-in (load average
+about 2.8 when it started):
+
+| View | Sprite scale | draw mean | present mean | frame mean / p99 / max | fade-in mean / max |
+|---|---|---|---|---|---|
+| 320 | 1 | 2.71 | 1.24 | 3.96 / 4.69 / 6.06 | 7.13 / 22.8 |
+| 426 | 1 | 3.44 | 1.45 | 4.90 / 5.70 / 8.21 | 8.95 / 30.0 |
+| 320 | 2 | 3.67 | 0.34 | 4.01 / 4.87 / 19.11 | 8.36 / 61.6 |
+| 426 | 2 | 5.13 | 0.56 | 5.70 / 6.76 / 7.37 | 11.02 / 71.9 |
+| 320 | 4 | 7.84 | 1.36 | 9.20 / 11.59 / 13.86 | 30.96 / 195.0 |
+| 426 | 4 | 10.77 | 1.76 | 12.53 / 14.24 / 17.06 | 39.93 / 226.4 |
+
+With a real window path (the smoke table) the higher scales are slower than this; `play --perf` does
+not time the map.
+
+### Found, not fixed here
+
+- **About 4 s from start to the first map picture** (`load_map_assets`: 3.9 to 4.2 s in the bench);
+  the window is open and black meanwhile.
+- **The first map frames are slow at sprite scale 2 and 4** (max 62 to 226 ms in the fade-in).
+
+### Not verified
+
+Winning a section by playing; any sound; a real window manager (close button, focus, fullscreen);
+keypad Enter and Space in a real window; the launcher window (no tkinter); Windows and macOS; the feel
+of the glide, hop, fades and camera.

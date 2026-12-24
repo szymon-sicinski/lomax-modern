@@ -7,18 +7,22 @@ not affiliated with or endorsed by the rights holders.
 
 **A demo.** Levels **0.0** to **5.1** play, one after the other, in the worlds MEDIEVAL and VILLAGE:
 section 0 (0.0, 0.1, 0.2), section 1 (1.0, 1.1, 1.2), section 2 in the VILLAGE world (2.0, 2.1),
-section 3 (3.0, 3.1, 3.2), section 4 (4.0) and section 5 (5.0, 5.1), 14 levels in all. The map screen
-between sections is skipped: a lift hands you straight to the next section. The game ends with an "End
-of demo" screen after the Airship of level 5.1 is beaten (it is hurt only by its own bombs coming back
-off a barrier; whether it can be won by hand is not yet verified). The other levels of the original are
-not part of the game yet. The released 0.6.0 archive still ends after 0.2: levels 1.0 to 5.1 are in
-the source only, and the maintainer has not played them through yet.
+section 3 (3.0, 3.1, 3.2), section 4 (4.0) and section 5 (5.0, 5.1), 14 levels in all. The game opens
+on the level map and saves each finished section automatically (see "The level map and the save"). An
+"End of demo" screen follows once the Airship of level 5.1 is beaten (it is hurt only by its own bombs
+coming back off a barrier; whether it can be won by hand is not yet verified). The other levels of the
+original are not part of the game yet. The released 0.6.0 archive still ends after 0.2 and has no map
+or save: those and levels 1.0 to 5.1 are in the source only, and the maintainer has not played them
+through yet.
 
 ## What you can do in the demo
 
-- Play levels 0.0 to 5.1 with the keyboard, one after the other: the `Exit` at
-  the end of 0.0, 0.1, 1.0, 1.1, 2.0, 3.0, 3.1 and 5.0 and the lifts at the end of 0.2, 1.2, 2.1, 3.2
-  and 4.0 lead to the next level, and your lives, coins, helmets and weapon charges carry over.
+- Play levels 0.0 to 5.1 with the keyboard: the `Exit` at the end of 0.0, 0.1,
+  1.0, 1.1, 2.0, 3.0, 3.1 and 5.0 leads to the next level, the lifts at the end
+  of 0.2, 1.2, 2.1, 3.2 and 4.0 finish a section, and your lives, coins, helmets
+  and weapon charges carry over.
+- Choose a section on the level map and come back to it later: progress is saved
+  automatically.
 - Hear the original's sound effects and the CD music, both taken from your own
   copy of the game.
 - Start everything from a small launcher window, or from the command line.
@@ -57,8 +61,8 @@ the source only, and the maintainer has not played them through yet.
   End of demo works when the hero is moved to each end and the Airship is set
   to its last hit point; nobody has played the levels through yet, and
   whether the Airship can be beaten by hand is not verified.
-- **Left out:** the map screen (a lift or `Exit` hands you straight to the next
-  level), saving and every level after 5.1.
+- **Left out:** the original's title screen and passwords, the bonus rooms and
+  every level after 5.1.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels
@@ -66,6 +70,26 @@ compared with a recording of the original, so differences may remain. Levels
 yet; on the one test machine measured (not your machine) levels 1.0 and 1.1
 ran slower than 60 frames a second, and levels 2.1 and 3.2 had slow single
 frames. If you see a difference, please report it (see "Reporting bugs" below).
+
+## The level map and the save
+
+`play` (and the launcher's **Play**) opens on the level map. LEFT and RIGHT (or
+`A` and `D`) choose a section, LEVEL 1 to LEVEL 6, up to the furthest you have
+reached; Enter or Space starts it. A panel shows your lives, lemmings and coins.
+
+- **Saved when you finish a section**, automatically, and only then: quitting or
+  returning to the map in the middle of a section loses that section's progress.
+- What is saved: lives, coins, lemmings, helmets, weapons and the furthest
+  section reached. A replayed section starts with what you hold now, and
+  finishing it saves what you end with.
+- One file, `save.json`, in your per-user data folder, never in the game folder
+  (paths in [docs/usage.md](docs/usage.md)).
+- Start over with `play <game folder> --new-game` or the launcher's **Start
+  over**. A direct level start (`--section` and the debug options) never reads
+  or writes the save.
+
+The maintainer's hand-play sheet for this is
+[docs/map-playtest.md](docs/map-playtest.md); it has not been done yet.
 
 ## What you need
 
