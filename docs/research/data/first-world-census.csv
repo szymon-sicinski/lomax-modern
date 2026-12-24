@@ -578,7 +578,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Jumppad,7,jumppad,0x433ed0,336,2,partly,"FL18 section 2.15.f-g; engine.jumppad; section 2.68.e (BON-R2): BONUS has its own PAD clip (4 poses, rate 64, box top -18), the engine uses the MEDIEVAL numbers"
 21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Moneybag,9,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Parallax,5,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones are all drawn with the first record's art"
+21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Parallax,5,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
 21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Pots,3,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
 21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Rope,2,rope,0x429f60,2080,3,tested,FL17 section 2.15.a-e; engine.rope
 21.0,BONUS,21,0,0,5,560,848,78,18,14,46,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
@@ -590,7 +590,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Jumppad,2,jumppad,0x433ed0,336,2,partly,"FL18 section 2.15.f-g; engine.jumppad; section 2.68.e (BON-R2): BONUS has its own PAD clip (4 poses, rate 64, box top -18), the engine uses the MEDIEVAL numbers"
 21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Moneybag,13,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Parallax,11,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones are all drawn with the first record's art"
+21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Parallax,11,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
 21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Pots,7,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
 21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
 21.1,BONUS,21,1,1,5,640,976,107,15,28,64,Timer,1,other,0x427eb0,560,1,not,"section 2.68.d, 2.67.d (BON-R2, BON-R1): p1 = 54 seconds, drawn at the bottom centre, ends the level; no engine code"
@@ -601,7 +601,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Mega platform,11,other,0x429a90,1232,0,tested,"section 2.39.g-h (S0-05); engine.megaplatform, platforms; section 2.68.f (BON-R2): every placement equals the original for 1,100 ticks"
 21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Moneybag,12,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones are all drawn with the first record's art"
+21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
 21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Pots,5,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
 21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
 21.2,BONUS,21,2,2,5,640,848,91,23,24,44,Timer,1,other,0x427eb0,560,1,not,"section 2.68.d, 2.67.d (BON-R2, BON-R1): p1 = 54 seconds, drawn at the bottom centre, ends the level; no engine code"
@@ -612,7 +612,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Magic box,5,magicbox,0x4221c0,1408,0,partly,"LV-23 section 2.61.b-d; engine.magicbox (rotation sign and pivot, blink inside, sparkles not drawn [H], Q114); section 2.68.e (BON-R2): the two boxes whose rest line is below the plane do not fire sideways in the engine"
 21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Moneybag,11,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones are all drawn with the first record's art"
+21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
 21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Pots,4,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
 21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
 21.3,BONUS,21,3,3,5,2960,320,39,13,24,2,Timer,1,other,0x427eb0,560,1,not,"section 2.68.d, 2.67.d (BON-R2, BON-R1): p1 = 54 seconds, drawn at the bottom centre, ends the level; no engine code"
@@ -623,7 +623,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Mega platform,2,other,0x429a90,1232,0,tested,"section 2.39.g-h (S0-05); engine.megaplatform, platforms; section 2.68.f (BON-R2): every placement equals the original for 1,100 ticks"
 21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Moneybag,7,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones are all drawn with the first record's art"
+21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
 21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Pots,9,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
 21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
 21.4,BONUS,21,4,4,5,640,976,44,11,30,3,Thief,2,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief

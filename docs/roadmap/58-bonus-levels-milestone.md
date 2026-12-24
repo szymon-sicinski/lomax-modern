@@ -283,7 +283,7 @@ other build card is its descendant, so one unblock releases the chain.
 | B5c | `t_93fe0499` | **Esc inside a bonus** (Q11) | builder | B5a, **MAP-10** `t_d9a23c2e` | S |
 | B6 | `t_96654b77` | **Debug start**: `play --bonus N`, launcher rows | builder | B5c, **MAP-11** `t_10b681f6` | S |
 | B7 | `t_1cfa7f19` | **Verification**: five levels at 320/426, `docs/bonus-playtest.md`, frame time, one end-to-end flow test | builder (verify) | B6, B5b | M |
-| O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4 | builder | — (**not held**) | S |
+| O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4. **Implemented, in review**: none of the eight story levels needs an O7b item | builder | — (**not held**) | S |
 | O6 | `t_ebd3d05c` | **Playfield `Parallax` drawn behind the hero** (Q24): fixes 5.0 (and 13.0); same acceptance. **Built:** 2 story placements (5.0, 13.0) and 43 bonus ones now drawn, none of index 1 | builder | — (**not held**) | S |
 | O7b | `t_7474be3a` | **Backdrop `Parallax` poses, layers, order, lift, `p7`, sway, blend** (bonus-only); **blocked until the map release** | builder | O7a | M |
 | B8 | — | Review; **release decision (human)**; the maintainer's hand-play first (C9) | reviewer; human | B7 | — |
@@ -295,7 +295,9 @@ maintainer to look at, and frame time on the affected levels at presenter scalin
 "look only" (§2.68.j): the bonus can be finished and ended without them.
 **O7b is bonus-only** [H]: animation (16 of 21 placements), layers (5), depth order (4, index 7), lift (5), sway (2)
 and blend (2) are measured on the shared backdrop of the five bonus levels (§2.68.g rows 2–7); O7a is correct
-without them, since it only picks the right record. It is created **blocked** like B1 (held until the map release,
+without them, since it only picks the right record. The later sections use some of them too [M, O7a]: the right
+records of sections 6–20 include multi-layer, blended and lifted ones, of which only the first keyframe is drawn,
+opaque. It is created **blocked** like B1 (held until the map release,
 child of O7a). O7a's first step measures whether any of the eight story levels' records needs one of those six
 items; if so the card blocks (`needs_input`) and that item is split out of O7b into a card that is not held.
 **Dependency order** (shared files `engine/sequence.py`, `engine/run.py`, `cli.py` run one
@@ -418,8 +420,8 @@ BON-R1/R2 in; they are at the end of this section.
 **Questions found by BON-B0, answered 2026-12-24 (BON-B0b).** Each is something BON-R1/R2 found that the first 22
 answers did not cover; all four were answered "Use recommended".
 
-23. **The backdrop's `Parallax` art (O7a, §2.68.g).** The engine draws every backdrop `Parallax` with the art of the
-    world's *first* `Parallax` record; in the bonus levels 20 of 21 get the wrong art. Fixing it **also changes the look
+23. **The backdrop's `Parallax` art (O7a, §2.68.g).** The engine drew (until O7a) every backdrop `Parallax` with the art of the
+    world's *first* `Parallax` record; in the bonus levels 20 of 21 got the wrong art. Fixing it **also changes the look
     of eight story levels already built** (1.0, 1.1, 1.2, 3.2, 5.1: three of three; 2.0, 2.1, 4.0: three of four),
     which §4 ("any change to the story levels") put out of scope. ✅ *Decided, as recommended: (a) fix it for every
     world, as its own card, the story levels then look as the original* (the maintainer's hand-play of those levels

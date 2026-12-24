@@ -12738,7 +12738,7 @@ Written for the bonus-level milestone (card BON-R2); the flow, the end rules and
 
 1. **Three names have no engine code: `Flash`, `Geld`, `Timer`.** `Flash` is decoration. `Timer` is the level's clock. The `Geld` *placement* does nothing at all; the `Geld` *record* is the shower of small coins at each landing, and those coins cannot be picked up (§2.68.b–d) [V; M].
 2. **Three modelled objects are wrong or incomplete here** (§2.68.e, g): the `Jumppad` has a different clip in `BONUS.WLD`; two of the five `Magic box`es of 21.3 sit so low that the engine does not fire the hero correctly, **so the lift of 21.3 cannot be reached in today's engine**; all 43 playfield `Parallax` are behind the hero, where the engine drew none (fixed by BON-O6).
-3. **The backdrop is wrong in one way that also affects story levels already built:** the engine draws every backdrop `Parallax` with the art of the world's *first* `Parallax` record. In the bonus levels 20 of 21 get the wrong art, in 1.0, 1.1, 1.2, 3.2 and 5.1 three of 3, in 2.0, 2.1 and 4.0 three of 4 (§2.68.g) [M, engine].
+3. **The backdrop was wrong in one way that also affected story levels already built** (fixed by card O7a, §2.68.g row 1): the engine drew every backdrop `Parallax` with the art of the world's *first* `Parallax` record. In the bonus levels 20 of 21 got the wrong art, in 1.0, 1.1, 1.2, 3.2 and 5.1 three of 3, in 2.0, 2.1 and 4.0 three of 4 (§2.68.g) [M, engine].
 4. **`Mega platform` is fully modelled**; the census row was stale. All 13 match the original tick for tick (§2.68.f) [M].
 5. **There is no source of freed lemmings.** All 29 `Generator`s make `Pots` and nothing else, and no enemy is placed (§2.68.h) [M]. Roadmap 58 counted the 29 as lemming sources; they are not.
 6. **The only goal is the `Finish` lift.** Each level has one `Start`, one `Finish`, no `Exit`, no `Revive` [M].
@@ -12823,7 +12823,7 @@ Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at 
 
 | # | Original | Engine | Count |
 |---|---|---|---:|
-| 1 | each placement draws its own record: 11 records | the first record named `Parallax` (`level._resolve_parallax` looks up by name) | 20 of 21 wrong |
+| 1 | each placement draws its own record: 11 records | **fixed (O7a):** the record the placement names by index (before: the first record named `Parallax`) | was 20 of 21 wrong |
 | 2 | six records are animated: 6 poses, rate 64 = 4 ticks a pose, 24 a cycle, all in step | first keyframe only | 16 |
 | 3 | five clips with one pose, up to 5 layers | first keyframe only | 5 (2 have more than one layer) |
 | 4 | order by depth index: 7 (+2), then 0 (+3), 1 (+4), 2 (+8) | placement order | the 4 with index 7 come out in front, not behind |
@@ -12831,7 +12831,7 @@ Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at 
 | 6 | flag bit 0: rotates to and fro, up to ± 64 of 1,024 (§2.42.g) | ignored | 2 |
 | 7 | blend 150 of 255 | opaque | 2 |
 
-[V code; M counts and draw list.] Row 1 is not special to the bonus: 8 of the 14 sub-levels 0.0–5.1 have the same fault (verdict 3), because sections 1 and 2 have three and four different sky records.
+[V code; M counts and draw list.] Row 1 was not special to the bonus: 8 of the 14 sub-levels 0.0–5.1 had the same fault (verdict 3; 1.0–1.2, 2.0, 2.1, 3.2, 4.0, 5.1), because their worlds have three and four different sky records. Card O7a fixed it; rows 2–7 stay open (O7b). None of rows 2–7 applies to those eight levels: their records have one pose of one layer, and their placements have depth index 0, flag bits 0 and 1 clear, p7 = 0 and blend 0 [M, engine loader on the install].
 
 **The slot pool is nearly full in the original.** The backdrop's 21 and up to 11 playfield `Parallax` are never released and up to 34 `Flash` are live at a time. In a sweep of the hero over each plane (5 px a tick, faster than play) the peak was 69–96 of 96 slots, and the original **refused** 8–71 child entities in 21.0–21.3 (none in 21.4) and three placements in 21.1 [M]. So on a crowded screen the original can drop a sparkle or a landing coin. A copy of that limit is not needed to play the levels.
 

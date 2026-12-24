@@ -2824,14 +2824,19 @@ def _resolve_parallax(
 ) -> tuple[ParallaxSprite, ...]:
     """Resolve each ``Parallax`` placement's ``PARA`` clip, first keyframe.
 
-    Same helpers as :func:`lomax_modern.anim_clip.resolve_clip`; a placement
-    whose record, clip, sprite byte or step does not resolve is left out.
+    The record is the one the placement names **by index** (:func:`_record_of`,
+    §2.68.g): several records share the name ``Parallax``.  A placement whose
+    record, clip, sprite byte or step does not resolve is left out.
     """
+    records = _records_for(world)
     out: list[ParallaxSprite] = []
     for entry in entries:
         if entry.name != "Parallax":
             continue
-        anim = anim_clip.find_animation(world, record_name=entry.name, clip_tag="PARA")
+        record = _record_of(records, entry)
+        anim = next(
+            (a for a in record.anims if anim_tag_name(a.tag).strip() == "PARA"), None
+        ) if record else None
         if anim is None or not anim.frames:
             continue
         sprite, step, w2, w3, _flags = anim.frames[0]
