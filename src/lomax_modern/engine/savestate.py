@@ -35,8 +35,15 @@ class _HandOver:
         pass
 
 
+#: Carried but not in the save file yet: BON-B2 adds the field and empties this.
+_NOT_SAVED = frozenset({"bonus_cursor"})
+
+
 def _carried(source: object) -> CarriedState:
-    return CarriedState(**{f.name: getattr(source, f.name) for f in fields(CarriedState)})
+    names = [f.name for f in fields(CarriedState)]
+    if isinstance(source, SaveData):
+        names = [name for name in names if name not in _NOT_SAVED]
+    return CarriedState(**{name: getattr(source, name) for name in names})
 
 
 def _stored(save: SaveData | None) -> Progress:
@@ -70,7 +77,8 @@ def capture(
     handed_over = _HandOver()
     carry_across_section(state, handed_over)
     progress = finish_section(_stored(previous), section, _carried(handed_over), modelled_through)
-    return SaveData(furthest_section=progress.furthest, **asdict(progress.carried))
+    saved = {k: v for k, v in asdict(progress.carried).items() if k not in _NOT_SAVED}
+    return SaveData(furthest_section=progress.furthest, **saved)
 
 
 def _enter(carried: CarriedState, new_state: GameState) -> None:

@@ -1632,6 +1632,7 @@ class GameState:
     #: counter 0), HUD flash timer ``0x52C700``, and the ``kill``/``opened`` event log.
     freed_lemmings: int = 0
     bonus_flag: bool = False
+    bonus_cursor: int = 0  # 0x59F178: the next bonus sub-level (engine/bonus.py)
     flash_timer: int = 0
     hit_log: list[str] = field(default_factory=list)
     #: FL17: ``rope: grabbed/released`` event log (§2.15).

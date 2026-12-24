@@ -338,9 +338,8 @@ def build_next_section_state(
 
 def carry_across_section(old: GameState, new: GameState) -> None:
     """§2.53.h: what crosses a section hand-over = :func:`carry_across_exit` plus the bonus flag
-    cleared (the stand-in clears it at the hand-over; the bonus cursor ``0x59F178`` is not
-    modelled [H]).  The pending 100-coin life needs nothing here: the engine grants it at the
-    100th coin (coins 0, lives + 1 below 30), so no coin total is pending at a hand-over."""
+    cleared (the stand-in clears it at the hand-over; no flow takes the bonus yet).  The pending 100-coin life needs nothing here: the engine
+    grants it at the 100th coin (coins 0, lives + 1 below 30), so no coin total is pending at a hand-over."""
     carry_across_exit(old, new)
     new.bonus_flag = False
 
@@ -349,8 +348,8 @@ def carry_across_exit(old: GameState, new: GameState) -> None:
     """§2.38.f, the one carry table.  ``new`` is a fresh state of the next sub-level.
 
     Carried: lives, coins, freed lemmings, bonus flag, worn and spare helmet, the weapon selection
-    and the six counts, the HUD flash timer.  A helmet in flight returns to the head
-    (``0x40F741``).  Everything else stays fresh: placement-derived objects, ``Revive`` state, the
+    and the six counts, the bonus cursor, the HUD flash timer.  A helmet in flight returns to
+    the head (``0x40F741``).  Everything else stays fresh: placement-derived objects, ``Revive`` state, the
     respawn point (= the new ``Start``'s), death/hurt timers, ``tick_count``, entry, projectile,
     freed lemmings, particles, camera.  [H] the random streams are the fresh state's (the
     original's rand is global and never reseeded).  The pending 100-coin life is not modelled
@@ -361,6 +360,7 @@ def carry_across_exit(old: GameState, new: GameState) -> None:
     new.coins = old.coins
     new.freed_lemmings = old.freed_lemmings
     new.bonus_flag = old.bonus_flag
+    new.bonus_cursor = old.bonus_cursor
     new.helmet = old.helmet
     new.helmet_flying = old.helmet_flying
     new.spare_helmet = old.spare_helmet
