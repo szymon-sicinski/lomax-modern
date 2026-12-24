@@ -47,7 +47,7 @@ original does for each, and [§9](#9-questions-for-the-maintainer) asks.
 | The 50 rule | The 50th freed lemming sets `bonus_flag` and the counter goes back to 0; the flag is **never read** by play | `engine/hits.py` `kill_enemy`, `FREED_BONUS_AT = 50` |
 | Hand-over | `carry_across_section` **clears the bonus flag**; `carry_across_exit` keeps it. A flag set during a section therefore dies at the hand-over | `engine/sequence.py` (§2.53.h item 8 says this is the stand-in on purpose) |
 | The lift | The `Finish` lift has no "bonus look"; `play` prints "bonus flag set (BONUS not built)" | `engine/finish.py` |
-| HUD | `Hud.bonus_level` exists (default False): draws the BONUS text layer in the box, [H] on when it is drawn | `engine/hud.py` |
+| HUD | `Hud.bonus_level` exists (default False): draws the BONUS text layer in the box, drawn while a bonus is **waiting**, not inside it (BON-R1, §2.67.h) | `engine/hud.py` |
 | Save | `SaveData.freed_lemmings` is clamped to 0…49; `bonus_flag` is **not** saved (Q20/Q21); `SAVE_VERSION = 1`; a file whose version is not 1 is renamed aside as "unknown version" | `save.py`, `engine/progress.py`, `engine/savestate.py` |
 | Map | The panel shows the lemmings count (Q15); the map has no bonus entry (D-B1) | roadmap 57, `engine/mapscreen.py` |
 | Levels | `BONUS.WLD` is read by the loader; no BONUS level is built or played; `MODELLED_THROUGH` = 5.0 | `engine/sequence.py`, [`56`](56-levels-0.3-to-5.1-milestone.md) §2 ("out") |
@@ -71,8 +71,8 @@ All **[V]** from `LOMAX.EXE` unless marked; sources: [`../file-formats.md`](../f
 | Where play goes after | The map flag stays set, so the bonus level's end returns to `MAP`, which then loads the next story section | not said | **asked** (Q13) |
 | Pit inside a bonus | The level ends and returns to `MAP`; **no life is taken** [V, §2.22.d] | not said | **asked** (Q9) |
 | Pending flag, game over | The Continue handler clears the flag (`0x4245C0`); a new game clears it | not said | **asked** (Q10) |
-| Music | cue 23 → disc track 24 `BONUS`, paused while a "Bonus tally" runs [V, §2.34.d]; what the tally counts is **unread** [H] | not said | R1 |
-| Time limit, rewards, death rules | A `Timer` object (`p1 · 60` ticks) is placed in every bonus level [V partial]; its expiry, the tally's awards and death inside are **unread** [H] | not said | R1, asked (Q7, Q8, Q9) |
+| Music | cue 23 → disc track 24 `BONUS`, paused only while the weapon wheel is open; **there is no bonus tally** (BON-R1, §2.67.f) [V; M] | not said | R1 |
+| Time limit, rewards, death rules | A `Timer` object (`p1 · 60` ticks) is placed in every bonus level [V partial]; BON-R1 read the rest: 54 s, then `TIME OUT` and back to the map, no life lost, nothing awarded; nothing inside can hurt the hero (§2.67.c–f) [V; M] | not said | R1, asked (Q7, Q8, Q9) |
 | Replays | **None**: the original has no way to replay a section | the new map allows replays (roadmap 57 Q6/Q7) | **differs by design of the map** (Q12) |
 | Saving the count | **None**: the password never carried lemmings (roadmap 57 §3) | the new save keeps it (57 Q21) | **differs by design of the save** (Q15, Q16) |
 
@@ -84,7 +84,7 @@ overruled. The original has no *immediate* bonus: a plan that starts it at the 5
 
 From the committed census (`docs/research/data/first-world-census.csv`, [M], names and integers only):
 five sub-levels, one playfield plane each, **no sub-level reaches another by `Exit`** (each has a
-`Finish`, no `Exit`; whether a `Finish` ends a bonus level is R1 (b), [H]).
+`Finish`, no `Exit`; the `Finish` lift ends it, as do the time limit and a pit: §2.67.c).
 
 | Level | Plane | Size px | Placements | Names that the engine does not have |
 |---|---|---|---|---|

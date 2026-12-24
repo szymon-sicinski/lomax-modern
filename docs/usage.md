@@ -260,7 +260,8 @@ lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/
 - The music ducks under the jingles. `P` and losing window focus pause the **music
   only** (the game keeps running) and resume from the same position.
 - Not implemented: the title screen's music, the credits, the attract demo's cue,
-  the continue screen, the bonus-tally pause.
+  the continue screen, the pause while the weapon wheel is open in a
+  bonus level.
 - Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
   folder, its parent or a sibling folder `Game files`.
 - The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once
