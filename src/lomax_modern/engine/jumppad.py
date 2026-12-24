@@ -18,14 +18,12 @@ from ..anim_nmy import placement_role
 from .entities import (
     GROUND_FOLLOW_TOLERANCE_PX,
     JUMPPAD_HOLD_START,
-    JUMPPAD_LAUNCH_POSE,
-    JUMPPAD_POSES,
-    JUMPPAD_RATE,
     JUMPPAD_REST_RISE_LIMIT,
     JUMPPAD_VY,
     JUMPPAD_X_LEFT,
     JUMPPAD_X_RIGHT,
     Jumppad,
+    PadClip,
     Player,
 )
 from .sound import LOCK_PAD_LAUNCH, SND_POTBNCE1, SND_WOOAAH
@@ -60,7 +58,8 @@ def new_jumppads(level: Level) -> list[Jumppad]:
     out: list[Jumppad] = []
     for gnmy_index, entry in enumerate(level.gnmy):
         if placement_role(entry.name) == "jumppad":
-            out.append(Jumppad(len(out), gnmy_index, entry.x, entry.y))
+            clip = level.pad_clips.get(gnmy_index, PadClip())
+            out.append(Jumppad(len(out), gnmy_index, entry.x, entry.y, clip=clip))
     return out
 
 
@@ -117,8 +116,8 @@ def step_jumppads(state: GameState) -> tuple[int | None, int]:
     for pad in pads:
         surface_prev = pad.surface()
         if pad.animating:  # [V] the pose advances at the start of each later tick
-            pad.pos += JUMPPAD_RATE
-            if pad.pos >= JUMPPAD_POSES * _POSE:  # wrap: forced to pose 0, stops
+            pad.pos += pad.clip.rate
+            if pad.pos >= pad.clip.poses * _POSE:  # wrap: forced to pose 0, stops
                 pad.pos = 0
                 pad.animating = False
         surface = pad.surface()
@@ -142,7 +141,7 @@ def step_jumppads(state: GameState) -> tuple[int | None, int]:
     pad = pads[best[1]]
     if (
         pad.animating
-        and pad.pose == JUMPPAD_LAUNCH_POSE
+        and pad.pose == pad.clip.launch_pose
         and pad.launch_tick < pad.touch_tick
     ):
         _launch(state, pad)
@@ -218,6 +217,11 @@ def jumppads_report(state: GameState) -> str:
             f"launched at tick {launched}, apex y {apex}"
         )
     rules = RULES_LINE
+    for clip in sorted({p.clip for p in pads} - {PadClip()}, key=repr):
+        rules += (
+            f"; this level's PAD clip replaces those numbers [M §2.68.e]: {clip.poses} poses, "
+            f"rate {clip.rate}, box top {clip.box_top}, launch pose {clip.launch_pose}"
+        )
     if pads and any(not state.level.pad_poses.get(p.gnmy_index) for p in pads):
         rules += "; PAD poses did not resolve for this level, pose 0 drawn [H]"
     lines.append(f"  {rules}")

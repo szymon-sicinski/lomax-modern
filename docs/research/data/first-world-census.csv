@@ -575,7 +575,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Flash,44,other,0x4280e0,176,0,not,"section 2.68.b (BON-R2): hidden twinkle, 60 + (rand & 127) ticks dark, one STAR pass; no engine code"
 21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Geld,1,other,fallback 0x434060,,0,not,"section 2.68.c (BON-R2): inert placement (flag 0x2000), never made; its record is the BONUS landing coins (0x4309F0); no engine code"
 21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Generator,3,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
-21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Jumppad,7,jumppad,0x433ed0,336,2,partly,"FL18 section 2.15.f-g; engine.jumppad; section 2.68.e (BON-R2): BONUS has its own PAD clip (4 poses, rate 64, box top -18), the engine uses the MEDIEVAL numbers"
+21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Jumppad,7,jumppad,0x433ed0,336,2,tested,"FL18 section 2.15.f-g; engine.jumppad; BON-B3b section 2.68.e: pose count, rate and box top from the BONUS PAD clip"
 21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Moneybag,9,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
 21.0,BONUS,21,0,0,5,560,848,78,18,15,45,Parallax,5,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
@@ -587,7 +587,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Flash,62,other,0x4280e0,176,0,not,"section 2.68.b (BON-R2): hidden twinkle, 60 + (rand & 127) ticks dark, one STAR pass; no engine code"
 21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Geld,1,other,fallback 0x434060,,0,not,"section 2.68.c (BON-R2): inert placement (flag 0x2000), never made; its record is the BONUS landing coins (0x4309F0); no engine code"
 21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Generator,7,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
-21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Jumppad,2,jumppad,0x433ed0,336,2,partly,"FL18 section 2.15.f-g; engine.jumppad; section 2.68.e (BON-R2): BONUS has its own PAD clip (4 poses, rate 64, box top -18), the engine uses the MEDIEVAL numbers"
+21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Jumppad,2,jumppad,0x433ed0,336,2,tested,"FL18 section 2.15.f-g; engine.jumppad; BON-B3b section 2.68.e: pose count, rate and box top from the BONUS PAD clip"
 21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Moneybag,13,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
 21.1,BONUS,21,1,1,5,640,976,107,15,29,63,Parallax,11,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
@@ -608,8 +608,8 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Finish,1,finish,0x42a7b0,3776,1,tested,"S0-10 section 2.38.e; engine.finish (sparkles, bonus look, BONUS not modelled)"
 21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Geld,1,other,fallback 0x434060,,0,not,"section 2.68.c (BON-R2): inert placement (flag 0x2000), never made; its record is the BONUS landing coins (0x4309F0); no engine code"
 21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Generator,3,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
-21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Jumppad,2,jumppad,0x433ed0,336,2,partly,"FL18 section 2.15.f-g; engine.jumppad; section 2.68.e (BON-R2): BONUS has its own PAD clip (4 poses, rate 64, box top -18), the engine uses the MEDIEVAL numbers"
-21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Magic box,5,magicbox,0x4221c0,1408,0,partly,"LV-23 section 2.61.b-d; engine.magicbox (rotation sign and pivot, blink inside, sparkles not drawn [H], Q114); section 2.68.e (BON-R2): the two boxes whose rest line is below the plane do not fire sideways in the engine"
+21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Jumppad,2,jumppad,0x433ed0,336,2,tested,"FL18 section 2.15.f-g; engine.jumppad; BON-B3b section 2.68.e: pose count, rate and box top from the BONUS PAD clip"
+21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Magic box,5,magicbox,0x4221c0,1408,0,tested,"LV-23 section 2.61.b-d; engine.magicbox (rotation sign and pivot, blink inside, sparkles not drawn [H], Q114); BON-B3b section 2.68.e: all five boxes of 21.3 launch"
 21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Moneybag,11,moneybag,0x428190,1488,5,tested,FL19 section 2.16; engine.moneybag
 21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
 21.3,BONUS,21,3,3,5,2960,320,39,13,25,1,Parallax,9,parallax,0x42d460,1344,4,partly,"sections 2.42.g, 2.68.f-g (BON-R2): the playfield placements have depth index 0, drawn behind the hero (BON-O6); the backdrop ones draw their own record (O7a), first keyframe only"
