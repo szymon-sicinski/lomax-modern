@@ -115,6 +115,7 @@ from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .wheel_draw import draw_wheel
 from .timer import draw_timers
+from .bonus_end import draw_time_out_banner
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
 from .vissekop import draw_vissekops
@@ -1394,6 +1395,7 @@ def render_tiles(
     draw_banner(fb, state, palettes)  # LET'S GO!, screen space (FL30)
     draw_finish_banner(fb, state, palettes)  # S0-10: banner kind 4, drawn while locked
     draw_airship_banner(fb, state, palettes)  # LV-32: banner kind 6, the Airship's defeat
+    draw_time_out_banner(fb, state, palettes)  # BON-B4: banner kind 3, TIME OUT
 
     draw_timers(fb, state, palettes)  # BON-B3a: the clock, screen space, depth -1
 

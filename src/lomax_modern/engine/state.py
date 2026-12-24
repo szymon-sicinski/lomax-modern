@@ -358,6 +358,7 @@ from .thief import (
     step_thieves,
 )
 from .clock import capture_clocks, new_clocks, restore_clocks
+from .bonus_end import bonus_fading, step_bonus_end
 from .timer import capture_timers, new_timers, restore_timers, step_timers, timers_held
 from .tower import capture_towers, new_tumbles, new_turms, restore_towers
 from .trees import (
@@ -1732,6 +1733,11 @@ class GameState:
     section_end: bool = False
     #: BON-B3a (§2.67.c): the tick the ``Timer`` reached 0 with a life left; -1 = it has not.
     timed_out_tick: int = -1
+    #: BON-B4: this is a bonus level (session setting, like ``has_next``), how it ended
+    #: (``BonusEnd`` value, "" = running) and the tick of the pit that ends it (-1 = none).
+    in_bonus: bool = False
+    bonus_end: str = ""
+    bonus_pit_tick: int = -1
     #: LV-32 (§2.64): the Airship's counted hits (the node's ``+0x14``: kept by a plain death,
     #: zero in a fresh level state) and its defeat (the level-end words: the hero is immune, the
     #: scroll stops).  In the ``airship`` entry of :class:`Snapshot`.
@@ -2011,6 +2017,7 @@ class GameState:
         step_exit_run(self)
         step_finish_end(self)  # S0-10: after the Exit's counter; the Finish has its own
         step_airship_end(self)  # LV-32: the Airship's dissolve and the end of 5.1 (§2.64.d)
+        step_bonus_end(self)  # BON-B4: a pit's or a time-out's dissolve (§2.67.c)
         self._tick_sound_locks()
         track_spin_chain(self)
         self.tick_count += 1
@@ -2199,6 +2206,8 @@ class GameState:
         # stopped by ``section_end`` (music.py), so neither of its triggers applies to it.
         if finish_dissolving(self) or airship_dissolving(self) or self.section_end:
             return False
+        if bonus_fading(self):
+            return True
         if self.exit_run is None and not self.complete:
             # FIX-X: a pit death's black-out (§2.22.b) reuses the counter, but a lost life neither
             # stops nor fades the music (§2.34.i, Q79 b: the fade flag is set by the last life only).
@@ -2503,6 +2512,10 @@ class GameState:
             or self.player.vy < 0
             or _feet(self.player)[1] - self.camera.cam_y <= PIT_BELOW_VIEW
         ):
+            return
+        if self.in_bonus:  # §2.67.c: a pit in the BONUS world ends the level, no life is taken
+            if self.bonus_pit_tick < 0:
+                self.bonus_pit_tick = self.tick_count
             return
         # FIX-T: the pit starts the same death sequence as a contact death (§2.22.b/d:
         # timer 300, vy -6.0, no knockback, sound 0x20 at 0x410238); ``step_dying`` plays the
@@ -2869,6 +2882,7 @@ class Snapshot:
     #: BON-B3a: per ``Timer`` its ticks left, and the time-out tick.  Defaults let old saves load.
     timers: tuple[tuple[int, ...], ...] = ()
     timed_out_tick: int = -1
+    bonus_pit_tick: int = -1
     #: LV-06: per ``Blowfish`` its fields (:func:`blowfish.capture_blowfish`), per ``Boot`` its
     #: fields and children (:func:`boot.capture_boots`).  Defaults let old saves load.
     blowfish: tuple[tuple[int, ...], ...] = ()
@@ -3074,6 +3088,7 @@ class Snapshot:
             "clocks": [list(t) for t in self.clocks],
             **({"timers": [list(t) for t in self.timers]} if self.timers else {}),
             **({"timed_out_tick": self.timed_out_tick} if self.timed_out_tick >= 0 else {}),
+            **({"bonus_pit_tick": self.bonus_pit_tick} if self.bonus_pit_tick >= 0 else {}),
             "blowfish": [list(t) for t in self.blowfish],
             "boots": [
                 [*b[:12], [list(c) for c in b[12]], [list(c) for c in b[13]]]
@@ -3257,6 +3272,7 @@ class Snapshot:
             clocks=tuple(tuple(t) for t in data.get("clocks", ())),
             timers=tuple(tuple(t) for t in data.get("timers", ())),
             timed_out_tick=data.get("timed_out_tick", -1),
+            bonus_pit_tick=data.get("bonus_pit_tick", -1),
             blowfish=tuple(tuple(t) for t in data.get("blowfish", ())),
             boots=tuple(
                 (
@@ -3445,6 +3461,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         **capture_towers(state),
         **capture_clocks(state),
         **capture_timers(state),
+        bonus_pit_tick=state.bonus_pit_tick,
         **capture_blowfish(state),
         **capture_boots(state),
         **capture_tonnetjes(state),
@@ -3619,6 +3636,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_towers(state, snapshot)
     restore_clocks(state, snapshot)
     restore_timers(state, snapshot)
+    state.bonus_pit_tick = snapshot.bonus_pit_tick
     restore_blowfish(state, snapshot)
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)

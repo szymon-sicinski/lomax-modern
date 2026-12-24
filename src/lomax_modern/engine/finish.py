@@ -205,7 +205,9 @@ def step_finish(state: GameState, inp: Input) -> Input:
             feet = player.y + player.height
             if lift.banner_tick < 0 and lift.y - BANNER_RISE > feet:
                 lift.banner_tick = tick
-                lift.banner_ttl = BANNER_TICKS
+                # BON-B4: inside a bonus the banner is updated in the tick that makes it, so
+                # the fill is at B + 182 [M §2.67.c].  Story levels keep B + 183.
+                lift.banner_ttl = BANNER_TICKS - state.in_bonus
                 state.emit_sound(SND_JINGLE_LEVELEND, None)  # 0x427B68
         elif (
             inp.up

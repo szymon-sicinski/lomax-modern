@@ -1982,6 +1982,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
         ("BANNER", "Inserts", "ZWEI"),
         ("ZAHL", "Inserts", "ZAHL"),  # BON-B3a: the Timer's digits (§2.67.d)
         ("FUNF", "Inserts", "FUNF"),  # S0-10: banner kind 4 (§2.38.e)
+        ("VIER", "Inserts", "VIER"),  # BON-B4: banner kind 3, TIME OUT (§2.67.c)
         ("SECH", "Inserts", "SECH"),  # LV-32: banner kind 6, the Airship's defeat (§2.64.d)
         *((tag, "Trapdoor", tag) for tag in ("STE1", "STE2", "STE3", "STE4")),  # FL108
     )
@@ -1991,7 +1992,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
             _clip_of(records.get(record), tag),
             sprites,
             per_keyframe=False,
-            slot=key in ("BANNER", "FUNF", "SECH", "ZAHL") or key.startswith("STE"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
+            slot=key in ("BANNER", "FUNF", "VIER", "SECH", "ZAHL") or key.startswith("STE"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
         )
         if clip is not None:
             out[key] = clip
