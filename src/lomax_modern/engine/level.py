@@ -582,6 +582,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Flow": "the bending stalk and its head are drawn by engine.flower (LV-09, §2.56.e) [V]",
     "Barr": "the walking barrel is drawn by engine.barrel (LV-14a, §2.57.c) [V]",
     "Boul": "the warning sign and the rocks are drawn by engine.boulders (LV-14b, §2.57.e) [V]",
+    "Airs": "the Airship is drawn by engine.airship (LV-31, §2.63) [V]",
     "Lock": "the vertical camera lock draws nothing; engine.finale (LV-30, §2.62.b) [V]",
     "Forc": "the autoscroll draws nothing; engine.finale (LV-30, §2.62.c) [V]",
     "Pinb": "inert placement (flag 0x2000); the swing is engine.finale.Swing, never made in 5.1 (LV-30, §2.62.d, §2.63.d) [V]",
@@ -1501,6 +1502,87 @@ def resolve_ballon_art(
 
 
 @dataclass(frozen=True)
+class AirshipArt:
+    """What the ``Airship`` draws and hurts with (§2.63.b, LV-31).  ``boss`` / ``big`` / ``bomb`` /
+    ``tail`` are the Airship record's clips (a step-0 keyframe is an event point, not a layer);
+    ``obstacle`` / ``spikes`` the by-name records' ``BOOM`` / ``OUCH``; ``eins`` and ``deb`` are
+    ``MAIN``'s ``Explosions`` (an ``Obstacle`` that is hit explodes).  A part that does not resolve
+    is ``None`` (nothing is invented); ``boss``, ``big``, ``bomb`` and ``tail`` are required."""
+
+    boss: SpriteClip
+    big: SpriteClip
+    bomb: SpriteClip
+    tail: SpriteClip
+    bomb_box: tuple[int, int, int, int] = (-10, -23, 10, 5)
+    obstacle: SpriteClip | None = None
+    obstacle_box: tuple[int, int, int, int] = (-15, -57, 15, 0)
+    spikes: SpriteClip | None = None
+    spikes_box: tuple[int, int, int, int] = (-19, -19, 17, -1)
+    eins: SpriteClip | None = None
+    eins_box: tuple[int, int, int, int] = (-38, -41, 39, 34)
+    deb: tuple[SpriteClip | None, SpriteClip | None] = (None, None)
+
+
+def resolve_airship_art(
+    world: wld.World,
+    entries: Sequence[GnmyEntry],
+    main_world_path: str | Path,
+    shared: dict | None = None,
+) -> AirshipArt | None:
+    """The :class:`AirshipArt` of the plane, or ``None`` without an ``Airship`` placement or when
+    one of its four clips does not resolve.  ``Obstacle`` / ``EndSpikes`` are records of the same
+    world (their placements are inert); ``MAIN``'s part is shared between planes via ``shared``."""
+    entry = next((e for e in entries if placement_role(e.name) == "airship"), None)
+    record = _record_of(_records_for(world), entry) if entry is not None else None
+    if record is None:
+        return None
+    sprites = anim_clip.sprite_map(world)
+
+    def clip(rec, tag: str | None):
+        if rec is None:
+            return None, None
+        anim = _clip_of(rec, tag) if tag is not None else next(iter(rec.anims), None)
+        if anim is None:
+            return None, None
+        # a step-0 keyframe is an event / attachment point, not a layer (§2.6.2 d)
+        art = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
+        return (
+            _sprite_clip(
+                art, sprites, per_keyframe=False, slot=True, bake_mirror=True, keep_order=True
+            ),
+            anim.box,
+        )
+
+    boss, _ = clip(record, "BOSS")
+    big, _ = clip(record, "BIG")
+    bomb, bomb_box = clip(record, "BOMB")
+    tail, _ = clip(record, "TAIL")
+    if any(c is None or not c.poses for c in (boss, big, bomb, tail)):
+        return None
+    by_name = _records_by_name(world)
+    obstacle, obstacle_box = clip(by_name.get("Obstacle"), "BOOM")
+    spikes, spikes_box = clip(by_name.get("EndSpikes"), None)
+    shared = {} if shared is None else shared
+    if "eins" not in shared:
+        shared["eins"] = _explosion_clips(main_world_path, "EINS")
+    eins, eins_box, deb, _tai = shared["eins"]
+    return AirshipArt(
+        boss,
+        big,
+        bomb,
+        tail,
+        bomb_box or AirshipArt.bomb_box,
+        obstacle,
+        obstacle_box or AirshipArt.obstacle_box,
+        spikes,
+        spikes_box or AirshipArt.spikes_box,
+        eins,
+        eins_box or AirshipArt.eins_box,
+        deb,
+    )
+
+
+@dataclass(frozen=True)
 class ParallaxLayer:
     """A playfield-plane ``Parallax`` placement resolved for drawing (S0-13, §2.42.g).
 
@@ -2331,6 +2413,8 @@ class Level:
     boulders_art: BouldersArt | None = None
     #: S0-13: the ``Ballon`` clips, the ``Explosions`` art and box (§2.42.b); ``None`` = no balloon.
     ballon_art: BallonArt | None = None
+    #: LV-31: the ``Airship``'s clips and the clips of what it makes (§2.63.b); ``None`` = none.
+    airship_art: AirshipArt | None = None
     #: S0-13: the playfield's ``Parallax`` placements (§2.42.g), drawn in front of the hero.
     parallax_layers: tuple[ParallaxLayer, ...] = ()
     #: LV-30 (§2.62.c): hero state ``0x20000000``, set by a running ``ForceScrolling``: the floor
@@ -2856,6 +2940,7 @@ def _plane_fields(
         barrel_art=resolve_barrel_art(world, gnmy, main, shared),
         boulders_art=resolve_boulders_art(world, gnmy),
         ballon_art=resolve_ballon_art(world, gnmy, main),
+        airship_art=resolve_airship_art(world, gnmy, main, shared),
         parallax_layers=resolve_parallax_layers(world, gnmy),
         sine_table=shared["sine"] if mega_art else None,
         revive_poses=resolve_revive_poses(world, gnmy),

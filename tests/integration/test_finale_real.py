@@ -1,7 +1,7 @@
 """LV-30 against a real install (opt-in): level 5.1's ten placements, 120 ticks each, and the camera.
 
 Set ``LOMAX_GAME_DIR`` to run.  Read-only on the install; asserts counts, positions and integers
-only (no game bytes, no digests).  The census of 5.1 lists only the ``Airship`` as missing; the
+only (no game bytes, no digests).  The census of 5.1 lists nothing as missing (LV-31 built the Airship); the
 ``Lock`` holds the camera's y at its parameter; the ``ForceScrolling`` wakes in the band of
 §2.62.c and the camera then moves 1 px per tick, past the plane's width (no clamp).
 """
@@ -48,11 +48,11 @@ def level():
     )
 
 
-def test_the_census_of_5_1_lists_only_the_airship_as_missing(level) -> None:
+def test_the_census_of_5_1_lists_nothing_as_missing(level) -> None:
     report = level.placement_report
     assert report is not None
-    assert (report.total, report.hidden_count) == (10, 9)
-    assert {e.name for e in report.missing} == {"Airship"}
+    assert (report.total, report.hidden_count) == (10, 10)  # LV-31 built the Airship
+    assert not report.missing
 
 
 def test_the_placements_read_as_section_2_62_says(level) -> None:

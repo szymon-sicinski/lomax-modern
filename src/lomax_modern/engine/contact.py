@@ -76,6 +76,9 @@ HURT_BY_BARREL = 1 << 19  # LV-14a: ``hurt_by`` of a death on a walking or waiti
 HURT_BY_BARREL_BLAST = 1 << 20  # LV-14a: ... or in its explosion (§2.57.c)
 #: What a ``hurt_by`` that is not an enemy index is called in the reports.
 HURT_BY_BOULDERS = 1 << 21  # LV-14b: ``hurt_by`` of a death by a falling rock (§2.57.e)
+HURT_BY_AIRSHIP_BOMB = 1 << 22  # LV-31: ``hurt_by`` of a death by an Airship bomb (§2.63.g)
+HURT_BY_AIRSHIP_SPIKES = 1 << 23  # ... on the Airship's floor spikes (§2.63.h)
+HURT_BY_AIRSHIP_BLAST = 1 << 24  # ... in the blast of its Obstacle (§2.63.g)
 
 HURT_BY_NAMES = {
     HURT_BY_EXPLOSION: "bomb explosion",
@@ -84,6 +87,9 @@ HURT_BY_NAMES = {
     HURT_BY_BARREL: "barrel contact",
     HURT_BY_BARREL_BLAST: "barrel explosion",
     HURT_BY_BOULDERS: "falling rock",
+    HURT_BY_AIRSHIP_BOMB: "airship bomb",
+    HURT_BY_AIRSHIP_SPIKES: "airship spikes",
+    HURT_BY_AIRSHIP_BLAST: "airship blast",
 }
 HELMET_HURT_TIMER = 180
 HELMET_VY = -5.0
@@ -197,6 +203,9 @@ def hurt_sources(state: GameState):
             sp.box, (sp.x, sp.y), sp.ignores_spin_exemption, True, False,
             f"spikes {sp.index}", HURT_BY_SPIKES, sp,
         )  # fmt: skip
+    from .airship import airship_hurt_sources  # LV-31: the Airship's bombs, spikes and blast
+
+    yield from airship_hurt_sources(state)
 
 
 def is_stomp(player: Player, feet_y: int, hero_bottom: int, top: int) -> bool:

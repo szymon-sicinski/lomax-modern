@@ -196,16 +196,16 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 5.0,MEDIEVAL,5,0,9,11 12 13,832,2720,58,5,53,0,Pots,4,pots,0x42bee0,4592,9,tested,"FL37/FL39 sections 2.24-2.25; engine.pot_hop, pot_items, rock, boom"
 5.0,MEDIEVAL,5,0,9,11 12 13,832,2720,58,5,53,0,Revive,1,revive,0x427760,1872,3,tested,"section 2.10.b; engine.entities.Revive, respawn point"
 5.0,MEDIEVAL,5,0,9,11 12 13,832,2720,58,5,53,0,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Airship,1,other,0x41a450,7712,0,not,"unmapped name: no section in file-formats.md, no engine code"
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,EndSpikes,1,endspikes,0x427090,,0,tested,LV-30 section 2.62.e; inert placement; the Airship makes it by name (query side in engine.finale)
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,ForceScrolling,1,forcescroll,0x41c270,448,3,tested,"LV-30 section 2.62.c; engine.finale: the ramp, +1 px per tick, the on-screen hold, the crush, plane-wrapped probes and tiles; hold edge for a wide view, spawn phase and stop words [H] (Q119)"
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Lock,1,lock,0x41a3d0,128,0,tested,LV-30 section 2.62.b; engine.finale: cam y pinned to p0 (hero state 0x40); not drawn
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Obstacle,1,obstacle,0x41abd0,,0,tested,LV-30 section 2.62.e; inert placement; the Airship makes it by name (query side in engine.finale)
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Parallax,1,parallax,0x42d460,1344,4,partly,"sections 2.11.c, 2.42.g: backdrop sky Parallax drawn; the original also draws the playfield Parallax (not yet the engine; S0-13)"
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Pinball,1,pinball,0x41e190,1440,0,tested,"LV-30 section 2.62.d, 2.63.d; inert placement (flag 0x2000), 5.1 never makes a ball; engine.finale.Swing is the swing law only"
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
-5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,9,1,Ufos,1,ufos,0x427300,832,3,tested,FL24 section 2.19.d; engine.critters
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Airship,1,airship,0x41a450,7712,0,partly,"LV-31 section 2.63; engine.airship: the form sequencer, the BOSS flight and bombs, the BIG hull, what it makes; the hit, the vents, the defeat and the end (section 2.64) and the BOSS tilt are not built (Q116)"
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,EndSpikes,1,endspikes,0x427090,,0,tested,LV-30 section 2.62.e; inert placement; the Airship makes it by name (LV-31, engine.airship)
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,ForceScrolling,1,forcescroll,0x41c270,448,3,tested,"LV-30 section 2.62.c; engine.finale: the ramp, +1 px per tick, the on-screen hold, the crush, plane-wrapped probes and tiles; hold edge for a wide view, spawn phase and stop words [H] (Q119)"
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Lock,1,lock,0x41a3d0,128,0,tested,LV-30 section 2.62.b; engine.finale: cam y pinned to p0 (hero state 0x40); not drawn
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Obstacle,1,obstacle,0x41abd0,,0,tested,LV-30 section 2.62.e; inert placement; the Airship makes it by name (LV-31, engine.airship; its blast and removal on a hit [H])
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Parallax,1,parallax,0x42d460,1344,4,partly,"sections 2.11.c, 2.42.g: backdrop sky Parallax drawn; the original also draws the playfield Parallax (not yet the engine; S0-13)"
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Pinball,1,pinball,0x41e190,1440,0,tested,"LV-30 section 2.62.d, 2.63.d; inert placement (flag 0x2000), 5.1 never makes a ball; engine.finale.Swing is the swing law only"
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
+5.1,MEDIEVAL,5,1,10,15 16,896,384,10,0,10,0,Ufos,1,ufos,0x427300,832,3,tested,FL24 section 2.19.d; engine.critters
 6.0,HAUNTED,6,0,0,25 26 27,7200,560,81,4,30,47,Bats,14,other,0x42d9a0,976,0,not,"unmapped name: no section in file-formats.md, no engine code"
 6.0,HAUNTED,6,0,0,25 26 27,7200,560,81,4,30,47,Doodskist,5,other,0x422990,768,0,not,"unmapped name: no section in file-formats.md, no engine code"
 6.0,HAUNTED,6,0,0,25 26 27,7200,560,81,4,30,47,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)

@@ -52,7 +52,7 @@ S0_MISSING = {
     "3.0": set(),  # LV-14a built the Barrel
     "3.1": set(),
     "3.2": set(),  # LV-24 built the Bubble: 3.2 is fully modelled
-    "5.1": {"Airship"},  # LV-30 built Lock, ForceScrolling, Pinball, EndSpikes and Obstacle
+    "5.1": set(),  # LV-30 built Lock, ForceScrolling, Pinball, EndSpikes and Obstacle; LV-31 the Airship
 }
 
 
