@@ -275,7 +275,7 @@ Reading the table.
 | C10 | **Maintainer playtest rework**, per new level | — | — | each level | L1's rework rate is the model (§7.1: 15% of PRs had a fix round). |
 | C11 | **Q86**: what ends 2.1 and 5.1 | **No** | S | — | One specialist card; the answer may add a builder card. |
 | C12 | **Map screen + section selector** (`MAP`, handler `0x424100`, 1,024 bytes; selector `0x417BD0`; `MAP.WLD` has 1 sub-level and plays `MAPLEVEL`) | **Partly**: the flow (§2.10.a) is [V]; the screen's contents and node drawing are unread | M | C1, C2 | Out of scope until now. A stand-in (direct next-section) costs 0 cards and is the demo choice. |
-| C13 | **Bonus section 21** (5 sub-levels, 29 `Generator`, 28 `Pots`, 52 `Moneybag`, 149 `Flash`, 43 `Parallax` placements [M]; tally with paused music, §2.34.d) | **Partly**: §2.23.f the 50-lemming rule, §2.34.d the tally pause; `Flash`, `Timer`, `Geld` unread | L | C1, C2 | Optional. |
+| C13 | **Bonus section 21** (5 sub-levels, 29 `Generator`, 28 `Pots`, 52 `Moneybag`, 149 `Flash`, 43 `Parallax` placements [M]; no tally, §2.67.f) | **Read** (BON-R1): §2.67, with `Timer`, `Flash` and `Geld` | L | C1, C2 | Optional. |
 | — | **Solver / witness** (`solve`, FL16/FL21) | n/a | — | — | **Dropped.** The solver proved L1 reachable with a closed set of mechanics; for 14 levels with moving platforms and water the search space and the engine fidelity both break it. Replace it with a per-level scripted smoke test (`geometric_reachability.py` already measures tile-only reachability) and the maintainer's playtest. |
 | — | **Save / continue** (`CONTINU` tracks, `Cont` handler `0x424500`, 560 bytes) | **Partly**: §2.10.b | S–M | C2 | Not in the estimate: not part of the first world's levels. Add ~3 cards if wanted. |
 

@@ -1630,18 +1630,18 @@ handler 42 → `0x424500`.
   (`0x427A4D`) sets the title flag and `0x52C59C` → the selector resets the
   game (`0x417C27`) → `TITLE`. Lives 0 and credits > 0: the rebuild `0x40F670`
   calls `0x40EC40(0)`, which with lives = 0 scans **only plane slot 19** for
-  the entry point (`0x40EC5B`–`0x40EC6E`) — the continue screen [H: which file
-  supplies slot 19 is not traced]. The continue handler (index 42, `0x424500`)
+  the entry point (`0x40EC5B`–`0x40EC6E`) — the continue screen, which is
+  **`MAIN.WLD` plane 0** (§2.67.e) [V; M]. The continue handler (index 42, `0x424500`)
   raises banner kind 5 (clip `CONT`), sets lives := 0, shows the credit count,
   and when the hero lands sets **lives := −1** and `0x52C59C`
   (`0x42462B`–`0x424649`). A lift (the rule in §2.10.b, with lives < 0) then
-  decides — that the screen carries two of them is [H], the plane was not read:
+  decides; the screen carries two of them, at x 80 (`YES`) and x 240 (`NO`) [M, §2.67.e]:
   a lift at x < 160 (`0x42B0A4`–`0x42B0CE`) **spends a credit**: credits − 1,
   lives := 3, `0x52C59C` := 0, `0x59C748` := 1 — the rebuild then skips the
   sub-level advance and **restarts the same section and sub-level from its
   `Start`** (`0x40F706`–`0x40F72D`; `0x40EC40(0)` resets the `Revive`s). A lift
   at x ≥ 160 leaves `0x52C59C` set with lives −1 → the selector resets the game
-  → `TITLE`. Which lift reads "yes" and which "no" is [H] (clips set at
+  → `TITLE`, and so does its 10-second `Timer` (clips set at
   `0x42A90C`–`0x42A922`). **The only credit decrement is `0x42B0CE`** [V].
 
 ### 2.11 Backdrop, palette and camera (2026-11-25, FL3)
@@ -2140,7 +2140,7 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
   (`0x42C8E8`–`0x42C90B`). This is the "power-up" of §2.10.d.
 - **Freed lemmings** `0x52C5A8` (§2.12.a): + 1 per defeated enemy, 50 → the
   bonus flag and back to 0 [V]; what the flag then does (the `Finish` lift's
-  `Bonus` `PART`, section 21): §2.23.f.
+  `Bonus` `TRAP`, section 21): §2.23.f, §2.67.
 - **Weapon selection** `0x52C58C` cycles 0–5 on the input bits `0x8000` (**Left**,
   +1) / `0x2000` (**Right**, −1), wrapping (`0x430DAF`–`0x430DF9`, in the weapon wheel
   `0x430BA0`/`0x430C90` opened and closed by the `0x0100` input; the whole screen
@@ -2182,11 +2182,11 @@ python3 -I cstr.py "$EXE" 466920 4669d0 466974 466904 4669b4 4669c0 466984   # D
   3. lives `0x52C56C` | `GROS` digits | units (285, 43), tens (278, 43) when
      ≠ 0 | `0x42A4AC`–`0x42A52D`
   4. the box | `EINS` | (160, 51); `+0x70` := 2, or 0 when the bonus flag is set
-     (`0x42A545`–`0x42A554`, meaning [H]) | `0x42A55A`–`0x42A579`.
+     (`0x42A545`–`0x42A554`; a mask of keyframe flags not to draw, §2.67.h) | `0x42A55A`–`0x42A579`.
      Layer roles [H] (names; sizes/offsets [V from the FL13b run on the real
      `MAIN.WLD`], stacked draw at (160, 51), the three keyframes in order):
-     pose 0 = 22 × 8, dx −10, dy −22, the BONUS text (shown only on bonus
-     levels); pose 1 = 34 × 16, dx −16, dy −16, the **bottom** half of the gold
+     pose 0 = 22 × 8, dx −10, dy −22, the BONUS text (shown only while a bonus
+     is waiting, not in the bonus level: §2.67.h [V; M]); pose 1 = 34 × 16, dx −16, dy −16, the **bottom** half of the gold
      frame, **mirrored vertically in place**; pose 2 = 34 × 16, dx −16,
      dy −37, the top half (unmirrored). Measured on the real `MAIN.WLD` (FL13c):
      poses 1 and 2 are pixel-identical (ornaments on the top edge) and the
@@ -2271,8 +2271,8 @@ runtime from `MAIN.WLD` (nothing is stored). A pose is one keyframe (the box
   data-driven. `EINS`: layer 1 (bottom half) flipped vertically in place (FL13c; FL13b's
   horizontal mirror was wrong: the bracket is nearly left-right symmetric, so it
   only shifted 2 px); layer 0 (BONUS text)
-  drawn only when `Hud.bonus_level` (default False, L1). Layer-role naming, the
-  in-place direction and the bonus condition are [H]; the vertical bit is [V] (§2.12.d draw 4 is the only code
+  drawn only when `Hud.bonus_level` (default False, L1). Layer-role naming and the
+  in-place direction are [H]; the bonus condition is the bonus flag `0x59C718` (§2.67.h), not "is a bonus level"; the vertical bit is [V] (§2.12.d draw 4 is the only code
   hint); sizes/offsets and the flip are as §2.12.d. With no helmet (L1) the box
   is the frame alone.
 - **[H]:** digit → pose = digit (`KLEI`/`GROS` carry 10 keyframes); the weapon
@@ -6237,12 +6237,13 @@ chunk `0x4B`: keyframe 0 the idle figure, keyframe 1 the **thumbs-up** (raised r
   resets it to 0, so the HUD shows 0–49. The flag is latched: further kills count on from 0
   and a second 50 sets it again (no stacking). Counter and flag survive level loads (§2.12.c).
 - **What the bonus flag does** (context; L1 has 8 enemies, so it cannot happen there):
-  the `Finish` lift (update `0x42AD80`, §2.10.b) turns into `MAIN` `Bonus` clip `PART` with a
+  the `Finish` lift (update `0x42AD80`, §2.10.b) turns into `MAIN` `Bonus` clip `TRAP` with a
   `0x42B2D0(4)` star puff when the hero is on its plane within 100 px in x and up to 120 px
   below it (`0x42AEC9`–`0x42AF4F`), and the selector, at the next level change, clears the flag
   and loads section **0x15 = 21** with the sub-level of a counter `0x59F178` that cycles 0–4
   (`0x417C5A`–`0x417C8B`). The HUD box's `+0x70` := 0 while the flag is set (§2.12.d draw 4).
-  "A bonus level reached through the end-of-section lift" is the reading [H].
+  A bonus level is reached through the end-of-section lift (or the Airship's end) [V; M]; the
+  whole flow is §2.67.
 
 #### §2.23.g The recording next to the code [M unless marked]
 
@@ -6337,8 +6338,8 @@ Engine scope: `kill_enemy` (`engine/hits.py`), the coin entity of FL19 (`engine/
 7. **Corpse** (cosmetic, may be a second card): `Lemming` `PLOP` at (x, y − 10) for 14 ticks and
    the 32 sparkles of §2.23.e (145 draws of `state.rand` per kill, in that order, if the
    sparkles are modelled; otherwise only the 1 draw of the walk count — record which).
-8. **Not in this card**: the bonus consequences (the `Finish` lift's `Bonus` `PART`, section
-   21) — L1 cannot reach 50; the other seven enemy kinds.
+8. **Not in this card**: the bonus consequences (the `Finish` lift's `Bonus` `TRAP`, section
+   21, §2.67) — L1 cannot reach 50; the other seven enemy kinds.
 
 **Known-answer tests (synthetic level, no game bytes):**
 - Kill on flat floor, enemy at x = 100 (even), hero vx16 = 0: counter 0 → 1 on the kill tick,
@@ -6363,8 +6364,8 @@ Engine scope: `kill_enemy` (`engine/hits.py`), the coin entity of FL19 (`engine/
 
 Q70: a retail recording of a lemming's leave (`CLA1` + `CLA6`) and of a helmet or `TUMB` kill;
 whether a child created during the entity update is first updated on the same tick (the
-timeline above assumes the next); the meaning of `+0x58` bit `0x80000`; what the bonus section
-21 is and how the `Bonus` `PART` lift plays; the `rand()` seed (Q66); the palette slot of
+timeline above assumes the next); the meaning of `+0x58` bit `0x80000`; ~~what the bonus section
+21 is and how the `Bonus` lift plays~~ (§2.67); the `rand()` seed (Q66); the palette slot of
 `MAIN` actor art (Q53).
 
 ### 2.24 The `Pots` lid and hop, and the palette slot of every clip the engine draws (2026-12-05, FL37)
@@ -7556,8 +7557,8 @@ section 0 sub-level 0 (plane 0, `Music` at (117, 407), flags `0x4001`, `p1` = 1)
 | Title sub-level 0 | none | no `Music` placement | [M] |
 | Map | 18 → 19 `MAPLEVEL` | the `MAP` plane's placement, flags `0x5C00` (spawned at build) | [V] |
 | Bonus (5 sub-levels) | 23 → 24 `BONUS` | each sub-level's placement | [V] |
-| Bonus tally | music **paused** while the count runs, resumed after | `0x430C67` pause, `0x430D56` resume, both only when the section's world-file index (`+0x0A`) is 5 = `BONUS` | [V] |
-| Continue / `MAIN` plane 0 | 22 → 23 `CONTINU2` | `MAIN.WLD` plane 0 holds a `Music` (flags `0x4000`); that plane is the continue screen is [H] (the stem; `MAIN` is not in the section table) | [H] |
+| Weapon wheel open in a `BONUS` level (**corrected by BON-R1**: this row said "Bonus tally"; there is none, §2.67.f) | music **paused** while the wheel is open, resumed after | `0x430C67` pause, `0x430D56` resume, both only when the section's world-file index (`+0x0A`) is 5 = `BONUS` | [V] |
+| Continue / `MAIN` plane 0 | 22 → 23 `CONTINU2` | `MAIN.WLD` plane 0 holds a `Music` (flags `0x4000`); that plane is the continue screen (§2.67.e) | [V; M] |
 | Attract demo, playlist entry 7 | 21 → 22 `TRAINING` | the demo overlay's init `0x41C870` calls `0x40E0B0(0x15)` (`0x41C9C4`) when the playlist index `0x46AB50` = 7; entry 7 is section 16 sub-level 0 (`0x466410`, §2.10.a); other entries get the level's own cue. Whether the overlay's call lands before or after the level's `Music` spawn is not traced | [V call, H order] |
 | Level complete, world end, game over | **no track**: three jingles (§2.34.f), music fades out | banner routine `0x427940` | [V] |
 | Boss / end-of-world levels | 13 `EOL2`, 12 `EOL1`, 14 `EOL3`, 19 `SHOWDOWN` | sub-level 1 of sections 5, 12, 17, 20 | [V] cue, [H] "boss" |
@@ -8017,7 +8018,7 @@ The floor kinds under both `Start`s are flat (kind 0) and the floor y under them
 
 **Banner kind 4** (`0x427AFE`–`0x427B6A`, clip `FUNF` of `Inserts`, update `0x427C50`, draw **`0x427E10`**): anchor x = 160, y = view height / 2 = **120** (`0x427B2F`–`0x427B39`; kind 1's y is `/3` = 80), lifetime `+0x88` = **120**, `+0xCC` := 1 ("end the level when the lifetime ends"); `0x59E75C` := 1 (fade flag), **`0x59E958` := 1 (map flag)**, **`0x52C59C` := 1** (level ended); **the story section `0x4645C8` += 1 if the loaded section's world index is ≤ 4** (`0x427B3C`–`0x427B62`; section 0 is `MEDIEVAL` = 0, so 0 → **1**); `push 1` → `0x40D860(1)` = the `LEVELEND` jingle (§2.34.f) at `0x427B68`/`0x427BFB`. The draw `0x427E10` tests only the pause flag `0x52C5F8`, not `0x59F174`, so **the banner is drawn while the hero is locked** (unlike kind 1). Kind 4 does **not** set `0x59F174` (the lift already did) and does **not** touch `0x4645C4` (the next section to load) — the `MAP` handler hands `0x4645C8` to the selector (§2.10.a (4)).
 
-**What happens after the banner [V].** At lifetime 0 the update `0x427C50` sets `0x52C5F4` := −64 (`0x427C74`–`0x427C7D`, only if 0); 64 evaluations later `0x40F530` calls `0x405990` and, because `0x52C59C` is set, **does not** call `0x40F670`. The main loop (`0x404AC4`–`0x404AD6`) sees `0x52C59C` ≠ 0 and `0x59F1DC` = 0 and calls **the selector `0x417BD0`**, which stops the CD (`0x417CFD`), clears `0x52C59C`, and — first match wins (§2.10.a (2)) — loads the **`BONUS` section 21 if the bonus flag `0x59C718` is set** (sub-level from `0x59F178`; the flag is cleared; the map flag stays set, so the bonus level's end returns to `MAP`), otherwise **`MAP` (section 22, sub-level 0)**; the `MAP` handler then writes sub-level 0 and section := `0x4645C8` = 1 (`0x424234`–`0x42424A`) and the selector loads section 1. **Time from the banner to the selector call [derived]:** 120 + 64 = **184 ticks** (± 2: whether the banner's first update runs in its creation tick is [H]); from the launch to the banner: **33–35 ticks** for a hero standing on the floor 102 px below the lift (y 560 under 458) — Σ of the per-tick vy −3.625, −3.6875, … (launch tick: −4.0 + 0.375; each later tick −0.0625 more) reaches 152 px [derived; the placement of the hero's vertical integration relative to the entity phase, `0x40EF1F` vs `0x410BED`, is not traced, Q91 (g)].
+**What happens after the banner [V].** At lifetime 0 the update `0x427C50` sets `0x52C5F4` := −64 (`0x427C74`–`0x427C7D`, only if 0); 64 evaluations later `0x40F530` calls `0x405990` and, because `0x52C59C` is set, **does not** call `0x40F670`. The main loop (`0x404AC4`–`0x404AD6`) sees `0x52C59C` ≠ 0 and `0x59F1DC` = 0 and calls **the selector `0x417BD0`**, which stops the CD (`0x417CFD`), clears `0x52C59C`, and — first match wins (§2.10.a (2)) — loads the **`BONUS` section 21 if the bonus flag `0x59C718` is set** (sub-level from `0x59F178`; the flag is cleared; the map flag stays set, so the bonus level's end returns to `MAP`), otherwise **`MAP` (section 22, sub-level 0)**; the `MAP` handler then writes sub-level 0 and section := `0x4645C8` = 1 (`0x424234`–`0x42424A`) and the selector loads section 1. **Time from the banner to the selector call [derived]:** 120 + 64 = **184 ticks** (± 2; **measured by BON-R1: 182 ticks to the black fill, the selector at the start of the next frame**, §2.67.c); from the launch to the banner: **33–35 ticks** for a hero standing on the floor 102 px below the lift (y 560 under 458) — Σ of the per-tick vy −3.625, −3.6875, … (launch tick: −4.0 + 0.375; each later tick −0.0625 more) reaches 152 px [derived; the placement of the hero's vertical integration relative to the entity phase, `0x40EF1F` vs `0x410BED`, is not traced, Q91 (g)].
 
 **The instruction the milestone replaces.** The engine does not build `MAP`/`BONUS`. The stand-in replaces **the selector call at `0x404AD6` (`call 0x417BD0`)**, i.e. everything after the 64-tick dissolve that follows the banner; the story-section increment (`0x427B62`) is not needed (no `MAP` reads it). The original's selector also stops the CD at that point (§2.38.g) and would load `BONUS` first when the bonus flag is set — that branch is **not** modelled by the stand-in (say so in the PR that builds it).
 
@@ -8110,7 +8111,7 @@ The task of this card asked for one list "for S0-02"; the chain table of roadmap
 
 #### §2.38.j What stays open
 
-Q91: (a) the camera during the exit run and the walk-in (left of the plane, right of its end); (b) the hero clip during the forced run; (c) the colour of the `0x405990` fill and which dissolve-mask value is the key (shared with §2.20.d); (d) the original's ceiling collision above the `Finish`; (e) the bonus look and `BONUS`'s own flow (not built); (f) whether the banner's first own update runs in its creation tick; (g) the exact tick of the hero's vertical integration relative to the entity phase (`0x40EF1F` vs `0x410BED`), which moves the rise by about ±2 ticks; (h) a recording of one `Exit` (L1 is the only level that can be played today; 0.1 once S0-02 lands) would confirm the 94-tick run, the dissolve and the skid. See [`research/05-open-questions.md`](research/05-open-questions.md) Q91.
+Q91: (a) the camera during the exit run and the walk-in (left of the plane, right of its end); (b) the hero clip during the forced run; (c) the colour of the `0x405990` fill and which dissolve-mask value is the key (shared with §2.20.d); (d) the original's ceiling collision above the `Finish`; (e) ~~the bonus look and `BONUS`'s own flow~~ (read and run, §2.67; not built); (f) ~~whether the banner's first own update runs in its creation tick~~ (yes for the lift's, §2.67.c); (g) the exact tick of the hero's vertical integration relative to the entity phase (`0x40EF1F` vs `0x410BED`), which moves the rise by about ±2 ticks; (h) a recording of one `Exit` (L1 is the only level that can be played today; 0.1 once S0-02 lands) would confirm the 94-tick run, the dissolve and the skid. See [`research/05-open-questions.md`](research/05-open-questions.md) Q91.
 
 
 ### 2.39 The `Mega platform` and the hero ⇄ object foundation: standing on, being carried by, walking and jumping off (2026-12-15, S0-04)
@@ -12580,3 +12581,150 @@ Left/right selection, arrows, "unlocked" and a gliding miniature are **new desig
 #### §2.66.k What stays open (Q120)
 
 See `05-open-questions.md` Q120.
+
+### 2.67 How the original runs a bonus level: entered only through the selector, 54 seconds, three ways out, nothing awarded at the end (2026-12-24, BON-R1)
+
+Written for the bonus-level milestone (card BON-R1). Method: a static read of `LOMAX.EXE` (capstone listing, kept outside the repository), then the **original code run by Unicorn**. Unlike §2.66 the probe also runs the **real loader** `0x4147E0`, the real selector `0x417BD0` and the draw pass `0x40F040` (which is where entities outside the window are released), reading `MAIN.WLD`, `BONUS.WLD`, `MAP.WLD`, `TITLE.WLD` and `MEDIEVAL.WLD` from the user's install at run time. Stubbed and logged: file reads, surface and texture work, sound, CD, random, and every draw handler except the HUD's and the `Timer`'s. Check on the probe: it reproduces all eleven camera/zoom pairs of §2.66.h. Where a row says "forced", the probe wrote the hero's position, a counter or a flag, and the original code did the rest. Grades: **[V]** an instruction or static value carries it; **[M]** measured, by that run or on the file; **[derived]** arithmetic; **[H]** a guess. **Tick 1 is the first tick after the level is built**; 60 ticks are one second.
+
+#### §2.67.a Verdict
+
+1. **One flag starts it, one routine reads it.** The selector loads `BONUS` (section 21) at the next change of section if `0x59C718` is set. In play that is after a **`Finish` lift** or after an **Airship**'s defeat (5.1 is the first); never after a death, a continue, a game over or an `Exit` (§2.67.b) [V; lift path M].
+2. **Three things end a bonus level: its own `Finish` lift, the 54-second `Timer`, a fall into a pit.** All three go to the `MAP`, which goes on with the section the player had already earned. None costs a life, none awards anything (§2.67.c) [V; M].
+3. **There is no "Bonus tally".** The two addresses §2.34.d gave belong to the **weapon wheel**: it pauses the CD while it is open in the `BONUS` world. What a player gains is what he picked up (§2.67.f) [V; M].
+4. **Nothing in the five bonus levels can hurt the hero.** The death rules are the ordinary ones, but no object there carries the harmful bit and a pit does not kill (§2.67.e) [V; M].
+5. **The `BONUS` sign in the HUD box means "a bonus is waiting"**, not "this is a bonus level": it is drawn from the 50th lemming until the bonus loads, and is gone during the bonus itself (§2.67.h) [V; M].
+
+#### §2.67.b (a) What starts it: every writer, every caller
+
+**The flag `0x59C718`** has 11 references [M, byte scan]: **one setter**, the 50th freed lemming (`0x42CD2D`); three loads (the selector `0x417C5A`, the HUD box `0x42A545`, the lift's look `0x42AEC9`); seven clears:
+
+| Clear | When |
+|---|---|
+| `0x417C6A` | the selector, as it loads the bonus |
+| `0x40EE25` | the reset `0x40EDC0`: start-up, new game, game over, before a password |
+| `0x417A7E` | password accepted (again, after the reset) |
+| `0x4245C0` | **the continue screen's init**: a pending bonus is lost when the last life goes, whatever is answered [M] |
+| `0x418481`, `0x419E06` | the `Evil` handler (index 5): no bonus after that fight |
+| `0x41C97D` | the attract-demo overlay |
+
+**The trigger `0x52C59C`** ("level ended") has 20 references: 2 loads (`0x404AC4`, `0x40F654`), 2 clears (`0x417C09` in the selector, `0x42B0AF` at a spent credit), 16 sets [V; owner by address range]:
+
+| Set at | By | Can the bonus branch follow? |
+|---|---|---|
+| `0x427B50` | banner kind 4, only from a `Finish` lift (`0x42AFE5`) | **yes** |
+| `0x41B47E`, `0x427BDD` | the Airship's defeat and banner kind 6, only from `0x41B497` | **yes** [M, with the banner called by the probe in 5.1, not by a fight] |
+| `0x427AE5` | banner kind 3, only from the `Timer` (`0x427FBE`) | only from inside a bonus, if the flag were set again (§2.67.g: it cannot be) |
+| `0x4101F7` | the pit in a `BONUS` world | same |
+| `0x427A9B` | banner kind 2, game over (`0x41018B`, `0x41028D`) | no: lives = credits = 0, the selector runs the reset first |
+| `0x424649` | the continue screen, when the hero lands | no: "yes" clears it; "no" and time-out leave lives −1 → reset |
+| `0x42423E` | the `MAP` | no: the `MAP` is only loaded when the flag is clear |
+| `0x417A60` / `0x40E2AF` | password / the menu command | no: both run the reset |
+| `0x419E0C` | `Evil` | no: clears the flag in the instruction before |
+| `0x417FC9`, `0x41CA6F`, `0x41CA9A`, `0x41D7EB`, `0x41D843` | `Lang`, the demo overlay (2), the `TITLE` handler (2) | no: title and demo flow; the title flag is tested before the bonus flag (`0x417C2C`), and `TITLE` runs the reset again |
+
+**The selector `0x417BD0`** has three callers and no stored pointer: start-up (`0x4083D9`, right after the reset), the main loop (`0x404AD6`), the F3 debug key (`0x4046BC`, only with `0x4645B8` set). The eight other calls of `0x407930` (display changes) pass 1 and reload the *current* section without it. An `Exit` and a death rebuild never reach the selector (`0x40F654`), so **the flag waits through them** [V; M, one of each in section 0].
+
+**Precedence at the selector:** reset if out of lives → title → **bonus** → map → demo. The map flag is not touched by the bonus branch; that is why the next selector call goes to `MAP`.
+
+#### §2.67.c (b) How it ends
+
+The whole chain was run once, forced only by the hero's position and the flag: 0.2's lift → `BONUS` 0 → time-out → `MAP` → 1.0 [M]. The story section went from 0 to 1 at 0.2's lift, before the bonus.
+
+| Way out | Trigger | Writes | Seen | Ends |
+|---|---|---|---|---|
+| **`Finish` lift** | the ordinary lift rule of §2.38.e (all five planes have one) | banner kind 4: `0x59E75C`, `0x59E958`, `0x52C59C` := 1; **story section not advanced** (world index 5 > 4, `0x427B5D`) | `LEVEL COMPLETE`, the `LEVELEND` jingle | B + 182 |
+| **Time out** | the `Timer` reaches 0 (§2.67.d) | banner kind 3 (`0x427AB4`–`0x427AF9`): the same three words, plus the lock `0x59F174` := 1 | `Inserts` `VIER`, which reads `TIME OUT`, y 80; **no jingle** (`0x427AF9` jumps past the call) | E + 183 |
+| **Pit** | the rule of §2.10.d: feet > camera top + 300, vy ≥ 0 | `0x59E958`, `0x52C59C`, `0x59E75C` := 1, transition := −64 at once (`0x4101E7`–`0x41020A`) | nothing: straight into the dissolve | P + 63 |
+
+B, E, P = the tick of the banner, of the expiry, of the trigger; "ends" = the tick the black fill runs, and the selector is called at the start of the next frame [M, 5 lifts, 5 time-outs, 1 pit timed and 5 more seen to lead to the `MAP` with lives unchanged]. The one-tick difference between the banners is the pool: the lift's banner is updated in the tick that makes it, the `Timer`'s in the next (this answers Q91 f, and makes §2.38.e's "184 ± 2" exactly 182 to the fill).
+
+- **There is no `Exit` and no `Revive`** in the five planes [M], so the sub-level never advances from inside.
+- **Lives, credits, coins, lemmings, helmets, weapons: none is written by any of the three** [V; M]. A 100-coin life still in flight is granted by the next build, here the `MAP`'s (§2.38.f) [M].
+- **No jingle duck on time-out and pit**, so the music fades over the 64 ticks (§2.34.f) [derived].
+- After a time-out the hero is locked from the next tick and cannot be hurt (`0x412E4C`) [V, M]. Coins that touch him still count [M].
+- **A lift launched in time wins**: the launch sets `0x59F174`, which stops the `Timer` for good, and lifts are updated before it [V order; M that the count stands still].
+
+#### §2.67.d (f) The time limit
+
+`Timer` (index 55): init `0x427EB0`, update `0x427F60`, draw `0x427FE0`. **`p1` is seconds**: ticks = `p1` · 60 (`0x427F33`–`0x427F3C`; · 50 with the 50 Hz word `0x46441C` set). All five bonus planes have **`p1` = 54 → 3,240 ticks**. The only other `Timer` in all world files is `MAIN` plane 0's, `p1` = 10: the continue screen [M]. A second branch takes the start value from `0x59E954` when there is no placement; nothing writes that word and no caller was found [V].
+
+**It counts only while** (`0x427F61`–`0x427F83`) the picture is on (`0x59F1DC`), `0x59F174` = 0, `0x52C52C` = 0 (no input lock) and `0x59C708` = 0 (not dying). As an ordinary entity it also stands still in the weapon wheel and in the pause. So:
+
+| Situation | Count | Grade |
+|---|---|---|
+| Fresh entry | stands at 3,240 until the hero has landed; first decrement in the first free tick, the one that raises `LET'S GO!`: tick **266, 267, 264, 263, 264** for sub-levels 0 … 4 | [M] |
+| 0 reached | tick **3505, 3506, 3503, 3502, 3503** (first decrement + 3,239) if nothing stops it | [M] |
+| Hurt but not killed | keeps running (forced) | [M] |
+| Dying | stands still | [M] |
+| After a respawn | **starts again at 3,240**, first decrement 61 ticks after the rebuild | [M] |
+| Wheel open / pause key | stands still (229 and 50 ticks tried) | [M] |
+
+**At 0** (`0x427F9E`–`0x427FD0`): lives > 0 → banner kind 3; lives ≤ 0 (continue screen) → transition := −64, no banner. Both: count := −1, lock.
+
+**Drawing.** Screen space, y = 240 − 20 = **220**, clip `ZAHL` of `Inserts`, one keyframe per digit (pose = digit), layer −1 like the HUD, scale 1000, no blend. Value = **(ticks + 59) / 60**, rounded down: 3240 … 3181 show 54, 60 … 1 show 1. Digit origins: one digit x 160; two: units 166, tens 154; three: 172, 160, 148 (`0x42802B`–`0x4280D0`). No leading zero, no colour change, no sound near the end. **Not drawn** once the value is 0, and while `0x59F174` is set, unless lives = 0: so it vanishes at the lift launch and at the time-out, and stands at 54 during the entry. [V; M]
+
+#### §2.67.e (d) Death
+
+**No natural death was found.** The hurt test needs an entity with flag `0x20` (§2.10.d); the hero was swept over all five planes (about 1,200–1,900 ticks each) and no live entity ever carried it, lives stayed at 3 [M]. The other callers of the hurt routine and the other writers of the death timer belong to handlers absent from `BONUS.WLD` [V, M]; there is no `Water`. The `Thief` (sub-level 4) takes coins only.
+
+**The rules are the ordinary ones** (forced through `0x412E30`) [M]:
+
+- Lives − 1 at T + 49, transition at T + 149, rebuild at T + 212 (T = the first tick of the death timer): the **same sub-level**, standing under the `Start`, cursor unchanged, time full again, coins, lemmings and weapon counts kept.
+- Last life, credits left: the continue screen. "Yes" → lives 3, credits − 1, **the same bonus sub-level again** from its trapdoor. "No", or ten seconds without choosing → reset → `TITLE`. No credits: banner kind 2 → reset → `TITLE`.
+- The continue screen clears the bonus flag, the helmet and the spare; coins, lemmings, weapons and the cursor stay. For a bonus level in progress the flag is already clear, so only a bonus still *waiting* is lost.
+
+**The continue screen itself**, open since FL1: it is **`MAIN.WLD` plane 0** (the loader numbers `MAIN`'s first plane 19: `0x414870`–`0x414882`, `0x414E23`), 320 × 240, the hero dropped at x 160, two lifts at x 80 and 240, a 10-second `Timer`, cue 22. The left lift gets the clip `YES `, the right one `NO  ` (`0x42A90C`–`0x42A922`); left spends the credit [V; M].
+
+#### §2.67.f (e) The "Bonus tally" is the weapon wheel
+
+`0x430C67` is inside `0x430BA0`, the wheel's creation, and `0x430D56` is at its release (§2.43.c, §2.43.i). Both test world index 5 and then pause / resume the CD. Run in a bonus level: Select → pause; Select again → resume 28 ticks later; the `Timer` stands still meanwhile [M]. Why the original does this only here is not in the code.
+
+**No code counts or pays anything at the end of a bonus level** [V by scan]: the world index is read at 15 places, and only four of them single out `BONUS`: the pit (`0x4101DB`), the wheel (2) and the landing dust (`0x430A17`: on ground of kind 2 the dust is the `Geld` record, which shows coins; cosmetic). Coins are added only by the pickup (`0x42C80F`); lives only by the `UP` item, by the 100-coin icon and, when that icon was still flying, by the next level build (§2.10.d, §2.38.f). So duration and input of a tally: **none**.
+
+#### §2.67.g (c, g) The cursor and the carried state
+
+**`0x59F178`** has four references and no other reader or writer [M, byte scan]: the reset `0x40EE20` := 0, and in the selector's bonus branch load, + 1, and := 0 when it becomes 5 (`0x417C64`–`0x417C8B`). It is advanced **as the bonus loads**, before a tick is played, so win, time-out, pit and death make no difference. The sub-level number is the plane number. Order: 0, 1, 2, 3, 4, 0 … [M]. It survives sections, deaths and a spent credit; **a new game, a game over and an accepted password put it back to 0** (the password carries no bonus fact, §2.66.g).
+
+**Kills, coins, pots:** same code, same counters [V: no world test in the pickup path, see the scan above; M for 98 + 3 coins → counter 1 and one life]. What the planes hold [M, placements]:
+
+| Sub-level | Plane, px | `Moneybag` | `Pots` (helmet / life / weapon) | `Thief` | Open pit below, x |
+|---|---|---|---|---|---|
+| 0 | 560 × 848 | 9 | 1 / 2 / 0 | 0 | 400–463 |
+| 1 | 640 × 976 | 13 | 1 / 1 / 5 | 0 | none |
+| 2 | 640 × 848 | 12 | 1 / 1 / 3 | 0 | 0–127, 528–639 |
+| 3 | 2960 × 320 | 11 | 1 / 3 / 0 | 0 | 304–575, 880–1263, 1296–1439, 1472–2063, 2464–2783 |
+| 4 | 640 × 976 | 7 | 1 / 2 / 6 | 2 | 304–639 |
+
+("Life" = `p1` 1, weapons = `p1` 3 or 5, §2.25.b. Pits: where the original's floor probe `0x413B90` finds nothing in the lowest part of the plane; higher platforms may hang over them.) **Four of the five have a pit; sub-level 1 has none.** The unforced hero, from the `Start` with one direction held, falls out of sub-level 0 (Right), 2 (either way), 3 and 4 (Right) within 190 ticks of landing, and stays in with the other direction and in sub-level 1 [M].
+
+**The lemming counter cannot move in a bonus level.** Its only adder `0x42CD00` is called by eight handlers (name tags `Slim`, `Cowb`, `Drac`, `Were`, `Henc`, `Barr`, `Muta`, `Zomb`; by address range), and none is placed there [V, M]. So a bonus can never set the flag for another one. (Forced: with the flag set, the bonus's own lift takes the `BONUS` look and leads to the next bonus sub-level [M].)
+
+**`Geld`** (one per plane, flag `0x2000`) names no handler, and no `Generator` list of its plane contains it, so it is never made. The record is there for the dust above [V; M]. **`Flash`** (index 56) is a hidden twinkle: 60 + (random & 127) ticks dark, one pass of clip `STAR`, dark again (`0x4280E0`–`0x428181`) [V].
+
+#### §2.67.h (h) What the player sees while the bonus is waiting
+
+- **HUD box:** `+0x70` is a **layer mask**: the blit skips a keyframe whose low three flag bits, as a bit number, are set in it (`0x40C730`–`0x40C740`). Value 2 hides the keyframes with flag `0x01`, here exactly the 22 × 8 `BONUS` text (§2.12.d draw 4); value 0 shows it. Measured: 2 at 49 lemmings, **0 in the tick of the 50th**, 0 until the bonus loads, **2 in the bonus level**.
+- **The lemming count** starts again at 0 while the sign is lit.
+- **The `Finish` lift:** when the hero comes nearer than 100 px in x, between the lift's y and 120 px below, on its plane, a puff with four star bursts (sound `0x2F`) turns the trapdoor into `Bonus` clip **`TRAP`** (84 keyframes, rate 64): the open trapdoor with a `BONUS` sign on top (`0x42AEC9`–`0x42AF59`). At 101 px nothing, at 99 px the change [M]. The clip position is carried over, so the flaps do not jump. The despawn class becomes 1; a lift that left the window comes back as a plain trapdoor and changes again [derived].
+- **Nothing else.** Launch rule, banner, jingle and story advance are those of any lift. The Airship's end shows no sign beforehand except the HUD box.
+
+#### §2.67.i Known answers for synthetic tests
+
+- Cursor c, flag set, map flag set → section 21, sub-level c, flag 0, cursor (c + 1) mod 5, map flag still 1; flag clear → section 22.
+- Lives −1 with the flag set → reset, `TITLE`; cursor 0, flag 0.
+- `p1` 54: 3,240 ticks; shown 54 at 3240 and 3181, 53 at 3180, 11 at 601, 10 at 600 and 541, 9 at 540 (one digit, x 160), 1 at 60 and 1.
+- Time-out at E: story section, lives, credits, coins, cursor unchanged; fill at E + 183. Lift: banner B, fill B + 182. Pit at P: fill P + 63.
+- Kill at T in a bonus: lives 3 → 2, same sub-level, count back to 3,240, coins 37 → 37.
+- HUD mask: lemmings 49 → 2; 50 → 0; after the bonus has loaded → 2.
+
+#### §2.67.j Corrections to earlier sections
+
+1. **§2.34.d** "Bonus tally": no such thing (§2.67.f). Its "Continue / `MAIN` plane 0 … [H]" is now [V; M].
+2. **§2.23.f, §2.12.c, §2.23.i, §2.23.j** named the lift's clip `PART`; the pushed word is **`TRAP`** (tags are stored byte-swapped), as §2.38.e already had it.
+3. **§2.12.d draw 4, §2.12.f:** the box text is shown while a bonus is *waiting*, not on bonus levels. The engine's `Hud.bonus_level` should follow the bonus flag (builder card).
+4. **§2.10.d:** where the continue screen's plane comes from, and which lift says what (§2.67.e).
+5. **§2.38.e:** 184 ± 2 ticks → 182 to the fill.
+
+#### §2.67.k What stays open (Q121)
+
+See `05-open-questions.md` Q121.

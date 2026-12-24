@@ -310,6 +310,14 @@ verdict. All code slices keep the default `play` (the map) separate from the deb
 | 9 | **MAP-12 Verification**: smoke on the map at 320 and 426, the hand-play checklist (`docs/map-playtest.md`, no game text), save round trip on real sections, frame time, README | `t_75815022` | builder (verify) | 7b, 8 | checklist + report |
 | 10 | **Review and release decision** (version number, tag: **human**, never an agent); the maintainer's hand-play comes first (Q30) | — | reviewer; human | 9 | — |
 
+**As built, MAP-05** (`engine/savesession.py`, `run_slice(save_session=...)`). With a session one run is one
+section: the `Finish` writes the save and ends the run instead of handing over; at the last modelled section the
+run keeps going for the End-of-demo dialog. A game over writes nothing and ends the run 120 ticks later, so its
+jingle is heard ([H]: the engine draws no game-over banner and the original's length is not read). The lives
+top-up is remembered by the session, not in the file: after quitting and restarting, a section is entered with the
+saved lives. A failed write is reported in the run's events and `SaveSession.error`, and the game goes on.
+`SectionResult.LEFT_TO_MAP` is defined but nothing sets it before MAP-10.
+
 **Order and shared files.** The running level chain (LV-16 `t_d725904d`, LV-17 `t_47fcec78`, LV-26
 `t_ea3438e3`, LV-31 `t_fec2cf65`, LV-32 `t_65fe9c82`, LV-33 `t_eecfc13e`) edits `engine/sequence.py` (the
 `MODELLED_THROUGH` constant), engine object modules and possibly `engine/run.py` and `cli.py`. Therefore:

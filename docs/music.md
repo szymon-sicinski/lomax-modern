@@ -32,7 +32,8 @@ Differences and gaps:
   sub-level keeps the old trigger (the level-complete flag).
 - `WORLDEND` is never requested.
 - Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
-  credits, the attract demo's cue 21, the continue screen, the bonus-tally pause,
+  credits, the attract demo's cue 21, the continue screen, the pause while the
+  weapon wheel is open in a bonus level (`file-formats.md` §2.67.f),
   ambience loops.
 - No caller in `play` or elsewhere in `src` (unit-tested only):
   `MusicDirector.load_section`, `MusicDirector.set_enabled`,
