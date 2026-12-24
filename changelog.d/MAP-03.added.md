@@ -1,0 +1,1 @@
+**A save file module for the coming level map.** `save.py` keeps one versioned JSON file per user, outside the game folder: atomic writes, and a damaged or newer file is renamed aside instead of being rewritten. Nothing in the game uses it yet.
