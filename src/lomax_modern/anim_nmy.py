@@ -378,6 +378,7 @@ PLACEMENT_ROLES: dict[str, str] = {
     "Revi": "revive",
     "Star": "start",
     "Thie": "thief",
+    "Time": "timer",
     "Ufos": "ufos",
 }
 
@@ -430,6 +431,7 @@ ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Revi": ("checkpoint", "[V]"),
     "Star": ("hero entry point", "[V]"),
     "Thie": ("coin thief", "[V]"),
+    "Time": ("level clock", "[V], [M]; the TIME OUT banner and the level end are not built (§2.67.d)"),
     "Ufos": ("ambient spawner", "[V] ('UFOs/bubbles' [H])"),
 }
 

@@ -568,6 +568,7 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Star": "hero entry point; its Trapdoor record (MAIN) is drawn by the entry sequence "
     "(FL30, §2.20) from tick 136 [V]",
     "Fini": "the lift's open trapdoor is drawn by engine.finish (S0-10, §2.38.e) [V]",
+    "Time": "the clock is drawn in screen space by engine.timer (BON-B3a, §2.67.d) [V]",
     "Wate": "the water layers are drawn by engine.water (S0-10b, §2.41.g) [V]",
     "Viss": "the swimming platform is drawn by engine.vissekop (S0-11, §2.41.i) [V]",
     "Ball": "the spawner is invisible; its balloon, bomb and explosion are drawn by engine.ballon (S0-13, §2.42) [V]",
@@ -1934,8 +1935,9 @@ def load_text_box_clips(
 
 
 def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
-    """``Trapdoor`` ``EINS``/``ZWEI`` and ``Inserts`` ``ZWEI`` (key ``BANNER``, the ``LET'S GO!``
-    banner) from ``MAIN.WLD`` (§2.20); a missing file or clip is simply absent."""
+    """``Trapdoor`` ``EINS``/``ZWEI``, ``Inserts`` ``ZWEI`` (key ``BANNER``, the ``LET'S GO!``
+    banner) and the other ``Inserts`` clips, the ``ZAHL`` digits among them, from ``MAIN.WLD``
+    (§2.20); a missing file or clip is simply absent."""
     source = Path(main_world_path)
     if not source.is_file():
         return {}
@@ -1949,6 +1951,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
         ("EINS", "Trapdoor", "EINS"),
         ("ZWEI", "Trapdoor", "ZWEI"),
         ("BANNER", "Inserts", "ZWEI"),
+        ("ZAHL", "Inserts", "ZAHL"),  # BON-B3a: the Timer's digits (§2.67.d)
         ("FUNF", "Inserts", "FUNF"),  # S0-10: banner kind 4 (§2.38.e)
         ("SECH", "Inserts", "SECH"),  # LV-32: banner kind 6, the Airship's defeat (§2.64.d)
         *((tag, "Trapdoor", tag) for tag in ("STE1", "STE2", "STE3", "STE4")),  # FL108
@@ -1959,7 +1962,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
             _clip_of(records.get(record), tag),
             sprites,
             per_keyframe=False,
-            slot=key in ("BANNER", "FUNF", "SECH") or key.startswith("STE"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
+            slot=key in ("BANNER", "FUNF", "SECH", "ZAHL") or key.startswith("STE"),  # slot 6 [M] §2.24.c; the trapdoor stays slot 0
         )
         if clip is not None:
             out[key] = clip

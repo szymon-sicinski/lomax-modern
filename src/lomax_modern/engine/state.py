@@ -358,6 +358,7 @@ from .thief import (
     step_thieves,
 )
 from .clock import capture_clocks, new_clocks, restore_clocks
+from .timer import capture_timers, new_timers, restore_timers, step_timers, timers_held
 from .tower import capture_towers, new_tumbles, new_turms, restore_towers
 from .trees import (
     FALL_VEL,
@@ -1729,6 +1730,8 @@ class GameState:
     #: S0-10: the ``Finish`` lift's section end (§2.38.e): ``complete`` with no sub-level swap,
     #: even when the table has a next sub-level.
     section_end: bool = False
+    #: BON-B3a (§2.67.c): the tick the ``Timer`` reached 0 with a life left; -1 = it has not.
+    timed_out_tick: int = -1
     #: LV-32 (§2.64): the Airship's counted hits (the node's ``+0x14``: kept by a plain death,
     #: zero in a fresh level state) and its defeat (the level-end words: the hero is immune, the
     #: scroll stops).  In the ``airship`` entry of :class:`Snapshot`.
@@ -1881,10 +1884,14 @@ class GameState:
             step_blowfish(self)  # LV-06: the follower, an entity update before the hero (§2.55.f)
             step_critters(self)  # ambient birds/bugs/beestjes: read-only on gameplay (FL29)
             step_lorocks(self)  # so does the wizard's hat (FL28)
+            clock_held = timers_held(self)  # BON-B3a: the entry lock as the tick starts
             inp = step_entry(self, inp)  # and the Start trapdoor (FL30); empty while locked
+            if self.time_locked:
+                inp = Input()  # BON-B3a: the lock of a time-out (§2.67.c)
             if self.has_next and not self.complete and self._exit_zone_hit():
                 start_exit_run(self)  # S0-02: the Exit's entity update, before the hero's
             inp = step_finish(self, inp)  # S0-10: the Finish lift's entity update (§2.38.e)
+            step_timers(self, clock_held)  # BON-B3a: after the lifts, a launch wins (§2.67.c)
             if self.exit_run is not None:
                 inp = Input()  # the lock 0x52C52C (§2.38.b)
             inp = step_water(self, inp)  # S0-10b: the Water's update, after the entities (§2.41)
@@ -2019,6 +2026,7 @@ class GameState:
         return (
             self.exit_run is not None
             or finish_launched(self)
+            or self.time_locked
             or (entry is not None and (entry.frozen or entry.walk_in or entry.holding))
         )
 
@@ -2156,7 +2164,22 @@ class GameState:
     @property
     def hurt_immune(self) -> bool:
         """``0x59F174`` (§2.38.b/c): every hero hurt is ignored during the exit run and walk-in."""
-        return self.forced_run or finish_launched(self) or self.airship_defeated
+        return (
+            self.forced_run
+            or finish_launched(self)
+            or self.airship_defeated
+            or self.time_locked
+        )
+
+    @property
+    def timed_out(self) -> bool:
+        """BON-B3a: the clock of a bonus level ran out; the level end reads this (BON-B4)."""
+        return self.timed_out_tick >= 0
+
+    @property
+    def time_locked(self) -> bool:
+        """The lock of a time-out, from the tick after it (§2.67.c)."""
+        return self.timed_out and self.tick_count > self.timed_out_tick
 
     @property
     def level_over(self) -> bool:
@@ -2393,6 +2416,7 @@ class GameState:
         self.player.cancel_hook()  # likewise, and the hook entity is freed (§2.60.i)
         self.support = ObjectSupport()
         self.death_burst = None
+        self.timed_out_tick = -1  # BON-B3a: the rebuilt clock starts at full
         recreated = sum(not e.static_fallback for e in ents.enemies)
         recreated += sum(p.exists for p in ents.pots)
         recreated += sum(
@@ -2562,6 +2586,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "kippfelsen": new_kippfelsen(level),
         "turms": new_turms(level),
         "clocks": new_clocks(level),
+        "timers": new_timers(level),
         "tumbles": new_tumbles(level),
         "blowfish": new_blowfish(level),
         "boots": new_boots(level),
@@ -2841,6 +2866,9 @@ class Snapshot:
     tumbles: tuple[tuple[int, ...], ...] = ()
     #: LV-16: per ``Clock`` ``(spawned,)``.  The default lets old saves load.
     clocks: tuple[tuple[int, ...], ...] = ()
+    #: BON-B3a: per ``Timer`` its ticks left, and the time-out tick.  Defaults let old saves load.
+    timers: tuple[tuple[int, ...], ...] = ()
+    timed_out_tick: int = -1
     #: LV-06: per ``Blowfish`` its fields (:func:`blowfish.capture_blowfish`), per ``Boot`` its
     #: fields and children (:func:`boot.capture_boots`).  Defaults let old saves load.
     blowfish: tuple[tuple[int, ...], ...] = ()
@@ -3044,6 +3072,8 @@ class Snapshot:
             "turms": [list(t) for t in self.turms],
             "tumbles": [list(t) for t in self.tumbles],
             "clocks": [list(t) for t in self.clocks],
+            **({"timers": [list(t) for t in self.timers]} if self.timers else {}),
+            **({"timed_out_tick": self.timed_out_tick} if self.timed_out_tick >= 0 else {}),
             "blowfish": [list(t) for t in self.blowfish],
             "boots": [
                 [*b[:12], [list(c) for c in b[12]], [list(c) for c in b[13]]]
@@ -3225,6 +3255,8 @@ class Snapshot:
             turms=tuple(tuple(t) for t in data.get("turms", ())),
             tumbles=tuple(tuple(t) for t in data.get("tumbles", ())),
             clocks=tuple(tuple(t) for t in data.get("clocks", ())),
+            timers=tuple(tuple(t) for t in data.get("timers", ())),
+            timed_out_tick=data.get("timed_out_tick", -1),
             blowfish=tuple(tuple(t) for t in data.get("blowfish", ())),
             boots=tuple(
                 (
@@ -3412,6 +3444,7 @@ def _capture_plane(state: GameState) -> Snapshot:
         **capture_kippfelsen(state),
         **capture_towers(state),
         **capture_clocks(state),
+        **capture_timers(state),
         **capture_blowfish(state),
         **capture_boots(state),
         **capture_tonnetjes(state),
@@ -3585,6 +3618,7 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     restore_kippfelsen(state, snapshot)
     restore_towers(state, snapshot)
     restore_clocks(state, snapshot)
+    restore_timers(state, snapshot)
     restore_blowfish(state, snapshot)
     restore_boots(state, snapshot)
     restore_tonnetjes(state, snapshot)
