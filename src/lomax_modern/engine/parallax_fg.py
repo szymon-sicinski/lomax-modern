@@ -1,9 +1,10 @@
-"""The playfield plane's ``Parallax`` placements: foreground layers (§2.42.g, S0-13).
+"""The playfield plane's ``Parallax`` placements (§2.42.g, S0-13; §2.68.g, BON-O6).
 
 ``Parallax`` (``0x42D460``/``0x42D600``/``0x42D6B0``) is a screen-space layer: the beanstalk strip
-of 0.0/0.1 and the two light shafts of 0.1.  Drawn **in front of the hero** (depth 152 / 154),
-through the clip's first pose (all layers, each through its own chunk's palette slot).  The
-backdrop planes' ``Parallax`` keep their own path (``render.BackdropCache``).
+of 0.0/0.1 and the two light shafts of 0.1 are **in front of the hero** (depth 152 / 154); depth
+indices 0 / 1 (5.0, 13.0, the bonus levels) are **behind** it (147 / 148), over the tiles.  Both
+are drawn through the clip's first pose (all layers, each through its own chunk's palette slot).
+The backdrop planes' ``Parallax`` keep their own path (``render.BackdropCache``).
 
 Grades: [V] read in the executable (§2.42.g), [H] guessed.  Not modelled, all [H] / not present in
 the first world: the sway rotation (placement flag bit 0), the "lift" (bit 1: y -= 16) and the
@@ -31,9 +32,11 @@ CULL_MARGIN = 10
 #: The original's grid limits 640 / 560 for a 320x240 view = view + 320; generalised so the grid
 #: reaches past the view by the same amount at any width [V at 320x240; derived beyond].
 GRID_OVERRUN = 320
-#: Depth index (placement flags ``(f & 0x1C00) >> 10``) -> depth: 3 -> 154, 2 -> 152 [V].  Only
-#: these two are in front of the hero; indices 0/1 would be behind it and are not drawn [H].
+#: Depth index (placement flags ``(f & 0x1C00) >> 10``) -> depth: 3 -> 154, 2 -> 152, in front of
+#: the hero (150) [V].
 DEPTH_OF_INDEX = {2: 152, 3: 154}
+#: The same table behind the hero: 0 -> 147, 1 -> 148 [V].
+DEPTH_BEHIND_HERO = {0: 147, 1: 148}
 BLEND_STIPPLE = (
     "stipple"  # [H] Q94 (a): the water's body is an alpha blend since FL100; this layer's 80/255 alpha is not built
 )
@@ -127,37 +130,57 @@ def draw_parallax_layers(
 ) -> None:
     """Draw the level's playfield ``Parallax`` layers in front of the hero: depth 152 (the
     shafts) before 154 (the beanstalk).  Blend byte p6 != 0 -> the water stipple (§2.41.g)."""
-    layers = state.level.parallax_layers
-    if not layers:
-        return
-    view_w, view_h = fb.width, fb.height
-    ticks = state.tick_count if ticks is None else ticks
-    ordered = sorted(
-        (lay for lay in layers if depth_index(lay.entry.flags) in DEPTH_OF_INDEX),
-        key=lambda lay: DEPTH_OF_INDEX[depth_index(lay.entry.flags)],
-    )
-    for lay in ordered:
+    view_w = fb.width
+    for lay in _in_depth_order(state.level.parallax_layers, DEPTH_OF_INDEX):
         e = lay.entry
         if not is_spawned(e.flags, e.x, cam_x, view_w):
             continue
         blend = _params_of(e.params)[6] != 0
-        for sx, sy in blit_positions(
-            e.x, e.y, e.params, lay.box, cam_x, cam_y, view_w, view_h, ticks
-        ):
-            for layer in lay.pose:
-                indices = layer.indices
-                if blend:
-                    indices = derived(
-                        layer.indices,
-                        ("stipple", layer.width),
-                        lambda lay_=layer: stipple(lay_.indices, lay_.width),
-                    )
-                slot = layer.palette_slot
-                fb.blit_sprite(
-                    indices,
-                    layer.width,
-                    layer.height,
-                    palettes(slot),
-                    sx + layer.dx,
-                    sy + layer.dy,
+        for layer, x, y in _blits(fb, state, lay, cam_x, cam_y, ticks):
+            indices = layer.indices
+            if blend:
+                indices = derived(
+                    layer.indices,
+                    ("stipple", layer.width),
+                    lambda lay_=layer: stipple(lay_.indices, lay_.width),
                 )
+            fb.blit_sprite(
+                indices, layer.width, layer.height, palettes(layer.palette_slot), x, y
+            )
+
+
+def draw_parallax_behind(
+    fb, state: GameState, palettes, cam_x: int, cam_y: int, ticks: int | None = None
+) -> None:
+    """Draw the playfield ``Parallax`` layers behind the hero: depth 147 before 148 (§2.68.g).
+
+    Blend byte p6 != 0 -> alpha p6 of 255, the engine's translucent sprite path (the original's
+    software path is a checkerboard instead: Q122 e).  No spawn window: the original never
+    releases these (despawn class 3), and one that is on screen has been near the camera [H]."""
+    for lay in _in_depth_order(state.level.parallax_layers, DEPTH_BEHIND_HERO):
+        alpha = _params_of(lay.entry.params)[6]
+        for layer, x, y in _blits(fb, state, lay, cam_x, cam_y, ticks):
+            args = (layer.indices, layer.width, layer.height, palettes(layer.palette_slot), x, y)
+            if alpha:
+                fb.blit_sprite_alpha(*args, alpha)
+            else:
+                fb.blit_sprite(*args)
+
+
+def _in_depth_order(layers, depths: dict[int, int]) -> list:
+    """The layers whose depth index is a key of ``depths``, back to front."""
+    return sorted(
+        (lay for lay in layers if depth_index(lay.entry.flags) in depths),
+        key=lambda lay: depths[depth_index(lay.entry.flags)],
+    )
+
+
+def _blits(fb, state: GameState, lay, cam_x: int, cam_y: int, ticks: int | None):
+    """``(sprite, x, y)`` for every layer of every copy of one ``Parallax`` placement."""
+    e = lay.entry
+    ticks = state.tick_count if ticks is None else ticks
+    for sx, sy in blit_positions(
+        e.x, e.y, e.params, lay.box, cam_x, cam_y, fb.width, fb.height, ticks
+    ):
+        for layer in lay.pose:
+            yield layer, sx + layer.dx, sy + layer.dy
