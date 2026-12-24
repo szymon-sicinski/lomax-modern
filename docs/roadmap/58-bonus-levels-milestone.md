@@ -102,8 +102,8 @@ five sub-levels, one playfield plane each, **no sub-level reaches another by `Ex
   "not" but `engine/megaplatform.py` exists: a stale row, BON-R2 corrects it); `Parallax` 43 and `Music`
   5 are "partly".
 - 21.3 is a **wide, flat** level (2960 × 320) unlike the four tall ones — the camera may need a check [H].
-- **Sources of freed lemmings** inside: 29 `Generator`s [M]; whether kills in a bonus count toward the
-  next 50 is Q6.
+- **Sources of freed lemmings** inside: **none** — the 29 `Generator`s only make `Pots` and no enemy is placed
+  (BON-R2, §2.68.h) [M]; so Q6 has nothing to count.
 
 ## 4. Scope and non-scope
 
@@ -248,7 +248,7 @@ One list; each has a **recommended answer** and options in plain words. "As reco
 **What it gives and takes**
 
 6. **Do lemmings freed inside a bonus level count toward the next 50?** *Recommended: as the original after BON-R1
-   reads it; until then, yes* — the bonus levels hold 29 enemy generators and the counter is carried like every
+   reads it; until then, yes* — the bonus levels hold no enemy at all (BON-R2, §2.68.h) and the counter is carried like every
    other value. *Other options:* no (the counter is frozen inside a bonus); yes, and a bonus can chain straight
    into the next one.
 7. **What do lives, coins, weapons and helmet do inside and after?** *Recommended: nothing special — they are
