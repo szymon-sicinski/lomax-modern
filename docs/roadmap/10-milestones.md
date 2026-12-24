@@ -40,6 +40,15 @@ level. Companion documents: [`00-research-plan.md`](00-research-plan.md),
 > [`56-levels-0.3-to-5.1-milestone.md`](56-levels-0.3-to-5.1-milestone.md). The first-level plan is
 > [`47-first-level-plan.md`](47-first-level-plan.md) (done, shipped as 0.5.0);
 > the whole-world estimate is [`50-first-world-estimate.md`](50-first-world-estimate.md).
+> **Status 2026-12-24 (LV-33): the 1.0 → 5.1 chain is built and merged; scripted verification is done**
+> (all 14 levels 0.0-5.1 have census `missing == 0` and run 900 ticks clean; the chain 0.0 → … → 5.1 →
+> End of demo works with the hero teleported to every exit and the Airship set to its last hit point,
+> glue only). The milestone now waits for the maintainer's hand-play
+> ([`../levels-playtest.md`](../levels-playtest.md)): no level was walked from start to end by a
+> script (the solver found no route in 60 s on any `Exit` level it was run on), and whether the
+> Airship can be beaten by hand is not proven. What is proven, not proven and left to the maintainer
+> is tabled in [`56` §19](56-levels-0.3-to-5.1-milestone.md#19-verification-51-and-the-whole-range).
+> Nothing is released, tagged or version-bumped.
 
 Confidence legend: **high** (the work is data/prose and the path is known),
 **medium** (real build work with a known fallback), **low** (spike; may be

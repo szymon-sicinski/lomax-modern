@@ -8,6 +8,12 @@
 > sections ends). All eleven are playable levels (no map, hub or bonus screen among them); the level
 > selection map (`MAP.WLD`, section 22) is skipped. Full table in [§2](#2-the-level-map).
 
+> **Update 2026-12-24 (LV-33): the chain is built and scripted verification is done; the milestone waits
+> for the maintainer's hand-play** — see [§19](#19-verification-51-and-the-whole-range) (proven / not
+> proven / maintainer check per acceptance line). The plan text below is the historical record of
+> 2026-12-22 and is not rewritten: where §2-§13 still say "unbuilt" or "proposed", the build is as
+> §15-§19 report.
+>
 > **Status: proposed — planning only** (card t_638dc4bd, 2026-12-22). Written against `main` =
 > `726a83c` (0.6.0 plus the sprite-upscaling steps UPS-1..4; UPS-5, PR #261, is open and independent).
 > No code. Maintainer instruction (2026-12-22): *"Ask lead to plan work for finishing modelling all
@@ -37,6 +43,8 @@
 15. [Verification (section 1)](#15-verification-section-1)
 16. [Verification (section 3)](#16-verification-section-3)
 17. [Verification (section 2)](#17-verification-section-2)
+18. [Verification (4.0 and 5.0)](#18-verification-40-and-50)
+19. [Verification (5.1 and the whole range)](#19-verification-51-and-the-whole-range)
 
 ---
 
@@ -672,3 +680,218 @@ not measured.
 | B14\* | default and `--authentic` of 0.0-3.2 byte-identical | **by construction** for the engine (the changed `has_next` only differs where a hop passes 5.0); the realgame suite with its goldens passed (see the PR) | maintainer check |
 | B15 | widescreen | 4.0 and 5.0 benchmarked at 426 px (they run, no seam checked) | maintainer check |
 | B16 | checklist and README match what runs | **written**; whether they match the game is the hand-play | maintainer check |
+
+## 19. Verification (5.1 and the whole range)
+
+Run 2026-12-24 by LV-33 on `main` after PR #307 (LV-32), in the sandbox (a shared host: the load average
+was 2-3 while the frame times were taken), against the maintainer's install, read-only. Nothing was
+observed in a running `LOMAX.EXE`; the maintainer's hand-play
+([`../levels-playtest.md`](../levels-playtest.md), with the *Index of the levels* and the *5.1* block)
+is the real proof. **No release, tag or version bump.** `MODELLED_THROUGH` is `(5, 1)` since LV-32 and is
+not touched here. **No engine code was changed and no check forced a fix**; the card adds one opt-in
+test file (`tests/integration/test_levels_range_verify_real.py`, 43 tests), the 5.1 block and the index
+of `levels-playtest.md`, the README lines, a changelog fragment and this section. The default and
+`--authentic` output of 0.0-5.0 is unchanged **by construction** (no file under `src/` changed); the
+full realgame suite with its goldens was run (550 passed), the output was not re-measured byte for byte
+beyond that.
+
+### 19.1 What was run
+
+- `compileall`, `pytest -m "not realgame"` and `pytest -m realgame` (Xvfb `:98`, `SDL_AUDIODRIVER=dummy`,
+  `SDL_VIDEODRIVER=dummy`): `compileall` ok; `-m "not realgame"` **5215 passed, 1 skipped** (the
+  launcher test: `tkinter` is not installed in the sandbox); `-m realgame` **550 passed** (15 min).
+- The new opt-in file: **(a)** census `missing == 0` for **all 14 levels 0.0-5.1** (counts from
+  `docs/research/data/first-world-census.csv`: total, drawn and hidden also equal the CSV);
+  **(a)** `slice` 900 ticks per level through `run_slice` (14 tests); the cue and the pots of the 11
+  levels of the index; **(b)** the whole chain 0.0 → … → 5.1 → End of demo with the default cursor.
+- `scripts/bench_play.py --ticks 900` at 320 and at 16:9 (426) for all 14 levels, three passes;
+  `solve --time-limit 60` on the six `Exit` levels of 1.0-5.0.
+
+### 19.2 The chain (b): glue only
+
+One test, `test_the_whole_range_0_0_to_5_1_by_teleport_ends_in_the_end_of_demo`: the default cursor (cap
+5.1) from 0.0; **the hero is put into every `Exit` zone (0.0, 0.1, 1.0, 1.1, 2.0, 3.0, 3.1, 5.0) and under
+every `Finish` lift (0.2, 1.2, 2.1, 3.2, 4.0), plane 10 of 2.1 is entered directly, and in 5.1 the
+Airship's hit count is set to its last hit point with the returning bomb flagged** (the glue of
+`test_airship_defeat_real`). It visits the 14 levels in order and ends at the End-of-demo hand-over
+(`complete`, no game over) after **3,128 ticks**. Nothing in it is played. **Finding:** the same run with
+that hit glue switched off (a mutation check) *still* ended 5.1: with the hero pinned at screen x 100
+and unhurtable (that is glue too) the Airship's own bombs came back twice and it was defeated. A
+separate test records this without the hit glue: the defeat came at tick **2,366** of 5.1 (hero pinned
+at screen x 100; 2,206 at x 250 and 4,237 at x 40 in a manual re-run), 10 bombs made. That shows the
+engine's fight logic can run to the defeat; **it does not show that a hero who can be hurt and has to
+move can win by hand** (not proven).
+
+### 19.3 Census and 900-tick smoke per level
+
+All 14: `missing = 0`; `slice --section N --sublevel M --ticks 900 --skip-entry` (the CLI, with
+its built-in script: walk right, jump) printed `run exit: clean` and exited 0 on all 14 (13 ran the
+full 900 frames; 2.0 ended with a game over at tick 899). The opt-in test runs the same 900 ticks
+through `run_slice` with its default script and asserts `clean_exit` and either 900 ticks or a game
+over before tick 900 (it saw game overs at ticks 896 in 1.0, 834 in 2.0, 811 in 2.1, 870 in 3.0, 884 in
+3.2, 808 in 4.0 and 840 in 5.0; the two scripts differ). The script is not a player: nothing here says
+a level can be won.
+
+| Level | Placements | drawn | hidden | missing | `slice --ticks 900 --skip-entry` |
+|---|---:|---:|---:|---:|---|
+| 0.0 | 52 | 40 | 12 | 0 | 900 frames |
+| 0.1 | 74 | 50 | 24 | 0 | 900 frames |
+| 0.2 | 105 | 64 | 41 | 0 | 900 frames |
+| 1.0 | 43 | 12 | 31 | 0 | 900 frames |
+| 1.1 | 34 | 16 | 18 | 0 | 900 frames |
+| 1.2 | 108 | 71 | 37 | 0 | 900 frames |
+| 2.0 | 32 | 11 | 21 | 0 | 899 frames, game over at tick 899 |
+| 2.1 | 10 | 2 | 8 | 0 | 900 frames |
+| 3.0 | 112 | 54 | 58 | 0 | 900 frames |
+| 3.1 | 112 | 82 | 30 | 0 | 900 frames |
+| 3.2 | 96 | 54 | 42 | 0 | 900 frames |
+| 4.0 | 74 | 37 | 37 | 0 | 900 frames |
+| 5.0 | 58 | 5 | 53 | 0 | 900 frames |
+| 5.1 | 10 | 0 | 10 | 0 | 900 frames |
+
+**Drawn, hidden and missing now vs at
+the start of the milestone** (plan §3.1 for 1.0-5.1, measured on `726a83c`; 2.0, 2.1 and 4.0 again after
+LV-11, §3.1 "LV-11 result"):
+
+| Level | Placements | start: drawn / hidden / missing | after LV-11 (2.0, 2.1, 4.0 only) | now: drawn / hidden / missing |
+|---|---:|---|---|---|
+| 1.0 | 43 | 12 / 8 / 23 | | 12 / 31 / 0 |
+| 1.1 | 34 | 16 / 9 / 9 | | 16 / 18 / 0 |
+| 1.2 | 108 | 56 / 15 / 37 | | 71 / 37 / 0 |
+| 2.0 | 32 | 11 / 18 / 3 | 1 / 10 / 21 | 11 / 21 / 0 |
+| 2.1 | 10 | 2 / 6 / 2 | 1 / 6 / 3 | 2 / 8 / 0 |
+| 3.0 | 112 | 54 / 58 / 0 | | 54 / 58 / 0 |
+| 3.1 | 112 | 82 / 30 / 0 | | 82 / 30 / 0 |
+| 3.2 | 96 | 54 / 42 / 0 | | 54 / 42 / 0 |
+| 4.0 | 74 | 37 / 35 / 2 | 25 / 35 / 14 | 37 / 37 / 0 |
+| 5.0 | 58 | 5 / 53 / 0 | | 5 / 53 / 0 |
+| 5.1 | 10 | 0 / 4 / 6 | | 0 / 10 / 0 |
+| **1.0-5.1** | **689** | **329 / 278 / 82** (sum of the rows) | | **344 / 345 / 0** |
+
+[M] for the "now" column (`test_census_has_no_missing_placement_in_any_level`). **A correction to §3.1:**
+the *Total* row there (241 / 179 / 269, "39 %") does not equal the sum of its own rows (329 / 278 / 82);
+the rows add up to 689 and are used here, the Total row is left in place as the historical record and is
+wrong. Per-name counts of the 24 names that were missing at the start are in §3.1, all 24 are built.
+
+### 19.4 Frame time per level
+
+`scripts/bench_play.py`, 900 ticks, no pacing or audio, dummy SDL video, ms per frame of the whole frame,
+the sandbox of §19 (shared host; the maintainer's machine is not measured). Three passes; the table
+gives the pass with the median mean per level and the spread of the three means, because single
+passes on this host were noisy (single frames up to 40-75 ms in places that are 6-9 ms elsewhere).
+
+| Level | mean | p50 | p99 | max | fps equiv. | means of the 3 passes | 16:9 (426) mean | p99 | max |
+|---|---:|---:|---:|---:|---:|---|---:|---:|---:|
+| 0.0 | 5.92 | 5.51 | 8.97 | 10.23 | 168.8 | 5.8 / 5.9 / 6.0 | 6.89 | 11.54 | 13.67 |
+| 0.1 | 6.04 | 5.75 | 9.07 | 10.06 | 165.7 | 6.0 / 6.0 / 6.0 | 7.26 | 11.32 | 11.62 |
+| 0.2 | 6.18 | 5.97 | 8.13 | 8.96 | 161.8 | 6.1 / 6.2 / 6.7 | 7.30 | 10.47 | 11.15 |
+| 1.0 | 8.24 | 8.87 | 12.36 | 16.90 | 121.4 | 8.0 / 8.2 / 9.1 | 9.95 | 14.39 | 47.55 |
+| 1.1 | 9.29 | 9.88 | 11.62 | 31.64 | 107.7 | 9.1 / 9.3 / 9.5 | 11.48 | 15.41 | 17.13 |
+| 1.2 | 6.48 | 6.69 | 8.87 | 10.24 | 154.3 | 6.4 / 6.5 / 13.6 | 8.49 | 12.09 | 13.53 |
+| 2.0 | 6.13 | 5.84 | 9.98 | 10.91 | 163.1 | 6.1 / 6.1 / 6.3 | 7.37 | 11.86 | 12.60 |
+| 2.1 | 13.54 | 13.70 | 44.35 | 50.54 | 73.9 | 12.8 / 13.5 / 13.6 | 15.24 | 20.72 | 22.98 |
+| 3.0 | 6.04 | 5.71 | 8.86 | 9.45 | 165.6 | 6.0 / 6.0 / 6.0 | 7.36 | 11.02 | 12.02 |
+| 3.1 | 5.78 | 5.34 | 8.70 | 13.42 | 172.9 | 5.7 / 5.8 / 5.9 | 6.84 | 11.07 | 11.82 |
+| 3.2 | 7.78 | 7.33 | 12.23 | 33.97 | 128.6 | 7.8 / 7.8 / 7.8 | 9.18 | 14.43 | 35.28 |
+| 4.0 | 7.37 | 7.04 | 10.10 | 11.43 | 135.7 | 7.3 / 7.4 / 7.8 | 9.11 | 13.06 | 15.72 |
+| 5.0 | 6.13 | 5.75 | 8.93 | 9.04 | 163.2 | 6.1 / 6.1 / 6.6 | 7.25 | 11.32 | 12.37 |
+| 5.1 | 7.33 | 5.99 | 19.63 | 40.73 | 136.3 | 7.3 / 7.3 / 7.6 | 9.19 | 25.48 | 47.35 |
+
+Reading it: **inside the 16.7 ms budget on average at 320 and at 426 px in all 14 levels**; the
+slowest are 2.1 (13.5 ms mean, 15.2 at 426) and 1.1 (9.3). **Frames over the budget** (p99 above 16.7
+ms) show in **2.1** (p99 44 ms in the median pass, 20.7 at 426) and **5.1** (p99 19.6 ms, max 41; 25.5
+at 426); 3.2 has a max of 34 ms (p99 12.2). The cause is not investigated here (no profile was taken);
+recommend a debug-first performance card for 2.1 and 5.1 only if the maintainer sees stutter there.
+**1.0 and 1.1 are inside the budget now** (8.2 and 9.3 ms mean; section 1's first measurement, §15, was
+15.6 and 17.6 ms: the blended-water speed-up that landed since is the likely cause, **not proven here**).
+The numbers of the earlier slices (§15-§18) were each taken on a different day and load and are not
+re-stated.
+
+### 19.5 Scripted witness (the solver)
+
+`python3 -m lomax_modern solve --section N --sublevel M --out FILE --time-limit 60` (enemies on, the
+default 200,000-node limit never reached): the solver knows the `Exit` only, so it was run on the six
+`Exit` levels of 1.0-5.0; **none found a route**. Reported as
+**not proven**, which is *not* "no route exists": the 60 s limit stopped each search after only 218-424
+nodes, because the planner is slow on this host.
+
+| Level | Result | Furthest grounded x reached | Nodes expanded |
+|---|---|---:|---:|
+| 1.0 | no route found in 60 s | 1,680 of 6,400 px | 339 |
+| 1.1 | no route found in 60 s | 926 of 4,768 px | 424 |
+| 2.0 | no route found in 60 s | 377 of 4,880 px | 290 |
+| 3.0 | no route found in 60 s | 504 px (a tall level: x is not the progress) | 218 |
+| 3.1 | no route found in 60 s | 788 px (tall) | 286 |
+| 5.0 | no route found in 60 s | 820 px (tall) | 329 |
+| 0.0, 0.1 | not re-run; S0-14 found no route ([`53` §13](53-section-0-milestone.md#13-verification-s0-14)) | | |
+| 0.2, 1.2, 2.1, 3.2, 4.0 | **not run: the solver knows no `Finish` lift** | | |
+| 5.1 | **not run: no `Exit`** (the end is the Airship); see §19.2 | | |
+
+So **no input script walks any level of the range from `Start` to its end**. The only things that carry
+a run from level to level are the teleports of §19.2.
+
+### 19.6 Acceptance lines B1-B16
+
+`*` = the line the plan said a test can prove where that is cheap. "Proven by test" names the test
+(file `tests/integration/test_levels_range_verify_real.py` unless another is named).
+
+| # | Item | Status | Evidence / what is left |
+|---|---|---|---|
+| B1\* | `play --modelled-through 5.1` (now the default) flows 0.0 → … → 5.1 → End of demo | **proven by test for the glue only** (every exit teleported to, the Airship's last hit set); **not proven for playing through** | `test_the_whole_range_0_0_to_5_1_by_teleport_ends_in_the_end_of_demo`; the per-section chain tests of LV-10/17/25/26; maintainer check |
+| B2 | lives, coins, helmet, weapon charges carry over `Exit`s and hand-overs; a lost life rebuilds one level | the hand-over carry has an existing test (`test_sections_chain_real`); **not proven for a played run**; the new chain test does not assert the carry | maintainer check |
+| B3\* | census `missing == 0` for all 14 levels | **proven for all 14** (counts equal the CSV) | `test_census_has_no_missing_placement_in_any_level[0.0 … 5.1]` |
+| B4\* | 900 ticks, exit clean, frame time per level | **900 ticks and clean exit: proven for all 14**; frame time **measured** (§19.4); the 16.7 ms budget is met on the sandbox on average in the levels marked below, not in all | `test_smoke_900_ticks_headless_ends_clean[0.0 … 5.1]`, the bench runs |
+| B5 | section 1 families behave as §2.54-§2.56; 1.0-1.2 can be finished | per-family tests exist; **not proven that any can be finished** (solver: no route on 1.0, 1.1); `Tumble` and `Turm` draw nothing; Q107, Q108, Q109 items open | maintainer check |
+| B6 | section 2 families behave as §2.57-§2.58; 2.0 and 2.1 can be finished | per-family tests exist; **not proven that either can be finished** (solver: no route on 2.0); the `Clock` and the 3-D footbridge are not drawn | maintainer check; Q110, Q111 |
+| B7 | tall levels: camera, pit, backdrop scroll, `Pole`; 3.0 and 3.1 climbable to their `Exit`s | the camera rule and `Pole` exist (§2.59, `test_tall_levels_real.py`); **not proven that any tall level can be climbed** (solver: no route on 3.0, 3.1, 5.0) | maintainer check; Q112 |
+| B8\* | the `p1` = 5 pot (hook) granted, shown, used, ended; hero unchanged without it | pot counts **proven** (3.0 ×8, 3.1 ×5, 4.0 ×1: `test_the_cue_and_the_pots_of_the_index`); pickup and use exist (`test_hook_real.py`); use in a played level **not proven**; "unchanged without it (golden)" is the full suite, not a new test | maintainer check; Q113 |
+| B9 | `Magic box` and `Bubble`; 3.2 can be finished | both exist (`test_magicbox_real.py`, `test_bubble_rising_real.py`); **not proven that 3.2 can be finished** | maintainer check; Q114 |
+| B10 | 4.0 and 5.0 play end to end; 4.0's lift hands over to section 5 | the hand-over is **proven by teleport** (LV-26 and §19.2); **not proven that either can be played to its end** | maintainer check |
+| B11 | 5.1: `Lock`, `ForceScrolling`, `Pinball`, `EndSpikes`, `Obstacle` and the Airship behave as §2.62-§2.64; **the fight can be won by hand**; the end shows the End-of-demo dialog | the props and the defeat/end have tests (`test_finale_real.py`, `test_airship_real.py`, `test_airship_defeat_real.py`); the end shows the dialog **by teleport** and, without the hit glue, for a pinned unhurtable hero (§19.2); **"can be won by hand" is NOT proven**; the three smoke vents and the bomber's tilt are not drawn | maintainer check; Q115-Q117, Q119 |
+| B12 | each level plays its cue; no restart where it repeats; jingles at section ends | the cue **numbers** (`p1`, fade) of all 11 levels are **proven by test**; nothing was heard; the repeats (1.0 → 1.1, 3.0 → 3.1) and the jingles are not proven in a running game | `test_the_cue_and_the_pots_of_the_index`; maintainer check; Q83 |
+| B13\* | every layer of every pose through its own palette slot, mirrors correct | the per-family synthetic tests exist and ran green in the full suite; **not re-audited** here | maintainer check |
+| B14\* | default and `--authentic` of 0.0-0.2 (and of the finished levels) byte-identical | **by construction**: no source file changed; the full realgame suite with its goldens ran green (counts in the PR); not re-measured byte for byte | maintainer check |
+| B15 | widescreen: each level at `view_w` 426 without a seam, a wrong camera or a broken forced scroll | all 14 levels **benchmarked at 426** (§19.4: they run); **no seam, camera or forced scroll was checked** | maintainer check; Q119 a |
+| B16 | `levels-playtest.md` one line per item per level, `README.md` states exactly what plays | **written** (index of 11 levels, block per section, 5.1 block; README lines); whether they match the game is the hand-play | maintainer check |
+
+### 19.7 What stays open: the `[H]` and unread items of §2.53-§2.64
+
+Collected from the open-question rows Q106-Q117 (with Q118, Q119 for the 5.1 props and the quad
+primitive); the full text of each is in
+[`../research/05-open-questions.md`](../research/05-open-questions.md). Everything below is a
+**hypothesis or an unread place**; none was settled by this card. "Hand-play" = the maintainer would see
+a difference if it were wrong.
+
+| Q / § | Open item | Matters to the player? |
+|---|---|---|
+| Q106 / §2.53 | the `MAP` round trip read for the §2.38.f variables only; **2.1 end to end** (`Bridge` arrival point, camera, whether a route exists and a player can finish it); the section byte `+0x0B`; the ambience restart at a section load; the non-playfield planes of 2.0, 2.1 and 4.0 are counted by no census; the bonus-flag clear at a map-less hand-over is a choice | yes: 2.1 and the hand-overs |
+| Q107 / §2.54 | the **Direct3D camera and primitive** behind `Turm`/`Tumble` (they draw nothing); `Kippfelsen` rotation sign and pivot, the `SPL3` child's first update, the depth buckets of `Turm`/`Tumble`, the hero on a tilting or released rock; nothing seen in a running game | yes: 1.0 and 1.1 look |
+| Q108 / §2.55 | **the hero's net motion on a walking `Tonnetje`** (the rider terms are taken literally, [H]); `Boot` art and rotation pivot; the children's pools; the `Blowfish` facing derived; no recording of 1.0, 1.1, 3.1, 3.2 | yes: the `Tonnetje` feel |
+| Q109 / §2.56 | the vine/leaf draw (anchor, pivot, order); the hero-driven `Swing` kick and the `Flower` tilts, code-read and emulated only; the frail `Flower` after it tipped; `Swing` placement flag bits; unreal branches | yes: `Swing`, `Flower` look and feel |
+| Q110 / §2.57 | nothing of `Barrel`, `Bridge`, `Boulders` was run in the original: trigger bands, the portal window, the shower law are [V]/derived, not [M]; the transition-blit branch; `Bridge`'s `p1`/`p2`; the arrival frame | yes: 2.0, 2.1, 4.0 |
+| Q111 / §2.58 | **nothing seen in a running game**; `Zoom Colors` has no reader found (what it means is [H]); the zoom values of a VILLAGE plane; the Clock's look and depth; the plane with no `ScrollMap` | partly: the Clock is not drawn |
+| Q112 / §2.59 | `Pole` marker at four `Generator`s [H]; **4.0's plane 12** and which camera/pit/backdrop applies after a portal; the Page Up/Down look unbound; the 426-px x clamp (an engine decision); the keyed `ScrollMap` effect of 3.0, 3.1, 5.0 derived, not compared with a frame; no floor-less column is the engine's classification | yes: the tall levels |
+| Q113 / §2.60 | what `HEL` stands for; the hook's first-update tick; the hero's own tick under a pull; **whether any level requires the weapon** (no solver run); the `Mega platform` anchor bit; LV-21's choices are [H] (no floor probe during the pull, link x offsets, a `Mega`'s plane always matches) | yes: 3.0, 3.1, 4.0 |
+| Q114 / §2.61 | `Magic box` rotation sign and pivot, the blink, the clip drawn while seated, the −40 px look of a seated hero (not implemented); **whether the 24 cannons of 5.0 and the 8 of 3.2 each reach the next**; the `Bubble` x offset uses the engine's own random numbers; no recording | yes: 3.2 and 5.0 |
+| Q115 / §2.62 | the x wrap of tiles and backdrop past the plane width; what stops `ForceScrolling` (answered by §2.64.c for 5.1); the `Pinball` draw (code read, not run); the first spawn tick of `ForceScrolling` (derived) | partly: 5.1's scroll |
+| Q116 / §2.63 | the **blit meaning of the Airship's size and angle words** (the tilt is not drawn); the first spawn tick; the random sources (state-2 wait of the `BIG` form, pot timer, debris scatter) known as ranges only; the hurt contact of a bomb and of `EndSpikes`; `0x430690(entity, 0x1400)` unread | yes: the 5.1 look |
+| Q117 / §2.64 | **no code of §2.64 was run** (the hit test, the countdown, the defeat writes and the banner were read, not emulated); the pool order (±1 tick); the debris helpers; **whether a player can steer a bomb into an `Obstacle` at will** (no solver, no recording) and what an unstruck `Obstacle` does; what ends the whole game; a death in the 300 ticks after the defeat; the `SECH` clip of banner kind 6; **playability: can the fight be won in one pass** | yes: 5.1 is the least verified level |
+| Q118, Q119 | (not in the card's range, but they bear on it) the 3-D quad primitive's driver-level details and that no recording exists; the hold edge of `ForceScrolling` at `view_w` 426 (106 px further right than the original lets the hero stand) [H] | yes at 426 |
+
+Nothing in this table was resolved by LV-33; it only collects them. New unknowns found by this card:
+**none beyond** (i) the solver's 60 s limit on this host stops after a few hundred nodes, so "no route"
+is not evidence about the levels (§19.5), and (ii) the Airship ends by itself for an unhurtable pinned
+hero (§19.2), which says nothing about a hero who can be hurt.
+
+### 19.8 What the maintainer should check first
+
+1. **5.1** (the least verified level): can the Airship be beaten by hand; what the bomber, the bombs and
+   the barriers look like; the forced scroll at 320 and at 426.
+2. **1.0 and 1.1** (the slowest on the first measurement, §15; see §19.4 now) and **2.1, 3.2** (single
+   slow frames).
+3. The hand-overs with carried lives, coins and weapons (B2), the MEDIEVAL ↔ VILLAGE switches (1.2 → 2.0,
+   3.2 → 4.0 → 5.0) and the cue changes (B12).
+4. 2.1's nine rooms and 4.0's `Bridge` portals; the tall levels' camera.
+5. The `Tonnetje`, `Swing` and `Flower` feel (Q108, Q109).
+
+Defects found go to debug-first fix cards, one per report.
