@@ -723,6 +723,10 @@ class Window:
         self.last_key_events: list[tuple[int, int, int, int]] = []
         #: Focus gained (``True``) / lost (``False``) in the last :meth:`poll_input`.
         self.focus_events: list[bool] = []
+        #: What the last :meth:`poll_input`'s ``quit`` was: the close button, or a fresh
+        #: (not auto-repeated) Esc press.  The map tells them apart (MAP-08).
+        self.close_requested = False
+        self.esc_pressed = False
         self._title = title
         self._window: int | None = None
         self._renderer: int | None = None
@@ -950,6 +954,7 @@ class Window:
         events: list[tuple[int, int, int]] = []
         self.last_key_events = []
         self.focus_events = []
+        self.close_requested = self.esc_pressed = False
         quit_ = False
         while self._sdl.poll_event(ctypes.byref(self._event_buf)) != 0:
             event_type, key_sym, repeat = _decode_key_event(self._event_buf.raw)
@@ -957,6 +962,8 @@ class Window:
                 event_type == SDL_KEYDOWN and key_sym == SDLK_ESCAPE
             ):
                 quit_ = True
+                self.close_requested = event_type == SDL_QUIT
+                self.esc_pressed = event_type == SDL_KEYDOWN and not repeat
                 break
             if event_type == SDL_KEYDOWN and key_sym == SDLK_F11 and not repeat:
                 self._toggle_fullscreen()
