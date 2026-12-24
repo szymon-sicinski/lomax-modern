@@ -10,7 +10,7 @@ only show that each level loads and runs 900 ticks, that nothing is *missing* fr
 that the Exit → Exit → `Finish` chain works when the hero is teleported to each stage. They do not
 show that a player can win a level.
 
-Start: `lomax-modern play "<game folder>"` (starts at 0.0). Keys: arrows/`A` `D` move, Space jump
+Start: `lomax-modern play "<game folder>" --section 0` (starts at 0.0, without the map and the save). Keys: arrows/`A` `D` move, Space jump
 (again in the air = spin), `E` throw helmet, `Q` use weapon, `Tab` weapon wheel, Esc quit
 (see the README).
 

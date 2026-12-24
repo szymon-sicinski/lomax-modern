@@ -43,6 +43,9 @@ from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
 from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
+from .engine.mapflow import run_map_flow
+from .engine.mapscreen import MAP_WORLD_NAME
+from .engine.mapscreen_loop import load_map_assets, run_map
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     CatchUp,
@@ -52,6 +55,7 @@ from .engine.run import (
     parse_witness,
     run_slice,
 )
+from .engine.savesession import SaveSession, SectionResult
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .engine.sequence import MODELLED_LIMIT, LevelCursor, parse_modelled_through
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
@@ -72,6 +76,7 @@ from .probe_anim_nmy import format_report as format_probe_report
 from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
+from .save import SaveError, default_save_path, reset_save
 from .scaler import Filter
 from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
 from .wld import WLDError, parse_file
@@ -392,6 +397,13 @@ class _ModelledThroughError(Exception):
     """An invalid ``--modelled-through`` (a usage error, never swallowed as "no cursor")."""
 
 
+def _cursor_world_path(manifest, resolved: ResolvedLevel) -> Path:
+    try:
+        return resolve_world(manifest, resolved.world)
+    except LookupError as exc:
+        raise FileNotFoundError(str(exc)) from exc
+
+
 def _play_cursor(
     manifest, args: argparse.Namespace
 ) -> tuple[LevelCursor | None, ResolvedLevel | None]:
@@ -404,10 +416,7 @@ def _play_cursor(
     """
 
     def world_path(resolved: ResolvedLevel) -> Path:
-        try:
-            return resolve_world(manifest, resolved.world)
-        except LookupError as exc:
-            raise FileNotFoundError(str(exc)) from exc
+        return _cursor_world_path(manifest, resolved)
 
     by_world = getattr(args, "world_given", False) or getattr(args, "playfield_given", False)
     text = getattr(args, "modelled_through", None)
@@ -434,6 +443,66 @@ def _play_cursor(
         return LevelCursor(table, section, sublevel, world_path, limit=limit), start
     except (LookupError, ValueError, OSError):
         return None, None
+
+
+def _level_options(args: argparse.Namespace) -> list[str]:
+    """The ``play`` options given that start a level directly, without the map and the save (Q25)."""
+    given = [
+        ("--world", getattr(args, "world_given", False)),
+        ("--playfield", getattr(args, "playfield_given", False)),
+        ("--section", args.section is not None),
+        ("--sublevel", args.sublevel is not None),
+        ("--modelled-through", getattr(args, "modelled_through", None) is not None),
+        ("--skip-entry", getattr(args, "skip_entry", False)),
+        ("--debug-input", getattr(args, "debug_input", False)),
+    ]
+    names = [name for name, on in given if on]
+    qa = _debug_options(args)
+    return names + ([_debug_flag_names(qa)] if qa.any() else [])
+
+
+def _map_table(root: Path) -> SectionTable | None:
+    """The section table when this install can show the level map; else ``None`` and one note."""
+    try:
+        table = _read_exe_table(root)
+        worlds = _child(root, "WORLDS") or root / "WORLDS"
+        if _child(worlds, MAP_WORLD_NAME) is None:
+            raise FileNotFoundError(f"{MAP_WORLD_NAME} not found")
+    except (LookupError, ValueError, OSError) as exc:
+        print(
+            f"note: no level map ({_exe_reason(exc)}); starting at the first level, "
+            "the save is not used",
+        )
+        return None
+    return table
+
+
+class _MapWindow:
+    """``play``'s window as :func:`run_map` sees it: frames are counted for ``--seconds``."""
+
+    def __init__(self, window, ticks_left, presented) -> None:
+        self._window = window
+        self._ticks_left = ticks_left
+        self._presented = presented
+        self.close_requested = self.esc_pressed = False
+        self.focus_events: list[bool] = []
+
+    def poll_input(self):
+        result = self._window.poll_input()
+        left = self._ticks_left()
+        self.close_requested = getattr(self._window, "close_requested", result[2]) or (
+            left is not None and left <= 0
+        )
+        self.esc_pressed = getattr(self._window, "esc_pressed", False)
+        self.focus_events = getattr(self._window, "focus_events", [])
+        return result
+
+    def set_source_size(self, size) -> None:
+        self._window.set_source_size(size)
+
+    def present(self, frame) -> None:
+        self._window.present(frame)
+        self._presented()
 
 
 def _next_level_label(root: Path, resolved: ResolvedLevel) -> str | None:
@@ -1466,7 +1535,12 @@ def _catch_up_for(sprite_scale: int, pacer: FramePacer, keymap, poll_cell: dict,
 
 
 def _cmd_play(args: argparse.Namespace) -> int:
-    """Play a level live: the keyboard drives the engine's 60 Hz tick (P4).
+    """Play live: the keyboard drives the engine's 60 Hz tick (P4).
+
+    With no level option (MAP-09) the level map comes first and alternates with the chosen section
+    (:func:`lomax_modern.engine.mapflow.run_map_flow`), with one automatic save.  A level option
+    (:func:`_level_options`), or an install without a map, starts a level directly as before and
+    never touches the save.
 
     Mirrors ``_cmd_window``'s setup (install gate, world resolve, SDL2 window,
     HUD and 60 Hz pacing), but the ``run_slice`` input script is a
@@ -1504,6 +1578,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(
             f"error: --authentic cannot be combined with {_debug_flag_names(qa)} "
             "(debug options are never a faithful run)",
+            file=sys.stderr,
+        )
+        return 2
+    level_options = _level_options(args)
+    new_game = getattr(args, "new_game", False)
+    if new_game and level_options:
+        print(
+            f"error: --new-game cannot be combined with {' '.join(level_options)} "
+            "(a direct level start never touches the save)",
             file=sys.stderr,
         )
         return 2
@@ -1551,42 +1634,48 @@ def _cmd_play(args: argparse.Namespace) -> int:
         except ValueError as exc:
             print(f"error: --modelled-through {exc}", file=sys.stderr)
             return 2
-    try:
-        cursor, default_start = _play_cursor(manifest, args)
-    except _ModelledThroughError as exc:
-        print(f"error: --modelled-through {exc}", file=sys.stderr)
-        return 2
-    if modelled_through is not None and cursor is None:
-        print(
-            "note: --modelled-through ignored (no readable section table for this install)",
-            file=sys.stderr,
-        )
-    if args.section is not None:
-        resolved = _resolve_section_arg(manifest.root, args)
-        if resolved is None:
-            return 2
-        playfield = resolved.playfield
-        backdrop = resolved.backdrop
+    table = None if level_options else _map_table(manifest.root)
+    if new_game and table is None:
+        print("error: --new-game needs the level map; the save was not reset", file=sys.stderr)
+        return 1
+    world_path = cursor = None
+    if table is None:
         try:
-            world_path = resolve_world(manifest, resolved.world)
-        except LookupError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            cursor, default_start = _play_cursor(manifest, args)
+        except _ModelledThroughError as exc:
+            print(f"error: --modelled-through {exc}", file=sys.stderr)
             return 2
-        if not _planes_present(world_path, resolved):
-            return 2
-        print(_section_level_line(resolved))
-    elif default_start is not None:  # S0-02: no level arguments = section 0 sub-level 0
-        playfield = default_start.playfield
-        backdrop = default_start.backdrop
-        world_path = resolve_world(manifest, default_start.world)
-        print(_section_level_line(default_start))
-    else:
-        try:
-            world_path = resolve_world(manifest, args.world)
-        except LookupError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-        print(_world_level_line(manifest.root, world_path.stem, playfield))
+        if modelled_through is not None and cursor is None:
+            print(
+                "note: --modelled-through ignored (no readable section table for this install)",
+                file=sys.stderr,
+            )
+        if args.section is not None:
+            resolved = _resolve_section_arg(manifest.root, args)
+            if resolved is None:
+                return 2
+            playfield = resolved.playfield
+            backdrop = resolved.backdrop
+            try:
+                world_path = resolve_world(manifest, resolved.world)
+            except LookupError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            if not _planes_present(world_path, resolved):
+                return 2
+            print(_section_level_line(resolved))
+        elif default_start is not None:  # S0-02: no level arguments = section 0 sub-level 0
+            playfield = default_start.playfield
+            backdrop = default_start.backdrop
+            world_path = resolve_world(manifest, default_start.world)
+            print(_section_level_line(default_start))
+        else:
+            try:
+                world_path = resolve_world(manifest, args.world)
+            except LookupError as exc:
+                print(f"error: {exc}", file=sys.stderr)
+                return 2
+            print(_world_level_line(manifest.root, world_path.stem, playfield))
 
     modern = True if args.modern is None else args.modern
     settings = PresentSettings().with_profile(modern)
@@ -1633,6 +1722,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if SDLK_p in pressed:
                 director.toggle_pause()
         poll_cell["quit"] = quit_
+        poll_cell["close"] = getattr(window, "close_requested", False)
         poll_cell["pressed"] = pressed
         poll_cell["held"] = held
         state_cell[0] = state
@@ -1648,8 +1738,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
         now = time.monotonic()
         if started is None:
             started = now
+        if last_hud is None:
             last_hud = now
-            hud_frames = 1  # the interval starts at this frame
+            hud_frames = frame_count + 1  # the interval starts at this frame
         if perf is not None:
             perf.lap("other")
         if end_gate is not None and state_cell[0] is not None:
@@ -1678,14 +1769,19 @@ def _cmd_play(args: argparse.Namespace) -> int:
         if live is not None:
             if live.game_over and "game over" not in announced:
                 announced.add("game over")
-                print("game over: press Esc to quit")
+                print(
+                    "game over: press Esc to quit" if table is None else "game over: to the map"
+                )
             if (
                 end_gate is None
                 and live.level_over
                 and "level complete" not in announced
             ):
                 announced.add("level complete")
-                print("level complete: press Esc to quit")
+                print(
+                    "level complete: press Esc "
+                    + ("to quit" if table is None else "for the map")
+                )
         if last_hud is not None and now - last_hud >= _WINDOW_HUD_INTERVAL:
             state = state_cell[0]
             if state is not None:
@@ -1750,23 +1846,27 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
-    if perf is not None:
-        window.perf = perf
     if getattr(args, "debug_input", False):
         debug = InputDebugger(window.key_name)
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
     sound, director, close_audio = _open_play_audio(args, manifest.root)
+    budget = None if args.seconds is None else args.seconds * 60
+    map_frames = 0
 
-    try:
-        _report, _frame = run_slice(
+    def ticks_left() -> int | None:
+        return None if budget is None else budget - map_frames - frame_count - extra_counter[0]
+
+    def run_level(path: Path, plane: int, backdrops: tuple[int, ...], level_cursor, **kwargs):
+        window.perf = perf
+        return run_slice(
             manifest.root,
-            worlds=(world_path.stem,),
-            world_path=world_path,
-            max_ticks=None if args.seconds is None else args.seconds * 60,
+            worlds=(path.stem,),
+            world_path=path,
+            max_ticks=ticks_left(),
             stop_on_end=False,
-            playfield=playfield,
-            backdrop_planes=backdrop,
+            playfield=plane,
+            backdrop_planes=backdrops,
             script=keyboard_script,
             on_frame=on_frame,
             entry=True,
@@ -1778,14 +1878,102 @@ def _cmd_play(args: argparse.Namespace) -> int:
             text_box=resolve_text_box_style(args.modern, args.textbox),
             view_w=view_w,
             debug=qa,
-            cursor=cursor,
+            cursor=level_cursor,
             sprite_scale=sprite_scale,
             catch_up=catch_up,
+            **kwargs,
         )
+
+    def run_map_and_sections() -> int:
+        save_path = default_save_path()
+        try:
+            assets = load_map_assets(manifest.root, view_w)
+            if new_game:
+                notice = reset_save(save_path, manifest.root)
+                if notice:
+                    print(f"save: {notice}", file=sys.stderr)
+                print("new game: the save was reset")
+        except SaveError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        session, notice = SaveSession.load(save_path, manifest.root)
+        if notice:
+            print(f"save: {notice}", file=sys.stderr)
+
+        def map_presented() -> None:
+            nonlocal map_frames, started
+            if started is None:
+                started = time.monotonic()
+            map_frames += 1
+
+        def show_map(progress, event) -> int | None:
+            window.perf = None
+            window.set_title(DEFAULT_TITLE)
+            print(f"map: open, sections 0..{progress.furthest} unlocked")
+            result = run_map(
+                _MapWindow(window, ticks_left, map_presented),
+                assets,
+                progress,
+                event,
+                keys=args.keys,
+                sprite_scale=sprite_scale,
+                music=director,
+            )
+            # Esc on the map quits; its confirmation is MAP-10.
+            return result.section if result.kind == "start" else None
+
+        def play_section(section: int) -> SectionResult:
+            nonlocal world_path, end_gate, pacer, catch_up, keymap, last_hud
+            resolved = resolve_level(table, section, 0)
+            world_path = _cursor_world_path(manifest, resolved)
+            if not _planes_present(world_path, resolved):
+                raise ValueError(f"section {section} cannot be loaded")
+            print(_section_level_line(resolved))
+            # Nothing of the last section or of the map's time crosses into this run.
+            end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
+            end_cell[0] = state_cell[0] = last_hud = None
+            announced.clear()
+            poll_cell.update(quit=False, close=False, pressed=frozenset(), held=frozenset())
+            keymap = keymap_for(args.keys)
+            pacer = _pacer_for(sprite_scale)
+            catch_up = _catch_up_for(sprite_scale, pacer, keymap, poll_cell, extra_counter)
+            level_cursor = LevelCursor(
+                table, section, 0, lambda r: _cursor_world_path(manifest, r)
+            )
+            try:
+                run_level(
+                    world_path,
+                    resolved.playfield,
+                    resolved.backdrop,
+                    level_cursor,
+                    save_session=session,
+                )
+            except _WindowQuit:
+                if poll_cell["close"]:  # the close button always leaves the game
+                    return SectionResult.QUIT
+                # Esc or the dialog's key: after the section ended it leads to the map.
+            finally:
+                if session.error:
+                    print(f"save: {session.error}", file=sys.stderr)
+                if sound is not None:
+                    sound.stop_loops()
+            return session.result
+
+        run_map_flow(session, show_map, play_section)
+        return 0
+
+    try:
+        if table is None:
+            run_level(world_path, playfield, backdrop, cursor)
+        else:
+            code = run_map_and_sections()
+            if code:
+                return code
     except (_WindowQuit, KeyboardInterrupt):
         pass
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        name = "a world file" if world_path is None else world_path.name
+        print(f"error: cannot read {name}: {exc}", file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -1798,16 +1986,17 @@ def _cmd_play(args: argparse.Namespace) -> int:
         close_audio()
         window.close()
 
+    frames = frame_count + map_frames
     if started is not None:
         elapsed = time.monotonic() - started
-        mean_fps = frame_count / elapsed if elapsed > 0 else 0.0
+        mean_fps = frames / elapsed if elapsed > 0 else 0.0
     else:
         elapsed = 0.0
         mean_fps = 0.0
     window_layout = window.layout
-    ticks_note = f"; {frame_count + extra_counter[0]} ticks" if sprite_scale > 1 else ""
+    ticks_note = f"; {frames + extra_counter[0]} ticks" if sprite_scale > 1 else ""
     print(
-        f"play: {frame_count} frames in {elapsed:.2f}s (mean fps {mean_fps:.1f}){ticks_note}; "
+        f"play: {frames} frames in {elapsed:.2f}s (mean fps {mean_fps:.1f}){ticks_note}; "
         f"keyboard input -> source {source_size[0]}x{source_size[1]} -> "
         f"{surface_size[0]}x{surface_size[1]} at {window_layout.scale}x"
     )
@@ -2459,7 +2648,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_play = sub.add_parser(
         "play",
-        help="play a level live: keyboard drives the 60 Hz tick (SDL2 window; read-only)",
+        help="play the game: the level map, then the chosen section (SDL2 window)",
+        description=(
+            "Opens the level map: LEFT/RIGHT choose a section, Enter or Space starts it, Esc "
+            "quits.  A finished section is saved automatically in your per-user data folder "
+            "(never in the game folder) and leads back to the map.  "
+            "Debug override: --section, --sublevel, --modelled-through, --skip-entry, "
+            "--world, --playfield or any --debug-* option starts a level directly, without "
+            "the map; such a run never reads or writes the save."
+        ),
     )
     p_play.add_argument(
         "game_dir", help="unpacked game folder in the retail layout (no ISO)"
@@ -2490,6 +2687,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="plane index used as the playable grid (default: 0)",
     )
     _add_section_args(p_play)
+    p_play.add_argument(
+        "--new-game",
+        action="store_true",
+        help=(
+            "reset the save to a new game before the map opens (no confirmation; not with "
+            "the debug override)"
+        ),
+    )
     p_play.add_argument(
         "--modelled-through",
         metavar="S.M",

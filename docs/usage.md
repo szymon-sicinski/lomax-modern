@@ -128,6 +128,27 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 `--playfield N` picks which map plane is treated as the playable grid;
 `--ticks N` sets how long the headless engine runs (300 = 5 s at 60 Hz).
 
+**The level map and the save.** `lomax-modern play "<install>"` opens the level map (no title
+screen). LEFT/RIGHT (or `A`/`D`; arrows only with `--keys original`) choose a section, Enter or
+Space starts it, Esc or closing the window quits. A finished section is saved automatically and
+leads back to the map on the next one; after a game over the map is on the same section, which
+restarts with the saved equipment and the lives topped up. Nothing is saved in the middle of a
+section, and until the Esc confirmations are built Esc inside an unfinished section still quits
+the game. After the last section the end-of-demo dialog leads back to the map (closing the window
+quits).
+
+The save is one JSON file, never in the game folder: `%LOCALAPPDATA%\lomax-modern\save.json`
+(Windows), `~/Library/Application Support/lomax-modern/save.json` (macOS),
+`$XDG_DATA_HOME/lomax-modern/save.json` or `~/.local/share/lomax-modern/save.json` (Linux). A
+damaged file is renamed aside and a new game starts. `play --new-game` resets the save before the
+map opens, without asking.
+
+**Debug override.** `--section`, `--sublevel`, `--modelled-through`, `--skip-entry`, `--world`,
+`--playfield` and every `--debug-*` option start a level directly, without the map: levels flow on
+by themselves as before and the save is neither read nor written. `--new-game` is refused with
+them. An install whose section table or `MAP.WLD` cannot be found also starts directly, with a
+note. The launcher still passes `--section`, so it uses this path.
+
 **Controls.** `lomax-modern play "<install>"` opens the same window as `window`
 and reads the keyboard every tick (it prints the active controls at start):
 

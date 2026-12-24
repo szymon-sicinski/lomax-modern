@@ -15,8 +15,9 @@ the census, and that the lift → `Exit` → `Exit` → lift chain works when th
 each stage (`tests/integration/test_levels_section1_verify_real.py`). They do **not** show that a
 player can win a level; this list is the real proof.
 
-Start: `lomax-modern play "<game folder>"` (starts at 0.0 and flows on by itself). To start in a
-level: `play "<game folder>" --section 1 --sublevel 0`. Keys: arrows/`A` `D` move, Space jump (again
+Start: `lomax-modern play "<game folder>" --modelled-through 5.1` (starts at 0.0 and flows on by
+itself, without the map and the save). To start in a level: `play "<game folder>" --section 1
+--sublevel 0`. Keys: arrows/`A` `D` move, Space jump (again
 in the air = spin), `E` throw helmet, `Q` use weapon, `Tab` weapon wheel, Esc quit (see the README).
 
 ## Index of the levels
