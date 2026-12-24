@@ -155,7 +155,7 @@ def test_cursor_section_boundary_with_a_limit() -> None:
 
 def test_cursor_default_cap_is_modelled_through(monkeypatch) -> None:
     cursor = LevelCursor(_table3(), 0, 1, lambda r: Path(r.world_file))
-    assert MODELLED_THROUGH == (1, 2) and MODELLED_LIMIT == (5, 1)  # LV-10: through 1.2
+    assert MODELLED_THROUGH == (2, 1) and MODELLED_LIMIT == (5, 1)  # LV-17: through 2.1
     monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (0, 2))  # the synthetic default
     assert not cursor.has_next_section() and cursor.next_label() is None
     monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))
@@ -216,21 +216,22 @@ def test_level_over_waits_for_the_handover() -> None:
 # --- 3. parse_modelled_through -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize("text, value", [("1.2", (1, 2)), ("2.0", (2, 0)), ("5.1", (5, 1))])
+@pytest.mark.parametrize("text, value", [("2.1", (2, 1)), ("3.0", (3, 0)), ("5.1", (5, 1))])
 def test_parse_accepts(text, value) -> None:
     assert parse_modelled_through(text) == value
 
 
 @pytest.mark.parametrize(
     "text",
-    ["", "1", "1.", ".1", "1.2.3", "a.b", "-1.0", "1.a", " 1.0", "0.1", "1.1", "5.2", "6.0"],
+    ["", "1", "1.", ".1", "1.2.3", "a.b", "-1.0", "1.a", " 1.0", "0.1", "1.1", "1.2", "2.0", "5.2", "6.0"],
 )
 def test_parse_rejects(text) -> None:
     with pytest.raises(ValueError):
         parse_modelled_through(text)
 
 
-def test_parse_checks_the_table() -> None:
+def test_parse_checks_the_table(monkeypatch) -> None:
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))  # the synthetic default
     assert parse_modelled_through("2.0", _table3()) == (2, 0)
     with pytest.raises(ValueError):
         parse_modelled_through("2.5", _table3())
@@ -435,7 +436,8 @@ def test_play_parses_modelled_through() -> None:
     assert _play_args("g").modelled_through is None
 
 
-def test_play_cursor_carries_the_limit(tmp_path: Path) -> None:
+def test_play_cursor_carries_the_limit(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(seq_mod, "MODELLED_THROUGH", (1, 0))  # the synthetic default
     from lomax_modern.cli import _play_cursor
     from lomax_modern.install import check_install
 
