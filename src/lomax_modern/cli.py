@@ -36,6 +36,7 @@ from .config import (
     resolve_settings,
     write_config,
 )
+from .confirm import CANCEL, CONFIRM, RETURN_TO_MAP, ask
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
 from .engine.backdrop_geom import variant_key
@@ -478,7 +479,8 @@ def _map_table(root: Path) -> SectionTable | None:
 
 
 class _MapWindow:
-    """``play``'s window as :func:`run_map` sees it: frames are counted for ``--seconds``."""
+    """``play``'s window as :func:`run_map` and the Esc question see it: frames are counted for
+    ``--seconds``."""
 
     def __init__(self, window, ticks_left, presented) -> None:
         self._window = window
@@ -1688,6 +1690,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if sprite_scale == 4:  # measured gate not met in the sandbox (UPS-3): say so, never silently
         print("sprite scale 4 may not reach 60 fps on this machine", file=sys.stderr)
     print(controls_hint(args.keys))
+    if table is not None:
+        print("Esc asks before leaving a level or the game; closing the window does not")
     keymap = keymap_for(args.keys)
     # The per-tick poll result and live state reference, shared between the
     # pre-tick script and the post-tick sink without copying the window's key
@@ -1696,6 +1700,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     state_cell: list = [None]
     end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
     end_cell: list = [None]  # the cached dialog frame (frozen backdrop)
+    leave_cell: list = [None]  # MAP-10: what Esc / close do in a level entered from the map
     frame_count = 0
     started: float | None = None
     pacer = _pacer_for(sprite_scale)
@@ -1723,6 +1728,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 director.toggle_pause()
         poll_cell["quit"] = quit_
         poll_cell["close"] = getattr(window, "close_requested", False)
+        poll_cell["esc"] = getattr(window, "esc_pressed", False)
         poll_cell["pressed"] = pressed
         poll_cell["held"] = held
         state_cell[0] = state
@@ -1763,7 +1769,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
             window.set_source_size((frame.width, frame.height))
         window.present(frame)
         if poll_cell["quit"]:
-            raise _WindowQuit()
+            if leave_cell[0] is None:  # a direct level start: Esc and close quit at once
+                raise _WindowQuit()
+            leave_cell[0](frame)  # the map flow: returns if the level goes on
         frame_count += 1
         live = state_cell[0]
         if live is not None:
@@ -1884,6 +1892,13 @@ def _cmd_play(args: argparse.Namespace) -> int:
             **kwargs,
         )
 
+    def pause_music_keys(pressed: frozenset[int]) -> None:
+        if director is not None:  # as in a level: focus and P act on the music only
+            for focused in getattr(window, "focus_events", ()):
+                director.set_focus(focused)
+            if SDLK_p in pressed:
+                director.toggle_pause()
+
     def run_map_and_sections() -> int:
         save_path = default_save_path()
         try:
@@ -1919,7 +1934,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 sprite_scale=sprite_scale,
                 music=director,
             )
-            # Esc on the map quits; its confirmation is MAP-10.
+            # "esc" is already confirmed (MAP-10): everything but a start leaves the game.
             return result.section if result.kind == "start" else None
 
         def play_section(section: int) -> SectionResult:
@@ -1940,6 +1955,37 @@ def _cmd_play(args: argparse.Namespace) -> int:
             level_cursor = LevelCursor(
                 table, section, 0, lambda r: _cursor_world_path(manifest, r)
             )
+
+            def esc_or_close(frame) -> None:
+                """Return to let the level go on; ``_WindowQuit`` leaves it."""
+                nonlocal last_hud
+                if poll_cell["close"] or session.result is not SectionResult.QUIT:
+                    raise _WindowQuit()  # close, or the section has ended already
+                if not poll_cell["esc"]:
+                    return  # the repeat of a held Esc
+                # No tick runs until ask() returns: that is the pause.
+                window.perf = None
+                reply = ask(
+                    _MapWindow(window, ticks_left, map_presented),
+                    frame,
+                    RETURN_TO_MAP,
+                    assets.art,
+                    pacer,
+                    on_poll=pause_music_keys,
+                )
+                window.perf = perf
+                if perf is not None:
+                    perf.start()  # the pause is not part of a frame
+                last_hud = None  # nor of the HUD's fps
+                if reply == CANCEL:
+                    return
+                if reply == CONFIRM:
+                    session.result = SectionResult.LEFT_TO_MAP
+                else:
+                    poll_cell["close"] = True
+                raise _WindowQuit()
+
+            leave_cell[0] = esc_or_close
             try:
                 run_level(
                     world_path,
@@ -1951,7 +1997,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             except _WindowQuit:
                 if poll_cell["close"]:  # the close button always leaves the game
                     return SectionResult.QUIT
-                # Esc or the dialog's key: after the section ended it leads to the map.
+                # Confirmed Esc, or Esc / the dialog's key after the section ended: the map.
             finally:
                 if session.error:
                     print(f"save: {session.error}", file=sys.stderr)
@@ -2651,8 +2697,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="play the game: the level map, then the chosen section (SDL2 window)",
         description=(
             "Opens the level map: LEFT/RIGHT choose a section, Enter or Space starts it, Esc "
-            "quits.  A finished section is saved automatically in your per-user data folder "
-            "(never in the game folder) and leads back to the map.  "
+            "quits after a confirmation (in a level it returns to the map after one; closing the "
+            "window quits at once).  A finished section is saved automatically in your per-user "
+            "data folder (never in the game folder) and leads back to the map.  "
             "Debug override: --section, --sublevel, --modelled-through, --skip-entry, "
             "--world, --playfield or any --debug-* option starts a level directly, without "
             "the map; such a run never reads or writes the save."

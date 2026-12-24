@@ -130,12 +130,18 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 
 **The level map and the save.** `lomax-modern play "<install>"` opens the level map (no title
 screen). LEFT/RIGHT (or `A`/`D`; arrows only with `--keys original`) choose a section, Enter or
-Space starts it, Esc or closing the window quits. A finished section is saved automatically and
+Space starts it, Esc quits after a confirmation. A finished section is saved automatically and
 leads back to the map on the next one; after a game over the map is on the same section, which
 restarts with the saved equipment and the lives topped up. Nothing is saved in the middle of a
-section, and until the Esc confirmations are built Esc inside an unfinished section still quits
-the game. After the last section the end-of-demo dialog leads back to the map (closing the window
-quits).
+section. After the last section the end-of-demo dialog leads back to the map.
+
+**Leaving (Esc).** Inside an unfinished section Esc asks *Return to the map?*; on the map it asks
+*Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored. The
+level or the map stands still while the question is open (the music plays on; `P` still pauses it),
+and after a cancel it goes on exactly where it was. Returning to the map drops the unfinished
+section's progress and saves nothing. **Closing the window always quits at once, without a
+question.** `--authentic` shows the same dialog (the original has no map to return to). A direct
+level start (the debug override below) has no question: Esc quits at once, as before.
 
 The save is one JSON file, never in the game folder: `%LOCALAPPDATA%\lomax-modern\save.json`
 (Windows), `~/Library/Application Support/lomax-modern/save.json` (macOS),
@@ -164,7 +170,7 @@ and reads the keyboard every tick (it prints the active controls at start):
 | Drop the spare helmet | `S` — needs a spare (a second helmet picked up while one is worn); it falls from the middle of the HUD frame and you take it again by touching it |
 | Climb rope | ↑ or `W` |
 | Fullscreen | `F11` (or start with `play --fullscreen`) |
-| Quit | Esc |
+| Quit | Esc (asks first when the game was opened on the map), or close the window (at once) |
 
 The `play` window is resizable. `--scale auto|N|fit` sets its size: `auto`
 (default) opens at the profile surface and re-fits on resize; `N` opens at N times

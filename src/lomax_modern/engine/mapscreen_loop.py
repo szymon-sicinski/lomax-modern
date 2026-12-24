@@ -8,8 +8,9 @@ map takes no choice (§2.66), so these rules are the port's own.
 
 LEFT, RIGHT, Enter and Space act on the press, not while held.  LEFT/RIGHT also work during
 the fade-in; Enter/Space only after it.  During a glide all four are ignored (nothing is
-buffered).  Esc is passed to the caller (the confirmation is MAP-10) except during the
-fade-out, when the choice is made; the window's close button always quits at once.
+buffered).  Esc asks "quit the game?" (MAP-10, :mod:`~lomax_modern.confirm`; the map stands
+still meanwhile) except during the fade-out, when the choice is made; the window's close
+button always quits at once, without asking.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from ..confirm import CANCEL, CONFIRM, QUIT_GAME, ask
 from ..input import SDLK_SPACE, Keymap, keymap_for
 from ..install import _child
 from ..pacing import FramePacer
@@ -176,7 +178,7 @@ class MapState:
 class MapResult:
     """How :func:`run_map` ended."""
 
-    #: ``"start"``, ``"quit"`` (the close button) or ``"esc"`` (the caller decides).
+    #: ``"start"``, ``"quit"`` (the close button) or ``"esc"`` (Esc, confirmed).
     kind: str
     #: The section to start; only for ``"start"``.
     section: int | None
@@ -216,7 +218,7 @@ def run_map(
     pacer: FramePacer | None = None,
     resume: MapResult | None = None,
 ) -> MapResult:
-    """Show the map in ``window`` until the player starts a section, presses Esc or closes it.
+    """Show the map in ``window`` until the player starts a section, confirms Esc or closes it.
 
     ``window`` is :class:`~lomax_modern.sdl_window.Window` or anything with its
     ``poll_input``, ``present``, ``set_source_size``, ``close_requested``, ``esc_pressed`` and
@@ -234,19 +236,29 @@ def run_map(
             music.load_section(assets.level)
     else:
         state, tick = resume.state, resume.tick
-    fb = new_framebuffer(assets.data.view_w, VIEW_H, scale=sprite_scale)
-    window.set_source_size((assets.data.view_w * sprite_scale, VIEW_H * sprite_scale))
-    while True:
-        _held, pressed, _quit = window.poll_input()
+
+    def music_keys(pressed: frozenset[int]) -> None:
         if music is not None:
             for focused in window.focus_events:
                 music.set_focus(focused)
             if SDLK_p in pressed:
                 music.toggle_pause()
+
+    fb = new_framebuffer(assets.data.view_w, VIEW_H, scale=sprite_scale)
+    window.set_source_size((assets.data.view_w * sprite_scale, VIEW_H * sprite_scale))
+    while True:
+        _held, pressed, _quit = window.poll_input()
+        music_keys(pressed)
         inputs = map_inputs(
             keymap, pressed, esc=window.esc_pressed, close=window.close_requested
         )
         state, signal = state.step(inputs, tick)
+        if signal == "esc":
+            draw_map(fb, assets.data, assets.art, state.view(tick))
+            reply = ask(window, fb, QUIT_GAME, assets.art, pacer, on_poll=music_keys)
+            if reply == CANCEL:
+                continue  # same state, same tick: a glide goes on where it was
+            signal = "esc" if reply == CONFIRM else "quit"
         if signal in ("quit", "esc"):
             return MapResult(signal, None, state, tick)
         draw_map(fb, assets.data, assets.art, state.view(tick))
