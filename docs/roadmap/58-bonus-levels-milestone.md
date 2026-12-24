@@ -1,10 +1,11 @@
 # 58. Milestone — "Bonus levels, unlocked by freeing 50 lemmings"
 
-> **Status: DECIDED — build cards created, held until the map release** (plan card t_73a46086; the
-> maintainer answered all 22 questions of [§9](#9-questions-for-the-maintainer) on 2026-12-24, "I agree with
-> recommended answers"; folded in with BON-R1/R2 by card t_f03aa332 — see
-> [§0b](#0b-decisions-of-the-maintainer-2026-12-24) and [§8](#8-slice-list-with-owners-and-cards)). **Four
-> new questions (Q23–Q26) are open.** Written against `main` = `88b02b5`, updated at `a558c51`. Docs only: no
+> **Status: DECIDED — build cards created; the bonus cards are held until the map release, the two `Parallax`
+> fixes are not** (plan card t_73a46086; the maintainer answered all 22 questions of
+> [§9](#9-questions-for-the-maintainer) on 2026-12-24, "I agree with recommended answers"; folded in with
+> BON-R1/R2 by card t_f03aa332, and **Q23–Q26 answered the same day, "Use recommended"**, recorded by card
+> t_1ca17f15 — see [§0b](#0b-decisions-of-the-maintainer-2026-12-24) and
+> [§8](#8-slice-list-with-owners-and-cards)). **No question is open.** Written against `main` = `88b02b5`, updated at `a558c51`. Docs only: no
 > code, no game bytes, frames, art, text or hashes are in this page.
 > Grades as in [`57`](57-map-and-autosave-milestone.md) and [`../file-formats.md`](../file-formats.md):
 > **[V]** an instruction of `LOMAX.EXE` carries it (cited there), **[M]** measured on the maintainer's
@@ -76,6 +77,15 @@ never overrides an accepted answer here, it is listed as a question (Q23–Q26) 
 | 21 | The map's panel is unchanged (0…49) | — |
 | 22 | At the last modelled section: bonus first, then the End-of-demo dialog | — |
 
+**Q23–Q26, answered the same day ("Use recommended")** — each one was found by BON-R1/R2 and is the suggested option:
+
+| Q | Decision | Consequence |
+|---|---|---|
+| 23 | **Fix the backdrop `Parallax` art for every world** (each placement draws its own record) | changes the look of 1.0, 1.1, 1.2, 3.2, 5.1 (3 of 3 placements wrong) and 2.0, 2.1, 4.0 (3 of 4); card **O7a**, **not held**, in the map release. Poses, layers, order, lift, `p7`, sway and blend (**O7b**) are bonus-only: held with the bonus cards (§8) |
+| 24 | **Draw the playfield `Parallax` everywhere** (depth index 0, behind the hero, with the blend) | changes the look of 5.0 (and 13.0); card **O6**, **not held**, in the map release |
+| 25 | **Ship the 54 s bonus as modelled**; the maintainer's hand-play (C9) judges each level; a time-out costs nothing | no extra card; B7's checklist says what is not proven (Q122 a, i stay open in `05`) |
+| 26 | **Game over inside a bonus ends the bonus and returns to the map** on the unlocked section, lives topped up as 57 Q18 | BON-B4 (and the flow in B5a) use that path; no continue screen, no section restart, no progress lost |
+
 **What follows for the build (all [derived] from the table):** the bonus is *one level played with the carried
 state*; nothing in the five levels can hurt the hero, there is no tally and no reward at the end; a bonus level has
 **three exits** (its lift, the clock, a pit) and **no `Exit`**. The five levels need three object types the engine
@@ -83,10 +93,11 @@ lacks (`Timer`, `Flash`, the `Geld` landing coins) and three corrections to mode
 below the plane, `Parallax`); R2 sizes them S/M and none L (§2.68.j), so **no `specialist` card is needed** — every
 card is `builder`.
 
-**Left open, as questions (§9, Q23–Q26):** the backdrop and playfield `Parallax` fixes change the look of eight
-**built story levels** (Q23, Q24 — no card yet); the 54 s reachability is shown only in this engine (Q25, with Q122);
-the last-life case inside a bonus (Q26). BON-R1's Q121 (a)–(h) and BON-R2's Q122 (a)–(i) stay in
-[`05-open-questions.md`](../research/05-open-questions.md); none blocks a card.
+**Q23–Q26 (answered 2026-12-24, all recommended, §0b):** the backdrop and playfield `Parallax` are fixed for
+**every** world, which changes the look of eight **built story levels** (Q23, Q24 — cards O7a and O6, **not held**,
+in the map release); the 54 s bonus ships as modelled and the maintainer's hand-play judges it (Q25, with Q122);
+a game over inside a bonus ends it and returns to the map (Q26). BON-R1's Q121 (a)–(h) and BON-R2's Q122 (a)–(i)
+stay in [`05-open-questions.md`](../research/05-open-questions.md); none blocks a card.
 
 ## 1. What exists today
 
@@ -272,11 +283,22 @@ other build card is its descendant, so one unblock releases the chain.
 | B5c | `t_93fe0499` | **Esc inside a bonus** (Q11) | builder | B5a, **MAP-10** `t_d9a23c2e` | S |
 | B6 | `t_96654b77` | **Debug start**: `play --bonus N`, launcher rows | builder | B5c, **MAP-11** `t_10b681f6` | S |
 | B7 | `t_1cfa7f19` | **Verification**: five levels at 320/426, `docs/bonus-playtest.md`, frame time, one end-to-end flow test | builder (verify) | B6, B5b | M |
+| O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4 | builder | — (**not held**) | S |
+| O6 | `t_ebd3d05c` | **Playfield `Parallax` drawn behind the hero** (Q24): fixes 5.0 (and 13.0); same acceptance | builder | — (**not held**) | S |
+| O7b | `t_7474be3a` | **Backdrop `Parallax` poses, layers, order, lift, `p7`, sway, blend** (bonus-only); **blocked until the map release** | builder | O7a | M |
 | B8 | — | Review; **release decision (human)**; the maintainer's hand-play first (C9) | reviewer; human | B7 | — |
 
-**Not created, on purpose:** O6 (playfield `Parallax`) waits for **Q24**; O7a/O7b (backdrop `Parallax`) wait for
-**Q23** — both change the look of built story levels. They are "look only" (§2.68.j): the bonus can be finished
-and ended without them. **Dependency order** (shared files `engine/sequence.py`, `engine/run.py`, `cli.py` run one
+**O7a and O6 are not held (Q23, Q24 answered, 2026-12-24).** They fix story levels that are already built and
+belong in the **map release**: no parent, `ready` now. Each card must give before/after counts per level, synthetic
+tests, goldens that change with the reason ("intended"), `realgame` renders only **outside Git** for the
+maintainer to look at, and frame time on the affected levels at presenter scaling `none` and `x4`. They are
+"look only" (§2.68.j): the bonus can be finished and ended without them.
+**O7b is bonus-only** [H]: animation (16 of 21 placements), layers (5), depth order (4, index 7), lift (5), sway (2)
+and blend (2) are measured on the shared backdrop of the five bonus levels (§2.68.g rows 2–7); O7a is correct
+without them, since it only picks the right record. It is created **blocked** like B1 (held until the map release,
+child of O7a). O7a's first step measures whether any of the eight story levels' records needs one of those six
+items; if so the card blocks (`needs_input`) and that item is split out of O7b into a card that is not held.
+**Dependency order** (shared files `engine/sequence.py`, `engine/run.py`, `cli.py` run one
 after the other): B1 → {B2, B3a}; B3a → B3b → {B3c, B4}; {B2, B4, MAP-09} → B5a → {B5b, B5c}; B5c + MAP-11 → B6;
 {B6, B5b} → B7.
 
@@ -284,10 +306,10 @@ after the other): B1 → {B2, B3a}; B3a → B3b → {B3c, B4}; {B2, B4, MAP-09} 
 
 ## 9. Questions for the maintainer
 
-**Q1–Q22 were answered on 2026-12-24: "I agree with recommended answers".** Every ✅ below is decided and
-every ~~struck~~ option is rejected; the decisions with what BON-R1/R2 add are listed in
-[§0b](#0b-decisions-of-the-maintainer-2026-12-24). **Q23–Q26 are new and open** (found while folding BON-R1/R2 in;
-they are at the end of this section).
+**Q1–Q22 were answered on 2026-12-24: "I agree with recommended answers"; Q23–Q26 the same day: "Use
+recommended".** Every ✅ below is decided and every ~~struck~~ option is rejected; the decisions with what
+BON-R1/R2 add are listed in [§0b](#0b-decisions-of-the-maintainer-2026-12-24). Q23–Q26 were found while folding
+BON-R1/R2 in; they are at the end of this section.
 
 **When and how a bonus starts**
 
@@ -393,34 +415,35 @@ they are at the end of this section).
     dialog?** ✅ *Decided, as recommended: yes, bonus first, then the dialog* (57 Q26). ~~*Other options:* the dialog first
     and the bonus is skipped; no bonus in a build whose last section is the demo end.~~
 
-**New questions, open (BON-B0, 2026-12-24).** Each is something BON-R1/R2 found that the 22 answers do not
-cover. A suggested answer is given; **nothing below is decided**, and no build card waits on them except where a
-card says so.
+**Questions found by BON-B0, answered 2026-12-24 (BON-B0b).** Each is something BON-R1/R2 found that the first 22
+answers did not cover; all four were answered "Use recommended".
 
 23. **The backdrop's `Parallax` art (O7a, §2.68.g).** The engine draws every backdrop `Parallax` with the art of the
     world's *first* `Parallax` record; in the bonus levels 20 of 21 get the wrong art. Fixing it **also changes the look
     of eight story levels already built** (1.0, 1.1, 1.2, 3.2, 5.1: three of three; 2.0, 2.1, 4.0: three of four),
-    which §4 ("any change to the story levels") put out of scope. *Options:* (a) fix it for every world, as its own
-    card, the story levels then look as the original (*suggested*; the maintainer's hand-play of those levels is the
-    check); (b) fix it for the `BONUS` world only; (c) leave it, the bonus backdrop stays wrong. **No card exists for
-    O7a or O7b** (animation, layers, order, lift, sway, blend) until this is answered.
+    which §4 ("any change to the story levels") put out of scope. ✅ *Decided, as recommended: (a) fix it for every
+    world, as its own card, the story levels then look as the original* (the maintainer's hand-play of those levels
+    is the check). Card **O7a** (`t_7063a693`) is **not held**. O7b (animation, layers, order, lift, sway, blend) is
+    bonus-only and held with the bonus cards (§8). ~~*Other options:* (b) fix it for the `BONUS` world only;
+    (c) leave it, the bonus backdrop stays wrong.~~
 24. **The playfield `Parallax` in front of nothing (O6, §2.68.g).** All 43 in the bonus levels (translucent, depth
     index 0, behind the hero) are not drawn; the same rule exists once in 5.0 (a built level) and in 13.0. Drawing
-    them is a look change in 5.0. *Options:* (a) draw them everywhere (*suggested*); (b) only in the `BONUS` world;
-    (c) not at all. **No card exists for O6** until this is answered.
+    them is a look change in 5.0. ✅ *Decided, as recommended: (a) draw them everywhere.* Card **O6**
+    (`t_ebd3d05c`) is **not held**. ~~*Other options:* (b) only in the `BONUS` world; (c) not at all.~~
 25. **Is "reachable in 54 seconds" proven enough?** Routes to each lift were found **in this engine only**
     (§2.68.i); a replay on the original code separates after about 100 ticks, and 21.1 and 21.2 seem to need their
-    bubble and hook pots. Nothing here is a time of the original. *Options:* (a) ship as modelled and let the
-    maintainer's hand-play (C9) judge each level, a time-out costs nothing (*suggested*); (b) first run a card that
-    explains the one-tick difference (Q122 a), which may also touch story levels; (c) lengthen the limit — that departs
-    from the original and is **not** recommended.
+    bubble and hook pots. Nothing here is a time of the original. ✅ *Decided, as recommended: (a) ship as modelled
+    and let the maintainer's hand-play (C9) judge each level, a time-out costs nothing.* ~~*Other options:*
+    (b) first run a card that explains the one-tick difference (Q122 a), which may also touch story levels;
+    (c) lengthen the limit — that departs from the original.~~
 26. **Out of lives inside a bonus.** The original has no natural death in the five levels (§2.67.e) and, on the last
     life, shows the continue screen and replays the same bonus. The new game over (57 Q18) restarts the *section* from
-    the saved state, but the bonus is played **after** the section was saved as finished. *Options:* (a) game over inside
-    a bonus ends the bonus and returns to the map on the unlocked section, lives topped up as 57 Q18 does
-    (*suggested*; a bonus can never cost the player progress); (b) the continue screen of the original (a screen the new
-    flow does not have); (c) the section restarts. BON-B4 uses the engine's existing game-over path and blocks if it
-    cannot apply it to a bonus.
+    the saved state, but the bonus is played **after** the section was saved as finished. ✅ *Decided, as
+    recommended: (a) game over inside a bonus ends the bonus and returns to the map on the unlocked section, lives
+    topped up as 57 Q18 does* (a bonus can never cost the player progress). BON-B4 (`t_e18be936`) and the flow in
+    B5a (`t_f2a122b8`) implement it; B4 blocks only if the game-over path cannot return to the map.
+    ~~*Other options:* (b) the continue screen of the original (a screen the new flow does not have); (c) the
+    section restarts.~~
 
 ## 10. Risks
 
