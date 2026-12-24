@@ -15,10 +15,13 @@ tests on ``cam.x mod W + 350`` only: the ``Obstacle`` (a bomb's target that expl
 16 pieces of debris at the slam.  ``Pinball``, ``Zombie``, ``Coffin``, ``Cowboy`` and ``Spitze`` belong to
 the other worlds and are not built (§2.63.i).
 
-**Not here (LV-32, §2.64):** what the Airship does with a hit.  A bomb that strikes an ``Obstacle`` and
-flies back sets :attr:`Airship.hit_pending` (the original's ``+0x58 |= 0x20000``) and nothing reads it:
-the hit counter, the callback mask and the smoke vents, the defeat, the fall and the end of 5.1 are
-unbuilt, so **the Airship cannot be beaten yet**.
+**Part 2 (LV-32, §2.64):** a bomb that strikes an ``Obstacle`` and flies back sets
+:attr:`Airship.hit_pending` (the original's ``+0x58 |= 0x20000``); the ``BOSS`` update counts it
+(:func:`hit_counts`), keeps a 120-tick window with smoke and explosions, and the second counted hit
+defeats the Airship (:func:`count_hit`): it falls away, the banner of kind 6 and the ``WORLDEND`` jingle
+come 60 ticks later, the dissolve follows and the level ends about 304 ticks after the hit
+(:func:`step_airship_end`).  The vent smoke on the ``BOSS`` (callback slots 1-3) is not drawn: the
+blit's event offsets are unread (Q116 a, §2.64.h).
 
 Grades as §2.10: [V] an instruction carries it, [M] also run, [H] a guess, named in :data:`RULES_LINE`.
 All motion is 16.16 integers; nothing here reads the game.
@@ -60,7 +63,13 @@ from .finale import (
 )
 from .hits import apply_attack_sources
 from .megaplatform import DESPAWN_PERIOD, MEGA_MARGINS, SPAWN_PERIOD, _inside
-from .sound import SND_AIRSHIP_BOMB, SND_EXPLOS1, SND_TREEFALL
+from .sound import (
+    SND_AIRSHIP_BLAST,
+    SND_AIRSHIP_BOMB,
+    SND_EXPLOS1,
+    SND_JINGLE_WORLDEND,
+    SND_TREEFALL,
+)
 
 if TYPE_CHECKING:
     from .level import AirshipArt, Level
@@ -112,6 +121,36 @@ PUFF_EXTRA = 50  # [V] +0x84 := the bomb's size + 50
 SMOKE_SIZE = 600  # [V] +0x84 of the release smoke (per mille)
 SMOKE_VX16 = 0x10000  # [V] vx = +1.0
 BOMB_LAYER_BASE, BOMB_LAYER_FRONT = 28, 2  # [V] layer 28 + trunc(size / -50) below 1000, else 2
+
+# --- the hit, the defeat and the end (§2.64) -----------------------------------------------------
+
+HIT_WINDOW = 120  # [V] +0xA0 := 0x78 after a counted hit
+HIT_MIN_TIMER = 30  # [V] the hover/leave timer +0x88 must be > 30 (``cmp 0x1E; jle``)
+#: [V] the hits that defeat it, by the section's world-kind byte (``0x46645A + 24 * section``); only
+#: kind 0 (5.1) is played, 2 and 3 are data for HAUNTED and WEST.
+DEFEAT_HITS = {0: 2, 2: 3, 3: 4}
+AIRSHIP_WORLD_KIND = 0  # [V] 5.1 is section 5, kind 0
+HIT_BITS = 7  # [V] the count is the low three bits of the record's +0x14
+DEFEAT_WINDOW = 600  # [V] +0xA0 := 0x258 at the defeat
+DEFEAT_FALL_DX, DEFEAT_FALL_DY = -100, 50  # [V] chase target: 100 px left, 50 px below, every tick
+DEFEAT_FALL_VMAX, DEFEAT_FALL_ACC = 0x10000, 0x800  # [V]
+DEFEATED_DISTANCE = 1000  # [V] +0x98 := 1000 (step 9)
+VENT_AT = 60  # [V] the vent mask is rebuilt where +0xA0 reads 60
+BANNER_AT = 0x21C  # [V] 540: the banner of kind 6 where +0xA0 reads it (60 ticks after a 600)
+BANNER_LIFETIME = 180  # [V] +0x88
+BANNER_Y_DIVISOR = 3  # [V] view height / 3 = 80 (kind 4 uses / 2)
+DISSOLVE_TICKS = 64  # [V] counter -64 .. -1
+FX_JITTER, FX_JITTER_BIAS = 0x3F, 0x20  # [V] a child's position: (rnd & 0x3F) - 0x20 per axis
+FX_SIZE_BASE, FX_SIZE_STEP, FX_SIZE_MASK = 350, 5, 0x1F  # [V] size 2 * (350 + 5 * (rnd & 0x1F))
+BLAST_RATE_BASE, BLAST_RATE_MASK = 164, 0x1F  # [V] sound 0x4D's rate 164 + (rnd & 0x1F)
+PIECES_PER_BLAST = 4  # [V]
+PIECE_JITTER, PIECE_JITTER_BIAS = 0x1F, 0xF  # [V] (rnd & 0x1F) - 0xF
+PIECE_VX_MASK, PIECE_VX_SHIFT, PIECE_VX_BIAS = 0x3F, 13, 0x40000  # [V]
+PIECE_VY_BASE, PIECE_VY_MASK, PIECE_VY_UNIT = -4, 0x1F, 5 * 2048  # [V] (-4 - r) * 5 * 2048
+PIECE_GRAVITY16 = 0x1800  # [V] 0.09375 px/tick^2
+PIECE_LIFE = 60  # [H] the helper 0x42B9B0 is unread: released after 60 ticks as the other debris
+PIECE_RATES = (47, 50)  # [H] DEB1 / DEB2 clip rates, as ``ballon.DEBRIS_RATES``
+FX_DRIFT16 = 0x10000  # [V] x += 1 per tick (the camera's speed)
 
 # --- the BIG form (§2.63.h) -----------------------------------------------------------------------
 
@@ -168,7 +207,14 @@ RULES_LINE = (
     "[H]: the spawn phase, the order of children against the Airship, the random streams (own), the "
     "Obstacle's removal and blast (the blast is Explosions EINS), the debris order and delay, whether "
     "the hull's clip advances, the BOSS tilt (not drawn), the draw buckets, wide-view offsets; "
-    "NOT BUILT (§2.64): the Airship's hit counter, the vents, the defeat and the end"
+    "hit (§2.64, code read, not run): only a returning bomb marks it, counted when no window runs, "
+    "the timer is > 30 and the hero is not dying; window 120; the 2nd counted hit defeats (kind 0): "
+    "it falls (chase 100 px left, 50 below), the bombs go on, smoke (even ticks, tick & 15 != 0) "
+    "and explosions (tick & 15 == 0, 4 pieces, sound 0x4D), the banner of kind 6 + WORLDEND 60 "
+    "ticks after the hit, 180 ticks of banner, a 64-tick dissolve, the end at hit + 303; the hero is "
+    "immune from the defeat; [H]: the three vents (not drawn), the pieces' life and clips, the order "
+    "of the random draws, the banner's order against the Airship and its sway, the pit after the "
+    "defeat (here: no death)"
 )
 
 
@@ -273,6 +319,74 @@ def tile_count(view_w: int) -> int:
     return 1 + -(-(view_w + 215) // TILE_STEP)
 
 
+def hit_counts(*, pending: bool, window: int, timer: int, death_timer: int) -> bool:
+    """§2.64.b item 2: a flagged hit is counted only with no window running, the hover/leave timer
+    above 30 and the hero not dying.  (The flag is cleared by the caller whether or not it counts.)"""
+    return pending and window == 0 and timer > HIT_MIN_TIMER and death_timer == 0
+
+
+def defeat_threshold(kind: int = AIRSHIP_WORLD_KIND) -> int | None:
+    """§2.64.b item 4: the counted hits that defeat the Airship; ``None`` for a kind with no rule."""
+    return DEFEAT_HITS.get(kind)
+
+
+def vent_mask(hits: int) -> int:
+    """§2.63.c item 4: the callback mask from the hit count; a vent is shut where its bit is set:
+    0 hits ``0x0E``, 1 hit ``0x0C``, 2 hits ``0x08``, 3 or more 0."""
+    h = hits & HIT_BITS
+    mask = 0
+    if h < 3:
+        mask |= 8
+    if h < 2:
+        mask |= 4
+    if h < 1:
+        mask |= 2
+    return mask
+
+
+def fx_size(rnd: int) -> int:
+    """A puff's or an explosion's size in per mille: ``2 * (350 + 5 * (rnd & 0x1F))``: 700 ... 1,010."""
+    return 2 * (FX_SIZE_BASE + FX_SIZE_STEP * (rnd & FX_SIZE_MASK))
+
+
+def fx_jitter(rnd: int) -> int:
+    """A hit child's offset from the Airship on one axis: ``(rnd & 0x3F) - 0x20``: -32 ... 31."""
+    return (rnd & FX_JITTER) - FX_JITTER_BIAS
+
+
+def blast_rate(rnd: int) -> int:
+    """The rate word written for sound ``0x4D``: ``164 + (rnd & 0x1F)``: 164 ... 195."""
+    return BLAST_RATE_BASE + (rnd & BLAST_RATE_MASK)
+
+
+def piece_vx16(rnd: int) -> int:
+    """A debris piece's vx in 16.16: ``((rnd & 0x3F) << 13) - 0x40000``: -4.0 ... +3.875."""
+    return ((rnd & PIECE_VX_MASK) << PIECE_VX_SHIFT) - PIECE_VX_BIAS
+
+
+def piece_vy16(rnd: int) -> int:
+    """A debris piece's vy in 16.16: ``(-4 - (rnd & 0x1F)) * 5 * 2048``: -0.625 ... -5.469."""
+    return (PIECE_VY_BASE - (rnd & PIECE_VY_MASK)) * PIECE_VY_UNIT
+
+
+def piece_jitter(rnd: int) -> int:
+    """A debris piece's offset on one axis: ``(rnd & 0x1F) - 0xF``: -15 ... +16."""
+    return (rnd & PIECE_JITTER) - PIECE_JITTER_BIAS
+
+
+def feedback_kind(tick: int) -> str:
+    """§2.64.b: on an even global tick a child is made: ``"puff"`` unless ``tick & 0xF`` is 0
+    (``"blast"``); odd ticks make nothing (``""``)."""
+    if tick & 1:
+        return ""
+    return "puff" if tick & 0xF else "blast"
+
+
+def banner_anchor(view_w: int, view_h: int = 240) -> tuple[int, int]:
+    """Banner kind 6's anchor: the view's centre x and ``view height / 3`` (kind 4 uses ``/ 2``)."""
+    return view_w // 2, view_h // BANNER_Y_DIVISOR
+
+
 # --- entities -------------------------------------------------------------------------------------
 
 
@@ -338,6 +452,29 @@ class Slam:
 
 
 @dataclass
+class Blast:
+    """A hit explosion (``Explosions`` ``EINS``, update ``0x41B740``): drifts +1 px per tick."""
+
+    x16: int
+    y16: int
+    size: int  # per mille
+    pos: int = 0
+
+
+@dataclass
+class Piece:
+    """One debris piece of a hit explosion (``0x41B790``): drift +1, gravity 0x1800."""
+
+    kind: int  # 0: DEB1, 1: DEB2
+    x16: int
+    y16: int
+    vx16: int
+    vy16: int
+    pos: int = 0
+    age: int = 0
+
+
+@dataclass
 class Airship:
     """The ``Airship`` placement and its state."""
 
@@ -359,7 +496,7 @@ class Airship:
     pot_timer: int = POT_TIMER_START  # +0x94
     distance: int = START_DISTANCE  # +0x98
     angle: int = 0  # +0x9C (the BOSS tilt, not drawn)
-    hit_countdown: int = 0  # +0xA0 (§2.64; stays 0 here)
+    hit_countdown: int = 0  # +0xA0 (§2.64): the window, 120 after a hit, 600 after the defeat
     bombs_left: int = BOMBS_PER_BOSS  # +0xA4
     sway: int = 0  # +0xA8
     sway_v: int = SWAY_START  # +0xAC
@@ -369,9 +506,22 @@ class Airship:
     phase: int = 0  # +0x8C (BIG)
     bob_px: int = 0
     deck: int = 0
-    #: the bomb's ``+0x58 |= 0x20000``; nothing reads it until §2.64 (LV-32).
+    #: the bomb's ``+0x58 |= 0x20000``; the ``BOSS`` update reads and clears it (:func:`hit_step`).
     hit_pending: bool = False
     hits_flagged: int = 0
+    defeated: bool = False  # +0xCC
+    vent_mask: int = 0x0E  # +0x70 (§2.63.c item 4): a vent is open where its bit is clear
+    defeat_tick: int = -1
+    banner_tick: int = -1
+    banner_ttl: int = 0  # the banner's +0x88
+    dissolving: bool = False
+    end_tick: int = -1
+    blast_rate: int = 0  # the last rate word written for sound 0x4D (the event does not carry it)
+    hits_counted: int = 0
+    puffs_made: int = 0
+    blasts_made: int = 0
+    blasts: list[Blast] = field(default_factory=list)
+    pieces: list[Piece] = field(default_factory=list)
     bombs: list[Bomb] = field(default_factory=list)
     smoke: list[Smoke] = field(default_factory=list)
     children: list[Child] = field(default_factory=list)
@@ -503,6 +653,7 @@ def init_airship(state: GameState, a: Airship) -> None:
     a.counter = 0
     a.pot_timer = POT_TIMER_START
     a.texture16 = 0
+    a.vent_mask = vent_mask(state.airship_hits)  # a respawned Airship reads the kept count (§2.64.b)
     start_form(state, a)
 
 
@@ -564,32 +715,153 @@ def _release_bomb(state: GameState, a: Airship) -> None:
 
 
 def update_boss(state: GameState, a: Airship, x_test: int) -> None:
-    """One ``BOSS`` update after the spawner, steps 2-10 of §2.63.e (steps 5 and 11 are §2.64)."""
+    """One ``BOSS`` update after the spawner, steps 2-11 of §2.63.e (step 11 is :func:`hit_step`)."""
     cam_x = state.camera.cam_x
     wide = _wide(state)
-    if a.hit_countdown != 0:  # 2: pinned while the countdown runs (never here)
+    if a.hit_countdown != 0:  # 2: pinned while the countdown runs
         a.timer = 20
     a.centred = a.distance < CENTRED_BELOW  # 3: the draw clears the marker (0x41B71C)
     if x_test in OBSTACLE_TEST_ROWS[0]:  # 4
         make_child(state, a, OBSTACLE)
-    if a.state == 0:  # 6: hover
+    if a.defeated:  # 5: the defeated fall, then the hover and leave states are skipped (§2.64.c)
+        chase(
+            a, a.x + DEFEAT_FALL_DX, a.y + DEFEAT_FALL_DY, DEFEAT_FALL_VMAX, DEFEAT_FALL_ACC
+        )
+    if a.state == 0 and not a.defeated:  # 6: hover
         chase(a, cam_x + HOVER_DX + wide // 2, HOVER_Y, HOVER_VMAX, CHASE_ACC)
         if a.timer > 0:
             a.timer -= 1
         if a.timer == 0:
             a.state, a.timer = 1, LEAVE_TIMER
-    if a.state == 1:  # 7: leave, on the tick of the switch too
+    if a.state == 1 and not a.defeated:  # 7: leave, on the tick of the switch too
         chase(a, cam_x + LEAVE_DX, LEAVE_Y, LEAVE_VMAX, CHASE_ACC)
         a.timer -= 1
         if a.timer == 0:
             start_form(state, a)
             return
     a.sway, a.sway_v, a.sway_t, a.angle = sway_step(a.sway, a.sway_v, a.sway_t)  # 8
-    a.distance = distance_word(a.x, cam_x, CENTRE_DX + wide // 2)  # 9
+    if a.defeated:  # 9
+        a.distance = DEFEATED_DISTANCE
+    else:
+        a.distance = distance_word(a.x, cam_x, CENTRE_DX + wide // 2)
     if a.distance < NEAR_BELOW:  # 10
         a.near += 1
         if a.near & BOMB_PERIOD_MASK == 0 and a.bombs_left != 0:
             _release_bomb(state, a)
+    hit_step(state, a)  # 11
+
+
+# --- the hit, the defeat and the end (§2.64) ------------------------------------------------------
+
+
+def _fx_origin(state: GameState, a: Airship) -> tuple[int, int]:
+    rnd = a.rng
+    return a.x + fx_jitter(rnd()), a.y + fx_jitter(rnd())
+
+
+def _make_puff(state: GameState, a: Airship) -> None:
+    x, y = _fx_origin(state, a)
+    a.smoke.append(Smoke(x << 16, y << 16, fx_size(a.rng())))
+    a.puffs_made += 1
+
+
+def _make_blast(state: GameState, a: Airship) -> None:
+    """An explosion with sound ``0x4D`` at a random rate and four debris pieces (§2.64.b)."""
+    x, y = _fx_origin(state, a)
+    a.blasts.append(Blast(x << 16, y << 16, fx_size(a.rng())))
+    a.blasts_made += 1
+    a.blast_rate = blast_rate(a.rng())  # written into the sound table's rate word [V]
+    state.emit_sound(SND_AIRSHIP_BLAST, (x, y))
+    for i in range(PIECES_PER_BLAST):  # [H] the order of the draws
+        px = x + piece_jitter(a.rng())
+        py = y + piece_jitter(a.rng())
+        # i odd: TAI1 then DEB1 (kind 0); even: TAI2 then DEB2 (kind 1) [V]
+        a.pieces.append(
+            Piece(0 if i & 1 else 1, px << 16, py << 16, piece_vx16(a.rng()), piece_vy16(a.rng()))
+        )
+
+
+def count_hit(state: GameState, a: Airship) -> None:
+    """``0x41B3A0``-``0x41B447``: a counted hit: the count in the node, the window, and the defeat
+    when the count reaches the section's threshold."""
+    state.airship_hits = min(state.airship_hits + 1, HIT_BITS)
+    a.hits_counted += 1
+    a.hit_countdown = HIT_WINDOW
+    threshold = defeat_threshold()
+    if threshold is not None and state.airship_hits >= threshold:
+        defeat(state, a)
+
+
+def defeat(state: GameState, a: Airship) -> None:
+    """§2.64.c, tick T: the defeat flag, the 600 window, the hero immune, the level-end words (the
+    camera stops, ``ForceScrolling`` reads :attr:`GameState.airship_defeated`)."""
+    a.defeated = True
+    a.hit_countdown = DEFEAT_WINDOW
+    a.defeat_tick = state.tick_count
+    state.airship_defeated = True
+    a.log.append(f"defeated at tick {state.tick_count} (hit {state.airship_hits})")
+
+
+def raise_banner(state: GameState, a: Airship) -> None:
+    """``0x427940(6)`` (§2.64.d): banner kind 6 (``SECH``), 180 ticks, and the ``WORLDEND`` jingle."""
+    a.banner_tick = state.tick_count
+    a.banner_ttl = BANNER_LIFETIME
+    state.emit_sound(SND_JINGLE_WORLDEND, None)
+    a.log.append(f"banner kind 6 at tick {state.tick_count}")
+
+
+def hit_step(state: GameState, a: Airship) -> None:
+    """Step 11 of the ``BOSS`` update (``0x41B375``-``0x41B6B9``): the flag, the count, the window."""
+    pending, a.hit_pending = a.hit_pending, False  # cleared at once, counted or not
+    if hit_counts(
+        pending=pending, window=a.hit_countdown, timer=a.timer, death_timer=state.death_timer
+    ):
+        count_hit(state, a)
+    window = a.hit_countdown
+    if window == 0:
+        return
+    if window == BANNER_AT:  # the defeat's 600 passes 540 at +60 (a 120 never does)
+        raise_banner(state, a)
+    if window == VENT_AT:
+        a.vent_mask = vent_mask(state.airship_hits)
+    a.hit_countdown = window - 1
+    if window - 1 < 1:
+        return
+    kind = feedback_kind(state.tick_count)
+    if kind == "puff":
+        _make_puff(state, a)
+    elif kind == "blast":
+        _make_blast(state, a)
+
+
+def step_banner(state: GameState, a: Airship) -> None:
+    """The banner's own update: its life counts down (from the tick after it was made) and, at 0,
+    the dissolve counter is set to -64 (``0x427C5B``-``0x427C7D``)."""
+    if a.banner_ttl > 0 and a.banner_tick != state.tick_count:
+        a.banner_ttl -= 1
+        if a.banner_ttl == 0 and state.transition == 0:
+            state.transition = -DISSOLVE_TICKS
+            a.dissolving = True
+
+
+def step_airship_end(state: GameState) -> None:
+    """End of tick (after ``step_finish_end``): the 64-tick dissolve, then the end of 5.1: ``complete``
+    and ``section_end`` (the stand-in of the selector call, §2.64.g item 6)."""
+    a = state.entities.airship
+    if a is None or not a.dissolving:
+        return
+    state.fade_eval = state.transition
+    state.transition += 1
+    if state.transition == 0:
+        a.dissolving = False
+        a.end_tick = state.tick_count
+        state.complete = True
+        state.section_end = True
+
+
+def airship_dissolving(state: GameState) -> bool:
+    a = state.entities.airship
+    return a is not None and a.dissolving
 
 
 # --- the BIG update (§2.63.h) ----------------------------------------------------------------------
@@ -775,7 +1047,29 @@ def update_children(state: GameState, a: Airship) -> None:
         if sl.pos < len(tail.poses) * 256:
             keep_slam.append(sl)
     a.slam = keep_slam
+    _advance_hit_fx(a, art)
     _prune_pots(state)
+
+
+def _advance_hit_fx(a: Airship, art: AirshipArt) -> None:
+    """The explosions and pieces of a hit (``0x41B740``, ``0x41B790``): both drift +1 px per tick."""
+    keep_blasts: list[Blast] = []
+    for bl in a.blasts:
+        bl.x16 += FX_DRIFT16
+        bl.pos += art.eins.rate if art.eins is not None else 0
+        if art.eins is not None and bl.pos < len(art.eins.poses) * 256:
+            keep_blasts.append(bl)
+    a.blasts = keep_blasts
+    keep_pieces: list[Piece] = []
+    for pc in a.pieces:
+        pc.vy16 += PIECE_GRAVITY16
+        pc.x16 += pc.vx16 + FX_DRIFT16
+        pc.y16 += pc.vy16
+        pc.pos += PIECE_RATES[pc.kind]
+        pc.age += 1
+        if pc.age < PIECE_LIFE:
+            keep_pieces.append(pc)
+    a.pieces = keep_pieces
 
 
 def _prune_pots(state: GameState) -> int:
@@ -815,6 +1109,7 @@ def step_airship(state: GameState) -> None:
     else:
         update_big(state, a, x_test, state.level.wheel_sine or state.level.sine_table)
     update_children(state, a)
+    step_banner(state, a)  # the banner entity, after the Airship that made it [H order]
 
 
 # --- hero contact ---------------------------------------------------------------------------------
@@ -895,6 +1190,19 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
                     fb, art.tail, sm.pos >> 8, palettes,
                     *_screen(sm.x, sm.y, cam_x, cam_y), sm.size,
                 )  # fmt: skip
+        if art.eins is not None:  # the hit's explosions (layer 27), then its pieces (layer 8)
+            for bl in a.blasts:
+                _blit_scaled(
+                    fb, art.eins, bl.pos >> 8, palettes,
+                    (bl.x16 >> 16) - cam_x, (bl.y16 >> 16) - cam_y, bl.size,
+                )  # fmt: skip
+        for pc in a.pieces:
+            clip = art.deb[pc.kind]
+            if clip is not None and clip.poses:
+                _blit_scaled(
+                    fb, clip, (pc.pos >> 8) % len(clip.poses), palettes,
+                    (pc.x16 >> 16) - cam_x, (pc.y16 >> 16) - cam_y, 1000,
+                )  # fmt: skip
         for b in sorted(a.bombs, key=lambda b: -bomb_layer(b.size)):
             if bomb_layer(b.size) >= 8:
                 _blit_scaled(
@@ -948,6 +1256,23 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
             )  # fmt: skip
 
 
+def draw_airship_banner(fb, state: GameState, palettes) -> None:
+    """Banner kind 6 (``SECH`` of ``Inserts``), screen space at (view_w // 2, view height / 3), drawn
+    for its 180 ticks.  Unscaled and unwobbled as kind 4 [H]: the sway of ``0x427C50`` is unread."""
+    a = state.entities.airship
+    clips = state.level.entry_clips
+    clip = clips.get("SECH") if clips else None
+    if a is None or a.banner_ttl <= 0 or clip is None or not clip.poses:
+        return
+    rate = clip.rate if clip.rate > 0 else 64
+    pose = ((BANNER_LIFETIME - a.banner_ttl) * rate // 256) % len(clip.poses)
+    x, y = banner_anchor(state.view_w)
+    for layer in clip.poses[pose]:
+        slot = clip.palette_slot if layer.palette_slot is None else layer.palette_slot
+        pal = palettes(slot) if callable(palettes) else palettes
+        fb.blit_sprite(layer.indices, layer.width, layer.height, pal, x + layer.dx, y + layer.dy)
+
+
 # --- report and snapshot --------------------------------------------------------------------------
 
 
@@ -961,16 +1286,22 @@ def airship_report(state: GameState) -> str:
     head = (
         f"airship: form {a.phase_name} (step {a.counter}), state {a.state}, at ({a.x}, {a.y}), "
         f"{a.forms} forms, {a.bombs_made} bombs, {a.obstacles_made} obstacles, {a.spikes_made} spikes, "
-        f"{a.pots_made} pots, {a.slams} slams, {a.crushes} crushes, {a.hits_flagged} hit flags "
-        f"(unused: §2.64 is not built)"
+        f"{a.pots_made} pots, {a.slams} slams, {a.crushes} crushes, {a.hits_flagged} hit flags, "
+        f"{a.hits_counted} hits counted (total {state.airship_hits}), vent mask {a.vent_mask:#04x}, "
+        f"{a.puffs_made} puffs, {a.blasts_made} explosions"
     )
+    if a.defeated:
+        end = a.end_tick if a.end_tick >= 0 else "not yet"
+        head += f"; DEFEATED at tick {a.defeat_tick}, banner tick {a.banner_tick}, end tick {end}"
     return "\n".join([head, *a.log, f"  {RULES_LINE}"])
 
 
 _SCALARS = (
     "spawned form counter x16 y16 vx16 vy16 state timer near pot_timer distance angle hit_countdown "
     "bombs_left sway sway_v sway_t centred texture16 phase bob_px deck hit_pending hits_flagged forms "
-    "bombs_made obstacles_made spikes_made pots_made slams crushes pushes hurts first_form_tick"
+    "bombs_made obstacles_made spikes_made pots_made slams crushes pushes hurts first_form_tick "
+    "defeated vent_mask defeat_tick banner_tick banner_ttl dissolving end_tick blast_rate "
+    "hits_counted puffs_made blasts_made"
 ).split()
 
 
@@ -988,6 +1319,11 @@ def capture_airship(state: GameState) -> dict:
             tuple((e.x, e.y, e.vx16, e.age, e.pos) for e in a.explosions),
             tuple((d.kind, d.x16, d.y16, d.vx16, d.vy16, d.pos, d.age) for d in a.blast_debris),
             tuple((s.x16, s.y16, s.vx16, s.vy16, s.delay, s.pos) for s in a.slam),
+            # LV-32: the hit's blasts and pieces, the kept hit count and the session's defeat flag
+            tuple((b.x16, b.y16, b.size, b.pos) for b in a.blasts),
+            tuple((p.kind, p.x16, p.y16, p.vx16, p.vy16, p.pos, p.age) for p in a.pieces),
+            state.airship_hits,
+            int(state.airship_defeated),
         )
     }
 
@@ -999,7 +1335,12 @@ def restore_airship(state: GameState, snapshot: Snapshot) -> None:
     data = snapshot.airship
     if a is None or not data:
         return
-    scalars, rng, bombs, smoke, children, explosions, debris, slam = data
+    scalars, rng, bombs, smoke, children, explosions, debris, slam, *more = data
+    if more:  # saves of LV-31 carry no part-2 state
+        blasts, pieces, hits, defeated = more
+        a.blasts = [Blast(*c) for c in blasts]
+        a.pieces = [Piece(*c) for c in pieces]
+        state.airship_hits, state.airship_defeated = hits, bool(defeated)
     for name, value in zip(_SCALARS, scalars):
         current = getattr(a, name)
         setattr(a, name, bool(value) if isinstance(current, bool) else value)

@@ -125,6 +125,7 @@ def test_the_phase_boundaries_of_the_first_two_forms(level) -> None:
         )  # fmt: skip
         state.hurt_timer = 5
         state.tick(Input())
+        air.hit_pending = False  # glue: a bomb that came back would change the phases (LV-32 reads it)
         assert state.death_timer == 0
         if not air.spawned:
             continue
@@ -151,15 +152,5 @@ def test_the_phase_boundaries_of_the_first_two_forms(level) -> None:
     assert seen[1079][1] == 1 and seen[1079][4] == -59  # S0 lasted 120, the descent runs on its last tick
     assert seen[1197][1] == 1 and seen[1197][4] == 59
     assert seen[1198][1] == 2 and seen[1198][4] == 60  # S2: the hold
-    assert air.forms >= 2 and air.hit_pending == bool(air.hits_flagged)  # a flag: nothing reads it
-    assert air.crushes == 0
-
-
-def test_the_airship_without_the_hit_cannot_be_beaten(level) -> None:
-    """Nothing reads the hit flag: the counter, the defeat and the end are §2.64 (LV-32)."""
-    state = new_game_state(level)
-    air = state.entities.airship
-    assert not hasattr(air, "hit_counter") and not hasattr(air, "defeated")
-    assert air.hit_countdown == 0
-    state2 = new_game_state(level, view_w=320)
-    assert state2.entities.airship is not state.entities.airship
+    assert air.forms >= 2 and air.crushes == 0
+    assert air.hits_counted == 0 and state.airship_hits == 0  # every flag was cleared by the test

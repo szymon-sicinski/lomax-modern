@@ -84,7 +84,7 @@ SOUND_TABLE: tuple[SoundRecord, ...] = _build()
 # files under ``JINGLES/``).  Here they are 0x100 + that id, so they share ``state.sounds``.
 SND_JINGLE_GAMEOVER = 0x100
 SND_JINGLE_LEVELEND = 0x101
-SND_JINGLE_WORLDEND = 0x102  # banner kind 6; the engine has no banner to emit it from
+SND_JINGLE_WORLDEND = 0x102  # banner kind 6: the Airship's defeat (§2.64.d, engine.airship)
 JINGLES: dict[int, SoundRecord] = {
     i: SoundRecord(i, stem, 255, 256, False, None)
     for i, stem in enumerate(("GAMEOVER", "LEVELEND", "WORLDEND"), SND_JINGLE_GAMEOVER)
@@ -145,6 +145,7 @@ SND_TREECRK1 = 0x46  # the Loose tree's creak (§2.40.d)
 SND_TREECRK2 = 0x47  # alias of TREECRK1 at rate 180: the Falling tree's creak (§2.40.e)
 SND_TREEFALL = 0x4B  # alias of EXPLOS2 255/80: the Falling tree's landing (§2.40.e)
 SND_AIRSHIP_BOMB = 0x4C  # [V] §2.63.g: the Airship releases a bomb, positional (alias of EXPLOS1)
+SND_AIRSHIP_BLAST = 0x4D  # [V] §2.64.b: a hit explosion of the Airship (EXPLOS1; rate 164 + rnd & 31)
 
 #: Retrigger locks (``0x40D570``) of the modelled emit sites, in ticks (§2.21.e).
 LOCK_SPIN = 30

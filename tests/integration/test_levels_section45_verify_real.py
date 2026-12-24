@@ -3,8 +3,8 @@
 Set ``LOMAX_GAME_DIR`` to run.  Names, counts and integers only; nothing read from the game is
 stored.  Modelled on ``test_levels_section3_verify_real.py``; the class of proof is stated per test:
 
-* **default cap** (B1): ``MODELLED_THROUGH`` is ``(5, 0)`` since LV-26, so plain ``play`` flows on
-  to 5.0 and the End-of-demo dialog follows 5.0's ``Exit``.
+* **default cap** (B1): ``MODELLED_THROUGH`` is ``(5, 1)`` since LV-32 (``(5, 0)`` before), so ``play`` flows on
+  through 5.0 into 5.1; the End-of-demo dialog follows the Airship's defeat.
 * **smoke** (B4): 4.0 and 5.0 run 900 ticks headless through ``run_slice`` with the default
   walk-right script and end clean (a game over of that script before tick 900 ends the run early
   and is allowed).  It proves the engine does not crash and the level loads, nothing about whether
@@ -13,8 +13,8 @@ stored.  Modelled on ``test_levels_section3_verify_real.py``; the class of proof
 * **pots and cue** (B8, B12): the pots by ``p1``, the one ``p1`` = 5 pot of 4.0 and the ``Music``
   placement's ``p1`` per level (the disc track is ``p1 + 1``).
 * **chain by teleport** (B1): from 3.2 (the hero is put under its ``Finish`` lift), then under
-  4.0's lift, then into 5.0's ``Exit`` zone.  With the default cap the run ends there (End of
-  demo); with an explicit cap of 5.1 the ``Exit`` hands over to 5.1.  The walk through each level
+  4.0's lift, then into 5.0's ``Exit`` zone.  The default cap (5.1) then hands over to 5.1 (End of
+  demo follows its defeat, test_airship_defeat_real).  The walk through each level
   is NOT scripted: it proves the glue (lift -> hand-over -> lift -> hand-over -> Exit -> End or
   5.1), not that the levels can be completed by playing them.
 """
@@ -74,8 +74,8 @@ def _level(table, section: int, sublevel: int):
     )
 
 
-def test_the_default_cap_is_5_0_since_lv26() -> None:
-    assert MODELLED_THROUGH == (5, 0)
+def test_the_default_cap_is_5_1_since_lv32() -> None:
+    assert MODELLED_THROUGH == (5, 1)
 
 
 @pytest.mark.parametrize(("section", "sublevel"), LEVELS)
@@ -205,8 +205,10 @@ def _run_chain(table, limit, *, start=(3, 2), max_ticks: int):
     return report, seen, cursor, lifts, visited
 
 
-def test_the_chain_3_2_to_5_0_with_the_default_cap_ends_in_the_end_of_demo(table) -> None:
-    """Default cursor: 3.2's lift -> 4.0 -> its lift -> 5.0 -> Exit -> End of demo (no 5.1)."""
+def test_the_chain_3_2_to_5_1_with_the_default_cap_flows_on_into_the_airship_level(table) -> None:
+    """Default cursor (LV-32: the cap is 5.1): 3.2's lift -> 4.0 -> its lift -> 5.0 -> Exit -> 5.1.
+    The idle script does not fight the Airship, so the run ends on the tick budget in 5.1; the end
+    of 5.1 is ``test_airship_defeat_real``."""
     report, seen, cursor, lifts, visited = _run_chain(
         table, None, max_ticks=3 * (EXIT_RUN_TICKS + 300) + 2400
     )
@@ -215,16 +217,15 @@ def test_the_chain_3_2_to_5_0_with_the_default_cap_ends_in_the_end_of_demo(table
         f"visited {visited}, finishes {len(finishes)}, lifts {len(lifts)}, "
         f"final {cursor.section}.{cursor.sublevel}, ticks {report.ticks}"
     )
-    assert visited == [(3, 2), (4, 0), (5, 0)]
+    assert visited == [(3, 2), (4, 0), (5, 0), (5, 1)]
     assert [k[:2] for k in lifts] == [(3, 2), (4, 0)] and len(finishes) == 2
     final = seen[-1]
-    assert not final.has_next and not final.has_next_section
-    assert final.level_over and final.complete
-    assert report.complete and not report.game_over
+    assert not final.has_next and not final.has_next_section  # 5.1 is the last level
+    assert not final.level_over and (cursor.section, cursor.sublevel) == (5, 1)
 
 
-def test_the_chain_with_a_cap_of_5_1_hands_over_from_5_0_to_5_1(table) -> None:
-    """Explicit cap 5.1: 5.0's Exit runs the 94-tick hop and 5.1 starts (the Airship is LV-32)."""
+def test_the_chain_with_an_explicit_cap_of_5_1_hands_over_from_5_0_to_5_1(table) -> None:
+    """Explicit cap 5.1: 5.0's Exit runs the 94-tick hop and 5.1 starts (same as the default now)."""
     report, _seen, cursor, lifts, visited = _run_chain(
         table, (5, 1), max_ticks=3 * (EXIT_RUN_TICKS + 300) + 2400
     )

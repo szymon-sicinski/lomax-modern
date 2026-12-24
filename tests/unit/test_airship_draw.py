@@ -275,6 +275,6 @@ def test_the_report(level) -> None:
     assert ak.airship_report(state).startswith("airship: not yet spawned")
     state, a = started(level)
     text = ak.airship_report(state)
-    assert text.startswith("airship: form BOSS (step 1), state 0") and "NOT BUILT (§2.64)" in text
-    assert "0 hit flags (unused: §2.64 is not built)" in text
+    assert text.startswith("airship: form BOSS (step 1), state 0") and "NOT BUILT" not in text
+    assert "0 hit flags, 0 hits counted (total 0), vent mask 0x0e, 0 puffs, 0 explosions" in text
     assert a.phase_name == "BOSS" and a.form == BOSS
