@@ -12737,7 +12737,7 @@ Written for the bonus-level milestone (card BON-R2); the flow, the end rules and
 #### §2.68.a Verdict
 
 1. **Three names have no engine code: `Flash`, `Geld`, `Timer`.** `Flash` is decoration. `Timer` is the level's clock. The `Geld` *placement* does nothing at all; the `Geld` *record* is the shower of small coins at each landing, and those coins cannot be picked up (§2.68.b–d) [V; M].
-2. **Three modelled objects are wrong or incomplete here** (§2.68.e, g): the `Jumppad` has a different clip in `BONUS.WLD`; two of the five `Magic box`es of 21.3 sit so low that the engine does not fire the hero correctly, **so the lift of 21.3 cannot be reached in today's engine**; all 43 playfield `Parallax` are behind the hero, where the engine drew none (fixed by BON-O6).
+2. **Three modelled objects are wrong or incomplete here** (§2.68.e, g): the `Jumppad` has a different clip in `BONUS.WLD`; two of the five `Magic box`es of 21.3 sit so low that the engine did not fire the hero correctly, so the lift of 21.3 could not be reached (both `Jumppad` and box fixed by BON-B3b, §2.68.e); all 43 playfield `Parallax` are behind the hero, where the engine drew none (fixed by BON-O6).
 3. **The backdrop was wrong in one way that also affected story levels already built** (fixed by card O7a, §2.68.g row 1): the engine drew every backdrop `Parallax` with the art of the world's *first* `Parallax` record. In the bonus levels 20 of 21 got the wrong art, in 1.0, 1.1, 1.2, 3.2 and 5.1 three of 3, in 2.0, 2.1 and 4.0 three of 4 (§2.68.g) [M, engine].
 4. **`Mega platform` is fully modelled**; the census row was stale. All 13 match the original tick for tick (§2.68.f) [M].
 5. **There is no source of freed lemmings.** All 29 `Generator`s make `Pots` and nothing else, and no enemy is placed (§2.68.h) [M]. Roadmap 58 counted the 29 as lemming sources; they are not.
@@ -12808,7 +12808,13 @@ Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at 
 | (932, 265), (1687, 243), (1863, 241) | vx 5.41 at angle −120 | the same |
 | (2518, 289) | x + 5.97, vx 5.97, vy −6.375; lands at (2820, 173), next to the lift | vx **0**, vy **0**: he hangs at y 350 and never leaves |
 
-[M, both.] The last box is the way over the last pit (x 2464–2783), so in the engine 21.3 ends there; with cells below the plane made open in a scratch copy, the route to the lift exists (§2.68.i).
+[M, both.] The last box is the way over the last pit (x 2464–2783), so in that engine 21.3 ended there; with cells below the plane made open in a scratch copy, the route to the lift exists (§2.68.i).
+
+**Built (BON-B3b).** The two tables above are the engine as BON-R2 found it. Now:
+
+- Each `Jumppad` takes pose count, rate and box top from its world's `PAD` clip (`level.resolve_pad_clips`, `entities.PadClip`); the launch pose follows the pose count, the surface table is the same `0x466870`, and the touch → launch and → stop ticks follow from rate and poses. All `Jumppad`s of the story worlds resolve to 9 / 103 / −16 / pose 4 [M, `test_bonus_pads_real.py`]. A clip without a rate or a box, or with a pose count outside the table, keeps those numbers.
+- In the `BONUS` world the columns below the plane's bottom are open (`Level.solid_at`). The story worlds keep "outside the plane is solid", also below it, so their pits are unchanged.
+- On the real 21.3 all five boxes launch with the vx above, the two low ones with vy −6.375; the hero from (2518, 289) lands with his feet at (2820, 173), as in the original [M, engine]. "Angle −120" is the angle on screen at the press: the swinging box turns one step (to −116) before the launch in that tick. A full route to the lift was not replayed after this change.
 
 #### §2.68.f Objects that need nothing new
 
@@ -12868,7 +12874,7 @@ Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at 
 | 21.3 | 1,570 | none |
 | 21.4 | 2,215 | 4 or 0 in the search's kit; not shown to be needed |
 
-- The lists for 21.0 (1,279), 21.2, 21.3, 21.4 and the 3,112 one ran in a **scratch copy** of the engine with corrections O4 and O5 of §2.68.j. With today's engine two searches of 21.3 (about 1.9 and 1.3 million ticks) ended at the last box.
+- The lists for 21.0 (1,279), 21.2, 21.3, 21.4 and the 3,112 one ran in a **scratch copy** of the engine with corrections O4 and O5 of §2.68.j (since built by BON-B3b; the lists were not replayed on it). With the engine before them, two searches of 21.3 (about 1.9 and 1.3 million ticks) ended at the last box.
 - **21.1 and 21.2 seem to require their weapon pots.** Without a selectable bubble the search of 21.1 stopped growing at 1,031 places, none above y 822; without the upward hook the search of 21.2 stopped at about 1,900 places, none above y 702 [M, engine; a search, not a proof]. So a bonus level is played with what its pots give, and with what the player carries in.
 - 21.1 is tight at these times; a player who knows the way may be much faster [H].
 - **Not shown for the original.** Both lists for 21.0 were replayed on the original code. They agree with it to within a pixel at first; the 1,079 one separates after 185 ticks at the first pad (the 2 px of §2.68.e), the 1,279 one after 103 ticks, where the original lands and jumps again one tick earlier. After that the runs differ, so an engine list proves nothing about the original's 54 seconds (Q122 a).
@@ -12882,8 +12888,8 @@ S = part of a builder card (two or three fit in one), M = one full card, L = mor
 | O1 | `Timer` | **M** | entity with §2.67.d's freeze rules, digits from `ZAHL`, `TIME OUT` banner; the end of the level itself belongs to the flow card |
 | O2 | `Flash` | **S** | two-state counter plus one clip, 149 static placements at depth 147; own random stream |
 | O3 | `Geld` landing coins | **S** | three particles per landing on material 2, `BONUS` only; the placement itself becomes "hidden by design" |
-| O4 | `Jumppad` numbers from the clip | **S** | box top, rate, pose count, launch pose per world instead of constants; story levels must not change |
-| O5 | Cells below the plane are open | **S** | for a hero fired from a low `Magic box`; needed to finish 21.3 |
+| O4 | `Jumppad` numbers from the clip | **S** | box top, rate, pose count, launch pose per world instead of constants; story levels must not change (**done**, BON-B3b) |
+| O5 | Cells below the plane are open | **S** | for a hero fired from a low `Magic box`; needed to finish 21.3 (**done** for the `BONUS` world, BON-B3b) |
 | O6 | Playfield `Parallax` of depth index 0 (and 1) | **S** | draw before the hero, after the tiles, with the blend (**done**, BON-O6) |
 | O7a | Backdrop `Parallax` uses its own record | **S** | also corrects 1.0–1.2, 2.0, 2.1, 3.2, 4.0, 5.1: **their look changes**; separate card |
 | O7b | Backdrop `Parallax`: poses, layers, order, lift, p7, sway, blend | **M** | only the bonus world and later sections use them |

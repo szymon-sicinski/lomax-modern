@@ -29,6 +29,7 @@ from ..anim_nmy import (
     placement_role,
 )
 from .backdrop_geom import select_scroll_variants
+from .entities import JUMPPAD_POSE_HEIGHTS, PadClip
 from .hud import Hud, HudSprite, load_hud
 from .zoomcolors import zoom_colors_of
 
@@ -1621,8 +1622,39 @@ def resolve_parallax_layers(
     return tuple(out)
 
 
-#: ``PAD`` has nine poses (FL18, §2.15.f, [M]).
-PAD_POSE_COUNT = 9
+#: ``PAD`` has nine poses in ``MEDIEVAL`` and ``VILLAGE`` (FL18, §2.15.f, [M]).
+PAD_POSE_COUNT = PadClip().poses
+
+
+def resolve_pad_clips(
+    world: wld.World, entries: Sequence[GnmyEntry]
+) -> dict[int, PadClip]:
+    """Per ``Jumppad`` placement index: its ``PAD`` clip's pose count, rate and box top.
+
+    A placement whose clip has no rate, no box above the origin, or a pose count the surface
+    table cannot serve is left out: the pad then keeps the ``MEDIEVAL`` numbers.
+    """
+    records = _records_for(world)
+    out: dict[int, PadClip] = {}
+    for index, entry in enumerate(entries):
+        if placement_role(entry.name) != "jumppad":
+            continue
+        record = _record_of(records, entry)
+        anim = _pad_anim(record)
+        if anim is None or not anim.frames:
+            continue
+        clip = PadClip(len(_pose_groups(anim.frames)), anim.rate, anim.box[1])
+        if 2 <= clip.poses <= len(JUMPPAD_POSE_HEIGHTS) and clip.rate > 0 and clip.box_top < 0:
+            out[index] = clip
+    return out
+
+
+def _pad_anim(record):
+    """The ``PAD`` clip of a ``Jumppad`` record, or ``None``."""
+    if record is None:
+        return None
+    tag = PLACEMENT_IDLE_CLIPS["Jump"][0]
+    return next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
 
 
 def resolve_pad_poses(
@@ -1633,26 +1665,22 @@ def resolve_pad_poses(
     A pose is a run of keyframes closed by a ``0x80``-flagged one (:func:`_pose_groups`;
     ``PAD``: 19 keyframes -> 9 poses [M]), as :func:`_placement_layers` takes pose 0.
     A placement is included only when all
-    :data:`PAD_POSE_COUNT` poses resolve completely; otherwise it is left out and the static
+    its clip's poses (:func:`resolve_pad_clips`, else :data:`PAD_POSE_COUNT`) resolve
+    completely; otherwise it is left out and the static
     pose-0 sprite stays (never invented pixels).
     """
     records = _records_for(world)
     sprites = anim_clip.sprite_map(world)
+    clips = resolve_pad_clips(world, entries)
     out: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = {}
     for index, entry in enumerate(entries):
         if (entry.name or "")[:4] != "Jump":
             continue
-        record = _record_of(records, entry)
-        tag = PLACEMENT_IDLE_CLIPS["Jump"][0]
-        anim = (
-            next((a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None)
-            if record
-            else None
-        )
+        anim = _pad_anim(_record_of(records, entry))
         if anim is None or not anim.frames:
             continue
         groups = _pose_groups(anim.frames)
-        if len(groups) != PAD_POSE_COUNT:
+        if len(groups) != clips.get(index, PadClip()).poses:
             continue
         poses = []
         for kfs in groups:
@@ -1737,16 +1765,17 @@ def drawn_clips_line(level) -> str:
         return "resolved" if clip is not None and clip.poses else "MISSING"
 
     pads = [
-        len(level.pad_poses.get(i, ()))
+        (len(level.pad_poses.get(i, ())), level.pad_clips.get(i, PadClip()).poses)
         for i, e in enumerate(level.gnmy)
         if (e.name or "")[:4] == "Jump"
     ]
     bags = any(placement_role(e.name) == "moneybag" for e in level.gnmy)
     if not (pads or bags or level.moneybag_clip or level.coin_clip):
         return ""
+    got, want = min(pads, default=(0, PAD_POSE_COUNT))
     return (
         f"drawn clips: moneybag fall {state(level.moneybag_clip)}, "
-        f"coin {state(level.coin_clip)}, pad poses {min(pads, default=0)}/{PAD_POSE_COUNT}"
+        f"coin {state(level.coin_clip)}, pad poses {got}/{want}"
     )
 
 
@@ -2383,6 +2412,8 @@ class Level:
     placement_report: PlacementSpriteReport | None = None
     #: FL18: ``Jumppad`` placement index -> per-pose layers of ``PAD`` (empty when unresolved).
     pad_poses: dict[int, tuple[tuple[PlacedSprite, ...], ...]] = field(default_factory=dict)
+    #: ``Jumppad`` placement index -> its ``PAD`` clip's numbers (empty: the ``MEDIEVAL`` ones).
+    pad_clips: dict[int, PadClip] = field(default_factory=dict)
     #: S0-05: ``Mega`` placement index -> :class:`MegaArt` (empty when none resolves).
     mega_art: dict[int, MegaArt] = field(default_factory=dict)
     #: S0-07: ``Loose tree`` / ``Falling tree`` placement index -> :class:`TreeArt` (empty when
@@ -2588,11 +2619,17 @@ class Level:
         return self.plane.at(cell_x, cell_y).collision
 
     def solid_at(self, cell_x: int, cell_y: int) -> bool:
-        """Conservative-solid cell; off-map is solid (the byte 0xFF is a floor now)."""
+        """Conservative-solid cell; off-map is solid (the byte 0xFF is a floor now).
+
+        In the ``BONUS`` world the columns below the plane's bottom are open (§2.68.e/j O5): two
+        ``Magic box`` rest lines of 21.3 lie there and the original has nothing to hit.  The
+        story levels keep the solid rule.
+        """
         if self.x_wrap[0]:
             cell_x %= self.plane.width_cells
         if not (0 <= cell_x < self.plane.width_cells and 0 <= cell_y < self.plane.height_cells):
-            return True
+            below = cell_y >= self.plane.height_cells and 0 <= cell_x < self.plane.width_cells
+            return not (below and self.name.upper() == "BONUS")
         return self.collision.is_solid(self.collision_at(cell_x, cell_y))
 
     def floor_probe(
@@ -2933,6 +2970,7 @@ def _plane_fields(
         placed_sprites=placed,
         placement_report=placement_report,
         pad_poses=resolve_pad_poses(world, gnmy),
+        pad_clips=resolve_pad_clips(world, gnmy),
         mega_art=mega_art,
         tree_art=resolve_tree_art(world, gnmy),
         kipp_art=resolve_kippfelsen_art(world, gnmy),

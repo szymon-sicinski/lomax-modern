@@ -321,7 +321,8 @@ ROPE_CLIP_POSES = {"CLIM": 16, "CLI2": 3, "CLI3": 32, "CLI4": 3}
 ROPE_CLIP_RATES = {"CLIM": 128, "CLI2": 60, "CLI3": 64, "CLI4": 64}
 
 #: Jumppad (FL18, docs/file-formats.md §2.15.f/g).  Grades: [V] verified in the exe, [M] measured,
-#: [H] hypothesis.
+#: [H] hypothesis.  Box top, pose count and rate belong to the world's ``PAD`` clip
+#: (:class:`PadClip`); the three below are the ``MEDIEVAL``/``VILLAGE`` ones, the fallback.
 JUMPPAD_BOX_TOP = -16  # [M] ``PAD`` clip box (-16, -16, 15, -2): surface = pad y + top + h(pose)
 #: s16 table ``0x466870``, indexed by pose [M]: surface offset added to ``JUMPPAD_BOX_TOP``.
 JUMPPAD_POSE_HEIGHTS = (0, 2, -15, -17, -17, 0, 1, 2, 0)
@@ -329,7 +330,7 @@ JUMPPAD_POSES = len(JUMPPAD_POSE_HEIGHTS)  # [M] ``PAD`` has 9 poses
 JUMPPAD_RATE = 103  # [M] ``PAD`` clip rate, 1/256 pose per tick (0x433F48)
 JUMPPAD_X_LEFT = 16  # [V] 0x413625-0x41364D: pad x - 16 < feet x ...
 JUMPPAD_X_RIGHT = 15  # [V] ... < pad x + 15 (both strict)
-JUMPPAD_LAUNCH_POSE = 4  # [V] 0x433FA0-0x433FB3: ``+0x88`` = 4, launch at the first pose-4 tick
+JUMPPAD_LAUNCH_POSE = 4  # [V] 0x433F04-0x433F18: ``+0x88`` = 4 if the clip has > 5 poses
 JUMPPAD_VY = -6.0  # [V] 0x433FB5-0x433FDE
 #: [V] 0x433FB5-0x433FDE: 0x59E94C := 0xA000 (16.16, same unit as ``JUMP_HOLD_START``).
 JUMPPAD_HOLD_START = 0xA000
@@ -900,6 +901,24 @@ class RisingBubble:
         return self.y16 >> 16
 
 
+@dataclass(frozen=True)
+class PadClip:
+    """What the ``Jumppad`` handler reads from its world's ``PAD`` clip (§2.68.e).
+
+    The defaults are the ``MEDIEVAL``/``VILLAGE`` clip's; ``BONUS`` has 4 poses, rate 64, box
+    top -18.  The surface table ``0x466870`` is the exe's and serves every clip.
+    """
+
+    poses: int = JUMPPAD_POSES
+    rate: int = JUMPPAD_RATE
+    box_top: int = JUMPPAD_BOX_TOP
+
+    @property
+    def launch_pose(self) -> int:
+        """[V] 0x433F04-0x433F18: 4 if poses > 5, else poses - 2."""
+        return JUMPPAD_LAUNCH_POSE if self.poses > 5 else self.poses - 2
+
+
 @dataclass
 class Jumppad:
     """A ``Jumppad`` placement (§2.12.b, §2.15.f/g).
@@ -925,6 +944,8 @@ class Jumppad:
     launches: int = 0
     apex_y: int = 0
     tracking: bool = False
+    #: The numbers of this world's ``PAD`` clip; from the level, never saved.
+    clip: PadClip = PadClip()
 
     @property
     def pose(self) -> int:
@@ -933,4 +954,4 @@ class Jumppad:
     def surface(self, pose: int | None = None) -> int:
         """The platform surface y at ``pose`` (default: the current pose)."""
         p = self.pose if pose is None else pose
-        return self.y + JUMPPAD_BOX_TOP + JUMPPAD_POSE_HEIGHTS[p]
+        return self.y + self.clip.box_top + JUMPPAD_POSE_HEIGHTS[p]

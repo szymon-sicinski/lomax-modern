@@ -1,0 +1,1 @@
+**The bonus levels' `Jumppad`s and low `Magic box`es behave as measured.** Each pad now takes its pose count, rate and box top from its world's clip (`BONUS`: rest 2 px higher, launch 8 ticks after the touch), and in the `BONUS` world the space below the plane is open, so the two boxes of 21.3 that sit below it fire the hero sideways. The story levels are unchanged.
