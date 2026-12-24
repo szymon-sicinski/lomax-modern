@@ -221,13 +221,14 @@ def _parse(raw: bytes) -> tuple[SaveData | None, str]:
 
 
 def load_save(
-    path: str | Path, game_dir: str | Path | None = None
+    path: str | Path, game_dir: str | Path | None = None, *, move_bad: bool = True
 ) -> tuple[SaveData | None, str | None]:
     """Read the save: ``(data, notice)``; ``data`` is ``None`` for a new game.  Never raises.
 
     A missing file gives no notice.  A damaged, unknown or newer file is renamed aside and a
     one-line notice says so.  A file that cannot be read at all is left where it is.  With
-    ``game_dir``, a file inside the game folder is not renamed.
+    ``game_dir``, a file inside the game folder is not renamed.  With ``move_bad=False`` nothing
+    on disk is changed at all (a debug run).
     """
     path = Path(path).expanduser()
     try:
@@ -242,6 +243,8 @@ def load_save(
     data, problem = _parse(raw)
     if data is not None:
         return data, None
+    if not move_bad:
+        return None, f"Save file {path} {problem}; left as it is, starting a new game."
     try:
         if game_dir is not None:
             _refuse_game_folder(path, game_dir)

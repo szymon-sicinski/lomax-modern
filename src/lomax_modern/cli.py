@@ -447,7 +447,11 @@ def _play_cursor(
 
 
 def _level_options(args: argparse.Namespace) -> list[str]:
-    """The ``play`` options given that start a level directly, without the map and the save (Q25)."""
+    """The ``play`` options given that start a level directly, without the map and the save (Q25).
+
+    With ``--unlock-map`` (which never writes the save) the four QA options do not: the map opens
+    and they apply in its levels.
+    """
     given = [
         ("--world", getattr(args, "world_given", False)),
         ("--playfield", getattr(args, "playfield_given", False)),
@@ -459,7 +463,8 @@ def _level_options(args: argparse.Namespace) -> list[str]:
     ]
     names = [name for name, on in given if on]
     qa = _debug_options(args)
-    return names + ([_debug_flag_names(qa)] if qa.any() else [])
+    keep_map = getattr(args, "unlock_map", False)
+    return names + ([_debug_flag_names(qa)] if qa.any() and not keep_map else [])
 
 
 def _map_table(root: Path) -> SectionTable | None:
@@ -1583,8 +1588,31 @@ def _cmd_play(args: argparse.Namespace) -> int:
             file=sys.stderr,
         )
         return 2
+    unlock_map = getattr(args, "unlock_map", False)
+    if args.modern is False and unlock_map:
+        print(
+            "error: --authentic cannot be combined with --unlock-map "
+            "(debug options are never a faithful run)",
+            file=sys.stderr,
+        )
+        return 2
     level_options = _level_options(args)
     new_game = getattr(args, "new_game", False)
+    if new_game and unlock_map:
+        print(
+            "error: --new-game cannot be combined with --unlock-map "
+            "(an unlocked run never writes the save)",
+            file=sys.stderr,
+        )
+        return 2
+    if unlock_map and level_options:
+        print(
+            f"error: --unlock-map cannot be combined with {' '.join(level_options)} "
+            "(a direct level start has no map)",
+            file=sys.stderr,
+        )
+        return 2
+    suffix = title_suffix(qa, ("unlock-map",) if unlock_map else ())
     if new_game and level_options:
         print(
             f"error: --new-game cannot be combined with {' '.join(level_options)} "
@@ -1608,6 +1636,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if qa.any():
         print(
             f"debug: {' '.join(qa.names())} (QA options, not a faithful run)",
+            file=sys.stderr,
+            flush=True,
+        )
+    if unlock_map:
+        print(
+            "debug: unlock-map (every modelled section is open; the save is not written)",
             file=sys.stderr,
             flush=True,
         )
@@ -1640,6 +1674,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if new_game and table is None:
         print("error: --new-game needs the level map; the save was not reset", file=sys.stderr)
         return 1
+    if unlock_map and table is None:
+        print("note: --unlock-map ignored (no level map); the save is not used", file=sys.stderr)
     world_path = cursor = None
     if table is None:
         try:
@@ -1812,7 +1848,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     fps, state.level.name, tiles, cam_x, cam_y, collected, total
                 )
                 print(line)
-                window.set_title(line + title_suffix(qa))
+                window.set_title(line + suffix)
             last_hud = now
             hud_frames = frame_count
         # Pace to the engine's fixed 60 Hz so ``--seconds N`` is N real seconds.
@@ -1845,7 +1881,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             fullscreen=bool(getattr(args, "fullscreen", False)),
             filter_mode=getattr(args, "filter", None) or "nearest",
             scanlines=bool(getattr(args, "scanlines", False)),
-            **({"title": DEFAULT_TITLE + title_suffix(qa)} if qa.any() else {}),
+            **({"title": DEFAULT_TITLE + suffix} if suffix else {}),
         )
     except SDL2MissingError as exc:
         print(str(exc))
@@ -1911,7 +1947,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         except SaveError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 1
-        session, notice = SaveSession.load(save_path, manifest.root)
+        session, notice = SaveSession.load(save_path, manifest.root, unlock_map=unlock_map)
         if notice:
             print(f"save: {notice}", file=sys.stderr)
 
@@ -1923,7 +1959,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
         def show_map(progress, event) -> int | None:
             window.perf = None
-            window.set_title(DEFAULT_TITLE)
+            window.set_title(DEFAULT_TITLE + suffix)
             print(f"map: open, sections 0..{progress.furthest} unlocked")
             result = run_map(
                 _MapWindow(window, ticks_left, map_presented),
@@ -2702,7 +2738,9 @@ def build_parser() -> argparse.ArgumentParser:
             "data folder (never in the game folder) and leads back to the map.  "
             "Debug override: --section, --sublevel, --modelled-through, --skip-entry, "
             "--world, --playfield or any --debug-* option starts a level directly, without "
-            "the map; such a run never reads or writes the save."
+            "the map; such a run never reads or writes the save.  --unlock-map (debug) keeps "
+            "the map with every modelled section open and never writes the save; the --debug-* "
+            "options then apply inside its levels."
         ),
     )
     p_play.add_argument(
@@ -2740,6 +2778,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "reset the save to a new game before the map opens (no confirmation; not with "
             "the debug override)"
+        ),
+    )
+    p_play.add_argument(
+        "--unlock-map",
+        action="store_true",
+        help=(
+            "debug: every modelled section is selectable on the map; the save is read for the "
+            "carried equipment (none: a new game's) but never written, so no progress is kept "
+            "(not with --authentic, --new-game or a direct level start)"
         ),
     )
     p_play.add_argument(

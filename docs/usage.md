@@ -156,6 +156,15 @@ them. An install whose section table or `MAP.WLD` cannot be found also starts di
 note. The launcher's **Play** button uses the map; its **Debug: start at a level** control passes
 `--section`, so it uses this path.
 
+**Unlock the full map (debug).** `play --unlock-map` opens the map with every section the build
+models (up to 5.1, so all six) selectable; it starts on the last one. The save is read for the
+carried equipment (no save: a new game's) and is **never written**: finishing a section does not
+raise the furthest-reached mark, what you collect is carried only until you close the game, and a
+damaged save file is left where it is. The four `--debug-*` options below may be added; they then
+apply inside the map's levels and do not skip the map. It is refused with `--authentic`,
+`--new-game` and the other direct level starts. An install without a level map ignores it with a
+note. The launcher's checkbox is **Unlock full map (save not written)**.
+
 **Controls.** `lomax-modern play "<install>"` opens the same window as `window`
 and reads the keyboard every tick (it prints the active controls at start):
 
@@ -222,10 +231,10 @@ helmet worn), `--debug-spare` (the same with a spare helmet; `S` drops it) and `
 six counts the HUD can show, each set to 99 — the weapons themselves arrive with their own
 cards). A run with any of them says so: the window title ends in `[DEBUG: lives helmet ...]`,
 `play` prints one `debug:` line on stderr, and `slice` prints a `debug:` line in its report.
-They are refused with `--authentic`, and `slice --input` (a witness replay) refuses them. The
+With `--unlock-map` the title says `unlock-map` too. They are refused with `--authentic`, and `slice --input` (a witness replay) refuses them. The
 launcher has the same four as checkboxes under **Debug (for testing)** (modern profile only);
-the saved keys `debug_lives`, `debug_helmet`, `debug_spare` and `debug_weapons` are written only
-when on, and `launcher --report` has a `Debug:` line.
+the saved keys `debug_lives`, `debug_helmet`, `debug_spare`, `debug_weapons` and `unlock_map`
+(the **Unlock full map** checkbox) are written only when on, and `launcher --report` has a `Debug:` line.
 
 `--keys original` switches to the retail layout: arrows only to move, climb and
 duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run. It runs until you press Esc or close the window (it stays
@@ -388,7 +397,7 @@ filter and sprite scaling are not passed with the authentic profile (the Sprite 
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
 `filter` (`nearest` or `sharp`), `sprite_scale` (`none`, `2` or `4`; default `none`, written only when not `none`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
-`debug_weapons` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
+`debug_weapons` and `unlock_map` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
 is separate from the top-level one used by `present`.
@@ -417,8 +426,10 @@ and marked "not modelled yet". Until a usable game folder is set the list offers
 Only its **Start level** button passes it, as `play --section N --sublevel M`, in both the modern
 and the authentic profile; the game then carries on from that level to the next as usual.
 A level started this way never reads or writes the save, and there is no map. **Play** ignores
-the list. The debug checkboxes apply to both buttons (modern profile); while any is on, **Play**
-also skips the map and the save and starts at the first level. Starting at 0.1
+the list. The debug checkboxes apply to both buttons (modern profile); while any of the four is on,
+**Play** also skips the map and the save and starts at the first level, unless **Unlock full map**
+is on: then **Play** opens the unlocked map and the save is not written. That checkbox does not
+affect **Start level** or **Start over**. Starting at 0.1
 or 0.2 enters the level the same way as arriving from the previous one, and the debug
 options still apply. `lomax-modern launcher --report` prints a `Start:` line.
 
