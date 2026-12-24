@@ -3479,7 +3479,7 @@ The pad calls the shared platform test every tick with its surface-height callba
 | Item | Rule | VA | Grade |
 |---|---|---|---|
 | Per-tick setup | Before the object pass: `0x59C750` := last tick's platform surface `0x52C704`; `0x52C6CC` := hero y (start of tick); `0x52C704` := 20000 (none); `0x59C710` := the hero's predicted feet y = high word of (Y + vy) + slope kind + 1 | `0x40EEDF`–`0x40EF3F` | [V] |
-| Surface | s = pad y + box top + h(pose); box = `PAD`'s clip box (−16, −16, 15, −2) [M]; h = s16 table `0x466870` indexed by pose (`0x433F20`: `(pos & 0xFF7F) >> 7` = 2 · pose, a byte offset) = **0, 2, −15, −17, −17, 0, 1, 2, 0** for poses 0–8 [M, objdump -s]. So s = pad y − 16, −14, −31, −33, −33, −16, −15, −14, −16 | `0x41351D`–`0x413584`, `0x4135B4`–`0x4135CE`; `0x433F20`–`0x433F38` | [V]; values [M] |
+| Surface | s = pad y + box top + h(pose); box = `PAD`'s clip box (−16, −16, 15, −2) [M; `MEDIEVAL` and `VILLAGE`: `BONUS` has another clip, §2.68.e]; h = s16 table `0x466870` indexed by pose (`0x433F20`: `(pos & 0xFF7F) >> 7` = 2 · pose, a byte offset) = **0, 2, −15, −17, −17, 0, 1, 2, 0** for poses 0–8 [M, objdump -s]. So s = pad y − 16, −14, −31, −33, −33, −16, −15, −14, −16 | `0x41351D`–`0x413584`, `0x4135B4`–`0x4135CE`; `0x433F20`–`0x433F38` | [V]; values [M] |
 | x | pad x − 16 < hero x < pad x + 15 (strict; box not mirrored) | `0x413625`–`0x41364D` | [V] |
 | From above only | Not riding last tick: hero y at tick start ≤ last tick's surface **and** predicted feet y ≥ s, and the hero not rising faster than 1.0 px/tick (vy ≥ min(pad vy, 0) − 1.0; vy counts as 0 while airborne in the lockout). Walking into a pad from the side at floor level fails the first test | `0x41355F`–`0x413566`, `0x4135F1`–`0x413623`, `0x413658`–`0x413668` | [V] |
 | Riding | If the pad was the hero's platform last tick (`0x59C744`): the old surface is `0x59C750`, the predicted y is forced to s, and **hero x := pad x + (hero x − pad x)** before the pad moves (pads have no motion code, so this is a no-op) | `0x41351B`–`0x41352B`, `0x413552`–`0x41355D`, `0x4135D5`–`0x4135EC` | [V] |
@@ -12728,3 +12728,176 @@ B, E, P = the tick of the banner, of the expiry, of the trigger; "ends" = the ti
 #### §2.67.k What stays open (Q121)
 
 See `05-open-questions.md` Q121.
+
+### 2.68 The objects of the five bonus levels: `Flash`, `Geld`, `Timer`, what differs from the story levels, and what the engine lacks (2026-12-24, BON-R2)
+
+Written for the bonus-level milestone (card BON-R2); the flow, the end rules and the counters are §2.67 (BON-R1). Method: the `GNMY`/`NMY` readers over `BONUS.WLD` (names and integers), a static read of the handlers, the **original code run by Unicorn** with the real loader, selector, spawn, update and draw passes (the BON-R1 probe), and today's engine run beside it on the same planes. Grades: **[V]** an instruction or static value carries it; **[M]** measured (file, original code under Unicorn, or, where it says "engine", this repository's engine); **[derived]** arithmetic; **[H]** a guess. Nothing was compared with a recording: none exists.
+
+#### §2.68.a Verdict
+
+1. **Three names have no engine code: `Flash`, `Geld`, `Timer`.** `Flash` is decoration. `Timer` is the level's clock. The `Geld` *placement* does nothing at all; the `Geld` *record* is the shower of small coins at each landing, and those coins cannot be picked up (§2.68.b–d) [V; M].
+2. **Three modelled objects are wrong or incomplete here** (§2.68.e, g): the `Jumppad` has a different clip in `BONUS.WLD`; two of the five `Magic box`es of 21.3 sit so low that the engine does not fire the hero correctly, **so the lift of 21.3 cannot be reached in today's engine**; all 43 playfield `Parallax` are behind the hero, where the engine draws none.
+3. **The backdrop is wrong in one way that also affects story levels already built:** the engine draws every backdrop `Parallax` with the art of the world's *first* `Parallax` record. In the bonus levels 20 of 21 get the wrong art, in 1.0, 1.1, 1.2, 3.2 and 5.1 three of 3, in 2.0, 2.1 and 4.0 three of 4 (§2.68.g) [M, engine].
+4. **`Mega platform` is fully modelled**; the census row was stale. All 13 match the original tick for tick (§2.68.f) [M].
+5. **There is no source of freed lemmings.** All 29 `Generator`s make `Pots` and nothing else, and no enemy is placed (§2.68.h) [M]. Roadmap 58 counted the 29 as lemming sources; they are not.
+6. **The only goal is the `Finish` lift.** Each level has one `Start`, one `Finish`, no `Exit`, no `Revive` [M].
+
+#### §2.68.b `Flash` (index 56, `0x4280E0`; update `0x428130`; default draw): a hidden twinkle
+
+149 placements: 21.0 44, 21.1 62, 21.2 42, 21.3 none, 21.4 one. **No parameters, no flag bits** (record word `0x0`, placement flags `0x0`) [M]. Two records share the name: A (clip `STAR`, 7 poses, rate 95; 80 placements) and B (clip `STAR`, 6 poses, rate 88; 69 placements), sprites 4 × 4 to 28 × 41 px, palette slot 6 [M].
+
+| Sub-level | Record A | Record B |
+|---|---:|---:|
+| 21.0 / 21.1 / 21.2 / 21.4 | 20 / 34 / 25 / 1 | 24 / 28 / 17 / 0 |
+
+- **Spawn:** the ordinary window, field 0, margins (80, 80); released outside the same window (`+0x62` stays 0) and made again on return [V; M]. The init moves it to the third slot bank (`0x412B50`).
+- **Behaviour** [V, `0x4280E6`–`0x428181`]: init sets the "not drawn" bit `+0x58 |= 0x4` and `+0x80` := 60 + (`rand` & 127). Dark: `+0x80` − 1 per tick; at 0 the bit is cleared. Visible: `0x4161B0` advances the clip; when it wraps the bit is set again and a new 60 + (`rand` & 127) is drawn. The position never changes.
+- **Measured over 3,000 ticks** [M]: dark runs of 60–187 ticks; visible runs of **19 (sometimes 18)** ticks for record A and **17 or 18** for record B. The leftover fraction of the clip position is kept from one pass to the next, hence the two lengths.
+- **Draw:** at the placement's x, y, depth index 0 → 147 (in front of the tiles, behind the hero), scale 1000, no rotation, no blend [V; M].
+- **Effect on hero or state: none.** No contact call, no sound, no global written except the shared random stream [V by reading the whole handler].
+
+#### §2.68.c `Geld`: an inert placement, and the coins of a landing
+
+**The placement** (one per level, no parameters, flags `0x2000`) is never made [V; M]: the window spawn skips flag `0x2000` (`0x4125A0`), and no `Generator` list of its plane contains it. The name matches none of the 89 handlers; if something did make it, the fallback `0x434060` would show clip `EINS` in a loop with no behaviour (§2.42.f). Why the level files carry it is not in the code; "so that the record's sprites are loaded with the plane" is [H].
+
+**The record** is used by the landing routine `0x4309F0`, which the hero calls three times at a landing (`0x410E01`–`0x410E0C`), not when he lands on an object (`0x59C744` ≠ 0). Ground material 0 makes `Gras` (every world), material 2 makes `Geld` **only in the `BONUS` world** (`0x430A1E`) [V]. **Every solid cell of the five bonus planes has material 2** [M], so every landing on ground throws three coins:
+
+| Item | Rule | Grade |
+|---|---|---|
+| Clip | `EINS` or `ZWEI`, one random bit each; 6 poses, rate 60; 8–12 px wide; slot 6; mirrored by a random bit | [V; M] |
+| Start | x = hero x − 4 … + 3, y = hero y | [V] |
+| vx | (r₅ − 15) · 7/64 + hero vx / 2 px/tick, then towards 0 by 1/128 per tick | [V] |
+| vy | −2.5 − r₅ / 8 (−2.5 … −6.375), + 0.1875 per tick; + 0.09375 while the hero's own material word is 0, e.g. while he rides an object | [V] |
+| Draw | depth index 3 → 154, **in front of the hero**; no collision, falls through the ground | [V; M] |
+| End | released by the window, class 0, margin 80; 68–80 ticks in the measured landing | [M] |
+| Effect | none: no contact code, the coin counter does not move | [V; M] |
+
+(r₅ = `rand` & 31, drawn separately each time.) Seen in the first landing of 21.0: tick 265, hero (134, 788), three coins, highest point 45–80 px above the hero's feet [M]. The engine has no landing particles in any world (`Gras` neither), so this is a missing effect, not a missing placement.
+
+#### §2.68.d `Timer` (index 55, `0x427EB0`; update `0x427F60`; draw `0x427FE0`): the clock
+
+Read again here for the objects census; the measured behaviour, the freeze rules and the time-out are §2.67.d.
+
+- **Parameters:** one, `p1` = seconds; **54** in all five levels, so 3,240 ticks (`p1` · 60, `0x427F33`–`0x427F3C`; · 50 with the 50 Hz word `0x46441C`). No `p2`, `p3`; no flag bit is read. Flags `0x4000` = made at the level build. Its x, y are not used [V; M].
+- **Spawn:** once, class 3 (never released), screen space (`+0x58 |= 0x40`), depth index −1, record replaced by `MAIN` `Inserts`, clip `ZAHL` (`0x427ECE`–`0x427EFB`) [V].
+- **Draw:** (ticks + 59) / 60 as digits, y = 220, one digit at x 160, two at 154 and 166 (§2.67.d) [V].
+- **Effect:** at 0 with lives left: banner kind 3 and the input lock `0x59F174` := 1; the level ends, no life is lost (§2.67.c) [V; M].
+
+#### §2.68.e `Jumppad` and `Magic box`: modelled, but not for these levels
+
+**`Jumppad` (11: 21.0 seven, 21.1 two, 21.3 two): same handler, other clip.** The handler takes its numbers from the clip; the engine has the `MEDIEVAL` clip's numbers as constants (`entities.JUMPPAD_*`, `level.PAD_POSE_COUNT`) [M]:
+
+| | `MEDIEVAL`, `VILLAGE` | `BONUS` |
+|---|---|---|
+| Poses / rate | 9 / 103 | **4 / 64** |
+| Box (left, top, right, bottom) | (−16, −16, 15, −2) | (−16, **−18**, 15, −1) |
+| Launch pose (`0x433F04`–`0x433F18`: 4 if poses > 5, else poses − 2) | 4 | **2** |
+| Surface at poses 0, 1, 2 … (table `0x466870`) | y − 16, −14, −31 … | y − **18**, −16, −33, −35 |
+| Touch → launch / → clip stops | 10 / 23 ticks | **8 / 16 ticks** |
+| Launch vy, hold counter | −6.0, `0xA000` | the same |
+
+Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at y − 18, launch at touch + 8, highest point 146.4 px above the rest line without keys [M]. In the engine the hero rests 2 px too low, leaves 2 ticks late, and the pad stays still, because its four poses are not nine [M, engine].
+
+**`Magic box` (21.3 only: flags `0x4`, `0x1`, `0x1`, `0x1`, `0x4`).** The clip and the rules are those of §2.61. New is the place: the hero's rest line is y + 53, and for the first and the last box that is **below the plane's bottom** (320): by 3 px at (349, 270) and by 22 px at (2518, 289). No box of any other level is that low [M]. The original has nothing below the plane; the engine treats cells outside the plane as solid (`Level.solid_at`):
+
+| Box | Original, first tick after the launch | Engine |
+|---|---|---|
+| (349, 270) | x + 5.97, vx 5.97, vy −6.375 | vx **0**: straight up |
+| (932, 265), (1687, 243), (1863, 241) | vx 5.41 at angle −120 | the same |
+| (2518, 289) | x + 5.97, vx 5.97, vy −6.375; lands at (2820, 173), next to the lift | vx **0**, vy **0**: he hangs at y 350 and never leaves |
+
+[M, both.] The last box is the way over the last pit (x 2464–2783), so in the engine 21.3 ends there; with cells below the plane made open in a scratch copy, the route to the lift exists (§2.68.i).
+
+#### §2.68.f Objects that need nothing new
+
+- **`Mega platform` (21.2 eleven, 21.4 two), record word `0x55`.** Eleven have flags `0x18` or `0x10`, the two of 21.4 `0x210` (window class 2). Bit `0x8` = the 0–4 px wobble, bit `0x10` = **an anchor for the hook** (weapon selection 0, §2.60.g); no wait, once or sink bit, so all run freely from the start. Each was spawned in the original and stepped 1,100 ticks without a rider: x and y equal the engine's `update_mega` **in every tick, 13 of 13** [M]. Travel: ± 48, ± 40 or ± 24 px in x (21.2), ± 32 px in y (21.2), ± 40 px in y (21.4), the rest only wobble. `MAIN` box (−31, −3, 32, 15), so the surface is y − 3; the engine reads the box from the clip.
+- **`Moneybag`, `Rope`, `Thief`, `Pots`, `Generator`, `Start`, `Finish`, `Music`:** same record words, flag bits, clip boxes, rates and pose counts as in the modelled story levels; the only new flag combination is `0xA000` on one `Pots` of 21.3, whose extra bit `0x8000` is carried by every `Generator` too and seems to do nothing [M; that nothing reads it is H]. `Music` is cue 23 with no flag bit, so the "cue goes on" word `0x59F170` is 0; there is no `Exit` to use it.
+- **`ScrollMap`** (backdrop plane 5): the default, and one keyed 224 for 21.3 (y offset 700 instead of 128). The engine's key rule (§2.58.b) covers it [M].
+
+#### §2.68.g `Parallax`: 43 in the playfields, 21 in the shared backdrop
+
+**Playfield** (5, 11, 9, 9, 9): two records, single-pose clips of two layers, 99 × 104 and 89 × 58 px, slot 6. Flags `0x0`: made by the window (80, 80), **never released** (class 3), depth index 0 → **147, behind the hero**. Parameters, counted from p0 as in §2.42.g: p0 = p1 = 0 (no repeat), ratios 100 %, no drift: they stand still in the level. p6 = the blend: 60 (1), 70 (4), 80 (19), 90 (9), 100 (10) of 255, so they are always translucent [V; M]. `engine/parallax_fg.py` draws depth indices 2 and 3 only, so **none of the 43 is on screen** [M, engine].
+
+**Backdrop plane 5** (no tiles; the same 21 placements for all five levels). What the engine's `BackdropCache` does differently:
+
+| # | Original | Engine | Count |
+|---|---|---|---:|
+| 1 | each placement draws its own record: 11 records | the first record named `Parallax` (`level._resolve_parallax` looks up by name) | 20 of 21 wrong |
+| 2 | six records are animated: 6 poses, rate 64 = 4 ticks a pose, 24 a cycle, all in step | first keyframe only | 16 |
+| 3 | five clips with one pose, up to 5 layers | first keyframe only | 5 (2 have more than one layer) |
+| 4 | order by depth index: 7 (+2), then 0 (+3), 1 (+4), 2 (+8) | placement order | the 4 with index 7 come out in front, not behind |
+| 5 | flag bit 1: drawn 16 px higher; p7 is added to y | ignored | 5 |
+| 6 | flag bit 0: rotates to and fro, up to ± 64 of 1,024 (§2.42.g) | ignored | 2 |
+| 7 | blend 150 of 255 | opaque | 2 |
+
+[V code; M counts and draw list.] Row 1 is not special to the bonus: 8 of the 14 sub-levels 0.0–5.1 have the same fault (verdict 3), because sections 1 and 2 have three and four different sky records.
+
+**The slot pool is nearly full in the original.** The backdrop's 21 and up to 11 playfield `Parallax` are never released and up to 34 `Flash` are live at a time. In a sweep of the hero over each plane (5 px a tick, faster than play) the peak was 69–96 of 96 slots, and the original **refused** 8–71 child entities in 21.0–21.3 (none in 21.4) and three placements in 21.1 [M]. So on a crowded screen the original can drop a sparkle or a landing coin. A copy of that limit is not needed to play the levels.
+
+#### §2.68.h Per-level table
+
+| | 21.0 | 21.1 | 21.2 | 21.3 | 21.4 | Σ |
+|---|---|---|---|---|---|---:|
+| Placements (engine: drawn / hidden by design / missing) | 78 (18 / 14 / 46) | 107 (15 / 28 / 64) | 91 (23 / 24 / 44) | 39 (13 / 24 / 2) | 44 (11 / 30 / 3) | 359 |
+| `Start` (x, y) | 134, 685 | 94, 811 | 332, 698 | 165, 169 | 146, 813 | 5 |
+| `Finish` (x, y) | 191, 144 | 383, 118 | 311, 95 | 2787, 90 | 220, 82 | 5 |
+| `Exit`, `Revive` | 0 | 0 | 0 | 0 | 0 | 0 |
+| `Flash` / `Geld` / `Timer` | 44 / 1 / 1 | 62 / 1 / 1 | 42 / 1 / 1 | 0 / 1 / 1 | 1 / 1 / 1 | 149 / 5 / 5 |
+| `Jumppad` / `Rope` / `Mega platform` / `Magic box` | 7 / 2 / 0 / 0 | 2 / 0 / 0 / 0 | 0 / 0 / 11 / 0 | 2 / 0 / 0 / 5 | 0 / 0 / 2 / 0 | 11 / 2 / 13 / 5 |
+| `Parallax`, playfield | 5 | 11 | 9 | 9 | 9 | 43 |
+| `Moneybag` (3 coins a burst, §2.16) | 9 | 13 | 12 | 11 | 7 | 52 |
+| `Pots` | 3 | 7 | 5 | 4 | 9 | 28 |
+| … helmet / life / weapon 4 (`p1` 3) / weapon 0 (`p1` 5) | 1 / 2 / 0 / 0 | 1 / 1 / 5 / 0 | 1 / 1 / 0 / 3 | 1 / 3 / 0 / 0 | 1 / 2 / 4 / 2 | 5 / 9 / 9 / 5 |
+| `Generator` → distinct `Pots` | 3 → 3 | 7 → 7 | 7 → 5 | 3 → 4 | 9 → 9 | 29 → 28 |
+| Enemies; **freed-lemming sources** | 0 | 0 | 0 | 0 | 0 | **0** |
+| `Thief` | 0 | 0 | 0 | 0 | 2 | 2 |
+
+[M.] Every pot has flag `0x2000` and appears only through its `Generator`; no pot holds coins. The nine life pots are the most valuable things in the bonus: 2, 1, 1, 3, 2.
+
+#### §2.68.i Can the lift be reached in 54 seconds?
+
+**In this engine, yes, for all five** [M, engine]. A search over the engine's own tick (random macro moves from an archive of reached places, no teleport, the entry skipped, start from the first free tick, the wheel not counted because it stops the `Timer`) found an input list for each level that launches the lift. Each list was then replayed from the start with the same result. They are first finds, not best times:
+
+| Level | Clock ticks at the lift launch (limit 3,240) | Weapon used by the route |
+|---|---:|---|
+| 21.0 | 1,279 (1,079 with the engine's own pad numbers) | none |
+| 21.1 | 3,112 and 3,176 (two searches) | **4, the bubble**, 5 charges a pot |
+| 21.2 | 2,408 | **0, the hook** (needs the helmet, §2.60.b) |
+| 21.3 | 1,570 | none |
+| 21.4 | 2,215 | 4 or 0 in the search's kit; not shown to be needed |
+
+- The lists for 21.0 (1,279), 21.2, 21.3, 21.4 and the 3,112 one ran in a **scratch copy** of the engine with corrections O4 and O5 of §2.68.j. With today's engine two searches of 21.3 (about 1.9 and 1.3 million ticks) ended at the last box.
+- **21.1 and 21.2 seem to require their weapon pots.** Without a selectable bubble the search of 21.1 stopped growing at 1,031 places, none above y 822; without the upward hook the search of 21.2 stopped at about 1,900 places, none above y 702 [M, engine; a search, not a proof]. So a bonus level is played with what its pots give, and with what the player carries in.
+- 21.1 is tight at these times; a player who knows the way may be much faster [H].
+- **Not shown for the original.** Both lists for 21.0 were replayed on the original code. They agree with it to within a pixel at first; the 1,079 one separates after 185 ticks at the first pad (the 2 px of §2.68.e), the 1,279 one after 103 ticks, where the original lands and jumps again one tick earlier. After that the runs differ, so an engine list proves nothing about the original's 54 seconds (Q122 a).
+
+#### §2.68.j Builder list and sizes
+
+S = part of a builder card (two or three fit in one), M = one full card, L = more than one card; tests included [H, a judgement]. Nothing here is L.
+
+| # | What | Size | One line |
+|---|---|---|---|
+| O1 | `Timer` | **M** | entity with §2.67.d's freeze rules, digits from `ZAHL`, `TIME OUT` banner; the end of the level itself belongs to the flow card |
+| O2 | `Flash` | **S** | two-state counter plus one clip, 149 static placements at depth 147; own random stream |
+| O3 | `Geld` landing coins | **S** | three particles per landing on material 2, `BONUS` only; the placement itself becomes "hidden by design" |
+| O4 | `Jumppad` numbers from the clip | **S** | box top, rate, pose count, launch pose per world instead of constants; story levels must not change |
+| O5 | Cells below the plane are open | **S** | for a hero fired from a low `Magic box`; needed to finish 21.3 |
+| O6 | Playfield `Parallax` of depth index 0 (and 1) | **S** | draw before the hero, after the tiles, with the blend |
+| O7a | Backdrop `Parallax` uses its own record | **S** | also corrects 1.0–1.2, 2.0, 2.1, 3.2, 4.0, 5.1: **their look changes**; separate card |
+| O7b | Backdrop `Parallax`: poses, layers, order, lift, p7, sway, blend | **M** | only the bonus world and later sections use them |
+| — | `Mega platform`, `ScrollMap` key, everything in §2.68.f | none | census rows corrected |
+
+Needed to finish and end the levels: **O1 and O5**. Needed to play like the original: O4 (21.0 can be finished without it). Look only: O2, O3, O6, O7.
+
+**Known answers for synthetic tests.** `Flash`: `rand` = 0 → 60 dark ticks, 127 → 187; a 7-pose clip at rate 95 is visible 19 ticks from position 0. `Jumppad` with 4 poses at rate 64, box top −18, pad y 784: rest 766, 768 from touch + 4, launch at + 8. `Magic box` at y 289 in a plane 320 high, angle −128: the first tick after the launch gives vx 5.97, vy −6.375. Landing coin with r₅ = 0 and the hero standing still in x: vx −1.640625, vy −2.5; r₅ = 31: vx +1.75, vy −6.375.
+
+#### §2.68.k Corrections to earlier statements
+
+1. **`first-world-census.csv`:** `Mega platform` "not" → "tested" in 3.0, 3.1, 9.1, 21.2 and 21.4; the drawn / hidden / missing counts of 9.1, 21.2, 21.3 and 21.4 recomputed with today's engine; notes of the `BONUS` rows of `Flash`, `Geld`, `Timer`, `Jumppad`, `Magic box` and `Parallax` rewritten, the `Jumppad` and `Magic box` of `BONUS` set to "partly".
+2. **Roadmap 58 §3:** the 29 `Generator`s are not sources of freed lemmings.
+3. **§2.42.g / `engine/parallax_fg.py`** "indices 0/1 would be behind the hero and are not drawn": they exist, here and once in 5.0 and 13.0 [M].
+4. **§2.15.f** gives the pad's box and pose count without a world; they are the `MEDIEVAL` and `VILLAGE` ones.
+
+#### §2.68.l What stays open (Q122)
+
+See [`research/05-open-questions.md`](research/05-open-questions.md) Q122.
