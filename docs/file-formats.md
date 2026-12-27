@@ -11087,9 +11087,9 @@ See `05-open-questions.md` Q110.
 | Start | grounded hero, |Δx| < 8, |Δy| < 10 of the *feet*, no input lock, fresh **Up** in plane P / fresh **Down** in plane P + 1 (the object is looked up in the lower plane's dormant set) | [V]; the lock `0x52C52C` is approximated by the entry hold / walk-in, the exit run and a forced run [H] |
 | Crossing | `GameState.crossing` (`plane`, counter 1000 ↔ 750, step ±2, tween, camera offset, clip phase): the hero's plane changes on the first update through `enter_plane`, x and y stay, SPIN ends, he is frozen (`step_hero_crossing`) and the contact loop is off (`hero_hurtable`); update 125 clears everything and he moves in the same tick; the opposite *held* key reverses (Down first); a respawn or a restored save ends it | [V] |
 | Hero clip | `IN` / `OUT` from `MAIN.WLD`'s `Hero`, one pose per 4 ticks (rate 64), **looped**; the pose list and whether it holds are unread | [H] |
-| Camera offset `0x52C5C4` | computed (`camera_offset`: base at counter ≥ 942, base − 335 at 808) and kept on the crossing; **applied nowhere** | [V] value, [H] use |
-| Transition blit `0x40C431` | not read; the finished frame is dimmed by `blit_shift(c)` / 64 (0 … 24 of 64, K5) | [H] |
-| Draw | the 2-D `EINS` marker through the generic placed-sprite path, at the placement point, **in the placement's plane only**; the 3-D footbridge needs `engine/quad.py` (§2.65), which does not exist; the arrival plane's marker (6 px below, depth 4) is not drawn | placeholder |
+| Camera offset `0x52C5C4` | `camera_offset`: base at counter ≥ 942, base − 335 at 808; it moves the view among the planes (§2.69) | [V], [M] |
+| Transition blit `0x40C365` | the hero at his own distance, raised by `blit_shift(c)` px (§2.69.d); the earlier dim was wrong and is gone | [V], [M] |
+| Draw | the 3-D footbridge and both marker pairs (§2.69.d) | [V], [M] |
 | Guards | `bridge.freeze_word(state)` is the original's `0x52C568`; `Barrel` and `Boulders` (LV-14) read it | — |
 
 The planes the hero is not in stay frozen (`docs/architecture.md` §4), so a bridge that is not in the hero's plane is only found by the OUT test. Census after LV-13b [M, `load_level` on the maintainer's install]: 2.0 drawn 11 / missing 11 (before 1 / 21), 2.1 2 / 2 (1 / 3), 4.0 37 / 2 (25 / 14); `Bridge` is gone from every missing list.
@@ -11529,6 +11529,12 @@ The other callers of `0x414280` (`0x4199C2`, `0x41B92E`) use the mask `0x800000`
 - **Clips of the hook [M]:** `HEL6` pose 0 = the head (chunk 123, frame 2, offset (−6, −11)), pose 1 = the link (frame 1, (0, −6)); `HEL7` = `HEL6` with the **latched head** (frame 3, (−3, −11)); `HEL2` pose 0 head (chunk 112, frame 1, (−16, −9)), pose 1 link (frame 3, (−8, −2)); `HEL3` latched head (frame 2, (−16, −5)). Both entity clips are held on pose 0: no advance of the hook's clip was found in its update or draw [H]. This closes §2.9's "`HEL3`/`HEL7` consumer not traced".
 - **Hero layers** [M]: `HEL0` poses 0–2 one layer each (chunk 111 frames 1, 2, 3, offsets (−25, −39), (−22, −36), (−21, −32)) and the event marker; `HEL5` one layer (chunk 132) and the marker; `HEL8` three keyframes (chunks 248 marker, 14 flag `0x1`, 13). `HEL1` poses 0–11 chunk 111 frames 4–10 (the last six poses repeat frame 10).
 - **Sounds** [V]: `0x2D` at creation, `0x2E` at the turn and at a latch, `0x0E` at a latch; all positional at the hook (`0x40D5F0(hook, id)`); none at the press.
+
+**Chain links and the flight's hurt box (2026-12-27, playtest of 3.1).**
+
+- **The links do not use the keyframe offsets [V].** Both draws hand the link to the bare primitive `0x40AA70`, which adds nothing; the offsets added by `0x42F060`-`0x42F08B` (A) and `0x42F390`-`0x42F3CF` (B) are the frame struct's `+0x10` / `+0x12`, the **third and fourth words of the `ANIM` frame header** (stored at `0x414B69`-`0x414B9E`), not the `dx`/`dy` of the keyframe (which `0x4163A0` puts in `0x59F168`/`0x59F16C`, unread by these draws). [M, the maintainer's `MAIN.WLD`] `HEL2` link (0, 8), `HEL6` link (0, 0): B's links then sit on rows oy, oy+1, the rows of the head's stem. The keyframe offsets (−8, −2) put them 10 px higher, the two separate red lines of the playtest. A left-facing link is at x = ox − 16 k and is not mirrored by the facing; the A head is never mirrored (`+0x58` = 0, §2.60.d).
+- **No invulnerability under a pull [V].** The contact loop's only clip exemption is `SPIN` / `TUMB` (`0x40FF20`-`0x40FF3C`), and `Spikes` (`0x200000`) ignore it. What differs is the **box of the current clip**: `HEL1`, held for the whole side pull and its launch, is (−11, −26, 11, −12) [M, §2.60.c] against `STA1`'s top of −41. The engine had no `HEL*` rows and fell back to `STA1`'s box, so in 3.1 the launch off the posts (312, 464) / (460, 464) hit the ceiling strip at y 395.
+- Still not observed in a running `LOMAX.EXE`; the hero's own tick under a pull remains [H] (Q113 c).
 
 #### §2.60.i Interactions, end and persistence
 
@@ -12922,3 +12928,49 @@ Needed to finish and end the levels: **O1 and O5**. Needed to play like the orig
 #### §2.68.l What stays open (Q122)
 
 See [`research/05-open-questions.md`](research/05-open-questions.md) Q122.
+
+### 2.69 The zoomed planes of `VILLAGE` (2.0, 2.1, 4.0): several playfields in depth, and what a `Bridge` crossing shows (2026-12-27, card t_b5bda836)
+
+**Method.** The original loader, level build, update and draw code of `LOMAX.EXE` was run under Unicorn; the queue it fills (`0x471B24`) was composed into pictures in software, with the user's own files read at run time. The hero was moved beside a bridge and the crossing started with the Up / Down words. The maintainer's recording of the original (2.0, 24 s) was looked at by eye against it. No frame is stored in the repository. [M] below means this run.
+
+#### §2.69.a What was wrong
+
+The portal rule of §2.57.d was right; what the player saw was not. The engine drew the arrival plane alone, at 1 : 1, over the backdrops, dimmed the frame during the crossing and drew no footbridge. So the two islands had no visible relation, and the place he went to could not be told from the place he left. In the original both playfields are on the screen all the time.
+
+#### §2.69.b The distance of a plane
+
+- A section whose table byte `+0x0B` is not 0 is a **zoom section**: every active plane but the last gets `+0x3C` = 1 (`0x414E9C`–`0x414ED6`) [V]. Among 0.0–5.1 these are 2.0, 2.1 and 4.0 [M].
+- The `n`-th such plane gets `+0x40` = 1000 + 335 `n` and the depth word `+0x36` = 180 `n` (`0x40ED25`–`0x40ED41`) [V]. This answers Q110 b's open writers.
+- With `W` = `0x52C5C4`: scale = 1,000,000 / (`+0x40` + `W`) per mille, 2500 at 400 or less, 748–752 snapped to 750 and 998–1002 to 1000 (§2.58.d); depth = `trunc((trunc(-180 W / 335) - +0x36) * 100 / 360) + 144` (`0x4168E0`) [V].
+
+| `W` | scales of planes 0, 1, 2 [M] | depths [M] |
+|---:|---|---|
+| 0 | 1000, 750, 598 | 144, 94, 44 |
+| −95 | 1104, 806, 634 | 158, 109, 59 |
+| −155 | 1183, 847, 660 | 167, 118, 68 |
+| −335 | 1503, 1000, 750 | 194, 144, 94 |
+
+- Tiles are drawn for depths 77 … 176, sprites strictly between them, and at most two planes are drawn (`0x40F476`) [V]. An object with `+0x74` ≠ 0, as the `Bridge`, has only the lower limit (`0x40F36C`–`0x40F378`) [V]: the bridge just crossed stays in sight in front of the hero.
+- Level start, a touched `Revive` and a respawn set `W` = 1000 − `+0x40` of the hero's plane (`0x42A9AD`, `0x427869`, `0x42AB15`) [V].
+
+#### §2.69.c One camera
+
+All zoom planes share the camera word pair [M: equal in every plane of every sampled tick]. A point `p` is on the screen at `p * scale / 1000 - offset`, with offset x = `(320 s / 1000 - 320) / 2 + cam x * s / 1000` and offset y = `(240 s / 1000 - 240) / 3 + cam y * s / 1000`. The camera's y stays in 32 … the smallest `height - 240` of the zoom planes **without the farthest** (`0x40EC8F`, `0x40ECDE`–`0x40ECE9`) [V]: 144 in 2.0, 112 in 2.1, 2688 in 4.0 [M].
+
+#### §2.69.d The crossing
+
+- `W` slides by −335 between the counters 942 and 808, unless the placement's flag bit 0 is set. With the bit set (four bridges of 2.0: x 1100, 1633, 2957, 3461) `W` does not move: the hero walks off into the distance and is **played there at 75 %** until he comes back [M]. The way back slides only if his plane is at 1000 (`0x432E67`).
+- The hero is drawn at his own distance, `1,000,000 / (+0x40 of P + 1,000,000 / c + W - 1000)`, raised by `0x4777C4` px, in bucket `depth((1000 - c) * 8 / 10 + +0x36 - 50)` (`0x40C365`–`0x40C4BA`) [V]. Buckets 149, 149, 158, 164 at `c` = 960, 910, 850, 802 [M]. There is no fade.
+- The footbridge is the three quad lists of §2.57.d through §2.65's pipeline, base `(x - cam x - 160, p0 + y - 2 - cam y - 120, 180 n)` with y the placement's, turn (44, 0, 0). Buckets 143, 129, 114 at `W` = 0 and 193, 179, 164 at −335 [M]: at rest it lies behind the near plane's tiles and before the far plane.
+- The `EINS` post pair is drawn twice: in the bridge's plane 2 px above the placement (depth + 2) and in the next plane 2 px below it (depth + 12) [V; M].
+
+#### §2.69.e What the engine does
+
+`engine/zoomplane.py` (geometry, scaled drawing), `engine/quad.py` (§2.65 in software), `engine/zoomrender.py` (draw order), `GameState.zoom_offset` (`W`). Same bridge, camera and counter, original queue against engine, pixels below the HUD row that differ by more than 12 of 255: 3 to 11 % in the samples of both kinds of bridge in which both sides were crossing; seen in the pictures, most of it is objects at another phase [M]. Named guesses [H]: the wide view (the same formulas with its width), §2.65's sampling (Q118 a), the `IN` / `OUT` pose list.
+
+`tests/integration/test_place_changes_real.py` (opt-in) plays every `Bridge`, `Exit` and `Finish` of 0.0–5.1 by input: 31 bridges both ways, 8 exits, 5 lifts. The hero is put near each object and the moving hazards are taken out, so it does **not** prove that a level can be walked from start to end.
+
+#### §2.69.f What stays open
+
+- **The planes the hero is not in are frozen here and run in the original** [M: with the hero idle in plane 0 of 2.0, a barrel of plane 1 walked 45 px on the screen in 90 ticks]. Now that both planes are visible this can be seen (Q110 h).
+- `Turm`, `Tumble`, the `Clock` and the handlers `Hang`, `Flue`, `Bret` do not use `engine/quad.py` yet.

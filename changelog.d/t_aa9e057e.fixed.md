@@ -1,0 +1,1 @@
+**The hook on a post.** The hero is no longer hurt by spikes the original lets him pass while the hook pulls and launches him (the flight now has its own hurt box), and the chain is drawn in line with the hook's head instead of 10 px above it.

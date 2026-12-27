@@ -58,6 +58,11 @@ def _plane0():
     }
 
 
+def _tall_plane0():
+    """320 px tall: the camera range of a zoom section (§2.69.c) is then 32 .. 80."""
+    return {**_plane0(), "h": 20}
+
+
 def _plane1():
     collision = {(x, 14): 0xC0 for x in range(30)}
     collision.update({(6, y): 0x80 for y in range(10, 14)})
@@ -448,12 +453,12 @@ def test_respawn_in_the_plane_of_the_touched_revive(level) -> None:
 # --- review follow-ups -----------------------------------------------------------------
 
 
-def test_enter_plane_takes_y_from_the_arrival_planes_scrollmap(level) -> None:
-    state = new_game_state(level)
-    state.camera.cam_x, state.camera.cam_y_fp = 100, (40 << 16) | 0x1234
+def test_enter_plane_takes_y_from_the_arrival_planes_scrollmap(path: Path) -> None:
+    state = _world(path, "HALF.WLD", (0, 50, 0, 50, 0, 0, 0))
+    state.camera.cam_x, state.camera.cam_y_fp = 100, (80 << 16) | 0x1234
     state.camera.speed_fp = 77
-    state.enter_plane(1)  # plane 1: 50 % of y; the old y (40) must not be carried
-    assert state.camera.cam_y_fp == (20 << 16) | 0x1234
+    state.enter_plane(1)  # plane 1: 50 % of y; the old y (80) must not be carried
+    assert state.camera.cam_y_fp == (40 << 16) | 0x1234
     assert state.camera.speed_fp == 77
 
 
@@ -461,11 +466,11 @@ def test_enter_plane_without_a_y_jump_keeps_the_fraction(path: Path) -> None:
     world = path.with_name("FLAT.WLD")
     p1 = _plane1()
     p1["gnmy"] = [(SCROLL, 0, 0, 0, (0, 100, 0, 100, 0, 0, 0), None)]
-    world.write_bytes(backdrop_world([_plane0(), p1, _plane2()], records=RECORDS))
+    world.write_bytes(backdrop_world([_tall_plane0(), p1, _plane2()], records=RECORDS))
     state = new_game_state(load_level(world, playfield=0, backdrop_planes=(1, 2)))
-    state.camera.cam_y_fp = (30 << 16) | 0x4321  # inside plane 1's clamp (16..80)
+    state.camera.cam_y_fp = (50 << 16) | 0x4321  # inside the clamp (32..80)
     state.enter_plane(1)
-    assert state.camera.cam_y_fp == (30 << 16) | 0x4321
+    assert state.camera.cam_y_fp == (50 << 16) | 0x4321
 
 
 def test_restore_of_an_old_save_leaves_a_dormant_plane_fresh(level) -> None:
@@ -489,7 +494,7 @@ def _world(path: Path, name: str, scroll_params) -> object:
     world = path.with_name(name)
     p1 = _plane1()
     p1["gnmy"] = [(SCROLL, 0, 0, 0, scroll_params, None)]
-    world.write_bytes(backdrop_world([_plane0(), p1, _plane2()], records=RECORDS))
+    world.write_bytes(backdrop_world([_tall_plane0(), p1, _plane2()], records=RECORDS))
     return new_game_state(load_level(world, playfield=0, backdrop_planes=(1, 2)))
 
 
@@ -507,13 +512,14 @@ def test_enter_plane_adds_the_scrollmap_y_offset(path: Path) -> None:
     assert state.camera.cam_y == 40 * 50 // 100 + 30
 
 
-def test_camera_follows_the_hero_planes_own_extent(level) -> None:
+def test_camera_follows_the_heros_plane_in_x_and_shares_the_smallest_y_range(level) -> None:
     state = new_game_state(level)
     state.enter_plane(1)
     _hero(state, 460, FLOOR1, ground=True)
     for _ in range(300):
         state.tick(Input())
-    assert (state.camera.cam_x, state.camera.cam_y) == (480 - 320, 320 - 240)
+    # [V] 0x40ECE5: plane 0 is 240 px tall, so the 320 px of plane 1 do not scroll (§2.69.c)
+    assert (state.camera.cam_x, state.camera.cam_y) == (480 - 320, 0)
 
 
 PLANE_STATE_FIELDS = (

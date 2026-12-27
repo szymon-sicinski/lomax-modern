@@ -441,13 +441,17 @@ def _blit(
     sprite_palette,
     x: int,
     y: int,
-    left: bool,
+    left: bool = False,
+    *,
+    link: bool = False,
 ):
+    """An entity draw adds the keyframe's offsets (mirrored about the origin); a chain ``link``
+    goes to the bare draw primitive, which adds the frame's own hot spot and never mirrors."""
     pose = level.clip_pose(tag, pose_i)
     if pose is None:
         return
     pixels = pose.pixels
-    dx = pose.dx
+    dx, dy = pose.hot if link else (pose.dx, pose.dy)
     if left:
         pixels = anim_clip.mirrored(pixels)
         dx = 1 - pixels.width - dx
@@ -458,14 +462,15 @@ def _blit(
         pixels.height,
         sprite_palette if slot is None else palettes(slot),
         x + dx,
-        y + pose.dy,
+        y + dy,
     )
 
 
 def draw_hook(
     fb, level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int
 ) -> None:
-    """Links (depth 1) then the head (depth 2); B mirrored.  Clips come from the user's install."""
+    """Links (depth 1) then the head (depth 2); only B's head is mirrored (A never sets the
+    flip bit, §2.60.d).  Clips come from the user's install."""
     h = state.player.hook
     if h is None:
         return
@@ -474,7 +479,7 @@ def draw_hook(
     while h.len > 16 * k:
         if h.variant == "A":  # [V] 0x42F020: y = oy - 16 k - 4
             x, y = h.ox, h.oy - 16 * k - 4
-        else:  # [V] 0x42F350: x = ox + 16 k - 16 (right) / ox - 16 k (left), y = oy - 8 [H: i = 16 k]
+        else:  # [V] 0x42F350: x = ox + 16 k - 16 (right) / ox - 16 k (left), y = oy - 8
             x = h.ox - 16 * k if h.mirror else h.ox + 16 * k - 16
             y = h.oy - 8
         _blit(
@@ -486,7 +491,7 @@ def draw_hook(
             sprite_palette,
             x - cam_x,
             y - cam_y,
-            h.mirror,
+            link=True,
         )
         k += 1
     if h.len >= 16:
@@ -499,7 +504,7 @@ def draw_hook(
             sprite_palette,
             h.x - cam_x,
             h.y - cam_y,
-            h.mirror,
+            h.mirror and h.variant == "B",
         )
 
 

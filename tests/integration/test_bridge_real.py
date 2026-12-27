@@ -16,7 +16,7 @@ import pytest
 
 from lomax_modern.engine import Input, load_level, new_game_state
 from lomax_modern.engine.backdrop_geom import variant_key
-from lomax_modern.engine.bridge import CROSSING_TICKS
+from lomax_modern.engine.bridge import CROSSING_TICKS, bridge_nodes
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -127,3 +127,16 @@ def test_a_walk_through_2_0_does_not_start_a_crossing_by_itself() -> None:
     for _ in range(600):
         state.tick(Input(right=True))
     assert state.crossing is None and state.player.plane == 0
+
+
+@pytest.mark.parametrize(
+    ("w", "buckets"), [(0, {143, 129, 114}), (-230, {177, 163, 149}), (-335, {193, 179, 164})]
+)
+def test_the_footbridges_buckets_are_the_originals(w, buckets) -> None:
+    """The three lists of the EXE through ``engine.quad``: the buckets the original's own code
+    queued them in at the first bridge of 2.0 (§2.69.d)."""
+    level = _load("2.0")
+    bridge = new_game_state(level).entities.bridges[0]
+    cam = (bridge.x - 160, bridge.y - 156)
+    nodes = bridge_nodes(bridge, level.bridge_art, 0, cam, w, level.wheel_sine, 320)
+    assert len(nodes) == 24 and {n.bucket for n in nodes} == buckets
