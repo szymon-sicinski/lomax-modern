@@ -150,6 +150,21 @@ def _turned(
     return Stamp(n, y1 - y0, tuple(runs)), x0, y0
 
 
+_SAME_INDEX = tuple(range(256))
+
+
+def rotated_indices(
+    indices, width: int, height: int, dx: int, dy: int, angle: int
+) -> tuple[bytes, int, int, int, int]:
+    """:func:`_turned` as indexed art, ``(indices, width, height, dx, dy)`` from the pivot, for
+    the blits that need palette indices (the translucent path)."""
+    stamp, x0, y0 = _turned(indices, width, height, dx, dy, angle, _SAME_INDEX)
+    out = bytearray(stamp.width * stamp.height)
+    for row, a, end, run in stamp.runs:
+        out[row * stamp.width + a : row * stamp.width + end] = bytes(run.tolist())
+    return bytes(out), stamp.width, stamp.height, x0, y0
+
+
 def _blocks(stamp: Stamp, k: int) -> Stamp:
     """Every pixel of ``stamp`` as a ``k`` x ``k`` block (no smoothing)."""
     runs = []

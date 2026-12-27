@@ -48,7 +48,7 @@ from ..renderer import (
     new_framebuffer,
 )
 from ..upscale import epx_passes
-from . import bake
+from . import bake, parallax_bg
 from .backdrop_geom import (
     DRIFT_16_16,
     _params,
@@ -869,18 +869,26 @@ class BackdropCache:
                 palettes[slot] = head_palette565(head, slot)
             return palettes[slot]
 
-        #: ``("tiles", plane, bitmap)`` / ``("sky", plane, sprite, bitmap)``
+        #: ``("tiles", plane, bitmap)`` / ``("sky", plane, sprite, bitmap)`` /
+        #: ``("moving", plane, parallax_bg.Moving)``
         self.layers: list[tuple] = []
         self._scaled_bitmaps: dict[tuple[int, int], _Bitmap] = {}
+        self._palette = palette
+        sway_rand = parallax_bg.new_sway_rand()
         # §2.11.a: the plane with the lowest depth is drawn first, i.e. the
-        # reverse of the ``backdrop`` tuple; a plane's Parallax follows its tiles.
+        # reverse of the ``backdrop`` tuple; a plane's Parallax follows its tiles,
+        # in the order of their depth indices (§2.68.g).
         for plane in reversed(level.backdrops):
             if plane.plane in level.zoom_planes:
                 continue  # drawn at its distance by :mod:`zoomrender`
             bitmap = _build_tile_bitmap(level, plane.plane, palette)
             if not bitmap.empty:
                 self.layers.append(("tiles", plane, bitmap))
-            for sprite in plane.parallax:
+            for sprite in parallax_bg.in_depth_order(plane.parallax):
+                if not parallax_bg.is_still(sprite):
+                    sway = parallax_bg.new_sway(sway_rand) if sprite.sway else None
+                    self.layers.append(("moving", plane, parallax_bg.Moving(sprite, sway)))
+                    continue
                 p = _params(sprite.entry, 6)
                 slot = sprite.palette_slot
                 if slot >= PALETTE_SLOT_COUNT:
@@ -903,9 +911,14 @@ class BackdropCache:
         return out
 
     def prepare_scaled(self, k: int) -> None:
-        """Build every layer's k-scaled bitmap now (rather than on the first frame)."""
+        """Build every layer's k-scaled art now (rather than on the first frame)."""
+        scratch = None
         for i, layer in enumerate(self.layers):
-            self._scaled(i, layer[-1], k)
+            if layer[0] != "moving":
+                self._scaled(i, layer[-1], k)
+                continue
+            scratch = scratch or new_framebuffer(1, 1, scale=k)
+            parallax_bg.warm(scratch, layer[-1], self._palette)
 
     def draw(
         self, fb: Framebuffer, cam_x: int, cam_y: int, ticks: int, birds=None
@@ -924,17 +937,19 @@ class BackdropCache:
         for i, layer in enumerate(layers):
             plane = layer[1]
             px, py = backdrop_plane_origin(plane, cam_x, cam_y, ticks)
-            bm = layer[-1]
-            if k > 1:
-                bm = self._scaled(i, bm, k)
-            if layer[0] == "tiles":
-                composite(pix, vw, vh, bm, px * k, py * k, True, True)
+            if layer[0] == "moving":
+                parallax_bg.draw(fb, layer[2], self._palette, px, py, ticks)
             else:
-                sprite = layer[2]
-                ox, oy = _sky_offsets(sprite, px, py, ticks)
-                composite(
-                    pix, vw, vh, bm, ox * k, oy * k, _periodic(sprite, 0), _periodic(sprite, 1)
-                )
+                bm = layer[-1]
+                if k > 1:
+                    bm = self._scaled(i, bm, k)
+                if layer[0] == "tiles":
+                    composite(pix, vw, vh, bm, px * k, py * k, True, True)
+                else:
+                    sprite = layer[2]
+                    ox, oy = _sky_offsets(sprite, px, py, ticks)
+                    wraps = _periodic(sprite, 0), _periodic(sprite, 1)
+                    composite(pix, vw, vh, bm, ox * k, oy * k, *wraps)
             if birds is not None and (
                 i + 1 == len(layers) or layers[i + 1][1].plane != plane.plane
             ):
@@ -946,18 +961,11 @@ def _periodic(sprite, axis: int) -> bool:
 
 
 def _sky_offsets(sprite, plane_x: int, plane_y: int, ticks: int) -> tuple[int, int]:
-    """Bitmap offsets of a sky layer (``Parallax`` draw ``0x42D6B0``, §2.11.c).
-
-    Grid origin = ``placement + drift - plane * ratio / 100`` reduced modulo the
-    period; p6/p7 and the placement flags' sway/lift (bits 0/1; clear in L1)
-    are ignored [H].
+    """Bitmap offsets of a sky layer (``Parallax`` draw ``0x42D6B0``, §2.11.c):
+    :func:`parallax_bg.grid_origin` reduced modulo the period.
     """
     p = _params(sprite.entry, 6)
-    entry = sprite.entry
-    x_int = entry.x + ((ticks * p[2] * DRIFT_16_16) >> 16)
-    y_int = entry.y + ((ticks * p[4] * DRIFT_16_16) >> 16)
-    gx = x_int - trunc_div(plane_x * p[3], 100)
-    gy = y_int - trunc_div(plane_y * p[5], 100)
+    gx, gy = parallax_bg.grid_origin(sprite, plane_x, plane_y, ticks)
     if p[0] > 0:
         ox = -(gx % p[0])
     else:

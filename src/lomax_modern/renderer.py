@@ -735,6 +735,29 @@ class Framebuffer:
         )  # fmt: skip
         _blend_runs(self.pixels, self.width, self.height, stamp, x0, y0, alpha)
 
+    def alpha_runs(
+        self,
+        indices: Sequence[int],
+        width: int,
+        height: int,
+        palette: Palette565,
+        alpha: int,
+    ) -> tuple:
+        """The sprite's blend runs at logical size, for :meth:`scaled_alpha_runs`.  Not cached
+        here: the caller keeps what it needs."""
+        art = list(indices)  # a list keeps _alpha_stamp from holding it in STAMPS
+        return _alpha_stamp(
+            1, art, width, height, palette, alpha, TRANSPARENT_INDEX, lambda: (art, width, height)
+        )
+
+    def scaled_alpha_runs(self, runs: tuple) -> tuple:
+        """:meth:`alpha_runs` at this buffer's scale, for :meth:`blit_alpha_runs`."""
+        return runs
+
+    def blit_alpha_runs(self, runs: tuple, x0: int, y0: int, alpha: int) -> None:
+        """:meth:`blit_sprite_alpha` of :meth:`scaled_alpha_runs`."""
+        _blend_runs(self.pixels, self.width, self.height, runs, x0, y0, alpha)
+
     def blit_map_field(
         self,
         plane: MapPlane,
@@ -1016,6 +1039,24 @@ class ScaledFramebuffer(Framebuffer):
 
         stamp = _alpha_stamp(k, indices, width, height, palette, alpha, transparent_index, art)
         _blend_runs(self.pixels, self.pw, self.ph, stamp, x0 * k, y0 * k, alpha)
+
+    def scaled_alpha_runs(self, runs: tuple) -> tuple:
+        """Pixel blocks, not smoothing, as for other turned sprites."""
+        k, out = self.scale, []
+        for dy, dx, end, *lanes in runs:
+            wide = []
+            for lane in lanes:
+                small = array("H", lane)
+                big = array("H", bytes(2 * k * len(small)))
+                for j in range(k):
+                    big[j::k] = small
+                wide.append(big.tobytes())
+            out += [(dy * k + j, dx * k, end * k, *wide) for j in range(k)]
+        return tuple(out)
+
+    def blit_alpha_runs(self, runs: tuple, x0: int, y0: int, alpha: int) -> None:
+        k = self.scale
+        _blend_runs(self.pixels, self.pw, self.ph, runs, x0 * k, y0 * k, alpha)
 
     def to_bytes(self) -> bytes:
         """The buffer as little-endian ``u16`` words (physical size)."""
