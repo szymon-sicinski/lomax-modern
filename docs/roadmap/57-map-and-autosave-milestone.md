@@ -476,7 +476,7 @@ to all is enough; please just correct the ones you want different.
     at the cut-off, with the map and the save shipped either way.* *Other options:* ship now through the
     sections that are verified today (0 and 1) and add the rest in later releases; or hold the release
     until 0 … 5 are all done.
-28. **Is there a title screen or "press a key" before the map?** *Recommended: no — the game opens
+28. **Is there a title screen or "press a key" before the map?** **[Reversed 2026-12-27: the maintainer put a title screen into the current release; see [`59`](59-title-screen.md).]** *Recommended: no — the game opens
     directly on the map* (as you asked). *Other options:* a one-second plain fade-in with no text;
     or a one-line "press a key" before the map.
 29. **What does the launcher's level picker become?** *Recommended: keep it, relabel it "Debug: start at a

@@ -88,6 +88,8 @@ SPRITE_SCALE_FLAG_AVAILABLE = True
 # "Debug: start at a level"; Play passes no level option, so `play` opens the map.
 START_FLAG_AVAILABLE = True
 START_FLAGS = ("--section", "--sublevel")
+#: BON-B6: the sub-levels of the bonus section get their own picker rows and `play --bonus N`.
+BONUS_FLAG = "--bonus"
 #: MAP-11: the confirmation "Start over" asks before `play --new-game` resets the save.
 START_OVER_TITLE = "Start over"
 START_OVER_QUESTION = (
@@ -680,10 +682,22 @@ class StartLevel(NamedTuple):
     modelled: bool
 
 
+def bonus_number(level: tuple[int, int]) -> int | None:
+    """``N`` of ``play --bonus N`` when ``level`` is a bonus level, else ``None``."""
+    from ..engine.bonus import BONUS_LEVELS
+    from ..engine.bonus_play import BONUS_SECTION
+
+    section, sublevel = level
+    return sublevel + 1 if section == BONUS_SECTION and sublevel < BONUS_LEVELS else None
+
+
 def start_levels(
     table: Any, modelled_sections: frozenset[int] = MODELLED_SECTIONS
 ) -> tuple[StartLevel, ...]:
-    """Every ``(section, sub-level)`` of the executable's table, in table order."""
+    """Every ``(section, sub-level)`` of the executable's table, in table order.
+
+    The bonus levels are labelled ``Bonus level N`` (BON-B6).
+    """
     from ..engine.sections import resolve_level
 
     rows: list[StartLevel] = []
@@ -692,7 +706,10 @@ def start_levels(
             world = resolve_level(table, section, sublevel).world
             modelled = section in modelled_sections
             label = f"{section}.{sublevel}  {world}"
-            if not modelled:
+            number = bonus_number((section, sublevel))
+            if number is not None:
+                label, modelled = f"Bonus level {number}", True
+            elif not modelled:
                 label += " (not modelled yet)"
             rows.append(StartLevel(label, section, sublevel, modelled))
     return tuple(rows)
@@ -910,7 +927,8 @@ def play_argv(
 
     With neither keyword (the Play button) no level option is passed, so ``play`` opens
     the level map with the save. ``start_at_level`` ("Debug: start at a level") passes
-    ``settings.level``; ``play`` then neither reads nor writes the save. ``new_game``
+    ``settings.level`` (a bonus level as ``--bonus N``); ``play`` then neither reads nor
+    writes the save. ``new_game``
     ("Start over") passes ``--new-game`` and drops the debug options, which ``play``
     refuses with it. The other debug options make ``play`` skip the map and the save, unless
     ``unlock_map`` is on: that passes ``--unlock-map`` (Play only; modern profile).
@@ -931,7 +949,11 @@ def play_argv(
     if new_game:
         argv.append("--new-game")
     if start_at_level and START_FLAG_AVAILABLE:
-        argv += [START_FLAGS[0], str(section), START_FLAGS[1], str(sublevel)]
+        number = bonus_number(settings.level)
+        if number is None:
+            argv += [START_FLAGS[0], str(section), START_FLAGS[1], str(sublevel)]
+        else:
+            argv += [BONUS_FLAG, str(number)]
     argv.append("--modern" if settings.modern else "--authentic")
     argv += ["--keys", settings.keys]
     if not settings.sound:
