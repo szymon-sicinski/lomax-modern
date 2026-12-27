@@ -11087,7 +11087,7 @@ See `05-open-questions.md` Q110.
 | Draw | the 3-D footbridge and both marker pairs (§2.69.d) | [V], [M] |
 | Guards | `bridge.freeze_word(state)` is the original's `0x52C568`; `Barrel` and `Boulders` (LV-14) read it | — |
 
-The planes the hero is not in stay frozen (`docs/architecture.md` §4), so a bridge that is not in the hero's plane is only found by the OUT test. Census after LV-13b [M, `load_level` on the maintainer's install]: 2.0 drawn 11 / missing 11 (before 1 / 21), 2.1 2 / 2 (1 / 3), 4.0 37 / 2 (25 / 14); `Bridge` is gone from every missing list.
+The planes the hero is not in live on since §2.69.f, but have no hero (`docs/architecture.md` §4), so a bridge that is not in the hero's plane is only found by the OUT test. Census after LV-13b [M, `load_level` on the maintainer's install]: 2.0 drawn 11 / missing 11 (before 1 / 21), 2.1 2 / 2 (1 / 3), 4.0 37 / 2 (25 / 14); `Bridge` is gone from every missing list.
 
 #### §2.57.m What the engine does with `Barrel` (LV-14a, 2026-12-23)
 
@@ -12961,11 +12961,24 @@ All zoom planes share the camera word pair [M: equal in every plane of every sam
 
 #### §2.69.e What the engine does
 
-`engine/zoomplane.py` (geometry, scaled drawing), `engine/quad.py` (§2.65 in software), `engine/zoomrender.py` (draw order), `GameState.zoom_offset` (`W`). Same bridge, camera and counter, original queue against engine, pixels below the HUD row that differ by more than 12 of 255: 3 to 11 % in the samples of both kinds of bridge in which both sides were crossing; seen in the pictures, most of it is objects at another phase [M]. Named guesses [H]: the wide view (the same formulas with its width), §2.65's sampling (Q118 a), the `IN` / `OUT` pose list.
+`engine/zoomplane.py` (geometry, scaled drawing), `engine/zoombake.py` (the tile planes as ready bitmaps; a frame scales no tile), `engine/quad.py` (§2.65 in software), `engine/zoomrender.py` (draw order), `engine/planelife.py` (§2.69.f), `GameState.zoom_offset` (`W`). Same bridge, camera and counter, original queue against engine, pixels below the HUD row that differ by more than 12 of 255: 3 to 11 % in the samples of both kinds of bridge in which both sides were crossing; seen in the pictures, most of it is objects at another phase [M]. Named guesses [H]: the wide view (the same formulas with its width), §2.65's sampling (Q118 a), the `IN` / `OUT` pose list.
 
 `tests/integration/test_place_changes_real.py` (opt-in) plays every `Bridge`, `Exit` and `Finish` of 0.0–5.1 by input: 31 bridges both ways, 8 exits, 5 lifts. The hero is put near each object and the moving hazards are taken out, so it does **not** prove that a level can be walked from start to end.
 
-#### §2.69.f What stays open
+#### §2.69.f Life on the planes the hero is not in
 
-- **The planes the hero is not in are frozen here and run in the original** [M: with the hero idle in plane 0 of 2.0, a barrel of plane 1 walked 45 px on the screen in 90 ticks]. Now that both planes are visible this can be seen (Q110 h).
+All planes share one object pool, and nothing in the pool's update asks for the plane.
+
+- **Update** [V `0x40EE50`-`0x40EFDC`]: every object in the three slot masks is updated each tick. The only gates are the pause / hero-state gate and flag `0x2`; there is no test of the plane, its depth or the hero. So other planes run while he stands, walks and crosses.
+- **Release** [V `0x40F27E`-`0x40F357`, one despawn class per tick]: for a zoom plane (`+0x3C` set) with depth `+0x38` **above 216 or below 67** every object is released, wherever it is; with depth **below 128** the windows are the table `0x464550`, else `0x464540` (§2.13.f). Class 3 is never tested, so it stays.
+- **Spawn** [V `0x412450`]: every active plane with its own camera, and the same two tables by the same depth 128: (110, 110), (190, 140), (400, 170), (400, 170) against (80, 80), (160, 110), (340, 140), (340, 140). While the depth is 68 to 71 or 202 to 205 (a plane that has just come into range) the keep-out box of the screen is not applied, so it arrives populated. There is no lower depth limit: a far plane's object can be made and released again within three ticks.
+- **At rest** the live planes are therefore the hero's (144), the next (94, wide windows) and the one before (194: alive, not drawn). In 2.1 the other rooms hold only their `ScrollMap`.
+- **What tests the hero's plane** `0x59F25E` first [V]: touch `0x414390`, hit `0x413E40`, platform `0x413510`, solid box `0x4131C0`, his contact loop `0x40FF10`, near test `0x414770`; a helmet's hit `0x414130` compares the two objects' planes. Also the `Generator` (`0x42D17F`), the fuse of a `Barrel` (`0x42E150`), the spawner of a `Ballon` (`0x42975B`) and the **arming** of `Boulders` (`0x428B79`; once armed they go on after he leaves). So **no object meets the hero across planes**. Three things read his position without a plane test: the `Henchlemming`'s rest choice, a new `Barrel`'s direction (`0x42E030`) and a balloon already under way (`0x4298D0`).
+- **Sound** [V `0x40D684`-`0x40D71C`]: silent at a depth above 176 or below 77, else the volume times `min(depth, 144) / 144`.
+- **Run** [M, the original's loader, spawn, tick, hero and release code under Unicorn; bridge (665, 288) of 2.0 and (774, 272) of 2.1; 90 ticks idle, the crossing, 90 ticks after]: the barrels of both planes walk in every phase (2.0, plane 1: x 591, 648, 667, 658, 639, 618). In 2.1 a `Flower` of the third room appears during the slide, when its depth passes 68, and the second room's `Flower` at x 448 is released when that room's depth passes 128. The engine makes and releases the same two at the same samples.
+
+The engine steps the live planes with the same object code (`planelife.step_other_planes`) and a stand-in hero who is at his place but out of reach. Cost: 0.09 ms per tick in 2.0 and 4.0, 0.22 ms in 2.1 (means) [measured in the sandbox]. Not modelled: the screen keep-out box of the spawn (as before, §2.13.f [H]). The countdown of a released `Rope` waits while the hero is in another plane, and the order of the shared random draws between planes is [H].
+
+#### §2.69.g What stays open
+
 - `Turm`, `Tumble`, the `Clock` and the handlers `Hang`, `Flue`, `Bret` do not use `engine/quad.py` yet.

@@ -262,6 +262,8 @@ def make_balloon(state: GameState, b: Ballon) -> Balloon:
 def update_spawner(state: GameState, b: Ballon) -> None:
     """``0x429750``: while the countdown is > 0 it runs down (a non-zero result ends the tick);
     at 0 it restarts at p0 and creates a balloon (period p0, the first on the first tick)."""
+    if state.player.away:  # [V] 0x42975B: it counts only while the hero is in its plane
+        return
     if b.cnt > 0:
         b.cnt -= 1
         if b.cnt != 0:

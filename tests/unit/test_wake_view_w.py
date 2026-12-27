@@ -7,10 +7,12 @@ pin the widened behaviour: a placement 410 px right of the camera spawns at 427,
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from lomax_modern.engine import confetti as cf
-from lomax_modern.engine import critters, lemming, lorock, moneybag
+from lomax_modern.engine import critters, lemming, lorock, moneybag, planelife
 from lomax_modern.engine import thief as th
 from tests.unit.test_thief import SURFACE, _hero, _step, state  # noqa: F401  (fixture)
 
@@ -61,8 +63,8 @@ def test_helper_windows_rebase() -> None:
     assert critters.in_class0_window(427 + 80, 0, 0, 0, 427)
     assert not critters.in_class0_window(427 + 81, 0, 0, 0, 427)
     assert critters.in_class0_window(320 + 80, 0, 0, 0)
-    assert not lemming._outside_release(480 + 107, 0, 0, 0, 427)
-    assert lemming._outside_release(480 + 107, 0, 0, 0)
-    assert not moneybag._outside(660 + 107, 0, 0, 0, 427)
-    assert moneybag._outside(660 + 107, 0, 0, 0)
+    for margin, x in ((lemming.RELEASE_MARGIN, 480), (moneybag.DESPAWN_MARGIN, 660)):
+        for view_w, inside in ((427, True), (320, False)):
+            state = SimpleNamespace(camera=SimpleNamespace(cam_x=0, cam_y=0), view_w=view_w)
+            assert planelife.in_window(state, x + 107, 0, margin) is inside
     assert cf._in_view(400, 0, 0, 0, 427) and not cf._in_view(400, 0, 0, 0)

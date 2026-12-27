@@ -34,6 +34,8 @@ if TYPE_CHECKING:
 # --- hero clip boxes, relative to the feet origin: (left, top, right, bottom) --
 # [M, §2.10.c].  A clip with no row falls back to STA1's box [H].
 HERO_BOX_FALLBACK_TAG = "STA1"
+#: Before the clip tag of a hero who is in another plane (``Player.away``): his box is nowhere.
+AWAY, AWAY_PX = "away:", 1 << 24
 HERO_BOXES: dict[str, tuple[int, int, int, int]] = {
     "STA1": (-9, -41, 9, -1),
     "WALK": (-9, -42, 9, -1),
@@ -118,9 +120,14 @@ RULES_LINE = (
 
 def hero_box(tag: str, facing: int) -> tuple[int, int, int, int]:
     """The hero's box for clip ``tag``, mirrored about the origin column facing left."""
+    away = tag.startswith(AWAY)
+    if away:
+        tag = tag[len(AWAY) :]
     left, top, right, bottom = HERO_BOXES.get(tag, HERO_BOXES[HERO_BOX_FALLBACK_TAG])
     if facing < 0:
         left, right = -right, -left
+    if away:  # the same height, out of reach of everything
+        return left - AWAY_PX, top, right - AWAY_PX, bottom
     return left, top, right, bottom
 
 

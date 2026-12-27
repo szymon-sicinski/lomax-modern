@@ -11,11 +11,20 @@ from __future__ import annotations
 from copy import copy
 from typing import TYPE_CHECKING
 
-from . import quad
-from .bridge import MARKER_DY_HERE, MARKER_DY_NEXT, blit_shift, bridge_nodes
+from . import bake, quad
+from .boulders import turn_ahead
+from .bridge import (
+    MARKER_DY_HERE,
+    MARKER_DY_NEXT,
+    TWEEN_SPAN,
+    blit_shift,
+    bridge_nodes,
+)
+from .zoombake import AHEAD_PX, zoom_art
 from .zoomplane import (
     DEPTH_MIN,
     DEPTH_STEP,
+    VIEW_H,
     ZOOM_1,
     ZoomFramebuffer,
     draw_zoom_tiles,
@@ -54,7 +63,6 @@ def draw_zoom_world(
         _draw_behind_hero,
         _draw_hero,
         _draw_over_hero,
-        _draw_tile_plane,
         _draw_under_tiles,
         _tile_slot,
         draw_placed_sprites,
@@ -64,6 +72,19 @@ def draw_zoom_world(
     planes = level.zoom_planes
     crossing = state.crossing
     ops: list[tuple[int, object]] = []
+
+    def slot_of(record) -> int:
+        return _tile_slot(record, level.cells)
+
+    art = zoom_art(level, fb.scale, slot_of) if bake.ENABLED else None
+
+    def draw_tiles(number: int, zoom: int) -> None:
+        offset = plane_offsets(zoom, cam_x, cam_y, fb.width)
+        if art is not None:
+            art.draw(fb, number, zoom, offset)
+        else:
+            slot = None if number in level.hero_planes else slot_of
+            draw_zoom_tiles(fb, level, number, zoom, offset, slot)
 
     def view_of(zoom: int, dy: int = 0):
         """``(framebuffer, camera x, camera y)`` to draw plane pixels at ``zoom``."""
@@ -76,14 +97,7 @@ def draw_zoom_world(
         number = planes[n]
         target, cx, cy = view_of(zoom)
         if number not in level.hero_planes:  # scenery: tiles only
-
-            def scenery(number=number, zoom=zoom):
-                offset = plane_offsets(zoom, cam_x, cam_y, fb.width)
-                draw_zoom_tiles(
-                    fb, level, number, zoom, offset, lambda r: _tile_slot(r, level.cells)
-                )
-
-            ops.append((depth, scenery))
+            ops.append((depth, lambda n=number, z=zoom: draw_tiles(n, z)))
             continue
         view = plane_view(state, number)
         live = view is state
@@ -91,11 +105,7 @@ def draw_zoom_world(
 
         def tiles(args=args, number=number, zoom=zoom):
             _draw_under_tiles(*args)
-            if zoom == ZOOM_1:
-                _draw_tile_plane(*args)
-            else:
-                offset = plane_offsets(zoom, cam_x, cam_y, fb.width)
-                draw_zoom_tiles(fb, level, number, zoom, offset)
+            draw_tiles(number, zoom)
 
         ops.append((depth, tiles))
         ops.append((depth + BEHIND, lambda a=args, v=live: _draw_behind_hero(*a, v)))
@@ -138,6 +148,30 @@ def draw_zoom_world(
     ops.sort(key=lambda op: op[0])  # stable: equal buckets keep the order above
     for _bucket, draw in ops:
         draw()
+    if art is not None:
+        if art.spare is None:
+            rocks = level.boulders_art
+            art.spare = turn_ahead(rocks, palettes) if rocks is not None else iter(())
+        _prefetch(art, state, (cam_x, cam_y), (fb.width, VIEW_H))
+
+
+#: Zoom offsets, from the start of a slide to its end, whose views are prepared before it.
+_SLIDE = tuple(range(0, -TWEEN_SPAN, -40)) + (-TWEEN_SPAN,)
+
+
+def _prefetch(art, state: GameState, cam: tuple[int, int], size: tuple[int, int]) -> None:
+    """Build the tile chunks the next frames need, a few per frame (a count, not a time)."""
+    w, crossing = state.zoom_offset, state.crossing
+    if crossing is None or not crossing.tween:
+        art.prefetch((w,), cam, size, 1, AHEAD_PX)
+        next(art.spare, None)
+        next(art.spare, None)
+        return
+    slide = [crossing.base + dw for dw in _SLIDE]
+    if crossing.d > 0:
+        slide.reverse()
+    standing = w == slide[0]  # the 29 ticks before the view moves
+    art.prefetch(tuple(slide), cam, size, 2 if standing else 1)
 
 
 def bridge_markers(level: Level) -> list:

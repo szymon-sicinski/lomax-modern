@@ -18,11 +18,12 @@ from .moneybag import (
     COIN_CAP16,
     COIN_DELAY_TICKS,
     COIN_GRAVITY16,
+    DESPAWN_MARGIN,
     DESPAWN_PHASE,
     _next_rng,
-    _outside,
     wall_blocked,
 )
+from .planelife import in_window
 from .sound import SND_1UP, SND_FANFARE, SND_ITEMBNCE, SND_PICKUP4
 from .sparkle import SparkleTrail
 
@@ -301,12 +302,11 @@ def step_pot_items(state: GameState) -> None:
         return
     state.entities.pot_items = items = [i for i in items if _step_item(state, i)]
     if state.tick_count % 3 == DESPAWN_PHASE and state.camera is not None:
-        cam = state.camera
         state.entities.pot_items = [
             i
             for i in items
             if i.kind == WEAPON  # class 3: never despawned (§2.44.c)
-            or not _outside(i.x, i.y, cam.cam_x, cam.cam_y, state.view_w)
+            or in_window(state, i.x, i.y, DESPAWN_MARGIN)
         ]
 
 

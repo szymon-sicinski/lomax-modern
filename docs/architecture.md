@@ -290,19 +290,30 @@ are dropped.
 adds `plane`, `respawn_plane` and `planes` (one sub-snapshot per dormant plane); a one-plane
 save is unchanged.
 
-**Differences from the original, on purpose.** The original updates the entities of every
-active plane each tick, each in its own scroll window (§2.53.f). Here a plane the hero is not
-in is frozen until he returns, which shows now that two playfields are on the screen (Q110 h).
+**The other planes live on** (`engine/planelife.py`, `file-formats.md` §2.69.f). In a zoom
+section every tick also runs the ordinary object steps for each plane whose draw depth is in the
+original's range: at rest the next plane and the one before. The plane's objects are put in place
+with `_in_plane`, the hero is replaced by an `AwayHero` that nothing can touch, and
+`GameState.sight` picks the spawn and release windows (`planelife.in_window`). A new object kind
+that a zoom section can hold must be added to `planelife._step_objects`; a new test of the hero
+that does not go through `hero_box` or `claim` must check `player.away`.
 
 **Drawing several playfields** (2.0, 2.1, 4.0; `file-formats.md` §2.69): `GameState.zoom_offset`
 is the viewer's place among the planes, `engine/zoomplane.py` turns it into a scale, a screen
 offset and a draw bucket per plane, and `engine/zoomrender.py` draws two planes, the hero and the
 3-D footbridges (`engine/quad.py`) in bucket order. Every other level keeps the one-plane path.
+Its tiles come from `engine/zoombake.py`: chunks of a plane as bitmaps, copied at the two rest
+scales and sampled during a slide, and built a few per frame before they are needed.
+`zoomplane.draw_zoom_tiles` is the plain path and the oracle of the tests.
+
+**The garbage collector is off while a level is played** (`run._collect_now`): it runs at the load
+and at each level change. Play makes almost no cyclic garbage, and a full collection walks the
+whole loaded level, which was a pause of up to 90 ms.
 
 The `Bridge` (`engine/bridge.py`, LV-13b, `file-formats.md` §2.57.l) is the one object that calls
 `enter_plane` in play, apart from respawning and loading a save state. It keeps the running
 crossing on `GameState.crossing`, not on the object, because the object lives in the plane the
-hero has just left, and that plane is frozen.
+hero has just left.
 
 ## 5. Future components and where they sit
 

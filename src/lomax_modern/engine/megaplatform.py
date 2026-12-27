@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from ..anim_nmy import placement_role
 from .entities import VIEW_H
 from .level import GENERATOR_SPAWNED_FLAG, PlacedSprite
+from .planelife import in_window
 from .platforms import Family, ObjectSupport, Platform, claim, move_to, register_family
 
 if TYPE_CHECKING:
@@ -204,12 +205,7 @@ def update_mega(
 
 
 def _inside(state: GameState, x: int, y: int, margin: tuple[int, int]) -> bool:
-    cam = state.camera
-    mx, my = margin
-    return (
-        cam.cam_x - mx <= x <= cam.cam_x + state.view_w + mx
-        and cam.cam_y - my <= y <= cam.cam_y + VIEW_H + my
-    )
+    return in_window(state, x, y, margin)
 
 
 def step_megas(state: GameState, support: ObjectSupport) -> None:

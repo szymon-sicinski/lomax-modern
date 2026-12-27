@@ -37,6 +37,7 @@ from .entities import (
     VIEW_H,
     VIEW_W,
 )
+from .planelife import window_margin
 
 if TYPE_CHECKING:
     from .level import Level
@@ -403,7 +404,8 @@ def beestje_take_off(be: Beestje, rng) -> None:
 def _hero_touches(player, x: int, y: int) -> bool:
     """[H] the bug's point against the hero box (``0x414390``'s bug box was not read)."""
     return (
-        player.x <= x <= player.x + player.width
+        not getattr(player, "away", False)
+        and player.x <= x <= player.x + player.width
         and player.y <= y <= player.y + player.height
     )
 
@@ -448,9 +450,13 @@ def step_beestje(level, be: Beestje, player, rng) -> None:
 # --- the per-tick step ---------------------------------------------------------------------------
 
 
-def in_class0_window(x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> bool:
+def in_class0_window(
+    x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W, margin=HENCH_SPAWN_MARGIN
+) -> bool:
     """§2.13.f class 0: [cam - 80, cam + 320 + 80] x [cam - 80, cam + 240 + 80]."""
-    mx, my = HENCH_SPAWN_MARGIN
+    if margin is None:
+        return False
+    mx, my = margin
     return (
         cam_x - mx <= x <= cam_x + view_w + mx
         and cam_y - my <= y <= cam_y + VIEW_H + my
@@ -465,6 +471,7 @@ def step_critters(state: GameState) -> None:
     level, player, tick = state.level, state.player, state.tick_count
     cam_x, cam_y = state.camera.cam_x, state.camera.cam_y
     rng = c.rng
+    window = (cam_x, cam_y, state.view_w, window_margin(state, HENCH_SPAWN_MARGIN))
     for bird in c.birds:
         px, py = _bird_plane_origin(level, bird, cam_x, cam_y, tick)
         step_bird(bird, rng, px, py, state.view_w)
@@ -484,20 +491,20 @@ def step_critters(state: GameState) -> None:
             step_beestje(level, be, player, rng)
     if tick % RELEASE_PERIOD == RELEASE_PHASE:
         for sp in c.spawners:
-            if sp.alive and not in_class0_window(sp.px, sp.py, cam_x, cam_y, state.view_w):
+            if sp.alive and not in_class0_window(sp.px, sp.py, *window):
                 sp.alive = False
         for be in c.beestjes:
-            if be.alive and not in_class0_window(be.x, be.y, cam_x, cam_y, state.view_w):
+            if be.alive and not in_class0_window(be.x, be.y, *window):
                 be.alive = False
-        c.bugs = [b for b in c.bugs if in_class0_window(b.x, b.y, cam_x, cam_y, state.view_w)]
+        c.bugs = [b for b in c.bugs if in_class0_window(b.x, b.y, *window)]
     if tick % HENCH_SPAWN_PERIOD == HENCH_SPAWN_PHASE_TICK:
         for sp in c.spawners:
-            if not sp.alive and in_class0_window(sp.px, sp.py, cam_x, cam_y, state.view_w):
+            if not sp.alive and in_class0_window(sp.px, sp.py, *window):
                 sp.alive = True
                 sp.countdown = sp.interval
                 sp.seq = c.next_seq()
         for be in c.beestjes:
-            if not be.alive and in_class0_window(be.px, be.py, cam_x, cam_y, state.view_w):
+            if not be.alive and in_class0_window(be.px, be.py, *window):
                 init_beestje(be, rng, c.next_seq())
 
 

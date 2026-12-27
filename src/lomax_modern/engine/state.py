@@ -299,6 +299,7 @@ from .moneybag import (
     restore_moneybags,
     step_moneybags,
 )
+from .planelife import sight_of, step_other_planes
 from .platforms import (
     ObjectSupport,
     capture_support,
@@ -631,6 +632,8 @@ def select_clip(player: Player) -> tuple[str, int]:
     Facing is not part of the choice (the sign of ``vx`` only sets
     ``player.facing``).
     """
+    if player.away:  # the stand-in other planes' objects see (planelife)
+        return player.away_clip
     if player.wheel_shown:  # WAHL while the weapon wheel is open (S0-18, §2.43.b row 2)
         return PLAYER_WHEEL_ANIM, (player.wheel_phase >> 8) % HERO_CLIP_POSES
     if player.door_clip:  # IN / OUT while crossing a Bridge (LV-13, §2.57.d; poses looped [H])
@@ -1777,6 +1780,9 @@ class GameState:
     zoom_offset: int = 0
     #: Every hero plane but the hero's current one (frozen: only the hero's plane ticks).
     dormant: dict[int, PlaneState] = field(default_factory=dict)
+    #: Which spawn windows the plane being stepped has (:mod:`planelife`); set at every step, so
+    #: not in :class:`Snapshot`.
+    sight: int = 0
     #: The plane a respawn puts the hero in: where a ``Revive`` was last touched, else the home plane.
     respawn_plane: int | None = None
 
@@ -1882,6 +1888,7 @@ class GameState:
         self.camera._clamp_y(self.level, 240)
         if not keep_zoom:
             self.zoom_offset = self.rest_zoom_offset()
+        self.sight = sight_of(self, plane)  # a Bridge calls this in the middle of a tick
 
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
@@ -1904,6 +1911,7 @@ class GameState:
             self.player.edge_started = False
             if self.flash_timer > 0:
                 self.flash_timer -= 1
+            self.sight = sight_of(self, self.player.plane)  # which windows its objects have
             step_enemies(self)  # original order: spawn -> entity updates -> hero
             step_rocks(self)  # FL40: a burst made on tick K first updates on K + 1
             step_booms(self)  # FL47: likewise
@@ -1943,6 +1951,7 @@ class GameState:
             step_rising_bubbles(self, inp)  # LV-24: the Bubble spawners and their bubbles (§2.61.e)
             self.pad = inp  # LV-06: the barrel reads the held keys (the input after the locks)
             step_object_support(self)  # S0-05: the platforms, before the hero (§2.39.c)
+            step_other_planes(self)  # 0x40EE50 updates the objects of every plane (§2.69.f)
             step_burst(self)  # hotspot: FL35 PLOP + confetti, before the hero update
             if self._wheel_opens(inp, select_new):
                 self._open_wheel()  # §2.43.b: the hero's tick creates it and ends at the tail
