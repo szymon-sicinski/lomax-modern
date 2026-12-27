@@ -139,7 +139,8 @@ def test_entry_camera_and_clamp_ends(levels, label) -> None:
     fast_forward_entry(state)
     rig = CameraRig.snap(level, state.player, state.view_w)
     assert (rig.cam_x, rig.cam_y) == entry
-    for feet_y, expected in ((16, 16), (height - 1, height - 240)):
+    top = 32 if label == "4.0" else 16  # [V] 0x412293: the floor of a zoom section (§2.69.c)
+    for feet_y, expected in ((16, top), (height - 1, height - 240)):
         player = state.player
         player.y = feet_y - player.height
         assert CameraRig.snap(level, player, state.view_w).cam_y == expected

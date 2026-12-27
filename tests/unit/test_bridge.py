@@ -341,15 +341,3 @@ def test_a_respawn_ends_a_crossing(state) -> None:
     state.tick(UP)
     state.respawn()
     assert state.crossing is None and state.player.door_clip == ""
-
-
-# --- the transition stand-in ---------------------------------------------------------------------
-
-
-def test_dim_follows_the_blit_word_and_is_off_outside_a_crossing(state) -> None:
-    assert br.crossing_dim(state) == 0
-    _stand(state)
-    state.tick(UP)
-    assert br.crossing_dim(state) == br.blit_shift(998) == 0
-    _ticks(state, 40)
-    assert br.crossing_dim(state) == br.blit_shift(state.crossing.c) > 0

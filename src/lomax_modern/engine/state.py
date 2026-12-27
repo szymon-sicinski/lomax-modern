@@ -215,6 +215,7 @@ from .jumppad import (
 from .barrel import capture_barrels, new_barrels, restore_barrels, step_barrels
 from .boulders import capture_boulders, new_boulders, restore_boulders, step_boulders
 from .boot import capture_boots, new_boots, restore_boots
+from . import zoomplane
 from .bridge import (
     Crossing,
     capture_crossing,
@@ -1540,6 +1541,8 @@ class CameraRig:
 
 def clamp_cam_y(level: Level, y: int, vh: int) -> int:
     """Step 8 of the camera pass: floor :data:`CAM_MIN_Y`, then the plane's max (0 if short)."""
+    if getattr(level, "zoom_planes", ()):  # [V] 0x41228D, 0x40ECF9: one range for all planes
+        return min(max(y, zoomplane.CAM_MIN_Y), max(0, level.camera_max_y + 240 - vh))
     return min(max(y, CAM_MIN_Y), max(0, level.height_px - vh))
 
 
@@ -1769,6 +1772,9 @@ class GameState:
     #: wheel's radius, angle and animation and refuse an opening.  Session setting, not in
     #: :class:`Snapshot`.
     paused: bool = False
+    #: ``0x52C5C4`` (:mod:`zoomplane`): the viewer's place among the zoom planes.  Always 0 in a
+    #: level without them.  In :class:`Snapshot` when it is not the hero's plane's rest value.
+    zoom_offset: int = 0
     #: Every hero plane but the hero's current one (frozen: only the hero's plane ticks).
     dormant: dict[int, PlaneState] = field(default_factory=dict)
     #: The plane a respawn puts the hero in: where a ``Revive`` was last touched, else the home plane.
@@ -1792,6 +1798,20 @@ class GameState:
                 self.dormant[n] = PlaneState(
                     entities=_plane_entities(view), critters=new_critters(view)
                 )
+
+    def rest_zoom_offset(self, plane: int | None = None) -> int:
+        """The ``zoom_offset`` that shows ``plane`` (default: the hero's) 1 : 1."""
+        plane = self.player.plane if plane is None else plane
+        planes = getattr(self.level, "zoom_planes", ())
+        return zoomplane.rest_offset(planes.index(plane)) if plane in planes else 0
+
+    def hero_plane_zoom(self) -> int:
+        """The scale (per mille) the hero's plane is shown at (its record's ``+0x42``)."""
+        planes = getattr(self.level, "zoom_planes", ())
+        if self.player.plane not in planes:
+            return zoomplane.ZOOM_1
+        distance = zoomplane.plane_distance(planes.index(self.player.plane))
+        return zoomplane.zoom_word(distance + self.zoom_offset)
 
     def plane_state(self, plane: int) -> PlaneState:
         """The live objects of the hero's plane (same references), or that plane's dormant set."""
@@ -1832,8 +1852,11 @@ class GameState:
         finally:
             self._exchange(here)
 
-    def enter_plane(self, plane: int) -> None:
+    def enter_plane(self, plane: int, *, keep_zoom: bool = False) -> None:
         """Put the hero in ``plane``: the only way he changes plane.
+
+        The view is moved so that ``plane`` is shown 1 : 1, unless ``keep_zoom`` (a ``Bridge``
+        crossing, which slides :attr:`zoom_offset` itself or leaves it alone).
 
         Position, velocity, timers, helmet and projectile stay; whatever indexed into the old
         plane's entities is cleared.  The camera's integer y is the arrival plane's own scroll (its
@@ -1857,6 +1880,8 @@ class GameState:
         self.camera.cam_x = _clamp_cam_x(self.level, _feet(player)[0], self.view_w)
         self.camera.cam_y_fp = (y << 16) | (self.camera.cam_y_fp & 0xFFFF)
         self.camera._clamp_y(self.level, 240)
+        if not keep_zoom:
+            self.zoom_offset = self.rest_zoom_offset()
 
     def tick(self, inp: Input) -> None:
         """Advance exactly one 60 Hz logic tick."""
@@ -2337,6 +2362,7 @@ class GameState:
                 self.entities.touched_revives.add(i)
                 self.entities.touched_revive = i
                 self.respawn_plane = self.player.plane
+                self.zoom_offset = self.rest_zoom_offset()  # [V] 0x427869-0x42787D
                 self.checkpoint_log.append(
                     f"touched at tick {self.tick_count}, respawn at ({revive.x}, {revive.y})"
                 )
@@ -2388,6 +2414,7 @@ class GameState:
         self.player.plane = here
         if self.respawn_plane is not None:
             self.enter_plane(self.respawn_plane)
+            self.zoom_offset = self.rest_zoom_offset()  # [V] 0x42AB15: the saved value
         if self.entry is not None:
             respawn_standing(self, self.player)
         self.rebuild_level()
@@ -2925,6 +2952,8 @@ class Snapshot:
     #: LV-13: the running ``Bridge`` crossing ``(plane, c, d, tween, base, cam_offset, phase)``
     #: (``()`` = none) and the previous raw Up / Down.  Defaults let old saves load.
     crossing: tuple[int, ...] = ()
+    #: :attr:`GameState.zoom_offset`; ``None`` = the rest value of the hero's plane.
+    zoom_offset: int | None = None
     prev_up_raw: bool = False
     prev_down_raw: bool = False
     #: LV-09: per ``Flower`` its fields (:func:`flower.capture_flowers`).  Defaults let old saves load.
@@ -3132,6 +3161,7 @@ class Snapshot:
             ),
             "swings": [list(t) for t in self.swings],
             **({"crossing": list(self.crossing)} if self.crossing else {}),
+            **({"zoom_offset": self.zoom_offset} if self.zoom_offset is not None else {}),
             **({"prev_up_raw": True} if self.prev_up_raw else {}),
             **({"prev_down_raw": True} if self.prev_down_raw else {}),
             "flowers": [list(t) for t in self.flowers],
@@ -3314,6 +3344,7 @@ class Snapshot:
             rising_bubbles=tuple(tuple(b) for b in data.get("rising_bubbles", ())),
             swings=tuple(tuple(t) for t in data.get("swings", ())),
             crossing=tuple(data.get("crossing", ())),
+            zoom_offset=data.get("zoom_offset"),
             prev_up_raw=data.get("prev_up_raw", False),
             prev_down_raw=data.get("prev_down_raw", False),
             flowers=tuple(tuple(t) for t in data.get("flowers", ())),
@@ -3493,6 +3524,9 @@ def _capture_plane(state: GameState) -> Snapshot:
         **capture_rising_bubbles(state),
         **capture_swings(state),
         **capture_crossing(state),
+        zoom_offset=None
+        if state.zoom_offset == state.rest_zoom_offset()
+        else state.zoom_offset,
         prev_up_raw=state.prev_up_raw,
         prev_down_raw=state.prev_down_raw,
         **capture_flowers(state),
@@ -3694,6 +3728,9 @@ def _restore_plane(state: GameState, snapshot: Snapshot) -> None:
     state.prev_up_raw = snapshot.prev_up_raw
     state.prev_down_raw = snapshot.prev_down_raw
     restore_crossing(state, snapshot)
+    state.zoom_offset = (
+        state.rest_zoom_offset() if snapshot.zoom_offset is None else snapshot.zoom_offset
+    )
     state.player.bui1_active = snapshot.bui1_active
     state.player.bui1_tag = snapshot.bui1_tag
     state.player.bui1_pos = snapshot.bui1_pos

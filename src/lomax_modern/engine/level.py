@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from pathlib import Path
 
 from .. import anim_clip, art, wld
@@ -28,9 +29,11 @@ from ..anim_nmy import (
     decode_nmy,
     placement_role,
 )
+from ..renderer import cached_head_palette565
 from .backdrop_geom import select_scroll_variants
 from .entities import JUMPPAD_POSE_HEIGHTS, PadClip
 from .hud import Hud, HudSprite, load_hud
+from .quad import Quad, Texture
 from .zoomcolors import zoom_colors_of
 
 #: A ``MAP`` cell is a 16x16-pixel block (``docs/file-formats.md`` §2.4).
@@ -557,7 +560,7 @@ PLACEMENT_IDLE_CLIPS: dict[str, tuple[str, ...]] = {
     "Loos": ("TREE",),  # S0-07, §2.40.d: the static pose; the live tree replaces it
     "Fall": ("TREE",),  # S0-07, §2.40.e: always TREE; the live tree replaces it
     "Sees": ("TREE",),  # S0-08, §2.40.f: the static pose; the live seesaw replaces it
-    "Brid": ("EINS",),  # LV-13, §2.57.d: the 2-D marker; the 3-D footbridge needs engine/quad.py
+    "Brid": ("EINS",),  # LV-13, §2.57.d: the post pair; the footbridge is drawn by zoomrender
     "Spik": ("OUCH",),  # LV-08, §2.56.c: a spike strip is its one static clip (never animated)
 }
 
@@ -1442,6 +1445,52 @@ def resolve_barrel_art(
     return BarrelArt(
         *clips, walk.box, wait.box, eins, eins_box or BarrelArt.eins_box, deb
     )
+
+
+@dataclass(frozen=True)
+class BridgeArt:
+    """The 3-D footbridge of a ``Bridge`` (§2.57.d): the eight ``SURF`` poses as textures and the
+    three model lists, read from the user's install at load."""
+
+    textures: tuple[Texture, ...]
+    lists: tuple[tuple[Quad, ...], ...]
+
+
+#: [V] ``0x4331AB``, ``0x4331D0``, ``0x4331EB``: the near, middle and far third of the footbridge.
+BRIDGE_LIST_VAS = (0x4655C8, 0x465710, 0x465858)
+
+
+def resolve_bridge_art(
+    world: wld.World, entries: Sequence[GnmyEntry], head, world_path: Path
+) -> BridgeArt | None:
+    """The :class:`BridgeArt` of the plane; ``None`` without a ``Bridge``, its clip or the lists."""
+    from ..exe_tables import ExeLayoutError, read_quad_list
+
+    entry = next((e for e in entries if placement_role(e.name) == "bridge"), None)
+    record = _record_of(_records_for(world), entry) if entry is not None else None
+    exe = _sibling_exe(world_path) if record is not None else None
+    if record is None or exe is None:
+        return None
+    clip = _sprite_clip(
+        _clip_of(record, "SURF"), anim_clip.sprite_map(world), per_keyframe=True, slot=True
+    )
+    if clip is None:
+        return None
+    try:
+        lists = tuple(read_quad_list(exe, va) for va in BRIDGE_LIST_VAS)
+    except (ExeLayoutError, OSError):
+        return None
+    textures = []
+    for (layer, *_rest) in clip.poses:
+        slot = art.SPRITE_PALETTE_SLOT if layer.palette_slot is None else layer.palette_slot
+        palette = cached_head_palette565(head, slot)
+        table = [-1, *(palette.word(i) for i in range(1, 256))]
+        textures.append(
+            Texture(layer.width, layer.height, tuple(table[i] for i in layer.indices))
+        )
+    if any(pose >= len(textures) for quads in lists for pose, _verts in quads):
+        return None
+    return BridgeArt(tuple(textures), lists)
 
 
 @dataclass(frozen=True)
@@ -2484,6 +2533,8 @@ class Level:
     barrel_art: BarrelArt | None = None
     #: LV-14b: the ``Boulders`` sign and rocks (§2.57.b); ``None`` = no boulders.
     boulders_art: BouldersArt | None = None
+    #: The ``Bridge``'s 3-D footbridge; ``None`` = none, or no ``LOMAX.EXE`` beside the world.
+    bridge_art: BridgeArt | None = None
     #: S0-13: the ``Ballon`` clips, the ``Explosions`` art and box (§2.42.b); ``None`` = no balloon.
     ballon_art: BallonArt | None = None
     #: LV-31: the ``Airship``'s clips and the clips of what it makes (§2.63.b); ``None`` = none.
@@ -2577,6 +2628,27 @@ class Level:
     def active_planes(self) -> tuple[int, ...]:
         """Hero planes plus every backdrop plane of the home view, ascending."""
         return tuple(sorted({*self.hero_planes, *(b.plane for b in self.home.backdrops)}))
+
+    @cached_property
+    def zoom_planes(self) -> tuple[int, ...]:
+        """The planes shown at a distance (:mod:`zoomplane`), nearest first; empty without zoom.
+
+        [V] ``0x414E9C``-``0x414ED6``: in a section whose byte ``+0x0B`` is set, every active plane
+        but the last.  [M] Among the levels 0.0-5.1 those are the sections with a ``Bridge``
+        (2.0, 2.1, 4.0), so "several hero planes" stands for the byte.
+        """
+        planes = self.active_planes[:-1]
+        return planes if len(self.planes) > 1 and set(self.planes) <= set(planes) else ()
+
+    @cached_property
+    def camera_max_y(self) -> int:
+        """The camera's lowest y: the plane's own, or one value for a zoom section.
+
+        [V] ``0x40ECD7``-``0x40ECE9``: the smallest of the zoom planes' without the farthest one
+        (the counter ``ecx``): 4.0's 416 px scenery plane does not hold its 2928 px towers.
+        """
+        heights = [self.sections[p].plane.height_cells * CELL_PX for p in self.zoom_planes[:-1]]
+        return min(heights or [self.height_px]) - 240
 
     def on_plane(self, plane: int) -> Level:
         """The view whose playfield is hero plane ``plane``."""
@@ -2942,13 +3014,20 @@ def _resolve_parallax(
     return tuple(out)
 
 
-def _load_sine_table(world_path: Path) -> tuple[int, ...] | None:
-    """The path table from ``<world path>.parent.parent / LOMAX.EXE``, or ``None``."""
-    from ..exe_tables import ExeLayoutError, read_sine_table
+def _sibling_exe(world_path: Path) -> Path | None:
+    """``<world path>.parent.parent / LOMAX.EXE``, or ``None``."""
     from ..install import _child
 
     exe = _child(world_path.parent.parent, "LOMAX.EXE")
-    if exe is None or not exe.is_file():
+    return exe if exe is not None and exe.is_file() else None
+
+
+def _load_sine_table(world_path: Path) -> tuple[int, ...] | None:
+    """The path table from the sibling ``LOMAX.EXE``, or ``None``."""
+    from ..exe_tables import ExeLayoutError, read_sine_table
+
+    exe = _sibling_exe(world_path)
+    if exe is None:
         return None
     try:
         return read_sine_table(exe)
@@ -3037,6 +3116,7 @@ def _plane_fields(
         vissekop_art=resolve_vissekop_art(world, gnmy),
         barrel_art=resolve_barrel_art(world, gnmy, main, shared),
         boulders_art=resolve_boulders_art(world, gnmy),
+        bridge_art=resolve_bridge_art(world, gnmy, sections[plane].head, source),
         ballon_art=resolve_ballon_art(world, gnmy, main),
         airship_art=resolve_airship_art(world, gnmy, main, shared),
         parallax_layers=resolve_parallax_layers(world, gnmy),

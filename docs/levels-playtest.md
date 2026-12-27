@@ -143,7 +143,7 @@ please say what looks wrong.
 - [ ] **Objects** `Start`, `Barrel` (6), `Boulders` (2), `Bridge` (10), `Clock`, `Generator` (4), `Pots` (4), `ScrollMap`, `Zoom Colors`, `Music`, `Exit`.
 - [ ] **B5** `Barrel` (6 of them): they behave as the engine models them (§2.57.c: wake, contact, debris); no spec beyond the census, so this is a maintainer check.
 - [ ] **B5** `Boulders` (2): modelled in §2.57.e (an arming latch, a shower of three rocks, a hurt box); no spec beyond the census, so this is a maintainer check.
-- [ ] **B5** `Bridge`: stepping onto a portal takes you across (about 125 ticks, you are frozen while crossing); the 3-D footbridge itself is **not drawn**, a flat marker stands in.
+- [ ] **B5** `Bridge`: stepping onto a portal takes you across (about 125 ticks, you are frozen while crossing). Both islands are on the screen, the far one smaller; the brown footbridge joins them and the view moves over with you, without a fade. Four bridges (x 1100, 1633, 2957, 3461) leave the view where it is: you play on the far island at three-quarter size (§2.69.d).
 - [ ] **B5** `Clock`: a static column the engine only models; **nothing is drawn for it** (known gap) and it changes nothing about how you move; the floor has a gap near it (x about 3040–3440), check you can pass it.
 - [ ] **B5** `ScrollMap`, `Zoom Colors`: invisible; nothing should look different from the original except what you notice.
 - [ ] **Weapons** two of the four pots give five coins, two hold the helmet; no weapon is needed.
@@ -261,7 +261,7 @@ the end (the lift of 4.0, the `Exit` of 5.0) in the upper part of the plane.
 - [ ] **Music** `MEDI2`, disc track 3 (the section table's cue; no fade on exit).
 - [ ] **Objects** `Start`, `Mega platform` (5), `Ballon`, `Henchlemming` (10), `Flower` (10), `Swing` (5), `Bridge` (12), `Beestjes` (10), `Ufos` (2), `Generator` (7), `Pots` (6), `Revive`, `ScrollMap`, `Zoom Colors`, `Music`, `Finish`.
 - [ ] **B5** `Flower` and `Swing`: as in section 1 (stand on a flower, it sways; the log pendulum swings and carries you).
-- [ ] **B6** `Bridge` (12 portals): standing on its marker and pressing Up crosses to the next plane (Down comes back); the crossing takes about 125 ticks (2 s), you are frozen and cannot be hurt; holding the opposite key reverses it. The 3-D footbridge is not drawn (a flat marker stands in, Q110). Whether a crossing is needed to finish 4.0 is **not proven**.
+- [ ] **B6** `Bridge` (12 portals): standing on its marker and pressing Up crosses to the next plane (Down comes back); the crossing takes about 125 ticks (2 s), you are frozen and cannot be hurt; holding the opposite key reverses it. Both towers and the brown footbridge are drawn in depth and the view moves over with you (§2.69). Whether a crossing is needed to finish 4.0 is **not proven**.
 - [ ] **B6** `Ballon` (the bomber balloon with its bomb), `Henchlemming` (10 enemies) and `Mega platform` (5, can be stood on): as in the earlier levels (the bomber balloon is section 0's, the enemies section 1's, the platform section 3's).
 - [ ] **Weapons** 6 pots: three hold the helmet, one holds six coins, one four coins and **one is a `p1` = 5 pot** (selection 0, the *grappling hook*: pick it up, select it with `Tab`, wear the helmet; `Q` shoots a chain, Up held on the ground = up hook; a latch on a `Mega platform` pulls you to it). There is no bubble-weapon pot here.
 - [ ] **B7** Tall camera, **bottom**: at the start the view shows the floor with no wrap or gap under it; falling never shows the plane's end.

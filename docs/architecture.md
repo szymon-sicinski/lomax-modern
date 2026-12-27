@@ -292,9 +292,12 @@ save is unchanged.
 
 **Differences from the original, on purpose.** The original updates the entities of every
 active plane each tick, each in its own scroll window (§2.53.f). Here a plane the hero is not
-in is frozen until he returns, so today's output of 2.0, 2.1 and 4.0 does not change. What is
-drawn while the hero is in a plane above the first is a guess `[H]`: that plane's tiles over
-the backdrops numbered above it. Both are listed in Q110.
+in is frozen until he returns, which shows now that two playfields are on the screen (Q110 h).
+
+**Drawing several playfields** (2.0, 2.1, 4.0; `file-formats.md` §2.69): `GameState.zoom_offset`
+is the viewer's place among the planes, `engine/zoomplane.py` turns it into a scale, a screen
+offset and a draw bucket per plane, and `engine/zoomrender.py` draws two planes, the hero and the
+3-D footbridges (`engine/quad.py`) in bucket order. Every other level keeps the one-plane path.
 
 The `Bridge` (`engine/bridge.py`, LV-13b, `file-formats.md` §2.57.l) is the one object that calls
 `enter_plane` in play, apart from respawning and loading a save state. It keeps the running
