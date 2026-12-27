@@ -158,7 +158,21 @@ play (no option) ─► TITLE ─► [menu B] ─► MAP ─► section ─► [
 |---|---|---|---|
 | **TTL-R1** | `t_3d394a53` | What `TITLE` sub-levels 0 and 1 do, every object's motion in ticks, the key mask, the exit transition, the idle time-out and the demo playlist order, how a demo returns, whether the password/continue/language screens hang off the title, the plane's width | a new section of `file-formats.md`, items in `05-open-questions.md`, `changelog.d/TTL-R1.docs.md`; owner **specialist** (binary reading, justification 1 of the routing table); `[H]` where unread |
 
-It runs now; the questions below do not wait for it, but questions 1, 2, 5, 9, 11, 12, 13 and 24 are re-asked in
+**Result (2026-12-27): [`file-formats.md`](../file-formats.md) §2.70 (tick table, formulas, key and demo rules), Q123.**
+Where it differs from §2 or touches a question of §8:
+
+- **Q1, Q2:** the scene is a level: a pan, umbrella lemmings, the spinning logo, two credit lines, then a hero who
+  *plays* the level from a recording and leaves by boat (to tick 1702). A build that stops at the drop from the
+  crate (tick 745) needs no title-specific replay; the rest needs the level's own objects (`Trireme`, `Shark`,
+  `Henchlemming`, water, pots) and exact replay [derived].
+- **Q5, Q6, Q8:** no menu, no password entry and no reachable language menu in the original.
+- **Q9:** the music starts in the tick the logo flies in (240). **Q10:** no confirm sound.
+- **Q11:** the original's idle time-out is 28.4 s, not about 8 s; presses are lost for the 63 ticks of the dissolve-in.
+- **Q12:** the `DEMOS` format is now known (Q6 of the open questions is answered); seven demos rotate.
+- **Q13:** 64 ticks of dissolve in, 64 out, black.
+- **§5, width:** the playfield is 2112 px, empty for its first 928 px; text and logo are placed for 320 × 240.
+
+The questions below do not wait for it, but questions 1, 2, 5, 9, 11, 12, 13 and 24 are re-asked in
 its light if it finds the original differs from §2.
 
 ## 7. Slices with owners (held until the questions are answered)
