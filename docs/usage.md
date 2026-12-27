@@ -165,12 +165,18 @@ numbers). A version-1 save is still read, with `bonus_cursor` 0; reading it leav
 and the next save writes version 2. A release that only knows version 1 cannot read a version-2 file:
 it renames it aside as written by a newer version and starts a new game.
 
-**Debug override.** `--section`, `--sublevel`, `--modelled-through`, `--skip-entry`, `--world`,
-`--playfield` and every `--debug-*` option start a level directly, without the map: levels flow on
-by themselves as before and the save is neither read nor written. `--new-game` is refused with
-them. An install whose section table or `MAP.WLD` cannot be found also starts directly, with a
-note. The launcher's **Play** button uses the map; its **Debug: start at a level** control passes
-`--section`, so it uses this path.
+**Debug override.** `--bonus`, `--section`, `--sublevel`, `--modelled-through`, `--skip-entry`,
+`--world`, `--playfield` and every `--debug-*` option start a level directly, without the map:
+levels flow on by themselves as before and the save is neither read nor written. `--new-game` is
+refused with them. An install whose section table or `MAP.WLD` cannot be found also starts
+directly, with a note. The launcher's **Play** button uses the map; its **Debug: start at a level**
+control passes `--section` (or `--bonus`), so it uses this path.
+
+**Bonus level (debug).** `play --bonus N` (N from 1 to 5) plays that bonus level alone, with a new
+game's equipment. The run ends when the level does (lift, time up, pit or game over); Esc or closing
+the window quits at once. It cannot be combined with `--section`, `--sublevel`, `--world`,
+`--playfield`, `--new-game` or `--unlock-map`. The launcher's level list has a **Bonus level N** row
+for each.
 
 **Unlock the full map (debug).** `play --unlock-map` opens the map with every section the build
 models (up to 5.1, so all six) selectable; it starts on the last one. The save is read for the

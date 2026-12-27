@@ -41,8 +41,9 @@ from .confirm import CANCEL, CONFIRM, RETURN_TO_MAP, ask
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
 from .engine.backdrop_geom import variant_key
+from .engine.bonus import BONUS_LEVELS
 from .engine.bonus_end import BonusEnd
-from .engine.bonus_play import play_bonus
+from .engine.bonus_play import BONUS_SECTION, play_bonus
 from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
@@ -50,7 +51,7 @@ from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
 from .engine.mapflow import run_map_flow
 from .engine.mapscreen import MAP_WORLD_NAME
 from .engine.mapscreen_loop import load_map_assets, run_map
-from .engine.progress import top_up_lives
+from .engine.progress import CarriedState, top_up_lives
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     CatchUp,
@@ -461,6 +462,7 @@ def _level_options(args: argparse.Namespace) -> list[str]:
         ("--playfield", getattr(args, "playfield_given", False)),
         ("--section", args.section is not None),
         ("--sublevel", args.sublevel is not None),
+        ("--bonus", getattr(args, "bonus", None) is not None),
         ("--modelled-through", getattr(args, "modelled_through", None) is not None),
         ("--skip-entry", getattr(args, "skip_entry", False)),
         ("--debug-input", getattr(args, "debug_input", False)),
@@ -1566,6 +1568,21 @@ def _cmd_play(args: argparse.Namespace) -> int:
     The HUD ``fps`` covers the last HUD interval only; the final ``play:`` line has the
     mean of the whole run.  ``--perf`` / ``--perf-out`` add timings on stderr.
     """
+    bonus = getattr(args, "bonus", None)
+    if bonus is not None:
+        others = [
+            name
+            for name, on in (
+                ("--section", args.section is not None),
+                ("--sublevel", args.sublevel is not None),
+                ("--world", getattr(args, "world_given", False)),
+                ("--playfield", getattr(args, "playfield_given", False)),
+            )
+            if on
+        ]
+        if others:
+            print(f"error: --bonus cannot be combined with {' '.join(others)}", file=sys.stderr)
+            return 2
     usage = _check_selection_args(args)
     if usage is not None:
         return usage
@@ -1680,8 +1697,25 @@ def _cmd_play(args: argparse.Namespace) -> int:
         return 1
     if unlock_map and table is None:
         print("note: --unlock-map ignored (no level map); the save is not used", file=sys.stderr)
-    world_path = cursor = None
-    if table is None:
+    world_path = cursor = bonus_table = None
+    if bonus is not None:  # BON-B6: a debug start; no map, no cursor, no save
+        if modelled_through is not None:
+            print("note: --modelled-through ignored (a bonus level has no next level)",
+                  file=sys.stderr)
+        try:
+            bonus_table = _read_exe_table(manifest.root)
+            resolved = resolve_level(bonus_table, BONUS_SECTION, bonus - 1)
+            world_path = resolve_world(manifest, resolved.world)
+        except (ExeLayoutError, OSError) as exc:
+            print(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)), file=sys.stderr)
+            return 2
+        except LookupError as exc:  # no section 21 in the table, or no such world
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        if not _planes_present(world_path, resolved):
+            return 2
+        print(_section_level_line(resolved))
+    elif table is None:
         try:
             cursor, default_start = _play_cursor(manifest, args)
         except _ModelledThroughError as exc:
@@ -1938,6 +1972,30 @@ def _cmd_play(args: argparse.Namespace) -> int:
             **kwargs,
         )
 
+    def run_bonus(sections: SectionTable, sublevel: int, carried, world_of):
+        window.perf = perf
+        return play_bonus(
+            manifest.root,
+            sections,
+            sublevel,
+            carried,
+            world_of,
+            max_ticks=ticks_left(),
+            stop_on_end=False,
+            script=keyboard_script,
+            on_frame=on_frame,
+            skip_entry=bool(getattr(args, "skip_entry", False)),
+            sound=sound,
+            music=director,
+            perf=perf,
+            warm_up=True,
+            text_box=resolve_text_box_style(args.modern, args.textbox),
+            view_w=view_w,
+            debug=qa,
+            sprite_scale=sprite_scale,
+            catch_up=catch_up,
+        )
+
     def pause_music_keys(pressed: frozenset[int]) -> None:
         if director is not None:  # as in a level: focus and P act on the music only
             for focused in getattr(window, "focus_events", ()):
@@ -2086,28 +2144,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
             fresh_run()
             leave_cell[0] = esc_or_close
-            window.perf = perf
             try:
-                result = play_bonus(
-                    manifest.root,
-                    table,
-                    sublevel,
-                    carried,
-                    bonus_world,
-                    max_ticks=ticks_left(),
-                    stop_on_end=False,
-                    script=keyboard_script,
-                    on_frame=on_frame,
-                    sound=sound,
-                    music=director,
-                    perf=perf,
-                    warm_up=True,
-                    text_box=resolve_text_box_style(args.modern, args.textbox),
-                    view_w=view_w,
-                    debug=qa,
-                    sprite_scale=sprite_scale,
-                    catch_up=catch_up,
-                )
+                result = run_bonus(table, sublevel, carried, bonus_world)
             except _WindowQuit:
                 if poll_cell["close"]:
                     return None
@@ -2156,7 +2194,9 @@ def _cmd_play(args: argparse.Namespace) -> int:
         return 0
 
     try:
-        if table is None:
+        if bonus_table is not None:  # ends with the bonus; what comes out of it is dropped
+            run_bonus(bonus_table, bonus - 1, CarriedState(), lambda _resolved: world_path)
+        elif table is None:
             run_level(world_path, playfield, backdrop, cursor)
         else:
             code = run_map_and_sections()
@@ -2847,7 +2887,7 @@ def build_parser() -> argparse.ArgumentParser:
             "quits after a confirmation (in a level it returns to the map after one; closing the "
             "window quits at once).  A finished section is saved automatically in your per-user "
             "data folder (never in the game folder) and leads back to the map.  "
-            "Debug override: --section, --sublevel, --modelled-through, --skip-entry, "
+            "Debug override: --bonus, --section, --sublevel, --modelled-through, --skip-entry, "
             "--world, --playfield or any --debug-* option starts a level directly, without "
             "the map; such a run never reads or writes the save.  --unlock-map (debug) keeps "
             "the map with every modelled section open and never writes the save; the --debug-* "
@@ -2883,6 +2923,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="plane index used as the playable grid (default: 0)",
     )
     _add_section_args(p_play)
+    p_play.add_argument(
+        "--bonus",
+        type=int,
+        choices=range(1, BONUS_LEVELS + 1),
+        default=None,
+        metavar="N",
+        help=(
+            f"debug: play bonus level N (1-{BONUS_LEVELS}) alone with a new game's equipment; "
+            "the run ends with it (not with --section, --sublevel, --world or --playfield)"
+        ),
+    )
     p_play.add_argument(
         "--new-game",
         action="store_true",
