@@ -9,6 +9,7 @@ from __future__ import annotations
 import sys
 import time
 from array import array
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,7 @@ from lomax_modern import cli, sdl_window
 from lomax_modern.cli import main
 from lomax_modern.end_dialog import draw_end_dialog
 from lomax_modern.engine.run import run_slice
+from lomax_modern.pacing import TICK_SECONDS, FramePacer
 from lomax_modern.renderer import Framebuffer, ScaledFramebuffer, new_framebuffer
 from tests.fixtures.install import build_install
 from tests.unit import scale_scenes
@@ -215,7 +217,19 @@ def source_size_of(args):
     return args[0]
 
 
-def _play(tmp_path, monkeypatch, *extra, capsys=None):
+def _play(tmp_path, monkeypatch, *extra, capsys=None, frame_ticks: float = 0.0):
+    """``play --seconds 2`` with the pacer on a fake clock, so the draw count is exact.
+
+    Only presenting and sleeping move that clock: a present costs ``frame_ticks`` ticks.
+    At ``--sprite-scale`` 2/4 a late frame is followed by ticks that are not drawn (UPS-6b).
+    """
+    now = [0.0]
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    fake_pacer = partial(FramePacer, clock=lambda: now[0], sleep=sleep)
+    monkeypatch.setattr(cli, "FramePacer", fake_pacer)
     root = build_install(tmp_path / "game")
     created: list = []
 
@@ -225,6 +239,10 @@ def _play(tmp_path, monkeypatch, *extra, capsys=None):
             self.kwargs = kwargs
             self.opened_source = source_size_of(args)
             created.append(self)
+
+        def present(self, frame):
+            super().present(frame)
+            now[0] += frame_ticks * TICK_SECONDS
 
         def set_source_size(
             self, size
@@ -311,9 +329,13 @@ def test_authentic_refuses_sprite_scale_2_but_not_none(
     assert code == 0 and created[-1].source_size == (320, 240)
 
 
-def test_perf_runs_at_2x(tmp_path, monkeypatch) -> None:
-    code, created = _play(tmp_path, monkeypatch, "--sprite-scale", "2", "--perf")
-    assert code == 0 and len(created[-1].presented) == 120
+@pytest.mark.parametrize(("frame_ticks", "draws"), [(0.0, 120), (2.5, 49)])
+def test_perf_runs_at_2x(tmp_path, monkeypatch, capsys, frame_ticks, draws) -> None:
+    code, created = _play(
+        tmp_path, monkeypatch, "--sprite-scale", "2", "--perf", frame_ticks=frame_ticks
+    )
+    assert code == 0 and len(created[-1].presented) == draws
+    assert "; 120 ticks;" in capsys.readouterr().out  # late frames drop draws, never ticks
 
 
 def test_open_size_follows_the_double_source(tmp_path, monkeypatch) -> None:
