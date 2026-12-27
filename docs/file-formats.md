@@ -12518,7 +12518,11 @@ So the pan starts on tick 2, runs at **3 px per tick** and eases out over the la
 | the wizard on it (`ATEM` / `RAUG`) | 3 | 200 | `2 · target + 280` | **x 280, y 136** |
 
 The base of the last three follows the target, so **the two trees and the wizard always end at the same screen places**, whatever the section. The wizard also moves up by 7 % of |w| (`0x42407B`–`0x42409E`). He plays `ATEM` (breathing); each time it wraps he goes to `RAUG` with chance 1/4, and `RAUG` returns to `ATEM` when it wraps (`0x423F71`–`0x423FC0`).
-\n**The wizard's clips and the port (2026-12-27).** `ATEM` has rate 80 and `RAUG` rate 64 (8.8, poses per tick) [M]; a change of clip starts at pose 0, phase 0 (`0x416110` → `0x416140`), and an `ATEM` wrap that does not change keeps the phase (`0x4161B0`) [V]. The port plays both by this rule (`mapscreen.WizardTimeline`); its random seed is its own [H], and the 7 % rise with the zoom is not drawn (the port's map has no zoom).\n\n**Panel icons (port choice).** The three counts' icons are HUD sprites of opaque height 25, 20 and 15 px [M]; the maintainer asked for one size (2026-12-27), so the port resamples them to the lemming's 20 px, aspect kept.\n
+
+**The wizard's clips and the port (2026-12-27).** `ATEM` has rate 80 and `RAUG` rate 64 (8.8, poses per tick) [M]; a change of clip starts at pose 0, phase 0 (`0x416110` → `0x416140`), and an `ATEM` wrap that does not change keeps the phase (`0x4161B0`) [V]. The port plays both by this rule (`mapscreen.WizardTimeline`); its random seed is its own [H], and the 7 % rise with the zoom is not drawn (the port's map has no zoom).
+
+**Panel icons (port choice).** The three counts' icons are HUD sprites of opaque height 25, 20 and 15 px [M]; the maintainer asked for one size (2026-12-27), so the port resamples them to the lemming's 20 px, aspect kept.
+
 **`Zoom Colors`**: three stores nobody reads (§2.58.e). **`Scrollmap`**: a record with no placement [M]. **`Music`**: track 18 (§2.34.c); its flag bit 0 is clear, so `0x59F170` := 0.
 
 **The picture is narrower than its plane (MAP-R2) [M].** Of the 960 × 240 px only x 0 … 715, y 39 … 175 hold opaque pixels (268 tiles, columns 0–44, rows 2–10, all in palette slot 1); the rest is black. The camera's start (640) therefore has only 76 px of picture at 1 : 1, and at rest black appears on the right from camera 397 on: sections 17 … 20.
@@ -12558,6 +12562,10 @@ The base of the last three follows the target, so **the two trees and the wizard
 | level end | black fill, `0x59F1DC` := 0; the main loop calls the selector, which loads the story section (§2.10.a) |
 
 For late sections T₀ falls before the picture is visible (section 20: 57), so there the pan is hidden and the crate is already on screen when the dissolve-in ends (T₀ + 76 = 133). For section 0 the hero lands on tick 423. **An impatient player can leave at tick 144, ending the level on tick 207** (3.45 s at 60 ticks/s) [derived].
+
+**The full-size hero's clips (2026-12-27) [M].** The probe was run again for story section 1, reading the hero actor's clip each tick. Held in the crate at y = crate y − 40 = 13; released at T₀ + 181 with clip `FLO1` (5 poses, rate 64), y += vy after vy := min(vy + 0.375, 6) from 4.0; on y 122 at T₀ + 199 `LND1` for 10 ticks; then the level's ordinary idle rule (§2.6.2 a rows 30–31): `STA1` pose 0 held for 30 + (rand & 63) ticks, then `STA1` (30 poses, rate 64) or `STA2` (76 poses, rate 68) once, and again, with no end. His x is the crate's, screen 50.
+
+**What the port draws (2026-12-27).** The port's map has no zoom, so T₀ is the opening of the map: the crate opens (`EINS` once, then `ZWEI` looping) on tick 181 of **every** visit, as the original builds the map anew each time, and the hero drops and waits (`mapscreen.hero_frame`). Not drawn [port choice]: the crate's arrival (it is visible from the start, not from T₀ + 76; no puff, star bursts, bob or rising stars), the sounds, and the launch back into the crate on a key: the port's keys act at once and the fade-out starts where he is. Port [H]: the random seed; `rand()` bit 0 = `STA2`; he is bare-headed even if a helmet is carried.
 
 #### §2.66.e No unlock logic: the write-site scan [V]
 

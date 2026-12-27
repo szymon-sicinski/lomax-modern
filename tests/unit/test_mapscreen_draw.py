@@ -17,12 +17,16 @@ from lomax_modern.engine import mapscreen_loop as loop
 from lomax_modern.engine import progress as rules
 from lomax_modern.engine.hud import HudClip, HudSprite
 from lomax_modern.engine.level import SpriteClip
+from lomax_modern.input import SDLK_LEFT
 from lomax_modern.renderer import Palette565, mix565, new_framebuffer, rgb565_to_rgb8
 
 MINI, MINI_AIR, STRIP, TREE, STUMP, HORN, WIZARD, CRATE = range(200, 208)
 FILL, FRAME, FACE, LEMMING, COIN = 150, 151, 180, 181, 182
 ARROW, GLYPH, DIGIT = 40, 100, 160
 WIZARD_2, RAUG = 208, 209
+# The hero out of the crate: one index per pose, so a pixel names the pose.
+FALL, LAND, STAND, FIDGET = range(210, 215), 215, range(216, 220), range(220, 224)
+EINS, ZWEI = (CRATE, *range(224, 231)), range(232, 236)
 #: Plane columns are 16 px; column c holds index c + 1.  Rows 6 and below only.
 COLS, FIRST_ROW = 60, 6
 NODES = ((88, 181), (139, 170), (160, 160), (400, 170), (650, 180), (900, 190))
@@ -58,6 +62,10 @@ def _data(view_w: int) -> m.MapData:
     return m.map_data(picture, cells, art.Palette(1, ()), placements, view_w)
 
 
+def _clip(indices, rate, w, h, dx=0, dy=0) -> SpriteClip:
+    return SpriteClip(rate, tuple((_sprite(i, w, h, dx, dy),) for i in indices))
+
+
 def _art(front=(True, False, True, True, True, True)) -> m.MapArt:
     triangle = tuple(
         ARROW if x <= 12 - 3 * abs(y - 4) else 0 for y in range(9) for x in range(13)
@@ -86,7 +94,14 @@ def _art(front=(True, False, True, True, True, True)) -> m.MapArt:
             SpriteClip(256, ((_sprite(WIZARD, 16, 8, 8, 0),), (_sprite(WIZARD_2, 16, 8, 8, 0),))),
             SpriteClip(256, ((_sprite(RAUG, 16, 8, 8, 0),),)),
         ),
-        crate=(_sprite(CRATE, 8, 8),),
+        crate=(_clip(EINS, 64, 8, 8), _clip(ZWEI, 72, 8, 8)),
+        # 8 x 16, feet on the origin.
+        hero=m.HeroClips(
+            _clip(FALL, 64, 8, 16, -4, -16),
+            _clip((LAND,), 64, 8, 16, -4, -16),
+            _clip(STAND, 64, 8, 16, -4, -16),
+            _clip(FIDGET, 68, 8, 16, -4, -16),
+        ),
         arrow=HudSprite(0, 0, 13, 9, triangle, 6),
         font=tuple((_sprite(GLYPH + k, 8, 8, 0, 4, 6),) for k in range(46)),
         window_fill=((),) * 8 + ((_sprite(FILL, 16, 16, slot=7),),),
@@ -419,3 +434,103 @@ def test_the_miniature_and_the_wizard_move_in_the_map_loop() -> None:
     assert len(settled) == 66
     for box in ((80, 148, 96, 181), (288, 136, 304, 144)):  # miniature, wizard
         assert len({region(f, *box) for f in settled}) > 1, box
+
+
+# -- the hero out of the crate (§2.66.d), through the real map loop --------------
+
+HERO = {*FALL, LAND, *STAND, *FIDGET}
+#: The crate opens here; the synthetic crate rests at y 100, so he starts at y 60
+#: and is hidden above line 92.
+DROP = 181
+#: His feet, by hand: vy 4 + 0.375 a tick up to 6, from y 60; landing on 122.
+PATH = (64, 69, 74, 79, 85, 91, 97, 103, 109, 115, 121)
+LANDED = DROP + len(PATH)
+
+
+class _Window:
+    """``script[n]``: the keys of the ``n``-th poll.  Keeps each frame's hero and crate."""
+
+    def __init__(self, script: dict, ticks: int, scale: int = 1) -> None:
+        self.script, self.ticks, self.scale = script, ticks, scale
+        self.polls = 0
+        self.hero: list[tuple[int, int, int] | None] = []  # (index, top row, rows)
+        self.crate: list[int] = []
+        self.focus_events: list[bool] = []
+        self.close_requested = self.esc_pressed = False
+
+    def poll_input(self):
+        self.close_requested = self.polls >= self.ticks
+        keys = frozenset(self.script.get(self.polls, ()))
+        self.polls += 1
+        return keys, keys, self.close_requested
+
+    def set_source_size(self, size) -> None:
+        pass
+
+    def present(self, frame) -> None:
+        k, pixels, width = self.scale, frame.pixels, frame.width * self.scale  # physical row
+        column = [pixels[y * k * width + 46 * k] & 0xFF for y in range(123)]
+        rows = [y for y, index in enumerate(column) if index in HERO]
+        self.hero.append((column[rows[0]], rows[0], len(rows)) if rows else None)
+        self.crate.append(pixels[100 * k * width + 57 * k] & 0xFF)
+
+
+def _play(script=None, ticks=LANDED + 700, view_w=320, scale=1):
+    window = _Window(script or {}, ticks, scale)
+    assets = loop.MapAssets(_data(view_w), _art(), "MAP level")
+    carried = rules.CarriedState(lives=3, coins=45, freed_lemmings=12)
+    result = loop.run_map(
+        window, assets, rules.Progress(furthest=3, carried=carried),
+        rules.MapEvent(rules.Outcome.START), sprite_scale=scale, modelled_through=(5, 0),
+        pacer=SimpleNamespace(wait=lambda: None),
+    )  # fmt: skip
+    return window, result
+
+
+@pytest.mark.parametrize(("view_w", "scale"), [(320, 1), (426, 1), (320, 2), (426, 4)])
+def test_the_hero_drops_out_of_the_crate_onto_the_tree(view_w: int, scale: int) -> None:
+    window, _ = _play(ticks=LANDED + 12, view_w=view_w, scale=scale)
+
+    assert window.hero[:DROP] == [None] * DROP
+    # Only the rows below line 92 show while the crate is opening.
+    for t, feet in enumerate(PATH):
+        rows = max(0, feet - max(92, feet - 16))
+        seen = window.hero[DROP + t]
+        assert seen == ((FALL[min(t // 4, 4)], feet - rows, rows) if rows else None), t
+    assert window.hero[LANDED:LANDED + 10] == [(LAND, 106, 16)] * 10
+    assert window.hero[LANDED + 10] == (STAND[0], 106, 16)
+
+
+def test_the_crate_is_closed_then_opens_once_then_swings() -> None:
+    window, _ = _play(ticks=DROP + 70)
+
+    assert window.crate[64:DROP] == [EINS[0]] * (DROP - 64)
+    # EINS: 8 poses at rate 64, advanced from the release tick on.
+    assert window.crate[DROP:DROP + 31] == [EINS[(t + 1) // 4] for t in range(31)]
+    swing = window.crate[DROP + 31:DROP + 70]
+    assert swing == [ZWEI[t * 72 // 256 % 4] for t in range(39)]
+
+
+def test_the_waiting_hero_stands_and_fidgets_for_ever() -> None:
+    window, _ = _play()
+    idle = window.hero[LANDED + 10:]
+
+    assert idle[:30] == [(STAND[0], 106, 16)] * 30  # frozen for at least 30 ticks
+    assert {s[0] for s in idle} == {*STAND, *FIDGET}
+    assert {s[1:] for s in idle} == {(106, 16)}  # he stays where he landed
+
+
+def test_the_drop_replays_on_every_visit() -> None:
+    first, _ = _play(ticks=LANDED + 20)
+    again, _ = _play(ticks=LANDED + 20)
+
+    assert first.hero == again.hero and first.hero[0] is None
+
+
+@pytest.mark.parametrize("at", [1, DROP - 1, DROP + 6, LANDED + 50])
+def test_input_is_taken_at_once_whatever_the_hero_is_doing(at: int) -> None:
+    _, result = _play({at: {SDLK_LEFT}}, ticks=at + 2)
+    assert result.state.selected == 2 and result.state.glide_start == at
+    if at >= 64:
+        _, result = _play({at: {loop.SDLK_RETURN}}, ticks=at + 200)
+        assert result.kind == "start" and result.tick == at + 64 + 1
