@@ -36,7 +36,7 @@ PHASE_PERIOD = (
 FADE_TICKS = 64  # [V] counter 0x52C5F4; the look is [H] (uniform here)
 PHASE_FALL = -100  # [V] timer after the release, until the landing
 PHASE_DONE = -200  # [V] timer after the landing / on a respawn
-HERO_FLOOR_PROBE_ROWS = 7  # 100 px (0x42ABC1) = 6.25 cell rows, rounded up
+HERO_FLOOR_PROBE_ROWS = 100  # [V] 0x42ABC1: cell rows (emulated: the floor up to 13 rows down)
 CLIP_TOP_OFFSET = 8  # [V] hero top clip = Start y - 8 (box y - 8 while the hold lasts)
 EINS_FALLBACK_POSES, EINS_FALLBACK_RATE = 8, 64  # [M] 32 ticks
 ZWEI_FALLBACK_POSES, ZWEI_FALLBACK_RATE = 28, 72  # [M]
@@ -135,7 +135,7 @@ def _start_entry(state: GameState) -> EntryState | None:
 
 def init_entry(state: GameState) -> None:
     """Make the fresh state an entry state (``new_game_state(entry=True)``)."""
-    from .state import CameraRig
+    from .state import CameraRig, apply_lock
 
     entry = _start_entry(state)
     state.entry = entry
@@ -150,6 +150,7 @@ def init_entry(state: GameState) -> None:
     cam.cam_y_fp = (ry - 160) << 16
     cam._clamp_y(state.level, 240)
     state.camera = cam
+    apply_lock(state)  # a Lock's y is the first frame's too (§2.62.b)
 
 
 # --- per tick -------------------------------------------------------------------------------

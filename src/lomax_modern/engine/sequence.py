@@ -249,13 +249,13 @@ def begin_walk_in(state: GameState) -> None:
     until his integer x reaches the ``Start``'s x; the fade-in counter starts at 64; the ``LET'S GO!``
     sound and banner come at walk-in tick 10 (the banner is not drawn while the lock is set).
     """
-    from .state import CameraRig
+    from .state import CameraRig, apply_lock
 
     entry = _start_entry(state)
     state.entry = entry
     if entry is None:
         return
-    # The walk-in's probe 0x413B90(plane, x, y, 100) scans 100 cell rows (the fresh entry keeps 7).
+    # The walk-in's probe 0x413B90(plane, x, y, 100) scans 100 cell rows, as the fresh entry's.
     sx, sy = state.level.spawn
     found = state.level.floor_at(sx, sy, WALK_IN_FLOOR_PROBE_ROWS)
     entry.respawn_point = (
@@ -283,6 +283,7 @@ def begin_walk_in(state: GameState) -> None:
     cam.cam_y_fp = (ry - 160) << 16
     cam._clamp_y(state.level, 240)
     state.camera = cam
+    apply_lock(state)
 
 
 def build_next_state(
