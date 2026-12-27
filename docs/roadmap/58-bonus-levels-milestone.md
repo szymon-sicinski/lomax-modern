@@ -285,7 +285,7 @@ other build card is its descendant, so one unblock releases the chain.
 | B7 | `t_1cfa7f19` | **Verification**: five levels at 320/426, `docs/bonus-playtest.md`, frame time, one end-to-end flow test | builder (verify) | B6, B5b | M |
 | O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4. **Implemented, in review**: none of the eight story levels needs an O7b item | builder | — (**not held**) | S |
 | O6 | `t_ebd3d05c` | **Playfield `Parallax` drawn behind the hero** (Q24): fixes 5.0 (and 13.0); same acceptance. **Built:** 2 story placements (5.0, 13.0) and 43 bonus ones now drawn, none of index 1 | builder | — (**not held**) | S |
-| O7b | `t_7474be3a` | **Backdrop `Parallax` poses, layers, order, lift, `p7`, sway, blend** (bonus-only); **blocked until the map release** | builder | O7a | M |
+| O7b | `t_7474be3a` | **Backdrop `Parallax` poses, layers, order, lift, `p7`, sway, blend** (bonus-only); **built** | builder | O7a | M |
 | B8 | — | Review; **release decision (human)**; the maintainer's hand-play first (C9) | reviewer; human | B7 | — |
 
 **O7a and O6 are not held (Q23, Q24 answered, 2026-12-24).** They fix story levels that are already built and

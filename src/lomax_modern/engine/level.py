@@ -516,6 +516,10 @@ class ParallaxSprite:
     record's ``PARA`` clip (sprite byte 1-based, sub-frame ``step - 1``);
     ``dx``/``dy`` that keyframe's signed draw offsets; ``palette_slot`` the
     ``ANIM`` chunk's ``flags & 0x7FFF`` (``docs/file-formats.md`` §2.11.e).
+
+    ``poses`` is the whole clip, each pose's layers back to front with their own
+    slots, at the clip's ``rate``; ``y_offset`` is ``p7`` minus the lift,
+    ``sway`` the rotation flag and ``alpha`` the blend byte (0 = opaque), §2.68.g.
     """
 
     entry: GnmyEntry
@@ -523,6 +527,11 @@ class ParallaxSprite:
     dx: int
     dy: int
     palette_slot: int
+    poses: tuple[tuple[HudSprite, ...], ...] = ()
+    rate: int = 0
+    y_offset: int = 0
+    sway: bool = False
+    alpha: int = 0
 
 
 @dataclass(frozen=True)
@@ -2983,12 +2992,16 @@ def _resolve_parallax(
     entries: Iterable[GnmyEntry],
     sprites: dict[int, AnimDecode],
 ) -> tuple[ParallaxSprite, ...]:
-    """Resolve each ``Parallax`` placement's ``PARA`` clip, first keyframe.
+    """Resolve each ``Parallax`` placement's ``PARA`` clip, every pose and layer.
 
     The record is the one the placement names **by index** (:func:`_record_of`,
     §2.68.g): several records share the name ``Parallax``.  A placement whose
     record, clip, sprite byte or step does not resolve is left out.
+    A record with 8 params (``W_A >> 4 & 0xF``) gives the placement a ``p7``;
+    ``W_A & 0xF`` of 1 / 2 enables the sway / lift flags (``0x42D4A3``-``0x42D5E9`` [V]).
     """
+    from .parallax_bg import LIFT_PX
+
     records = _records_for(world)
     out: list[ParallaxSprite] = []
     for entry in entries:
@@ -2998,18 +3011,28 @@ def _resolve_parallax(
         anim = next(
             (a for a in record.anims if anim_tag_name(a.tag).strip() == "PARA"), None
         ) if record else None
-        if anim is None or not anim.frames:
+        clip = _sprite_clip(
+            anim, sprites, per_keyframe=False, slot=True, bake_mirror=True, keep_order=True
+        )
+        if clip is None or not clip.poses:
             continue
-        sprite, step, w2, w3, _flags = anim.frames[0]
-        chunk = anim_clip.sprite_for(sprites, sprite)
-        sub = anim_clip.frame_for_step(step, chunk.frame_count) if chunk else None
-        if chunk is None or sub is None:
-            continue
-        pixels = decode_anim_pixels(chunk, sub)
-        if pixels is None:
-            continue
+        first = clip.poses[0][0]
+        bits = record.flags & 0xF
+        p = [_signed16(v) for v in entry.params] + [0] * 8
+        lift = LIFT_PX if bits >= 2 and entry.flags & 2 else 0
         out.append(
-            ParallaxSprite(entry, pixels, _signed16(w2), _signed16(w3), chunk.flags & 0x7FFF)
+            ParallaxSprite(
+                entry,
+                AnimPixels(first.width, first.height, first.indices),
+                first.dx,
+                first.dy,
+                first.palette_slot,
+                clip.poses,
+                clip.rate,
+                p[7] - lift,  # 0 unless the record has 8 params (``0x42D4A6``)
+                bool(bits >= 1 and entry.flags & 1),
+                p[6] if 0 < p[6] < 255 else 0,
+            )
         )
     return tuple(out)
 
