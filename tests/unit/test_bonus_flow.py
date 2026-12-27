@@ -19,7 +19,8 @@ from lomax_modern.engine.savesession import SaveSession, SectionResult
 from lomax_modern.engine.savestate import _HandOver
 from lomax_modern.save import SaveData, load_save, write_save
 from tests.fixtures.pe import DEFAULT_ROWS, Row, build_exe
-from tests.unit.test_cli_play_map import NAMES, Play, game, save_path  # noqa: F401
+from tests.fixtures.timer import timer_world
+from tests.unit.test_cli_play_map import NAMES, Play, game, save_path, snapshot  # noqa: F401
 from tests.unit.test_savesession import _run, _session
 from tests.unit.test_sections_chain import _chain, _lift_script
 
@@ -287,15 +288,24 @@ class Bonus:
         self.runs: list[dict] = []
         self.entered: list = []
         self.saved: list[SaveData] = []
+        self.saved_bytes: list[bytes] = []  # save #1, as each bonus starts
+        self.states: list[str] = []  # one snapshot per bonus tick
+        self.clocks: list[int] = []  # the Timer's ticks left, when the level has one
+        self.world: Path | None = None  # another one-plane level to play instead
         self.dialogs = 0
         real, real_dialog = bonus_play.run_slice, cli.draw_end_dialog
 
         def run_slice(*args, **kwargs):
             self.runs.append(kwargs)
             self.saved.append(load_save(save, game_dir)[0])
+            self.saved_bytes.append(save.read_bytes())
+            if self.world is not None:
+                kwargs.update(world_path=self.world, playfield=0, backdrop_planes=())
             inner = kwargs["script"]
 
             def script(tick, state):
+                self.states.append(snapshot(state))
+                self.clocks.extend(timer.ticks for timer in state.entities.timers)
                 if tick == 0:
                     self.entered.append((state.in_bonus, state.coins, state.bonus_cursor))
                 if tick == 5:
@@ -345,23 +355,97 @@ def test_play_runs_the_bonus_and_opens_the_map_on_the_next_section(
     assert "level complete" not in out and not bonus.dialogs
 
 
-@pytest.mark.parametrize("key", ["close", "esc"])
-def test_close_quits_inside_a_bonus_and_esc_does_nothing_yet(
-    bonus_game, save_path, monkeypatch, key  # noqa: F811
+def test_close_quits_at_once_inside_a_bonus(
+    bonus_game, save_path, monkeypatch  # noqa: F811
 ) -> None:
-    how = "stay" if key == "close" else "lift"
-    press = (8, key) if key == "close" else (7, key)
-    play = Play(monkeypatch, [0, None], ending="finish", press=press, bonus=True)
+    play = Play(monkeypatch, [0, None], ending="finish", press=(8, "close"), bonus=True)
+    bonus = Bonus(monkeypatch, save_path, bonus_game, "stay")
+    assert play(bonus_game) == 0
+
+    assert len(bonus.states) == 3 and not play.questions and len(play.maps) == 1
+    assert save_path.read_bytes() == bonus.saved_bytes[0]
+    assert load_save(save_path, bonus_game)[0].bonus_cursor == 1
+
+
+@pytest.mark.parametrize("ending", ["finish", "last"])
+def test_esc_then_confirm_leaves_the_bonus_for_the_map_and_writes_nothing(
+    bonus_game, save_path, monkeypatch, ending  # noqa: F811
+) -> None:
+    dialog = [None, "repeat", "yes"]
+    play = Play(
+        monkeypatch, [0, None], ending=ending, press=(9, "esc"), dialog=dialog, bonus=True
+    )
+    bonus = Bonus(monkeypatch, save_path, bonus_game, "stay")
+    assert play(bonus_game) == 0
+
+    assert play.questions == ["RETURN TO THE MAP?"] and not play.dialog
+    assert len(bonus.states) == 4  # no tick ran after the Esc tick
+    assert not bonus.dialogs  # also at the last section: straight to the map
+    assert save_path.read_bytes() == bonus.saved_bytes[0]
+    data = load_save(save_path, bonus_game)[0]
+    assert (data.coins, data.bonus_cursor, data.furthest_section) == (42, 1, 1)
+    assert [(e.outcome.value, e.section) for _p, e in play.maps] == [
+        ("start", None),
+        ("finished", 0),
+    ]
+    assert play.maps[1][0].furthest == 1
+
+
+@pytest.mark.parametrize("cancel", ["no", "esc"])
+def test_esc_then_cancel_leaves_the_bonus_as_it_was_tick_for_tick(
+    bonus_game, save_path, monkeypatch, tmp_path, cancel  # noqa: F811
+) -> None:
+    world = timer_world(tmp_path)
+
+    def run(press, dialog=()):
+        save_path.unlink(missing_ok=True)
+        play = Play(
+            monkeypatch, [0], ending="finish", press=press, dialog=dialog, bonus=True
+        )
+        bonus = Bonus(monkeypatch, save_path, bonus_game, "stay")
+        bonus.world = world
+        assert play(bonus_game) == 0
+        monkeypatch.undo()
+        monkeypatch.setattr(cli, "default_save_path", lambda: save_path)
+        return play, bonus
+
+    _play, plain = run({400: "close"})
+    asked_play, asked = run({350: "esc", 400: "close"}, [None] * 5 + [cancel])
+
+    assert asked_play.questions == ["RETURN TO THE MAP?"] and not asked_play.dialog
+    # the clock was already counting when the question opened
+    assert plain.clocks[340] > plain.clocks[344] > plain.clocks[-1]
+    assert asked.clocks == plain.clocks
+    assert asked.states == plain.states
+
+
+def test_close_in_the_question_inside_a_bonus_quits_the_game(
+    bonus_game, save_path, monkeypatch  # noqa: F811
+) -> None:
+    play = Play(
+        monkeypatch, [0, None], ending="finish", press=(9, "esc"), dialog=["close"], bonus=True
+    )
+    bonus = Bonus(monkeypatch, save_path, bonus_game, "stay")
+    assert play(bonus_game) == 0
+
+    assert len(play.questions) == 1 and len(play.maps) == 1
+    assert save_path.read_bytes() == bonus.saved_bytes[0]
+
+
+@pytest.mark.parametrize(("how", "poll"), [("lift", 11), ("game over", 14)])
+def test_esc_after_the_bonus_is_decided_asks_nothing_and_keeps_its_result(
+    bonus_game, save_path, monkeypatch, how, poll  # noqa: F811
+) -> None:
+    write_save(save_path, SaveData(lives=1), bonus_game)
+    play = Play(monkeypatch, [0, None], ending="finish", press=(poll, "esc"), bonus=True)
     bonus = Bonus(monkeypatch, save_path, bonus_game, how)
     assert play(bonus_game) == 0
 
-    assert len(bonus.runs) == 1 and not play.questions
+    assert not play.questions and len(play.maps) == 2
     data = load_save(save_path, bonus_game)[0]
-    assert data.bonus_cursor == 1
-    if key == "close":  # quit at once; save #1 stands
-        assert len(play.maps) == 1 and data == bonus.saved[0]
-    else:  # BON-B5c gives Esc its meaning
-        assert len(play.maps) == 2 and data.coins == 43
+    assert (data.coins, data.lives) == ((42, 3) if how == "game over" else (43, 1))
+    if how == "game over":
+        assert len(bonus.states) == 9  # the hold was skipped
 
 
 @pytest.mark.parametrize(("key", "maps"), [("key", 2), ("close", 1)])
