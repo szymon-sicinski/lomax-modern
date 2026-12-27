@@ -2057,14 +2057,15 @@ class GameState:
                 end_hurt_tick(self)
             self.blink_frames = self.blink_frames + 1 if self.hurt_timer < 0 else 0
             follow_hero(self)  # FL50: a clinging Thief sits on the hero
-            if not self.game_over and not (self.entry is not None and self.entry.frozen):
-                # FL30: the view holds still while the hero is frozen in the trapdoor
-                # (video_D: no motion from the end of the fade to the release, §2.20.c [M]).
+            if not self.game_over:
+                # The entry holds hero state 0x40 from init to landing: the pass runs (x, and the
+                # speed integrates) but the vertical step is skipped (§2.20.c, 0x4121C6).
+                entry_holds_y = self.entry is not None and self.entry.holding
                 self.camera.update(
                     self.level,
                     self.player,
                     self.view_w,
-                    freeze_y=finish_launched(self) or self._lock_y() is not None,
+                    freeze_y=entry_holds_y or finish_launched(self) or self._lock_y() is not None,
                     bias=magic_box_bias(self),  # LV-23: -40 while seated (§2.11.f)
                     lock_y=self._lock_y(),
                     force_x=self._forced_scroll(),

@@ -79,3 +79,15 @@ def test_real_map_draws(view_w: int, tmp_path: Path) -> None:
     path = out / f"map-{view_w}.png"
     png.write(path, image.width, image.height, image_to_rgba(image))
     print(f"map smoke: {path}")
+
+
+def test_real_wizard_clips_and_panel_icon_heights() -> None:
+    map_art = load_map_art(GAME_DIR or "")
+
+    assert [(c.rate, len(c.poses) > 1) for c in map_art.wizard] == [(80, True), (64, True)]
+    heights = {}
+    for key in ("Display.ZWEI", "Display.DREI", "Display.VIER"):
+        (layer,) = map_art.panel_clips[key].poses[0]
+        rows = [i // layer.width for i, v in enumerate(layer.indices) if v]
+        heights[key] = max(rows) - min(rows) + 1
+    assert set(heights.values()) == {20}

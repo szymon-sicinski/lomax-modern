@@ -1,7 +1,9 @@
 # 59. Milestone — "A title screen in the current release"
 
-> **Status: PLAN — questions open, no build card exists.** Plan card `t_18609137`. Written against `main` =
-> `a0d0128`. Docs only: no code, no game bytes, frames, art, text or hashes are in this page.
+> **Status: DECIDED — build cards T1–T6 exist (§13); three new questions are open (§12).** Plan card
+> `t_18609137`; decisions folded in by `t_5fb4dab2` (TTL-B0). The maintainer answered Q1–Q23 **as recommended** and
+> Q24 **yes** on 2026-12-27 (§11). Written against `main` = `a0d0128`, updated against `011429b`. Docs only: no
+> code, no game bytes, frames, art, text or hashes are in this page.
 > The maintainer said on 2026-12-27: *"prepare title screen, it goes into current release. Gather all
 > questions to me."* The current release is the one release of [`57`](57-map-and-autosave-milestone.md) (map +
 > auto-save) and [`58`](58-bonus-levels-milestone.md) (bonus levels), shipped **together** from `main`.
@@ -24,6 +26,9 @@
 8. [Questions for the maintainer](#8-questions-for-the-maintainer)
 9. [Risks](#9-risks)
 10. [Acceptance sketch](#10-acceptance-sketch)
+11. [Decisions (maintainer, 2026-12-27)](#11-decisions-maintainer-2026-12-27)
+12. [New questions the answers raise](#12-new-questions-the-answers-raise)
+13. [Build cards](#13-build-cards)
 
 ---
 
@@ -41,7 +46,7 @@ pages keep their history and point to this one):
   instruction") likewise.
 - The "No title screen" wording in `usage.md`/`music.md` ("`play` shows no title"; the 240-tick delay and cue 21
   "not wired") is true today and stays true until slice T3.
-- Nothing is built before the maintainer answers §8. The release is not delayed by this page.
+- The maintainer answered §8 on 2026-12-27 (§11); the build chain is §13. The release is not delayed by this page.
 
 ## 1. What exists today
 
@@ -158,12 +163,28 @@ play (no option) ─► TITLE ─► [menu B] ─► MAP ─► section ─► [
 |---|---|---|---|
 | **TTL-R1** | `t_3d394a53` | What `TITLE` sub-levels 0 and 1 do, every object's motion in ticks, the key mask, the exit transition, the idle time-out and the demo playlist order, how a demo returns, whether the password/continue/language screens hang off the title, the plane's width | a new section of `file-formats.md`, items in `05-open-questions.md`, `changelog.d/TTL-R1.docs.md`; owner **specialist** (binary reading, justification 1 of the routing table); `[H]` where unread |
 
-It runs now; the questions below do not wait for it, but questions 1, 2, 5, 9, 11, 12, 13 and 24 are re-asked in
+**Result (2026-12-27): [`file-formats.md`](../file-formats.md) §2.70 (tick table, formulas, key and demo rules), Q123.**
+Where it differs from §2 or touches a question of §8:
+
+- **Q1, Q2:** the scene is a level: a pan, umbrella lemmings, the spinning logo, two credit lines, then a hero who
+  *plays* the level from a recording and leaves by boat (to tick 1702). A build that stops at the drop from the
+  crate (tick 745) needs no title-specific replay; the rest needs the level's own objects (`Trireme`, `Shark`,
+  `Henchlemming`, water, pots) and exact replay [derived].
+- **Q5, Q6, Q8:** no menu, no password entry and no reachable language menu in the original.
+- **Q9:** the music starts in the tick the logo flies in (240). **Q10:** no confirm sound.
+- **Q11:** the original's idle time-out is 28.4 s, not about 8 s; presses are lost for the 63 ticks of the dissolve-in.
+- **Q12:** the `DEMOS` format is now known (Q6 of the open questions is answered); seven demos rotate.
+- **Q13:** 64 ticks of dissolve in, 64 out, black.
+- **§5, width:** the playfield is 2112 px, empty for its first 928 px; text and logo are placed for 320 × 240.
+
+The questions below do not wait for it, but questions 1, 2, 5, 9, 11, 12, 13 and 24 are re-asked in
 its light if it finds the original differs from §2.
 
-## 7. Slices with owners (held until the questions are answered)
+## 7. Slices with owners (cards created: §13)
 
-No card exists for T1–T7. Sizes [H]: S, M.
+Cards T1–T6 exist (ids in §13); T7 is the maintainer's hand-play. Sizes [H]: S, M. **Order as built: T1 → T2 → T3 →
+T4 → T5 → T6, strictly one after the other** (the title files and `cli.py` / `engine/run.py` are shared; T3 and T4
+are no longer parallel, T5 and T6 are no longer parallel).
 
 | # | Slice | Owner | Depends on | Size |
 |---|---|---|---|---|
@@ -176,98 +197,121 @@ No card exists for T1–T7. Sizes [H]: S, M.
 | T6 | **Docs & playtest**: README, `usage.md`, `music.md`, `map-playtest.md`, 57 Q28 cross-reference, changelog | builder | T4 | S |
 | T7 | **Review and hand-play** by the maintainer | reviewer / human | T2–T6 | — |
 
-Order: T1 → T2 → {T3, T4} → {T5, T6} → T7.
+Original plan order (superseded by the line above): T1 → T2 → {T3, T4} → {T5, T6} → T7.
 
 ## 8. Questions for the maintainer
 
 **One list; answer by number. Each question has a recommended answer; "recommended" for all of them is a valid
-reply.** Nothing is built until you answer 1–23 (24 can follow at any time). The plain-words options are the choices.
+reply.** **Answered 2026-12-27: all AS RECOMMENDED (1–23); 24: yes.** Rejected options are struck through. Three new questions the answers raise are §12. The plain-words options are the choices.
 
 **What is shown**
 
 1. **What does the title show?** *Recommended: the original's scene, drawn from your install's `TITLE.WLD` (logo,
    sea, birds, insects, the flashes), as the original shows it, as far as the research card can establish.*
-   *Other options:* a still of the logo only; or our own plain "LOMAX" title with no game art (nothing from your
-   install).
+   ~~*Other options:* a still of the logo only; or our own plain "LOMAX" title with no game art (nothing from your
+   install).~~
+   **Accepted: as recommended (2026-12-27).**
 2. **What is animated?** *Recommended: whatever moves in the original's scene, at its timing; where TTL-R1
-   could not read the timing it is marked [H] and the maintainer's eye is the test.* *Other options:* only the
-   logo and the water; nothing moves (still picture).
+   could not read the timing it is marked [H] and the maintainer's eye is the test.* ~~*Other options:* only the
+   logo and the water; nothing moves (still picture).~~
+   **Accepted: as recommended (2026-12-27).** *Conflict to settle: see Q26.*
 3. **Is the copyright line shown?** *Recommended: yes, it is part of the original picture and comes from your
-   install, not from us.* *Other options:* hide it; replace it with this project's own credit line.
+   install, not from us.* ~~*Other options:* hide it; replace it with this project's own credit line.~~
+   **Accepted: as recommended (2026-12-27).**
 4. **A project line ("fan project, not the original", version number)?** *Recommended: a small line in this
-   project's own glyphs at the bottom, so nobody takes it for the retail game.* *Other options:* none; the
-   version only.
+   project's own glyphs at the bottom, so nobody takes it for the retail game.* ~~*Other options:* none; the
+   version only.~~
+   **Accepted: as recommended (2026-12-27).**
 
 **Menu or "press a key"**
 
 5. **Menu or just "press a key"?** *Recommended: a short menu that opens on the first key (design B): the scene
-   plays alone first, any key opens the menu.* *Other options:* "press any key" only (A: any key starts, the
-   save is used silently); a menu shown at once with no wait.
+   plays alone first, any key opens the menu.* ~~*Other options:* "press any key" only (A: any key starts, the
+   save is used silently); a menu shown at once with no wait.~~
+   **Accepted: as recommended (2026-12-27).**
 6. **Which entries?** *Recommended: **Continue** (only if a save exists), **New game** (asks "ERASE YOUR
-   PROGRESS?" first), **Quit** — three entries, in that order.* *Other options:* add **Options** (it would
-   repeat the launcher's, which owns them); add **Credits** or **Language** (the original's `Lang` menu, §2 item 7); only Continue and Quit.
+   PROGRESS?" first), **Quit** — three entries, in that order.* ~~*Other options:* add **Options** (it would
+   repeat the launcher's, which owns them); add **Credits** or **Language** (the original's `Lang` menu, §2 item 7); only Continue and Quit.~~
+   **Accepted: as recommended (2026-12-27).**
 7. **Where does the cursor start and how is it driven?** *Recommended: on Continue if a save exists, else on
-   New game; up/down and Enter, the original's hand as the cursor, the mouse not used.* *Other options:* the
-   same with number keys too; mouse support.
+   New game; up/down and Enter, the original's hand as the cursor, the mouse not used.* ~~*Other options:* the
+   same with number keys too; mouse support.~~
+   **Accepted: as recommended (2026-12-27).**
 8. **There is no password system. How do we say so?** *Recommended: no entry, no text; "Continue" is the
-   auto-save.* *Other options:* a disabled "Password" line with a note; list it under "Not in this version" in
-   the README only.
+   auto-save.* ~~*Other options:* a disabled "Password" line with a note; list it under "Not in this version" in
+   the README only.~~
+   **Accepted: as recommended (2026-12-27).**
 
 **Sound, keys, timing**
 
 9. **Music.** *Recommended: as the original — silence for 240 ticks (4 s) after the title appears, then the
-   `TITLES` track from your disc image, looping, stopped on leaving; silent with no disc, no error.* *Other
-   options:* start the track at once; no music on the title.
+   `TITLES` track from your disc image, looping, stopped on leaving; silent with no disc, no error.* ~~*Other
+   options:* start the track at once; no music on the title.~~
+   **Accepted: as recommended (2026-12-27).**
 10. **Sound effects on the title (menu moves, confirm)?** *Recommended: reuse the effects the game already
-    plays for the map's cursor; none new.* *Other options:* silent menu; the original's effects if TTL-R1 finds
-    any.
+    plays for the map's cursor; none new.* ~~*Other options:* silent menu; the original's effects if TTL-R1 finds
+    any.~~
+   **Accepted: as recommended (2026-12-27).**
 11. **Skippable, and the timing.** *Recommended: any key skips the *scene* at once and opens the menu; the
     scene plays at most once through before the menu shows by itself after ~8 s [H] (to be checked against the
-    original's idle time-out in TTL-R1); no forced wait.* *Other options:* locked for the first second so a held
-    key from the launcher does not skip it; skip only with Enter/Space.
+    original's idle time-out in TTL-R1); no forced wait.* ~~*Other options:* locked for the first second so a held
+    key from the launcher does not skip it; skip only with Enter/Space.~~
+   **Accepted: as recommended (2026-12-27).** *Conflict to settle: the ~8 s is not the original's 28.4 s (Q25); a key held across the start is Q27.*
 12. **Attract mode (the original starts one of its 8 demo recordings when the title is left idle).**
     *Recommended: **not in this release** — the recordings and their input format are not decoded for play (Q6
-    of the open questions), the demo cues are unwired; the title just loops.* *Other options:* wire the demos
-    in a later release; wire them now (a separate, larger plan).
+    of the open questions), the demo cues are unwired; the title just loops.* ~~*Other options:* wire the demos
+    in a later release; wire them now (a separate, larger plan).~~
+   **Accepted: as recommended (2026-12-27).**
 13. **Fade in/out.** *Recommended: a fade from black in, and the original's exit transition (length and
-    colour from TTL-R1) out to the map.* *Other options:* cut with no fade; a plain one-second fade only.
+    colour from TTL-R1) out to the map.* ~~*Other options:* cut with no fade; a plain one-second fade only.~~
+   **Accepted: as recommended (2026-12-27).**
 
 **Flow**
 
 14. **Esc on the title.** *Recommended: opens the existing "QUIT THE GAME?" question (Enter/Y yes, Esc/N no),
-    exactly as on the map.* *Other options:* quits at once; Esc does nothing (menu only).
+    exactly as on the map.* ~~*Other options:* quits at once; Esc does nothing (menu only).~~
+   **Accepted: as recommended (2026-12-27).**
 15. **Return to the title from the map.** *Recommended: **no** — Esc on the map keeps asking "QUIT THE GAME?" as
-    decided in MAP-10; the title is only the first screen.* *Other options:* Esc on the map asks "RETURN TO THE
-    TITLE?" with a Quit entry on the title; a dedicated key (e.g. F10) returns to the title.
+    decided in MAP-10; the title is only the first screen.* ~~*Other options:* Esc on the map asks "RETURN TO THE
+    TITLE?" with a Quit entry on the title; a dedicated key (e.g. F10) returns to the title.~~
+   **Accepted: as recommended (2026-12-27).**
 16. **After the end-of-demo dialog (the last modelled section).** *Recommended: the dialog, then the **title**
     (not the map), with the save keeping "all modelled sections finished" so Continue reopens the map on the
-    last section.* *Other options:* the dialog, then the map (as 57 Q26 decided before the title existed);
-    the dialog, then quit.
+    last section.* ~~*Other options:* the dialog, then the map (as 57 Q26 decided before the title existed);
+    the dialog, then quit.~~
+   **Accepted: as recommended (2026-12-27).**
 17. **Debug starts (`--section`, `--sublevel`, `--bonus…`, `--unlock-map`, `--debug-*`).** *Recommended: they
     skip the title, as they skip the map today (the title never reads or writes the save for them); the only
-    new option is `--no-title`, which skips the title in an ordinary run and opens the map directly.* *Other
-    options:* `--unlock-map` still shows the title; every start shows it unless `--no-title`.
+    new option is `--no-title`, which skips the title in an ordinary run and opens the map directly.* ~~*Other
+    options:* `--unlock-map` still shows the title; every start shows it unless `--no-title`.~~
+   **Accepted: as recommended (2026-12-27).**
 18. **The launcher.** *Recommended: no change except that *Play* now opens the title; the *Start over* button
     stays (it resets, then opens the title with Continue hidden); a check box "Skip the title" in the advanced
-    options, off by default.* *Other options:* no check box (command line only); remove *Start over* because
-    the title's New game replaces it.
+    options, off by default.* ~~*Other options:* no check box (command line only); remove *Start over* because
+    the title's New game replaces it.~~
+   **Accepted: as recommended (2026-12-27).**
 19. **What does New game do if a save exists?** *Recommended: asks "ERASE YOUR PROGRESS? ENTER = YES, ESC = NO"
     (the project's own words, in the project's own glyphs); on yes it resets the save and opens the map on
-    section 0.* *Other options:* no confirmation (as `--new-game` today, "no confirmation" by decision); keep the
-    old save as a numbered backup before resetting.
+    section 0.* ~~*Other options:* no confirmation (as `--new-game` today, "no confirmation" by decision); keep the
+    old save as a numbered backup before resetting.~~
+   **Accepted: as recommended (2026-12-27).**
 20. **Game over with no lives (the original goes to the title).** *Recommended: unchanged — back to the map
-    with the topped-up lives (57 Q18); no title.* *Other options:* the title after game over, as the original.
+    with the topped-up lives (57 Q18); no title.* ~~*Other options:* the title after game over, as the original.~~
+   **Accepted: as recommended (2026-12-27).**
 
 **Looks**
 
 21. **Widescreen and scaling.** *Recommended: the title is drawn at 320 × 240 and centred in the frame with the
     border in the picture's own colour at any width (the map's treatment); with `--widescreen` the picture is
-    centred, never stretched.* *Other options:* stretched to fill; letter-boxed in black.
+    centred, never stretched.* ~~*Other options:* stretched to fill; letter-boxed in black.~~
+   **Accepted: as recommended (2026-12-27).**
 22. **Fonts.** *Recommended: menu text in this project's own glyphs (as `confirm.py`, `end_dialog.py`), so no
-    game text is copied.* *Other options:* the install's `CSET` font read at run time (as the map's "LEVEL"
-    lettering does).
+    game text is copied.* ~~*Other options:* the install's `CSET` font read at run time (as the map's "LEVEL"
+    lettering does).~~
+   **Accepted: as recommended (2026-12-27).**
 23. **First run: skip the title?** *Recommended: no, the title shows on every start.*
-    *Other options:* show it only if a save exists; never show it for a new player.
+    ~~*Other options:* show it only if a save exists; never show it for a new player.~~
+   **Accepted: as recommended (2026-12-27).**
 
 **Evidence**
 
@@ -275,8 +319,9 @@ reply.** Nothing is built until you answer 1–23 (24 can follow at any time). T
     screen recording (60 fps, windowed, original under its own loader) of: the title from the start for 20 s
     without pressing anything (to time the animation, the 240-tick silence and the music's entry), then a key
     press (to time the exit transition). We keep **no copy in Git**; it is only for timing. Without it
-    everything the research card cannot read stays [H] and the maintainer's eye decides.* *Other options:* a
-    single still frame of the title (to compare the layout only); no recording.
+    everything the research card cannot read stays [H] and the maintainer's eye decides.* ~~*Other options:* a
+    single still frame of the title (to compare the layout only); no recording.~~
+   **Accepted: yes.** The recording is `artifacts/playtest-1227/Screencast_20261227_155902.webm` (outside Git, never committed).
 
 ## 9. Risks
 
@@ -303,3 +348,96 @@ reply.** Nothing is built until you answer 1–23 (24 can follow at any time). T
 - Tests: `python -m pytest tests -m "not realgame" -q` green (synthetic fixtures only); an opt-in real-install
   test like `tests/integration/test_play_map_real.py`.
 - No game byte, frame or text appears in Git, tests or CI logs; changelog fragments per slice.
+- **Every build card's acceptance includes a test that feeds real key events into the real loop** (through
+  `cli.main(["play", …])` from T4 on), not only draw-function tests; what a test did not reach is written
+  "not proven" in the PR.
+
+## 11. Decisions (maintainer, 2026-12-27)
+
+The maintainer answered §8 on 2026-12-27: **Q1–Q23 all as recommended, Q24 yes.** These are the decisions; the
+build cards carry this list in their own bodies.
+
+| Q | Decision |
+|---|---|
+| 1 | The original's scene, from the user's own `TITLE.WLD`, read at run time; nothing copied. |
+| 2 | Whatever moves in the original moves, at the original's timing (§2.70.b); unread timing stays [H]; the maintainer's eye is the test. |
+| 3 | The copyright sprite is shown (from the install). |
+| 4 | A small project line at the bottom in the project's own glyphs ("fan project, not the original", the version). |
+| 5 | Design B: the scene plays alone first, any key opens a menu. |
+| 6 | Entries, in order: **Continue** (only if a save exists), **New game** (asks first), **Quit**. No Options, Credits or Language. |
+| 7 | Cursor on Continue if a save exists, else on New game; up/down and Enter; the install's hand as cursor; no mouse. |
+| 8 | No password entry and no text about it; Continue is the auto-save. |
+| 9 | Silence for 240 ticks (4 s), then the `TITLES` track (cue 20) looping, stopped on leaving; silent with no disc, no error. |
+| 10 | The menu moves reuse the map cursor's sound effects; none new (the original has no confirm sound, §2.70.e). |
+| 11 | Any key skips the scene at once and opens the menu; the menu also shows by itself after ~8 s [H]; no forced wait. **Conflict: Q25, Q27.** |
+| 12 | No attract demos in this release; the title loops. |
+| 13 | Fade in from black; the original's 64-tick dissolve to black out to the map (§2.70.e). The look of the dissolve is unseen (Q123 a): [H]. |
+| 14 | Esc on the title opens "QUIT THE GAME?" (Enter/Y yes, Esc/N no), as on the map. |
+| 15 | No return to the title from the map; Esc on the map keeps MAP-10's question. |
+| 16 | After the end-of-demo dialog: the **title**, the save keeping "all modelled sections finished" so Continue reopens the map on the last section. |
+| 17 | Debug starts (`--section`, `--sublevel`, `--bonus…`, `--unlock-map`, `--debug-*`) skip the title and never touch the save; new `--no-title` skips it in an ordinary run. |
+| 18 | Launcher: Play opens the title; Start over stays (resets, then the title with Continue hidden); a "Skip the title" check box in the advanced options, off by default. |
+| 19 | New game with a save asks "ERASE YOUR PROGRESS? ENTER = YES, ESC = NO" (project words and glyphs); yes resets the save and opens the map on section 0. Without a save there is nothing to erase and no question. |
+| 20 | Game over unchanged: back to the map, no title. |
+| 21 | 320 × 240, centred with the border in the picture's own colour at any width; never stretched. |
+| 22 | Menu text in the project's own glyphs (as `confirm.py`, `end_dialog.py`). |
+| 23 | The title shows on every start. |
+| 24 | Yes: the recording is `artifacts/playtest-1227/Screencast_20261227_155902.webm` (outside the repository, **never in Git**). |
+
+**Timing, from TTL-R1 ([`file-formats.md`](../file-formats.md) §2.70) and the recording.** The recording was compared
+with the original code's run in §2.70.h: it covers about tick 115 to 829 only, has no audio and no key press, so it
+confirms the pan, logo, credit lines, crate and the prompt's blink (tick = 59.88 · t + c) and **nothing of the
+dissolves, the exit or the music** (Q123 a, b). Constants the build cards use, all [V]/[M] in §2.70: 59.88 ticks/s; 29
+black ticks, dissolve in from tick 30 (64 ticks); the pan to camera (824, 336) by tick 412; the logo in at tick 240
+(= the music's entry); credit lines 402–470, gone at 538; logo at rest (72, 56) from 581; the crate opens at 721 and
+the hero lands at 744; the prompt is lit while (tick mod 64) < 32; the exit dissolve is 64 ticks. `[derived]` 240
+ticks = 4.0 s; 745 ticks = 12.4 s; 1702 ticks = 28.4 s.
+
+**Consequences of the accepted answers that differ from the original** (decisions, not errors): any key opens the
+menu, where the original accepts six keys only and loses presses in ticks 30–92 (§2.70.e); the original has no menu
+and no confirm sound; the original idles into a demo, here the title loops (Q12).
+
+**Controller (roadmap 60) is not decided.** No controller card is made here. The menu's input sits behind a small
+`TitleInput` abstraction (actions ANY / UP / DOWN / ACCEPT / BACK) that a pad adapter can feed later without changing
+the loop (T2). CTL-C2b (`t_4453ccde`) is the card that would connect a pad, and waits for T2 and T4.
+
+## 12. New questions the answers raise
+
+The recording and TTL-R1 contradict or do not settle three accepted answers; they are **not decided here**. Each has
+an interim value in one named constant, so the answer changes one line. Answer by number; "recommended" is valid.
+
+25. **When does the menu open by itself?** Accepted Q11 says ~8 s [H], "to be checked against the original's idle
+    time-out". The original's is **28.4 s** (tick 1702, §2.70.a 5) and its scene is 745 ticks (12.4 s) to the
+    crate's drop, so 8 s would cut the scene short. *Recommended: the menu opens by itself only when the scene has
+    played through once (tick 745, 12.4 s), and never earlier than a key.* *Other options:* 28.4 s as the original;
+    exactly 8 s; never by itself (a key only). **Interim in the cards: 8 s** (`TITLE_AUTO_MENU_TICKS`).
+26. **How much of the scene is built?** Q2 says "whatever moves, at its timing". The original's last 957 ticks
+    (746–1701) are a hero who *plays* the level from a recording (swims, fights two `Henchlemming`s, rides a
+    `Trireme`; needs the level's objects and exact replay, §2.70.d). *Recommended: ticks 1–745 (to the hero's
+    landing), then the final picture holds and, if nothing is pressed, the scene starts again from tick 1; the recorded
+    play is a later card.* *Other options:* build the play now (a separate, larger card); stop at the logo (tick
+    ~600). **Interim in the cards: 1–745** (`TITLE_SCENE_END_TICK`).
+27. **A key held across the start.** The original ignores a key held since before the level until it is released and
+    pressed again (§2.70.e); Q11 rejected a timed lock but did not say this. *Recommended: adopt the original's rule
+    (no timer, no wait): a key held from the launcher does not open the menu until released.* *Other options:* any
+    held key counts at once. **Interim in the cards: the original's rule**, behind one constant.
+
+## 13. Build cards
+
+Created by TTL-B0 (`t_5fb4dab2`); each is built by `builder` (it writes the code itself), ends in
+`kanban_request_review(reviewer="reviewer")`, and is merged by the coordinator after the verdict. No game bytes, no
+version bump, tag or release. One card at a time (shared files `cli.py`, `engine/run.py`, the title files).
+
+| Card | Id | Slice | After |
+|---|---|---|---|
+| TTL-T1 | `t_90d4ebb4` | scene model from `TITLE.WLD` sub-level 1 (§2.70 formulas, known answers §2.70.i) | this page merged |
+| TTL-T2 | `t_fc8b9290` | `engine/titlescreen.py`: draw, fades, menu, `TitleInput` abstraction, outcome | T1 |
+| TTL-T3 | `t_d6c39bda` | music: 240 ticks of silence, cue 20, stop on leaving | T2 |
+| TTL-T4 | `t_46c00ab8` | flow: title first in `play`, `--no-title`, debug skip, end-of-demo → title, New game; **the only card touching `cli.py` / `engine/run.py`** | T3, no conflicting open PR |
+| TTL-T5 | `t_e9bda015` | launcher: Play, Start over, "Skip the title" | T4 |
+| TTL-T6 | `t_41f01bd0` | docs and the hand-play block | T5 |
+| T7 | — | maintainer's hand-play before the release (his) | T6 |
+
+Open cards on the shared files when this page was written: FIX level-entry camera `t_48d36dfc` (PR #343), FIX map
+screen `t_645fe935`, BON-O7b `t_7474be3a`; CTL-C4 `t_1623c674` (`play --rumble`) comes later. T4 checks the open PR
+list at its start and blocks with kind `dependency` on any that touches those files beyond a constant line.
