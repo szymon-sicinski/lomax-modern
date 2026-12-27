@@ -65,6 +65,6 @@ def test_helper_windows_rebase() -> None:
     assert critters.in_class0_window(320 + 80, 0, 0, 0)
     for margin, x in ((lemming.RELEASE_MARGIN, 480), (moneybag.DESPAWN_MARGIN, 660)):
         for view_w, inside in ((427, True), (320, False)):
-            state = SimpleNamespace(camera=SimpleNamespace(cam_x=0, cam_y=0), view_w=view_w)
-            assert planelife.in_window(state, x + 107, 0, margin) is inside
+            view = SimpleNamespace(camera=SimpleNamespace(cam_x=0, cam_y=0), view_w=view_w)
+            assert planelife.in_window(view, x + 107, 0, margin) is inside
     assert cf._in_view(400, 0, 0, 0, 427) and not cf._in_view(400, 0, 0, 0)
