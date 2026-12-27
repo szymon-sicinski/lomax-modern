@@ -45,6 +45,7 @@ from .entities import (
     Henchlemming,
 )
 from .level import GENERATOR_SPAWNED_FLAG
+from .planelife import window_margin
 from .sound import SND_FALL2, SND_JUMPX
 
 if TYPE_CHECKING:
@@ -243,15 +244,17 @@ def step_enemies(state: GameState) -> None:
         return
     level, cam, tick = state.level, state.camera, state.tick_count
     cx, cy = cam.cam_x, cam.cam_y
+    view_w = getattr(state, "view_w", VIEW_W)
     if tick % HENCH_SPAWN_PERIOD == HENCH_SPAWN_PHASE_TICK:
-        mx, my = HENCH_SPAWN_MARGIN
+        margin = window_margin(state, HENCH_SPAWN_MARGIN)
         # The original's extra 0x59F1DC exclusion window is not modelled [H].
         for e in enemies:
             if e.spawned or e.static_fallback or e.killed:
                 continue
             if (
-                cx - mx <= e.place_x <= cx + getattr(state, "view_w", VIEW_W) + mx
-                and cy - my <= e.place_y <= cy + VIEW_H + my
+                margin is not None
+                and cx - margin[0] <= e.place_x <= cx + view_w + margin[0]
+                and cy - margin[1] <= e.place_y <= cy + VIEW_H + margin[1]
             ):
                 init_enemy(e)
     stay = getattr(level, "enemy_clips", {}).get(CLIP_STAY)
@@ -268,11 +271,12 @@ def step_enemies(state: GameState) -> None:
 
             step_enemy(level, e, enemies, hero_x, stay, emit)
     if tick % HENCH_DESPAWN_PERIOD == HENCH_DESPAWN_PHASE_TICK:
-        mx, my = HENCH_DESPAWN_MARGIN
+        margin = window_margin(state, HENCH_DESPAWN_MARGIN)
         for e in enemies:
             if e.spawned and not (
-                cx - mx <= e.x <= cx + getattr(state, "view_w", VIEW_W) + mx
-                and cy - my <= e.y <= cy + VIEW_H + my
+                margin is not None
+                and cx - margin[0] <= e.x <= cx + view_w + margin[0]
+                and cy - margin[1] <= e.y <= cy + VIEW_H + margin[1]
             ):
                 e.spawned = False
                 e.released = True

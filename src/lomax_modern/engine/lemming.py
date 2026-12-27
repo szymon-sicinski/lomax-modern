@@ -22,8 +22,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .entities import PROBE_ROWS, VIEW_H, VIEW_W
+from .entities import PROBE_ROWS, VIEW_H
 from .moneybag import COIN_DELAY_TICKS, COIN_POOL, Coin
+from .planelife import in_window
 from .sound import SND_DIEXPLOS, SND_YIPPEE
 
 if TYPE_CHECKING:
@@ -48,8 +49,7 @@ DEPTH_BEHIND, DEPTH_FRONT = 1, 3  # [V] 148 (behind the hero) -> 154 (in front)
 COIN_DY = -16  # [V] 0x42C240
 COIN_VY16 = -0x60000  # [V] -6.0
 #: Despawn class 1 (§2.13.f [V]): released outside camera x -160..+480, y -110..+350.
-RELEASE_X = (-160, 480)
-RELEASE_Y = (-110, 350)
+RELEASE_MARGIN = (160, 110)
 
 #: ``Classic`` clips: ``(rate in 1/256 poses per tick, pose count)`` [M, §2.23.d].
 CLIP_RATE_POSES: dict[str, tuple[int, int]] = {
@@ -322,13 +322,6 @@ def _step_lemming(state: GameState, lem: FreedLemming) -> None:
         lem.mirrored = True
 
 
-def _outside_release(x: int, y: int, cam_x: int, cam_y: int, view_w: int = VIEW_W) -> bool:
-    return not (
-        cam_x + RELEASE_X[0] <= x <= cam_x + RELEASE_X[1] + (view_w - VIEW_W)
-        and cam_y + RELEASE_Y[0] <= y <= cam_y + RELEASE_Y[1]
-    )
-
-
 def _step_sparkles(state: GameState) -> None:
     fx = state.lemming_fx
     for corpse in fx.corpses:
@@ -373,7 +366,7 @@ def step_freed(state: GameState) -> None:
     cam = state.camera
     if cam is not None:
         for lem in state.freed:
-            if _outside_release(lem.x, lem.y, cam.cam_x, cam.cam_y, state.view_w):
+            if not in_window(state, lem.x, lem.y, RELEASE_MARGIN):
                 lem.alive = False
                 state.hit_log.append(f"lemming: left at tick {state.tick_count}")
     if any(not lem.alive for lem in state.freed):

@@ -25,10 +25,10 @@ from operator import itemgetter
 
 from ..art import DEFAULT_PALETTE_SLOT
 from ..renderer import (
-    STAMPS,
     TRANSPARENT_INDEX,
     Framebuffer,
     Stamp,
+    StampCache,
     _sprite_stamp,
     cached_head_palette565,
     tile_stamp,
@@ -131,11 +131,16 @@ def _stretch(stamp: Stamp, width: int, height: int) -> Stamp:
     return Stamp(width, height, tuple(runs))
 
 
+#: Stretched sprites.  A cache of their own: a crossing makes new sizes on every tick, which must
+#: not push the stamps of the ordinary draw out of ``STAMPS``.
+STRETCHED = StampCache(1024)
+
+
 def stretched(stamp: Stamp, width: int, height: int) -> Stamp:
     """:func:`_stretch`, cached."""
     if (width, height) == (stamp.width, stamp.height):
         return stamp
-    return STAMPS.get(
+    return STRETCHED.get(
         ("zoom", id(stamp), width, height), (stamp,), lambda: _stretch(stamp, width, height)
     )
 
@@ -230,6 +235,28 @@ class ZoomFramebuffer(Framebuffer):
 
     def set(self, x: int, y: int, value: int) -> None:
         self.fill_rect(x, y, 1, 1, value)
+
+    def draw_pixels(self, stamp: Stamp, x0: int, y0: int) -> None:
+        """The stamp's pixels as :meth:`set` would put them one by one: each becomes the logical
+        pixels of the target it covers (none, one or two), a row at a time."""
+        target, k = self.target, self.target.scale
+        step, back = k * self.zoom, self.offset[0] * k
+        first = (x0 + self.cam_x) * step
+        edges = [  # _sx(x0 + i) // k
+            ((p // 1000 if p >= 0 else -(-p // 1000)) - back) // k
+            for p in range(first, first + step * stamp.width + 1, step)
+        ]
+        source = [i for i in range(stamp.width) for _ in range(edges[i + 1] - edges[i])]
+        left = edges[0]
+        for dy, dx, end, words in stamp.runs:
+            top, bottom = self._sy(y0 + dy) // k, self._sy(y0 + dy + 1) // k
+            a, b = max(edges[dx], 0), min(edges[end], target.width)
+            if a < b:
+                row = None
+                for y in range(max(top, 0), min(bottom, target.height)):
+                    if row is None:
+                        row = [words[i - dx] for i in source[a - left : b - left]]
+                    target.write_row(y, a, row)
 
     def pixel(self, x: int, y: int) -> int:
         k = self.target.scale

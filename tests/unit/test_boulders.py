@@ -437,6 +437,10 @@ class _Pal:
     def word(self, i):  # one word per (slot, index): identifies the palette used
         return (self.slot or 0) * 1000 + i
 
+    @property
+    def words(self):
+        return tuple(self.word(i) for i in range(256))
+
 
 def _pixels(fb) -> dict[tuple[int, int], int]:
     return {(x, y): fb.pixel(x, y) for y in range(fb.height) for x in range(fb.width) if fb.pixel(x, y)}

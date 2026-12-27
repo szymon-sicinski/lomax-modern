@@ -407,6 +407,7 @@ def backdrop_world(
     records: Sequence[tuple[str, int, Sequence]] = (),
     sprites: Sequence[bytes] = (),
     tile_slots: dict[int, int] | None = None,
+    patterned: bool = False,
 ) -> bytes:
     """A world of 16-px-tile planes for the backdrop renderer.
 
@@ -414,12 +415,16 @@ def backdrop_world(
     "gnmy": [(type, x, y, flags, params, None), ...], "collision": {(cx, cy): byte}}``.
     Tile record ``0`` is empty; record ``i >= 1`` is four copies of CELL ``i`` (one solid colour,
     palette index ``i``) whose flag word carries the palette nibble
-    ``tile_slots.get(i, 1)``.  ``records`` is the ``NMY`` table (see
+    ``tile_slots.get(i, 1)``; ``patterned`` makes the cells many-coloured.  ``records`` is the ``NMY`` table (see
     :func:`nmy_records_payload`); ``sprites`` are extra ``ANIM`` payloads.
     """
     tile_slots = tile_slots or {}
     count = 8
     cells = [[0] * 64] + [[i] * 64 for i in range(1, count)]
+    if patterned:  # every pixel tells its column and row; some are transparent
+        cells = [cells[0]] + [
+            [(i + 3 * p + 5 * (p // 8)) % 13 for p in range(64)] for i in range(1, count)
+        ]
     ttab = [[0] * 8] + [[i, tile_slots.get(i, 1) << 8] * 4 for i in range(1, count)]
     chunks: list[tuple[str, bytes]] = [
         ("WRLD", b"PS-X" + b"\0" * 4),

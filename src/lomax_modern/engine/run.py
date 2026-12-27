@@ -9,6 +9,8 @@ lands in the input and presenter cards.
 from __future__ import annotations
 
 import collections
+import functools
+import gc
 import itertools
 import json
 from dataclasses import dataclass, fields
@@ -634,6 +636,34 @@ def _load_resolved(path: Path, resolved: ResolvedLevel) -> Level:
     )
 
 
+def _collect_now() -> None:
+    """Run the cyclic garbage collector once and keep it off until the next load.
+
+    A loaded level is some hundred thousand objects that live as long as it does, and the
+    collector walked them all every few hundred frames: a pause of up to 90 ms in the picture.
+    Play makes next to no cyclic garbage (32 objects in 5000 frames, measured), so there is
+    nothing to win between two loads.  :func:`_collector_restored` turns it on again.
+    """
+    gc.collect()
+    gc.disable()
+
+
+def _collector_restored(run):
+    """Leave the garbage collector as it was when ``run`` ends."""
+
+    @functools.wraps(run)
+    def wrapped(*args, **kwargs):
+        was_on = gc.isenabled()
+        try:
+            return run(*args, **kwargs)
+        finally:
+            if was_on:
+                gc.enable()
+
+    return wrapped
+
+
+@_collector_restored
 def run_slice(
     game_dir: str | Path,
     *,
@@ -841,9 +871,12 @@ def run_slice(
                 render_tiles(new_level, new_state, text_box=text_box, sprite_scale=sprite_scale)
 
         prepare_scaled_art(new_level, sprite_scale, warm)
+        if warm_up:
+            _collect_now()
 
     if warm_up:
         render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
+        _collect_now()
     if perf is not None:
         perf.start()
     pending = 0  # undrawn catch-up ticks still to run

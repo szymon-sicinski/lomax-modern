@@ -21,6 +21,7 @@ from .contact import boxes_overlap, hero_box
 from .enemies import _landing_probe
 from .entities import MONEYBAG_BURST_COINS, PROBE_ROWS
 from .lorock import PARTICLE_START_AGES
+from .planelife import in_window
 from .sound import LOCK_COINS, SND_BAGLAND, SND_COINBNCE, SND_COINS
 from .sparkle import SparkleTrail
 
@@ -81,8 +82,7 @@ COIN_VELOCITIES16 = tuple(
 BAG_TABLE_ENTRIES = 6  # [V] the Moneybag uses entries 0-5 only (s, s+1, s+2 mod 6)
 
 # --- class 2 despawn window (§2.16.d, §2.13.f) ------------------------------------------
-DESPAWN_X = (-340, 660)  # [V] relative to the camera x
-DESPAWN_Y = (-140, 380)  # [V] relative to the camera y
+DESPAWN_MARGIN = (340, 140)  # [V] class 2, around the camera's view
 DESPAWN_PHASE = 2  # [H] tick_count % 3 == 2: one class per call, cycling 0, 1, 2
 
 # --- the bag's own random source [H] ------------------------------------------------------
@@ -309,13 +309,6 @@ def _step_bag(state: GameState, bag: Moneybag) -> None:
             bag.anim = 0
 
 
-def _outside(x: int, y: int, cam_x: int, cam_y: int, view_w: int = 320) -> bool:
-    return not (
-        cam_x + DESPAWN_X[0] <= x <= cam_x + DESPAWN_X[1] + (view_w - 320)
-        and cam_y + DESPAWN_Y[0] <= y <= cam_y + DESPAWN_Y[1]
-    )
-
-
 def _step_coin(state: GameState, coin: Coin) -> bool:
     """One coin tick; ``False`` when it is picked up."""
     from .state import _feet, select_clip
@@ -375,11 +368,10 @@ def step_moneybags(state: GameState) -> None:
         if bag.state != RELEASED:
             _step_bag(state, bag)
     if state.tick_count % 3 == DESPAWN_PHASE and state.camera is not None:
-        cam_x, cam_y = state.camera.cam_x, state.camera.cam_y
         for bag in ents.moneybags:
-            if bag.state in (FALL, LAND) and _outside(bag.x, bag.y, cam_x, cam_y, state.view_w):
+            if bag.state in (FALL, LAND) and not in_window(state, bag.x, bag.y, DESPAWN_MARGIN):
                 bag.state = RELEASED
-        ents.coins = [c for c in ents.coins if not _outside(c.x, c.y, cam_x, cam_y, state.view_w)]
+        ents.coins = [c for c in ents.coins if in_window(state, c.x, c.y, DESPAWN_MARGIN)]
 
 
 # --- report ------------------------------------------------------------------------------

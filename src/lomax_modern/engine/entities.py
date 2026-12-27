@@ -11,7 +11,7 @@ numbers, and each carries its measured virtual address next to the value.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, ClassVar
 
 #: Simulation rate: the original runs a 60 Hz logic tick (``WINMM.timeSetEvent``,
 #: ``docs/roadmap/15-strategy-report.md`` §6).
@@ -382,6 +382,9 @@ class Player:
     The bounding box is 12x14 px, smaller than a 16x16 cell so the player fits
     through a one-cell gap.
     """
+
+    #: True only for the stand-in other planes' objects see (:mod:`planelife`).
+    away: ClassVar[bool] = False
 
     x: float
     y: float

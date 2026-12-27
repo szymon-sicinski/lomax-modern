@@ -972,9 +972,12 @@ class ScaledFramebuffer(Framebuffer):
 
     def _draw_stamp(self, stamp: Stamp, x0: int, y0: int) -> None:
         """Copy a stamp's opaque runs to logical ``(x0, y0)``; clipped in PHYSICAL space."""
-        big = self._scaled_stamp(stamp)
-        k, pw, ph = self.scale, self.pw, self.ph
-        px0, py0 = x0 * k, y0 * k
+        k = self.scale
+        self.draw_physical(self._scaled_stamp(stamp), x0 * k, y0 * k)
+
+    def draw_physical(self, big: Stamp, px0: int, py0: int) -> None:
+        """Copy the runs of a stamp that is at the physical size already."""
+        pw, ph = self.pw, self.ph
         if px0 >= pw or py0 >= ph or px0 + big.width <= 0 or py0 + big.height <= 0:
             return
         pixels = self.pixels

@@ -254,38 +254,26 @@ def test_tick_runs_contact_for_the_hero_plane_only(
 # --- spawn windows, freezing -----------------------------------------------------------
 
 
-def test_dormant_enemies_never_spawn_and_resume_on_return(level) -> None:
+def test_enemies_live_in_the_plane_the_hero_is_not_in(level) -> None:
+    """§2.69.f: every tick updates, spawns and releases the objects of all planes in range."""
     state = new_game_state(level)
     state.enter_plane(1)
     _hero(state, 60, FLOOR1, ground=True)
     other = state.dormant[0].entities.enemies[0]
-    init_enemy(other)
-    other.spawned, other.rest = True, 0
-    frozen = enemy_to_tuple(other)
+    assert not other.spawned  # x 500 is out of the window
+    other.place_x = 200
     for _ in range(200):
         state.tick(Input())
-    assert enemy_to_tuple(other) == frozen
+    assert other.spawned and other.hops > 0
+    assert state.dormant[0].entities.enemies[0] is other
     assert state.entities.enemies[0].spawned
 
-    state.enter_plane(0)
-    near = state.dormant[1].entities.enemies[0]
-    near_tuple = enemy_to_tuple(near)
-    _hero(state, 300, FLOOR0, ground=True)
-    for _ in range(200):
-        state.tick(Input())
-    assert enemy_to_tuple(near) == near_tuple
-    assert enemy_to_tuple(other) != frozen
 
-
-def test_enemy_in_view_of_the_other_plane_does_not_spawn(level) -> None:
+def test_an_enemy_in_view_of_the_other_plane_spawns_before_the_hero_comes(level) -> None:
     state = new_game_state(level)
     for _ in range(200):
         state.tick(Input())
-    assert not any(e.spawned for e in state.dormant[1].entities.enemies)
-    state.enter_plane(1)
-    for _ in range(200):
-        state.tick(Input())
-    assert state.entities.enemies[0].spawned
+    assert state.dormant[1].entities.enemies[0].spawned
 
 
 # --- camera ----------------------------------------------------------------------------
