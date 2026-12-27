@@ -11,6 +11,7 @@ from lomax_modern import cli
 from lomax_modern.engine import Input
 from lomax_modern.engine.run import run_slice
 from lomax_modern.launcher import core
+from tests.fixtures.video import require_video_device
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -32,6 +33,7 @@ def test_the_real_exe_table_offers_the_first_world_as_modelled() -> None:
 
 
 def test_launcher_argv_for_0_1_runs_headless(capsys) -> None:
+    require_video_device()  # ``play`` opens a window; "headless" means no keyboard
     settings = core.LauncherSettings(
         game_dir=GAME_DIR, level=(0, 1), sound=False, music=False
     )
