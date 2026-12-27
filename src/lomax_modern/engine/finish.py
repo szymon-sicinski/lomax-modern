@@ -7,7 +7,12 @@ locked and his rows above the lift line cut, raises banner kind 4 (``FUNF`` of `
 later the section ends (the stand-in of the selector call ``0x404AD6``).
 
 Grades: [V] = an instruction carries it (§2.38.e), [H] = a guess, named in :data:`RULES_LINE`.
-The sparkle column is FL108 (§2.50.c).  Not modelled: the bonus look and ``BONUS``.
+The sparkle column is FL108 (§2.50.c).
+
+BON-B5b (§2.67.h): while a bonus is waiting, a hero nearer than 100 px in x (feet between the
+lift's y and 120 px below) turns the trapdoor into ``Bonus`` ``TRAP`` with a puff and sound
+``0x2F``.  The four star bursts that come with the puff are not drawn (their motion is not
+recovered).  A lift that leaves the despawn window comes back plain [derived, not run].
 """
 
 from __future__ import annotations
@@ -18,8 +23,8 @@ from typing import TYPE_CHECKING
 from ..anim_nmy import placement_role
 from .confetti import MsvcRand
 from .entities import GRAVITY, Input
-from .entry import EINS_FALLBACK_RATE, POSE_UNIT
-from .sound import SND_JINGLE_LEVELEND
+from .entry import EINS_FALLBACK_RATE, POSE_UNIT, PUFF_FALLBACK_TICKS, clip_palette
+from .sound import SND_JINGLE_LEVELEND, SND_TDOREXPL
 
 if TYPE_CHECKING:
     from .level import Level, SpriteClip
@@ -52,6 +57,12 @@ SPARK_CLIPS = ("STE1", "STE2", "STE3", "STE4")  # [V] rand & 3
 SPARK_RATE_FALLBACK = 64  # [H] 1/256 pose per tick when a clip carries no rate
 SPARK_SEED = 1  # [H] the original's seed is unknown (Q66)
 
+BONUS_HALF_WIDTH = 100  # [V; M] |hero x - lift x| < 100: 99 changes, 101 does not (§2.67.h)
+BONUS_CLIP = "TRAP"  # MAIN ``Bonus``
+BONUS_RATE_FALLBACK = 64  # [M] TRAP's rate, used when the clip carries none
+BONUS_DESPAWN_MARGIN = (160, 110)  # [derived] despawn class 1 after the change (§2.67.h)
+VIEW_H = 240
+
 RULES_LINE = (
     "finish rules [V §2.38.e]: launch (grounded, keys free, |dx| < 32, lift y < feet < lift y + "
     "120, Up held) vy -4.0; rise vy -0.4375 and vx = dx / 32 per tick before the hero update "
@@ -63,7 +74,8 @@ RULES_LINE = (
     "black fill colour after the dissolve (the fill colour 0x469FB8 was not read, Q91 (c)); "
     "it is held until the run is closed; FL108 sparkle column [V §2.50.c], [H] its rand seed, the "
     "first update one tick after the birth, the draw just after the lift and the pose rate "
-    "fallback; not modelled: bonus look, BONUS"
+    "fallback; bonus look [V §2.67.h] (waiting bonus, |dx| < 100: puff, sound 0x2F, Bonus TRAP), "
+    "plain again outside the despawn window [derived]; not modelled: its four star bursts"
 )
 
 
@@ -97,6 +109,9 @@ class FinishLift:
     ticks: int = 0  # +0x98, the sparkle counter
     rand: MsvcRand = field(default_factory=lambda: MsvcRand(SPARK_SEED))
     sparks: list[Spark] = field(default_factory=list)
+    bonus_look: bool = False  # +0xA0: the trapdoor is the ``Bonus`` TRAP clip
+    bonus_pos: int = 0  # 8.8 pose position of TRAP
+    puff_age: int = -1
 
     @property
     def done(self) -> bool:
@@ -177,6 +192,51 @@ def _spark_rates(state: GameState) -> tuple[int, ...]:
     )
 
 
+def _in_despawn_window(state: GameState, lift: FinishLift) -> bool:
+    camera = state.camera
+    if camera is None:
+        return True
+    mx, my = BONUS_DESPAWN_MARGIN
+    return (
+        camera.cam_x - mx <= lift.x <= camera.cam_x + state.view_w + mx
+        and camera.cam_y - my <= lift.y <= camera.cam_y + VIEW_H + my
+    )
+
+
+def _puff_done(state: GameState, age: int) -> bool:
+    clip = state.level.puff_clip
+    if clip is None:
+        return age >= PUFF_FALLBACK_TICKS
+    rate = clip.rate if clip.rate > 0 else EINS_FALLBACK_RATE
+    return age * rate >= len(clip.poses) * POSE_UNIT
+
+
+def _step_bonus_look(state: GameState, lift: FinishLift) -> None:
+    """§2.67.h: a one-time change while a bonus waits; it launches and ends like any lift."""
+    if lift.puff_age >= 0:
+        lift.puff_age += 1
+        if _puff_done(state, lift.puff_age):
+            lift.puff_age = -1
+    if lift.bonus_look:
+        if not _in_despawn_window(state, lift):
+            lift.bonus_look, lift.bonus_pos, lift.puff_age = False, 0, -1
+            return
+        clip = (state.level.entry_clips or {}).get(BONUS_CLIP)
+        lift.bonus_pos += (
+            clip.rate if clip is not None and clip.rate > 0 else BONUS_RATE_FALLBACK
+        )
+        return
+    player = state.player
+    if (
+        state.bonus_flag
+        and abs(player.centre_x - lift.x) < BONUS_HALF_WIDTH
+        and lift.y < player.y + player.height < lift.y + LAUNCH_DEPTH
+    ):
+        # The plain lift is drawn at pose 0, so TRAP starts there: the flaps do not jump.
+        lift.bonus_look, lift.bonus_pos, lift.puff_age = True, 0, 0
+        state.emit_sound(SND_TDOREXPL, (lift.x, lift.y))
+
+
 def step_finish(state: GameState, inp: Input) -> Input:
     """The lift's entity update (§2.38.e), before the hero update; returns the tick's input."""
     lifts = state.entities.finishes
@@ -193,6 +253,7 @@ def step_finish(state: GameState, inp: Input) -> Input:
         lift.ticks += 1
         if lift.ticks % SPARK_PERIOD == 0:
             spawn_spark(lift, lift.rand)
+        _step_bonus_look(state, lift)
         if lift.launched:
             if lift.launch_tick != tick:  # rise: from the tick after the launch
                 player.vy -= RISE_ACCEL
@@ -285,13 +346,41 @@ def bob_y(lift: FinishLift) -> int:
 
 
 def draw_finish_lifts(fb, state: GameState, palette, cam_x: int, cam_y: int) -> None:
-    """The open trapdoor at the lift, behind the hero; pose 0 [H], absent clip = not drawn."""
+    """The open trapdoor at the lift, behind the hero; pose 0 [H], absent clip = not drawn.
+
+    A lift with the bonus look draws ``TRAP`` instead, at its own pose position.
+    """
     clips = state.level.entry_clips
-    clip = clips.get("ZWEI") if clips else None
-    if clip is None or not clip.poses:
+    if not clips:
         return
+    plain = clips.get("ZWEI")
     for lift in state.entities.finishes:
-        _blit_pose(fb, clip, 0, palette, lift.x - cam_x, bob_y(lift) - cam_y)
+        clip, pose = plain, 0
+        bonus = clips.get(BONUS_CLIP) if lift.bonus_look else None
+        if bonus is not None and bonus.poses:
+            clip, pose = bonus, (lift.bonus_pos // POSE_UNIT) % len(bonus.poses)
+        if clip is not None and clip.poses:
+            _blit_pose(fb, clip, pose, palette, lift.x - cam_x, bob_y(lift) - cam_y)
+
+
+def draw_finish_puffs(fb, state: GameState, palette, cam_x: int, cam_y: int) -> None:
+    """The puff of the bonus change, in front of the hero (depth 154)."""
+    clip = state.level.puff_clip
+    if clip is None:
+        return
+    rate = clip.rate if clip.rate > 0 else EINS_FALLBACK_RATE
+    for lift in state.entities.finishes:
+        if lift.puff_age < 0:
+            continue
+        pose = min(lift.puff_age * rate // POSE_UNIT, len(clip.poses) - 1)
+        _blit_pose(
+            fb,
+            clip,
+            pose,
+            clip_palette(palette, clip),
+            lift.x - cam_x,
+            lift.y - cam_y,
+        )
 
 
 def draw_finish_sparkles(fb, state: GameState, palette, cam_x: int, cam_y: int) -> None:
@@ -355,10 +444,9 @@ def finish_report(state: GameState) -> str:
         launched = lift.launch_tick if lift.launched else "never"
         banner = lift.banner_tick if lift.banner_tick >= 0 else "never"
         end = lift.end_tick if lift.done else "never"
-        bonus = ", bonus flag set (BONUS not built)" if state.bonus_flag else ""
         lines.append(
             f"finish {lift.index}: lift at ({lift.x}, {lift.y}), launched tick {launched}, "
-            f"banner tick {banner}, section end tick {end}{bonus}"
+            f"banner tick {banner}, section end tick {end}"
         )
     lines.append(f"  {RULES_LINE}")
     return "\n".join(lines)
@@ -384,6 +472,12 @@ def capture_finishes(state: GameState) -> dict:
                         for k in lift.sparks
                     ),
                 ),
+                # BON-B5b: only while there is something to keep
+                *(
+                    ((int(lift.bonus_look), lift.bonus_pos, lift.puff_age),)
+                    if lift.bonus_look or lift.puff_age >= 0
+                    else ()
+                ),
             )
             for lift in state.entities.finishes
         ),
@@ -408,6 +502,9 @@ def restore_finishes(state: GameState, snapshot: Snapshot) -> None:
                 lift.sparks = [
                     Spark(x, y, vy, c, vx, p) for x, y, vy, c, vx, p in d[8][2]
                 ]
+            if len(d) > 9:
+                lift.bonus_look = bool(d[9][0])
+                lift.bonus_pos, lift.puff_age = d[9][1:3]
 
 
 __all__ = [
@@ -415,6 +512,7 @@ __all__ = [
     "capture_finishes",
     "draw_finish_banner",
     "draw_finish_lifts",
+    "draw_finish_puffs",
     "draw_finish_sparkles",
     "finish_launched",
     "finish_report",

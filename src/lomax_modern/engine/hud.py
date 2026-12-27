@@ -91,7 +91,8 @@ class HudPart:
     clip: ``vflip_layers`` are mirrored vertically in place (row order
     reversed, dx/dy and column order unchanged; bit 0x10 = vertical [V], the
     in-place direction [H]) and
-    ``bonus_layers`` are drawn only when :attr:`Hud.bonus_level` is set [H].
+    ``bonus_layers`` are drawn only while a bonus is waiting (§2.67.h), or when
+    :attr:`Hud.bonus_level` forces them on.
     """
 
     order: int
@@ -281,7 +282,7 @@ HUD_ELEMENTS: tuple[HudElement, ...] = (
         _freed,
         note="figure Display.DREI pose 0 (pose 1, the thumbs-up, while the flash timer runs) + freed count + box Display.EINS "
         "(frame bottom half flipped vertically in place [H], "
-        "BONUS text only when bonus_level [H]); "
+        "BONUS text while a bonus waits [V]); "
         "spare helmet Display.HELM (draw 5) drawn when spare_helmet is set",
     ),
     HudElement(
@@ -361,9 +362,8 @@ class Hud:
         bonus_level: bool = False,
     ) -> None:
         self.clips = clips
-        #: [H] Whether the box shows its BONUS text layer.  Nothing in the code
-        #: or data says when this applies beyond §2.12.d draw 4 ("+0x70 := 0
-        #: when the bonus flag is set"); L1 = False.
+        #: Forces the box's BONUS text layer on.  Normally it follows the waiting
+        #: bonus flag of the state, outside a bonus level (§2.67.h [V; M]).
         self.bonus_level = bonus_level
         self.elements = elements
         # Sprite parts in the original's draw order, then every counter's digits
@@ -392,10 +392,11 @@ class Hud:
         stacked: bool,
         flip: frozenset[int] = frozenset(),
         bonus: frozenset[int] = frozenset(),
+        show_bonus: bool = False,
     ):
         palette = self._palette
         assert palette is not None
-        key = (clip.key, pose_index, dim, stacked, flip, bonus, self.bonus_level)
+        key = (clip.key, pose_index, dim, stacked, flip, bonus, show_bonus)
         hit = self._spans.get(key)
         if hit is not None:
             return hit
@@ -404,7 +405,7 @@ class Hud:
             layers = [
                 (layer, i in flip)
                 for i, pose in enumerate(clip.poses)
-                if self.bonus_level or i not in bonus
+                if show_bonus or i not in bonus
                 for layer in pose
             ]
         else:
@@ -434,9 +435,9 @@ class Hud:
         self._spans[key] = out
         return out
 
-    def _compile_layers(self, clip, pose_index, stacked, flip, bonus):
+    def _compile_layers(self, clip, pose_index, stacked, flip, bonus, show_bonus):
         """The layers :meth:`_compile` selects, as ``(indices, w, h, dx, dy)`` (mirrored rows)."""
-        key = (clip.key, pose_index, stacked, flip, bonus, self.bonus_level)
+        key = (clip.key, pose_index, stacked, flip, bonus, show_bonus)
         hit = self._layers.get(key)
         if hit is not None:
             return hit
@@ -444,7 +445,7 @@ class Hud:
             chosen = [
                 (layer, i in flip)
                 for i, pose in enumerate(clip.poses)
-                if self.bonus_level or i not in bonus
+                if show_bonus or i not in bonus
                 for layer in pose
             ]
         else:
@@ -475,6 +476,8 @@ class Hud:
             self._layers.clear()
         vw = fb.width
         tick = state.tick_count
+        waiting = getattr(state, "bonus_flag", False) and not getattr(state, "in_bonus", False)
+        show_bonus = self.bonus_level or waiting
         for part in self.parts:
             if part.when is not None and not part.when(state):
                 continue
@@ -501,6 +504,7 @@ class Hud:
                     part.stacked,
                     part.vflip_layers,
                     part.bonus_layers,
+                    show_bonus,
                 )
 
     def _blit(
@@ -513,13 +517,14 @@ class Hud:
         stacked,
         flip=frozenset(),
         bonus=frozenset(),
+        show_bonus=False,
     ) -> None:
         ox, oy = origin
         if getattr(fb, "scale", 1) in (2, 4):  # EPX'd art: each layer as a stamp (UPS-2)
             palette = self._palette
             assert palette is not None
             for indices, w, h, dx, dy in self._compile_layers(
-                clip, pose_index, stacked, flip, bonus
+                clip, pose_index, stacked, flip, bonus, show_bonus
             ):
                 if dim:
                     fb.blit_sprite_alpha(
@@ -529,7 +534,9 @@ class Hud:
                     fb.blit_sprite(indices, w, h, palette, ox + dx, oy + dy)
             return
         vw, vh = fb.width, fb.height
-        for span in self._compile(clip, pose_index, dim, stacked, flip, bonus):
+        for span in self._compile(
+            clip, pose_index, dim, stacked, flip, bonus, show_bonus
+        ):
             y = oy + span.rel_y
             if not 0 <= y < vh:
                 continue
