@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Protocol
 
 from . import _sdl_lib
+from .engine import zoomplane
 from .engine.sound import (
     DEPTH_FULL,
     JINGLES,
@@ -395,6 +396,10 @@ def _plane_depth(state: object, plane: int | None) -> int:
     level = state.level  # type: ignore[attr-defined]
     if plane is None:
         return DEPTH_FULL
+    zoom_planes = getattr(level, "zoom_planes", ())
+    if plane in zoom_planes:  # [V] 0x40D684: the plane's live depth word (zoom sections, §2.69)
+        n = zoom_planes.index(plane)
+        return zoomplane.plane_depth(zoomplane.DEPTH_STEP * n, state.zoom_offset)  # type: ignore[attr-defined]
     loaded = sorted({level.playfield, *(b.plane for b in level.backdrops)})
     try:
         index = loaded.index(plane)

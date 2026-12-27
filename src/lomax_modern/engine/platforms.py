@@ -99,6 +99,11 @@ class ObjectSupport:
     speed_cap: float = 0.0
 
 
+def _away(state: GameState) -> bool:
+    """The hero is in another plane than the objects being stepped (``planelife``)."""
+    return getattr(state.player, "away", False)
+
+
 def _hero_feet(state: GameState) -> tuple[int, int]:
     from .state import _feet
 
@@ -147,7 +152,7 @@ def claim(
     platform.y16 += platform.vy16  # 4
     top = platform.y + top_off
     # 5: refusals (hero state 0x20000 has no engine counterpart [H])
-    if state.death_timer > 0 or not platform.plane_ok:
+    if state.death_timer > 0 or not platform.plane_ok or _away(state):
         return False
     if cb is not None:  # 6
         adj = cb(platform, relx)
@@ -211,7 +216,7 @@ def claim_box(
     if claim(support, state, platform, cb):
         return True
     player = state.player
-    if state.death_timer > 0 or not platform.plane_ok:
+    if state.death_timer > 0 or not platform.plane_ok or _away(state):
         return False
     left, top_off, right, bottom = platform.box
     relx = _hero_feet(state)[0] - platform.x
@@ -245,7 +250,7 @@ def solid_box(support: ObjectSupport, state: GameState, platform: Platform) -> b
     use in this branch).  Returns True iff the hero is grounded and hit.
     """
     player = state.player
-    if state.death_timer > 0 or not platform.plane_ok:
+    if state.death_timer > 0 or not platform.plane_ok or _away(state):
         return False
     hero_x, hy = _hero_feet(state)
     left, top_off, right, bottom = platform.box

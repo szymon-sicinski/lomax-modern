@@ -196,7 +196,7 @@ def update_barrel(state: GameState, b: Barrel, hero_x: int, hero_y: int) -> None
     if look_ahead_turns(level, b, LOOKAHEAD_N):
         b.vx16 = -b.vx16
         b.facing_left = not b.facing_left
-    if freeze_word(state) == 0 and triggered(b, hero_x, hero_y):
+    if not state.player.away and freeze_word(state) == 0 and triggered(b, hero_x, hero_y):
         b.state, b.pos = HOP, 0
         b.vy16 = HOP_VY16
         b.detached = True

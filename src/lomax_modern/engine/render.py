@@ -114,6 +114,7 @@ from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .wheel_draw import draw_wheel
+from .zoombake import zoom_art
 from .zoomrender import draw_zoom_world
 from .timer import draw_timers
 from .bonus_end import draw_time_out_banner
@@ -968,6 +969,16 @@ def _sky_offsets(sprite, plane_x: int, plane_y: int, ticks: int) -> tuple[int, i
     return ox, oy
 
 
+def _backdrop_key(level: Level) -> tuple:
+    """All that a zoom section's :class:`BackdropCache` is made from: the colours and the planes
+    that are not drawn at a distance."""
+    head = level.sections[level.playfield].head
+    return (
+        tuple(cached_head_palette565(head, slot).words for slot in range(PALETTE_SLOT_COUNT)),
+        tuple(id(plane) for plane in level.backdrops if plane.plane not in level.zoom_planes),
+    )
+
+
 _CACHES: dict[int, tuple[weakref.ref, BackdropCache]] = {}
 
 
@@ -975,13 +986,24 @@ def backdrop_cache(level: Level) -> BackdropCache:
     """The level's :class:`BackdropCache`, built on first use (by identity).
 
     ``Level`` is frozen and unhashable (it holds a dict), so the cache is a
-    module-level map keyed by ``id(level)`` and dropped by a weakref callback.
+    module-level map keyed by ``id(level)`` and dropped by a weakref callback.  The plane views of
+    a zoom section share one cache when their pictures are the same (:func:`_backdrop_key`), so
+    that a hero who changes plane does not pay for a new one.
     """
     key = id(level)
     hit = _CACHES.get(key)
     if hit is not None and hit[0]() is level:
         return hit[1]
-    cache = _build_backdrop_cache(level)
+    cache = None
+    if level.zoom_planes:
+        mine = _backdrop_key(level)
+        for view in level.planes.values():
+            other = _CACHES.get(id(view))
+            if other is not None and other[0]() is view and _backdrop_key(view) == mine:
+                cache = other[1]
+                break
+    if cache is None:
+        cache = _build_backdrop_cache(level)
     _CACHES[key] = (weakref.ref(level, lambda _r, k=key: _CACHES.pop(k, None)), cache)
     return cache
 
@@ -993,11 +1015,16 @@ def prepare_scaled_art(level: Level, k: int, warm: Callable[[], object] | None =
     the level's first frame, which builds the tile bands, the window indexes and the scaled
     stamps of the first view now rather than during the first frame shown.
     """
+    if level.zoom_planes:  # the first crossing must not wait for the other plane's art
+        zoom_art(level, k, lambda record: _tile_slot(record, level.cells)).prepare()
+        for plane in level.hero_planes:
+            backdrop_cache(level.on_plane(plane))
     if k <= 1:
         return
     print(f"sprite scale {k}: preparing art ...", file=sys.stderr, flush=True)
     t0 = time.perf_counter()
-    backdrop_cache(level).prepare_scaled(k)
+    for plane in level.hero_planes if level.zoom_planes else (level.playfield,):
+        backdrop_cache(level.on_plane(plane)).prepare_scaled(k)
     if warm is not None:
         warm()
     print(f"sprite scale {k}: ... done in {time.perf_counter() - t0:.1f} s", file=sys.stderr, flush=True)

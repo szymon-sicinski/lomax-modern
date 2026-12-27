@@ -21,6 +21,7 @@ Grades: [V] an instruction carries it, [M] measured from the data, [H] a guess, 
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -184,7 +185,10 @@ def update_boulders(state: GameState, b: Boulders) -> None:
     """The update ``0x428B60``: arm, count, and every ``p1`` updates make a shower."""
     from .lemming import POOL_SLOTS, pool_used
 
-    b.armed = True  # the hero is in this plane: only its own entities run
+    if not state.player.away:
+        b.armed = True  # [V] 0x428B79: the hero in its plane; it stays armed after he leaves
+    if not b.armed:
+        return
     b.n = (b.n + 1) % PULSE_PERIOD
     if b.sign_timer > 0:
         b.sign_timer -= 1
@@ -311,33 +315,34 @@ def draw_boulder_signs(fb, state: GameState, palettes) -> None:
 
 def draw_boulder_rocks(fb, state: GameState, palettes, cam_x: int, cam_y: int) -> None:
     """Depth index 2 (152): each rock turned about its centre, at its integer position."""
-    from .render import _Collect
-    from .rotate import blit_rotated
+    from .rotate import draw_rotated
 
     art = getattr(state.level, "boulders_art", None)
     if art is None:
         return
-    vw, vh = fb.width, fb.height
-    big = fb.scale > 1
-    words_of: dict[int, list[int]] = {}
     for b in state.entities.boulders:
         for rocks in b.showers:
             for rock, clip in zip(rocks, art.rocks):
-                px, py = rock.x - cam_x, rock.y - cam_y
+                pivot = (rock.x - cam_x, rock.y - cam_y)
                 for layer in clip.poses[0]:
                     slot = clip.palette_slot if layer.palette_slot is None else layer.palette_slot
-                    words = words_of.get(slot)
-                    if words is None:
-                        pal = palettes(slot)
-                        words = words_of[slot] = [pal.word(i) for i in range(256)]
-                    target = _Collect() if big else fb.pixels
-                    blit_rotated(
-                        target, vw, vh, words, layer.indices, layer.width, layer.height,
-                        px + layer.dx, py + layer.dy, rock.phase, (px, py),
+                    draw_rotated(
+                        fb, palettes(slot), layer.indices, layer.width, layer.height,
+                        pivot, layer.dx, layer.dy, rock.phase,
                     )  # fmt: skip
-                    if big:
-                        for at, word in target.items.items():
-                            fb.set(at % vw, at // vw, word)
+
+
+def turn_ahead(art, palettes) -> Iterator[None]:
+    """Turn the rocks to one more angle per step, so that a shower finds them ready."""
+    from .rotate import ROT_UNITS_PER_TURN, turned
+
+    for angle in range(ROT_UNITS_PER_TURN):
+        for clip in art.rocks:
+            for layer in clip.poses[0]:
+                slot = clip.palette_slot if layer.palette_slot is None else layer.palette_slot
+                size = layer.width, layer.height, layer.dx, layer.dy
+                turned(palettes(slot), layer.indices, *size, angle)
+                yield
 
 
 # --- report and snapshot -----------------------------------------------------------------------

@@ -147,8 +147,8 @@ def _raster_quad(node: Node, tex: Texture, vw: int, vh: int, depth: list, runs: 
             run: list[int] = []
             for x in range(lo, hi):
                 iu, iv = int(u), int(v)
-                iu = 0 if iu < 0 else min(iu, um)
-                iv = 0 if iv < 0 else min(iv, vm)
+                iu = 0 if iu < 0 else um if iu > um else iu  # noqa: FURB136 (min() is a call per pixel)
+                iv = 0 if iv < 0 else vm if iv > vm else iv  # noqa: FURB136
                 word = words[iv * stride + iu]
                 if word >= 0 and d <= depth[at + x]:
                     depth[at + x] = d

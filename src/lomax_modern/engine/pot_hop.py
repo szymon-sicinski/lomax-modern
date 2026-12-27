@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from .boom import boom_report
 from .entities import Lid, Pot
+from .planelife import in_window
 from .rock import rock_report
 from .sound import SND_POTBNCE0
 
@@ -129,13 +130,9 @@ def lid_pose(lid: Lid, pose_count: int) -> int:
 
 
 def _lid_gone(state, lid: Lid) -> bool:
-    cam = state.camera
     x, y = lid.x >> 16, lid.y >> 16
     return (
-        x < cam.cam_x - LID_MARGIN
-        or x > cam.cam_x + state.view_w + LID_MARGIN
-        or y < cam.cam_y - LID_MARGIN
-        or y > cam.cam_y + VIEW_H + LID_MARGIN
+        not in_window(state, x, y, (LID_MARGIN, LID_MARGIN))
         or y > state.level.height_px + LID_MARGIN
     )
 
