@@ -69,7 +69,7 @@ up to the furthest reached; Q8 miniature starts on the newest unlocked section, 
 finish, else on the section just played; Q9 glide at a fixed speed, keys ignored meanwhile; Q10 original
 64-tick fades and the map's music cue, no move sound; Q11 level view rules, camera follows and clamps;
 Q12 inactive arrows dimmed; Q13 original arrow art if MAP-R2 finds one, else two procedural triangles;
-Q14 crate kept as decoration; Q16 no marks on finished sections; Q17 save at a section end only; Q19 quit
+Q14 crate kept as decoration (reversed in part 2026-12-27, see Q14); Q16 no marks on finished sections; Q17 save at a section end only; Q19 quit
 mid-section saves nothing; Q21 lemming count stored, no bonus rooms; Q22 `--new-game` plus a launcher
 "Start over" with confirmation; Q23 one file in the per-user data folder; Q24 readable versioned JSON,
 damaged file renamed aside; Q25 debug and special runs never read or write the save; Q26 End-of-demo dialog
@@ -413,6 +413,10 @@ to all is enough; please just correct the ones you want different.
 14. **What is the crate top left for?** *Recommended: keep it as the decoration it is in the picture* (it is
     probably the trapdoor art of the level entry [H]). *Other options:* hide it; or use it to show something
     useful (for example the lives and coins), which this plan would add as a slice.
+    **REVERSED IN PART (maintainer, 2026-12-27: "There should be large lomax that exits from the box."):** the
+    crate is no longer decoration only. It opens and the full-size hero drops out of it on to the flowering
+    tree and waits there, on every visit, as in the original (`file-formats.md` §2.66.d). Input does not wait
+    for him, and the original's camera pan and zoom stay out.
 15. **What fills the top-right panel area now the password is gone?** ~~*Recommended: nothing — the panel
     and its symbols are not drawn at all.*~~ *Other options:* the same frame showing the saved lives, coins,
     helmet and weapon; or the frame showing the name or number of the section under the miniature.
