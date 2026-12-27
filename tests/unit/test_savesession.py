@@ -112,7 +112,7 @@ def test_the_last_section_saves_once_and_leaves_the_dialog_to_the_caller(
     cursor, paths = _chain(tmp_path, monkeypatch)
     session = _session(tmp_path)
     over: list[bool] = []
-    script = _lift_script([])
+    script = _lift_script([], bonus=False)  # with one waiting: tests/unit/test_bonus_flow.py
 
     def watching(tick, state):
         over.append(state.level_over)

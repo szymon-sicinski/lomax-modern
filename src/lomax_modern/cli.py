@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import itertools
 import os
 import re
 import sys
@@ -40,6 +41,8 @@ from .confirm import CANCEL, CONFIRM, RETURN_TO_MAP, ask
 from .doctor import find_world_files, format_report, inventory
 from .end_dialog import EndDialogGate, draw_end_dialog
 from .engine.backdrop_geom import variant_key
+from .engine.bonus_end import BonusEnd
+from .engine.bonus_play import play_bonus
 from .engine.debug import DebugOptions, title_suffix
 from .engine.entities import Input
 from .engine.level import MusicCue, disc_track, plane_music_cues
@@ -1737,6 +1740,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
     end_cell: list = [None]  # the cached dialog frame (frozen backdrop)
     leave_cell: list = [None]  # MAP-10: what Esc / close do in a level entered from the map
+    session_cell: list = [None]  # the map flow's save session
     frame_count = 0
     started: float | None = None
     pacer = _pacer_for(sprite_scale)
@@ -1785,7 +1789,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
             hud_frames = frame_count + 1  # the interval starts at this frame
         if perf is not None:
             perf.lap("other")
-        if end_gate is not None and state_cell[0] is not None:
+        # BON-B5a: neither a bonus level nor a Finish that took one says "level complete".
+        bonus_step = (state_cell[0] is not None and state_cell[0].in_bonus) or (
+            session_cell[0] is not None and session_cell[0].bonus is not None
+        )
+        if end_gate is not None and state_cell[0] is not None and not bonus_step:
             verdict = end_gate.step(
                 state_cell[0].level_over,  # S0-02: the last level; S0-10: or a Finish
                 poll_cell["pressed"],
@@ -1818,6 +1826,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 )
             if (
                 end_gate is None
+                and not bonus_step
                 and live.level_over
                 and "level complete" not in announced
             ):
@@ -1948,6 +1957,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
         session, notice = SaveSession.load(save_path, manifest.root, unlock_map=unlock_map)
+        session_cell[0] = session
         if notice:
             print(f"save: {notice}", file=sys.stderr)
 
@@ -1973,21 +1983,26 @@ def _cmd_play(args: argparse.Namespace) -> int:
             # "esc" is already confirmed (MAP-10): everything but a start leaves the game.
             return result.section if result.kind == "start" else None
 
-        def play_section(section: int) -> SectionResult:
-            nonlocal world_path, end_gate, pacer, catch_up, keymap, last_hud
-            resolved = resolve_level(table, section, 0)
-            world_path = _cursor_world_path(manifest, resolved)
-            if not _planes_present(world_path, resolved):
-                raise ValueError(f"section {section} cannot be loaded")
-            print(_section_level_line(resolved))
-            # Nothing of the last section or of the map's time crosses into this run.
-            end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
+        def fresh_run() -> None:
+            """Nothing of the last level or of the map's time crosses into the next run."""
+            nonlocal end_gate, pacer, catch_up, keymap, last_hud
+            end_gate = None
             end_cell[0] = state_cell[0] = last_hud = None
             announced.clear()
             poll_cell.update(quit=False, close=False, pressed=frozenset(), held=frozenset())
             keymap = keymap_for(args.keys)
             pacer = _pacer_for(sprite_scale)
             catch_up = _catch_up_for(sprite_scale, pacer, keymap, poll_cell, extra_counter)
+
+        def play_section(section: int) -> SectionResult:
+            nonlocal world_path, end_gate, last_hud
+            resolved = resolve_level(table, section, 0)
+            world_path = _cursor_world_path(manifest, resolved)
+            if not _planes_present(world_path, resolved):
+                raise ValueError(f"section {section} cannot be loaded")
+            print(_section_level_line(resolved))
+            fresh_run()
+            end_gate = None if getattr(args, "no_end_dialog", False) else EndDialogGate()
             level_cursor = LevelCursor(
                 table, section, 0, lambda r: _cursor_world_path(manifest, r)
             )
@@ -2041,7 +2056,87 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     sound.stop_loops()
             return session.result
 
-        run_map_flow(session, show_map, play_section)
+        bonus_frame: list = [None]  # the last bonus level's final frame, behind the end dialog
+
+        def play_bonus_level(sublevel: int, carried):
+            def close_only(frame) -> None:
+                """The close button leaves the game; Esc does nothing here until BON-B5c."""
+                if poll_cell["close"]:
+                    raise _WindowQuit()
+
+            def bonus_world(resolved: ResolvedLevel) -> Path:
+                nonlocal world_path
+                world_path = _cursor_world_path(manifest, resolved)
+                if not _planes_present(world_path, resolved):
+                    raise ValueError(f"bonus level {resolved.sublevel} cannot be loaded")
+                print(_section_level_line(resolved))
+                return world_path
+
+            fresh_run()
+            leave_cell[0] = close_only
+            window.perf = perf
+            try:
+                result = play_bonus(
+                    manifest.root,
+                    table,
+                    sublevel,
+                    carried,
+                    bonus_world,
+                    max_ticks=ticks_left(),
+                    stop_on_end=False,
+                    script=keyboard_script,
+                    on_frame=on_frame,
+                    sound=sound,
+                    music=director,
+                    perf=perf,
+                    warm_up=True,
+                    text_box=resolve_text_box_style(args.modern, args.textbox),
+                    view_w=view_w,
+                    debug=qa,
+                    sprite_scale=sprite_scale,
+                    catch_up=catch_up,
+                )
+            except _WindowQuit:
+                return None
+            finally:
+                if sound is not None:
+                    sound.stop_loops()
+            if result.end is BonusEnd.QUIT:  # --seconds ran out inside
+                return None
+            bonus_frame[0] = result.frame
+            return result.carried
+
+        def show_end() -> bool:
+            """The End-of-demo dialog after a bonus at the last section; ``False`` = close."""
+            if getattr(args, "no_end_dialog", False):
+                return True
+            window.perf = None
+            screen = _MapWindow(window, ticks_left, map_presented)
+            gate = EndDialogGate()
+            behind = bonus_frame[0]
+            dialog = draw_end_dialog(behind)
+            clock = _pacer_for(sprite_scale)
+            screen.set_source_size((behind.width, behind.height))
+            for tick in itertools.count():
+                _held, pressed, quit_ = screen.poll_input()
+                if screen.close_requested:  # the close button, or --seconds ran out
+                    return False
+                pause_music_keys(pressed)
+                verdict = gate.step(True, pressed, quit_, tick)
+                if verdict == "dismiss":
+                    break
+                screen.present(dialog if verdict == "show" else behind)
+                clock.wait()
+            return True
+
+        run_map_flow(
+            session,
+            show_map,
+            play_section,
+            play_bonus=play_bonus_level,
+            show_end=show_end,
+            save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
+        )
         return 0
 
     try:
