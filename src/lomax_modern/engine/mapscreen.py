@@ -4,7 +4,8 @@
 ``docs/file-formats.md`` §2.66.  Read from the user's ``MAP.WLD`` at run time:
 the picture plane, the 21 journey nodes and the crate's height.  The other
 screen positions are not in the world file; each constant below says where it
-comes from.
+comes from.  The crate that opens and the full-size hero who drops out of it
+(§2.66.d) use ``MAIN.WLD``'s ``Trapdoor`` and ``Hero`` clips.
 
 Two coordinate systems:
 
@@ -41,6 +42,9 @@ from .hud import Hud, HudClip, HudElement, HudPart, HudSprite, anchor_offset, lo
 from .level import (
     CELL_PX,
     SpriteClip,
+    _flagged_layer,
+    _keyframe_layer,
+    _pose_groups,
     _records_by_name,
     _sprite_clip,
     _star_clip,
@@ -282,6 +286,99 @@ class WizardTimeline:
         return self._clip, self._pos >> 8
 
 
+# -- the hero out of the crate (§2.66.d) -----------------------------------------
+
+#: Ticks after the map opens at which the crate opens.  The original counts them from
+#: the tick its zoom reaches 1:1; the port has no zoom, so from the opening [V, M].
+DROP_TICK = 181
+#: The floor of the whole map plane in world 6: the crown of the flowered tree [V, M].
+HERO_FLOOR_Y = 122
+#: He is held this far above the crate, out of sight [M].
+HERO_ABOVE_CRATE = 40
+#: ``vy`` at the release, its gain per tick and its limit, 16.16 [M].
+FALL_VY, FALL_GRAVITY, FALL_VY_MAX = 4 << 16, 0x6000, 6 << 16
+#: Ticks the landing pose ``LND1`` shows before he stands [M].
+LAND_TICKS = 10
+#: While ``EINS`` plays, his rows above the crate's y minus this are not drawn [V].
+CRATE_CLIP_TOP = 8
+#: The level's own idle rule (§2.6.2 a, rows 30-31): ``STA1`` frozen for 30 + (rand & 63)
+#: ticks, then ``STA1`` or ``STA2`` once (bit 0 = ``STA2`` is [H]).
+IDLE_MIN, IDLE_MASK = 30, 63
+#: [H] As :data:`WIZARD_SEED`: the original's ``rand()`` state here is not known.
+HERO_SEED = 0x1A2B
+
+
+@dataclass(frozen=True)
+class HeroClips:
+    """The clips of the full-size hero, one pose per keyframe run."""
+
+    fall: SpriteClip  # FLO1
+    land: SpriteClip  # LND1
+    stand: SpriteClip  # STA1; pose 0 is how he waits
+    fidget: SpriteClip  # STA2
+
+
+def fall_path(start_y: int) -> tuple[int, ...]:
+    """The hero's y for each tick in the air from the release; the next tick he has landed."""
+    y, vy, out = start_y << 16, FALL_VY, []
+    while True:
+        vy = min(vy + FALL_GRAVITY, FALL_VY_MAX)
+        y += vy
+        if y >> 16 >= HERO_FLOOR_Y:
+            return tuple(out)
+        out.append(y >> 16)
+
+
+def idle_pose(clips: HeroClips, t: int) -> Layers:
+    """The waiting hero ``t`` ticks after the landing pose ended."""
+    rand = MsvcRand(HERO_SEED)
+    while True:
+        wait = IDLE_MIN + (rand() & IDLE_MASK)
+        if t < wait:
+            return clips.stand.poses[0]
+        t -= wait
+        clip = clips.fidget if rand() & 1 else clips.stand
+        length = -(-(len(clip.poses) << 8) // clip.rate)
+        if t < length:
+            return clip.poses[t * clip.rate >> 8]
+        t -= length
+
+
+def hero_frame(clips: HeroClips, tick: int, crate_y: int) -> tuple[Layers, int] | None:
+    """``(layers, y)`` of the hero at ``tick``; ``None`` while the crate still holds him."""
+    t = tick - DROP_TICK
+    if t < 0:
+        return None
+    path = fall_path(crate_y - HERO_ABOVE_CRATE)
+    if t < len(path):
+        return clips.fall.poses[min(t * clips.fall.rate >> 8, len(clips.fall.poses) - 1)], path[t]
+    t -= len(path)
+    if t < LAND_TICKS:
+        return clips.land.poses[0], HERO_FLOOR_Y
+    return idle_pose(clips, t - LAND_TICKS), HERO_FLOOR_Y
+
+
+def _crate_opening_ticks(opening: SpriteClip) -> int:
+    return -(-(len(opening.poses) << 8) // opening.rate)
+
+
+def crate_frame(crate: tuple[SpriteClip, SpriteClip], tick: int) -> Layers:
+    """The crate at ``tick``: closed, then ``EINS`` once, then ``ZWEI`` round and round."""
+    opening, opened = crate
+    t = tick - DROP_TICK
+    if t < 0:
+        return opening.poses[0]
+    since = t + 1 - _crate_opening_ticks(opening)  # the release tick already advances it
+    if since < 0:
+        return opening.poses[(t + 1) * opening.rate >> 8]
+    return opened.poses[(since * opened.rate >> 8) % len(opened.poses)]
+
+
+def crate_holds_hero(opening: SpriteClip, tick: int) -> bool:
+    """Whether ``EINS`` has not ended, so the crate still hides the hero's upper rows."""
+    return tick - DROP_TICK + 1 < _crate_opening_ticks(opening)
+
+
 def label_text(section: int) -> str:
     """Q2: players count from 1."""
     return f"LEVEL {section + 1}"
@@ -301,7 +398,7 @@ class MapView:
     coins: int
     #: Kept brightness, 0 (black) ... 64 (:func:`fade_level`).
     fade: int = FADE_TICKS
-    #: Drives the hop, the wizard and the coin's spin.
+    #: Drives the hop, the wizard, the coin's spin and the hero's drop from the crate.
     tick: int = 0
 
     @property
@@ -317,6 +414,8 @@ Layers = tuple[HudSprite, ...]
 #: screen pixels of the 320 view [V, M].  In a wider view the stump and the wizard
 #: keep their distance from the right edge, like the panel [H].
 TREE_XY, STUMP_XY, WIZARD_XY = (50, 186), (280, 186), (280, 136)
+#: §2.66.d: the hero's screen x is the crate's own (both target + 50) [V, M].
+HERO_X = CRATE_SCREEN_X
 #: §2.28.c: the stump's one near horn is the layer with ``flags & 7`` = 2; it is
 #: drawn after the wizard (roadmap 57 A.6).
 HORN_LAYER = 2
@@ -450,7 +549,9 @@ class MapArt:
     stump: Layers
     #: ``(ATEM, RAUG)``: breathing, and the other thing he does now and then.
     wizard: tuple[SpriteClip, SpriteClip]
-    crate: Layers
+    #: ``MAIN`` ``Trapdoor``: ``(EINS, ZWEI)``, closed and opening, then open.
+    crate: tuple[SpriteClip, SpriteClip]
+    hero: HeroClips
     #: The right-pointing triangle, trimmed to its opaque pixels.
     arrow: HudSprite
     #: ``CSET``: one single-layer pose per glyph, offsets from the ``ANIM`` frame.
@@ -481,10 +582,37 @@ def trimmed(sprite: HudSprite) -> HudSprite:
     return HudSprite(0, 0, x1 - x0, y1 - y0, indices, sprite.palette_slot)
 
 
+#: In :class:`HeroClips` order.
+HERO_TAGS = ("FLO1", "LND1", "STA1", "STA2")
+
+
 def _required(value, what: str):
     if value is None:
         raise ValueError(f"the map screen needs {what}; is this a Lomax installation?")
     return value
+
+
+def _hero_clip(main_world: wld.World, sprites, tag: str) -> SpriteClip:
+    """``Hero.tag`` bare-headed: every layer of a keyframe run in file order but the
+    helmet's (slot 1, §2.28.c), keyframe mirror flags honoured.
+
+    [H] Whether the original's map hero wears a carried helmet was not read.
+    """
+    anim = _required(
+        anim_clip.find_animation(main_world, record_name="Hero", clip_tag=tag),
+        f"clip Hero.{tag}",
+    )
+    poses = []
+    for run in _pose_groups(anim.frames):
+        layers = []
+        for kf in run:
+            # The contact pose (sprite 169) is in no bank and draws nothing.
+            layer = None if kf[4] & 7 == 1 else _keyframe_layer(sprites, kf)
+            if layer is not None:
+                dx, dy, px = _flagged_layer(layer, kf)
+                layers.append(HudSprite(dx, dy, px.width, px.height, tuple(px.indices)))
+        poses.append(tuple(_required(layers or None, f"the art of clip Hero.{tag}")))
+    return SpriteClip(anim.rate, tuple(poses))
 
 
 def load_map_art(game_dir: str | Path) -> MapArt:
@@ -557,7 +685,10 @@ def load_map_art(game_dir: str | Path) -> MapArt:
         tree=_required(scenery.get("tree"), "the flowered tree"),
         stump=_required(scenery.get("stump"), "the tree stump"),
         wizard=_required(scenery.get("wizard"), "the wizard"),
-        crate=clip(main_sprites, crate, "EINS", per_keyframe=False)[0],
+        crate=tuple(
+            whole_clip(main_sprites, crate, t, per_keyframe=False) for t in ("EINS", "ZWEI")
+        ),
+        hero=HeroClips(*(_hero_clip(main_world, main_sprites, t) for t in HERO_TAGS)),
         arrow=trimmed(main_frames("STAR")[0][0]),
         font=main_frames("CSET"),
         window_fill=main_frames("WIN1"),
@@ -640,6 +771,32 @@ def _draw_scenery(
         miniature()
 
 
+def _below(sprite: HudSprite, cut: int) -> HudSprite | None:
+    """``sprite`` without its top ``cut`` rows; ``None`` if nothing is left."""
+    if cut <= 0:
+        return sprite
+    if cut >= sprite.height:
+        return None
+    return replace(
+        sprite,
+        dy=sprite.dy + cut,
+        height=sprite.height - cut,
+        indices=sprite.indices[cut * sprite.width :],
+    )
+
+
+def _draw_hero(fb: Framebuffer, data: MapData, map_art: MapArt, tick: int) -> None:
+    """The full-size hero on the flowered tree, or on his way down to it (§2.66.d)."""
+    frame = hero_frame(map_art.hero, tick, data.crate[1])
+    if frame is None:
+        return
+    layers, y = frame
+    if crate_holds_hero(map_art.crate[0], tick):
+        line = data.crate[1] - CRATE_CLIP_TOP
+        layers = tuple(cut for s in layers if (cut := _below(s, line - y - s.dy)) is not None)
+    _blit(fb, map_art, layers, HERO_X, y)
+
+
 def _draw_header(fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView) -> None:
     """The arrows and the label."""
     arrow = map_art.arrow
@@ -715,7 +872,9 @@ def draw_map(fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView) -> 
     fb.fill_all(0)
     _draw_picture(fb, data, map_art, cam)
     _draw_scenery(fb, data, map_art, view, cam)
-    _blit(fb, map_art, map_art.crate, *data.crate)  # Q14: decoration
+    # The crate is behind the hero (depth 148 < 150).
+    _blit(fb, map_art, crate_frame(map_art.crate, view.tick), *data.crate)
+    _draw_hero(fb, data, map_art, view.tick)
     _draw_header(fb, data, map_art, view)
     _draw_panel(fb, data, map_art, view)
     _apply_fade(fb, view.fade)

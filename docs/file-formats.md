@@ -12558,6 +12558,10 @@ The base of the last three follows the target, so **the two trees and the wizard
 
 For late sections T₀ falls before the picture is visible (section 20: 57), so there the pan is hidden and the crate is already on screen when the dissolve-in ends (T₀ + 76 = 133). For section 0 the hero lands on tick 423. **An impatient player can leave at tick 144, ending the level on tick 207** (3.45 s at 60 ticks/s) [derived].
 
+**The full-size hero's clips (2026-12-27) [M].** The probe was run again for story section 1, reading the hero actor's clip each tick. Held in the crate at y = crate y − 40 = 13; released at T₀ + 181 with clip `FLO1` (5 poses, rate 64), y += vy after vy := min(vy + 0.375, 6) from 4.0; on y 122 at T₀ + 199 `LND1` for 10 ticks; then the level's ordinary idle rule (§2.6.2 a rows 30–31): `STA1` pose 0 held for 30 + (rand & 63) ticks, then `STA1` (30 poses, rate 64) or `STA2` (76 poses, rate 68) once, and again, with no end. His x is the crate's, screen 50.
+
+**What the port draws (2026-12-27).** The port's map has no zoom, so T₀ is the opening of the map: the crate opens (`EINS` once, then `ZWEI` looping) on tick 181 of **every** visit, as the original builds the map anew each time, and the hero drops and waits (`mapscreen.hero_frame`). Not drawn [port choice]: the crate's arrival (it is visible from the start, not from T₀ + 76; no puff, star bursts, bob or rising stars), the sounds, and the launch back into the crate on a key: the port's keys act at once and the fade-out starts where he is. Port [H]: the random seed; `rand()` bit 0 = `STA2`; he is bare-headed even if a helmet is carried.
+
 #### §2.66.e No unlock logic: the write-site scan [V]
 
 The address `0x4645C8` occurs **9 times in the whole file** [M, byte scan], each an instruction operand:
