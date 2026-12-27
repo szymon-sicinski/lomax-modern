@@ -1,6 +1,6 @@
 # 60. Plan — game controller support with vibration (current release)
 
-> **Status: PLAN — questions open, no build cards.** Written by card t_1dfdb676 against `main` = `a0d0128`.
+> **Status: DECIDED — build cards created (card CTL-B0, t_debc8bda).** Written by card t_1dfdb676 against `main` = `a0d0128`; the maintainer's answers of 2026-12-27 are folded in under [Decisions](#0-decisions-maintainer-2026-12-27) and the rejected options of §8 are struck through.
 > Maintainer, 2026-12-27: *"Also add controller support in this release, think where we can utilize controller
 > vibrations."* The current release is map + auto-save + bonus levels + title screen
 > ([`57`](57-map-and-autosave-milestone.md), [`58`](58-bonus-levels-milestone.md), title plan card t_18609137),
@@ -11,6 +11,7 @@
 
 ## Contents
 
+0. [Decisions](#0-decisions-maintainer-2026-12-27)
 1. [What exists today](#1-what-exists-today)
 2. [SDL2 controller and rumble API the binding can use](#2-sdl2-controller-and-rumble-api-the-binding-can-use)
 3. [What the original did with joysticks](#3-what-the-original-did-with-joysticks)
@@ -20,6 +21,23 @@
 7. [Slice list, collisions, testing](#7-slice-list-collisions-testing)
 8. [Questions for the maintainer](#8-questions-for-the-maintainer)
 9. [Risks](#9-risks)
+
+## 0. Decisions (maintainer, 2026-12-27)
+
+The maintainer answered: *controller = **PowerA 2.4 GHz wireless, generic Xbox layout**; every other question "as
+recommended"* and added *"Please include hot plug for controller."* Consequences, one line each:
+
+| Topic | Decision |
+|---|---|
+| Pad (Q1) | PowerA 2.4 GHz wireless (receiver + pad), generic Xbox layout: SDL maps it, no per-model preset. **Unknown, not assumed:** whether this model has rumble motors, and the name Linux/SDL gives it. `doctor` reports name, layout and rumble capability (yes/no/unknown); pad **input works without rumble**; every rumble row is skipped when the capability is not `yes`. |
+| OS (Q2) | Both, Linux (Nobara) first, Windows from the CI bundle. |
+| **Hot-plug (maintainer addition)** | **Required acceptance item, not optional.** Plugging/unplugging the pad or its 2.4 GHz receiver, and the pad sleeping or waking, during the **title, map, level and bonus level** is picked up **without restart**; unplug **releases every held input**; replug works with a clean slate (no stuck direction, no phantom press); several pads are OR-merged. Proven by automated tests with fake/virtual device events (card CTL-C5) and by the maintainer's checklist (CTL-C7). A pad that goes silent without a `REMOVED` event is a documented limit, **not proven** until the maintainer tries it. |
+| Rumble events (Q3), default (Q4), setting (Q7), test button (Q20) | The "on" rows of §5; on by default at *medium*; Off/Low/Medium/High in `config.json`, a launcher row and `play --rumble`; one "Test vibration" button. |
+| Mapping (Q5, Q6, Q8, Q16, Q17) | One fixed layout (§4), no rebinding; fixed dead zone (engage 40 %, release 30 %); R3 = music pause only; wheel = hold L1 + stick/D-pad. |
+| Behaviour (Q9, Q10, Q11, Q12, Q19) | Unplug in a level: Lomax stands still, keyboard still works, no pause. No rumble for helmet kills until the C3 audit. Body motors only. All pads merged, rumble to the one used last. Never rumble in menus/title. |
+| `--authentic` (Q13) | Pad input allowed, rumble refused/off, original wording. |
+| Misc (Q14, Q15, Q18, Q21, Q22, Q23) | No R1 research card; prompt text by pad type, text only; the release waits for pad support but C3/C4 (rumble) may slip; no bundled `gamecontrollerdb.txt`; document udev and print a `doctor` hint; **the maintainer runs the hardware checklist** (C7). |
+| Title and dialogs | The pad also drives the **title menu** (slice C2b, after the title cards of plan `59`) and the Esc/confirm and end dialogs (C2). |
 
 ## 1. What exists today
 
@@ -194,8 +212,10 @@ makes the module construct a no-op sink: no SDL call is ever made. Intensity mul
    `Keymap` just lists pad ids next to keys; `confirm.answer`, `map_inputs`, the end dialog and the title read the same set and need only
    the pad ids added to their constants. *Other option:* a second `Input` merged per tick — rejected, it would duplicate the
    left/right neutral rule and every dialog.
-6. **Hot-plug.** Open on `ADDED`, close on `REMOVED`; all pads' inputs merge (OR) and rumble goes to the pad that was used last.
-   Losing the pad in a level releases every id (Lomax stands still); whether it also pauses is question 9.
+6. **Hot-plug (required, §0).** Open on `ADDED`, close on `REMOVED`; all pads' inputs merge (OR) and rumble goes to the pad that was used last.
+   Losing the pad (unplug, receiver pulled, pad asleep) in the title, map, a level or a bonus level releases that pad's ids (Lomax stands still, no pause);
+   a replug starts from a clean slate without a phantom press and re-resolves rumble capability. Per-instance state, so one pad leaving does not release another's.
+   Tested with scripted fake events (C5), which is the only automated proof; a pad that goes silent without `REMOVED` is a limit, not proven.
 7. **No hardware in tests.** (a) `PadState` and the rumble core are pure: tests feed event tuples and read `RecordingSink`. (b) The
    map loop already accepts any window-like object with `poll_input`/`present`; a fake one gets a `pad_events` list. (c) SDL2 ≥ 2.0.14 can create a
    **virtual joystick** (`SDL_JoystickAttachVirtual`) under the `dummy` video driver, so one integration test, marked like the other
@@ -209,26 +229,26 @@ makes the module construct a no-op sink: no SDL call is ever made. Intensity mul
 ## 7. Slice list, collisions, testing
 
 All slices are `builder` (default). **`specialist` is not needed**: nothing here is binary reverse-engineering, a build-system change or a
-public-API change that cannot be split; the one residual original-side item (the DirectInput set-up, §3) is optional research (R1).
-None of these cards is created until the maintainer answers (§8).
+public-API change that cannot be split. R1 (original-side DirectInput set-up) is **not** done (Q14). Cards were created by CTL-B0 (t_debc8bda)
+and form **one serial chain** so each shared file has one writer at a time; each card's start-up check blocks on its parents' merged PRs.
 
-| Slice | Content | Files | Needs |
-|---|---|---|---|
-| **R1** (optional, docs) | trace `0x406AF0`–`0x4093D4`: is a joystick/force-feedback option stored in the profile? | `docs/file-formats.md` §2.28, `05-open-questions.md` | specialist only if the maintainer wants it (Q 14) |
-| **C0** | SDL binding: `SDL_InitSubSystem`, controller open/close/hot-plug, button/axis events, `rumble`/`stop`; `doctor`-style line "controller: name, type, rumble yes/no"; no-controller = no-op | `sdl_window.py`, `_sdl_lib.py` (untouched), `doctor.py` | Q 1, 2 |
-| **C1** | `PadState` + pad ids + `Keymap` additions + dead zone/hysteresis, pure; tests | `input.py`, new `pad.py`, `tests/unit/test_pad.py` | C0 (fake events suffice), Q 5, 6 |
-| **C2** | pad in map, Esc/confirm, end dialog, title, weapon wheel; last-device prompt text | `confirm.py`, `end_dialog.py`, `engine/mapscreen_loop.py`, `input.controls_hint`, the title loop (T2) | C1, title card T2 merged or in step |
-| **C3** | `rumble.py`: pattern table, mixer, sinks, director, id/caller audit, tests incl. "same state with and without" | new `rumble.py`, `tests/unit/test_rumble.py` | Q 3, 4, 10, 11 |
-| **C4** | wire: `play --rumble`, config key, launcher row + "Test vibration", `--authentic` rule, fan-out in the play loop | `cli.py`, `config.py`, `launcher/core.py`, `launcher/gui.py` | C0, C3, Q 7, 13 |
-| **C5** | virtual-controller integration test (optional) | `tests/integration/…` | C0 |
-| **C6** | docs: `usage.md`, `development.md`, `runbook.md`, mapping table, changelog, `THIRD_PARTY_NOTICES.txt` sentence (no new entry) | docs | C1–C4 |
-| **C7** | maintainer hardware checklist `docs/controller-playtest.md` (pad types, wired/Bluetooth, each row of §5, hot-plug, Linux udev) | docs | C4; **only the maintainer can run it** |
+| Slice | Card | Content | Files | Parents |
+|---|---|---|---|---|
+| **C0** | `t_fb6fc840` | SDL binding: subsystem init, open/close, **hot-plug**, button/axis events, rumble call; `doctor` line (name, layout, rumble yes/no/unknown); no pad = no-op | `sdl_window.py`, `doctor.py` | this docs PR |
+| **C1** | `t_87d0212d` | `PadState`, pad ids, `Keymap` additions, dead zone/hysteresis, release rules; pure tests | `input.py`, new `pad.py`, `sdl_window.py` (fold into sets) | C0 |
+| **C2** | `t_c5483ef5` | pad in map, Esc/confirm, end dialog, bonus screens, weapon wheel; last-device prompt text | `confirm.py`, `end_dialog.py`, `engine/mapscreen_loop.py`, `input.controls_hint` | C1, `t_645fe935` |
+| **C2b** | `t_4453ccde` | pad drives the title screen and its menu | title loop | C2, TTL-B0 `t_5fb4dab2` (+ its title cards, checked at start) |
+| **C3** | `t_7d867fa4` | `rumble.py`: pattern table, mixer, sinks, director, id/caller audit; "same state with and without" test | new `rumble.py` | docs PR, `t_aa9e057e`, `t_b5bda836` |
+| **C5** | `t_c5fb184a` | **required** hot-plug tests: fake/virtual device events through title, map, level, bonus loops (+ opt-in virtual joystick) | `tests/…` | C2 |
+| **C4** | `t_1623c674` | wire: `play --rumble`, config key, launcher row + "Test vibration", `--authentic` rule, fan-out in the play loop | `cli.py`, `config.py`, `launcher/core.py`, `launcher/gui.py` | C3, C5, C2b |
+| **C6** | `t_ea3f2839` | docs: usage, development, runbook, mapping table, notices sentence | docs | C4 |
+| **C7** | `t_e1d387ff` | maintainer hardware checklist `docs/controller-playtest.md` incl. hot-plug rows; **only the maintainer can run it** | docs | C6 |
 
 **File collisions with open cards (board read at this commit; diffs of the other cards were not inspected).**
 `cli.py` (C0/C4) — the title card's T4 flow, `t_96654b77` BON-B6 (`play --bonus`, launcher rows) and every `play`-flag card touch it:
-**one card at a time, C4 after BON-B6 and T4**. `launcher/core.py`/`gui.py` — BON-B6, and any title option (`--no-title`).
+**one card at a time; BON-B6 is merged, C4 runs after the title cards via C2b**. `launcher/core.py`/`gui.py` — BON-B6, and any title option (`--no-title`).
 `engine/mapscreen_loop.py`, `confirm.py` — the title cards T2/T4 and MAP fixes (`t_645fe935` map animation fix is rendering, probably no
-overlap). `input.py` — no open card. `sdl_window.py` — none open; C0 is the only writer. `engine/run.py` — **not touched** by design (§6.1). The
+overlap). `input.py` — no open card. `sdl_window.py` — none open; C0 then C1 write it, serially. `engine/run.py` — **not touched** by design (§6.1). The
 engine-fix cards (`t_aa9e057e` hook, `t_b5bda836` village) touch only `engine/*`, so there is no clash, but C3's id/caller audit must run
 **after** they merge so the hook (`hook.py`) and bridge emit sites are final.
 
@@ -237,58 +257,57 @@ tuples and the recording sink only. No game files are read by any test.
 
 ## 8. Questions for the maintainer
 
-Each: **recommended answer first**, then the other options.
+Each: **recommended answer first**, then the other options. **Answered 2026-12-27: all as recommended** (Q1: PowerA 2.4 GHz wireless, generic Xbox layout), with hot-plug added as required (§0). ~~Struck through~~ = rejected.
 
-1. **Which controller(s) do you own, and how are they connected?** *Recommended: tell us the model and "wired" or "Bluetooth" for each — it
+1. **Which controller(s) do you own, and how are they connected?** **Answer: PowerA 2.4 GHz wireless (receiver), generic Xbox layout; rumble capability unknown.** *Was: tell us the model and "wired" or "Bluetooth" for each — it
    decides which paths we can promise (XInput, HIDAPI DualSense, Switch Pro), and which one the C7 checklist is written for.* *Other options:*
-   an Xbox-style pad (wired USB, wireless dongle, Bluetooth); a PlayStation DualShock 4/DualSense (USB or Bluetooth); another/generic pad.
-2. **Which operating system do you test on, Windows or Linux (Nobara), or both?** *Recommended: both, Linux first (the box you build on),
-   Windows from the CI bundle.* *Other options:* Windows only; Linux only.
+   ~~an Xbox-style pad (wired USB, wireless dongle, Bluetooth); a PlayStation DualShock 4/DualSense (USB or Bluetooth); another/generic pad.~~
+2. **Which operating system do you test on, Windows or Linux (Nobara), or both?** **Answer: both, Linux first.** *Recommended: both, Linux first (the box you build on),
+   Windows from the CI bundle.* *Other options:* ~~Windows only; Linux only.~~
 3. **Which vibration events should be on?** *Recommended: the "on" rows of §5 (hurt, death, explosions, rocks, landing, stomp, Magic box
-   shot, hook, Airship, level/bonus/1UP, time running out, low air).* *Other options:* only the big ones (hurt, death, explosions, Magic box,
-   Airship, level end); or everything in §5 including the "off" rows (not recommended: constant buzzing).
+   shot, hook, Airship, level/bonus/1UP, time running out, low air).* *Other options:* ~~only the big ones (hurt, death, explosions, Magic box,~~
+   ~~Airship, level end); or everything in §5 including the "off" rows (not recommended: constant buzzing).~~
 4. **Default for vibration and intensity setting?** *Recommended: on by default at "medium", with Off/Low/Medium/High in the launcher and
-   `play --rumble`.* *Other options:* off by default (you switch it on); on at "high"; a 0–100 slider instead of four steps.
+   `play --rumble`.* *Other options:* ~~off by default (you switch it on); on at "high"; a 0–100 slider instead of four steps.~~
 5. **Rebinding of pad buttons: yes or no in this release?** *Recommended: no — one fixed layout (§4) now, rebinding later as its own card; the
-   pseudo-keycode design keeps it possible.* *Other options:* a `config.json` table of button names (no screen); an in-game rebinding screen
-   (large; also needs keyboard rebinding, which does not exist).
-6. **Is the stick dead zone fixed or a setting?** *Recommended: fixed (engage 40 %, release 30 %, §4).* *Other options:* a launcher row
-   "Stick sensitivity: low / normal / high"; a free percentage in `config.json` only.
-7. **Where does the vibration setting live?** *Recommended: `config.json` + a launcher row + `play --rumble`, saved like `music_volume`.* *Other
-   options:* `play` flag only; launcher only (no flag).
+   pseudo-keycode design keeps it possible.* *Other options:* ~~a `config.json` table of button names (no screen); an in-game rebinding screen~~
+   ~~(large; also needs keyboard rebinding, which does not exist).~~
+6. **Is the stick dead zone fixed or a setting?** *Recommended: fixed (engage 40 %, release 30 %, §4).* *Other options:* ~~a launcher row~~
+   ~~"Stick sensitivity: low / normal / high"; a free percentage in `config.json` only.~~
+7. **Where does the vibration setting live?** *Recommended: `config.json` + a launcher row + `play --rumble`, saved like `music_volume`.* *Other options:* ~~`play` flag only; launcher only (no flag).~~
 8. **Do you want the extra buttons (R3 = music pause, no fullscreen)?** *Recommended: yes, R3 pauses the music only, as `P` does; nothing else
-   is bound.* *Other options:* no extra buttons; Back/Start doubling as pause (changes the Esc meaning).
+   is bound.* *Other options:* ~~no extra buttons; Back/Start doubling as pause (changes the Esc meaning).~~
 9. **A pad is unplugged during a level: what happens?** *Recommended: Lomax simply stands still (all inputs released), the keyboard still works,
-   no pause.* *Other options:* open a pause box "CONTROLLER LOST – PRESS ANY KEY"; pause only the music (as focus loss does).
+   no pause.* *Other options:* ~~open a pause box "CONTROLLER LOST – PRESS ANY KEY"; pause only the music (as focus loss does).~~
 10. **Defeating an enemy with the helmet: vibrate?** *Recommended: no until the id/caller audit (C3) shows it is rare enough; then a 70 ms tick.*
-    *Other options:* yes now (very light); never.
+    *Other options:* ~~yes now (very light); never.~~
 11. **Trigger motors (Xbox One pads only) and stronger "boss" effects?** *Recommended: no — two body motors only, so every pad behaves the same.*
-    *Other options:* use the trigger motors for the Magic box shot and Airship hits when present; later, as an extra.
+    *Other options:* ~~use the trigger motors for the Magic box shot and Airship hits when present; later, as an extra.~~
 12. **Several pads connected at once?** *Recommended: all work at once (inputs merged), rumble goes to the pad used last.* *Other options:*
-    first pad only; pick in the launcher.
+    ~~first pad only; pick in the launcher.~~
 13. **`--authentic` (the original look): pad input and rumble?** *Recommended: pad input allowed, rumble refused/off, text prompts as the
-    original (the original had a one-stick digital joystick read but no rumble, §3).* *Other options:* nothing pad-related in `--authentic`;
-    both allowed.
+    original (the original had a one-stick digital joystick read but no rumble, §3).* *Other options:* ~~nothing pad-related in `--authentic`;~~
+   ~~both allowed.~~
 14. **Should we spend a research card on the remaining original-side unknown (`0x406AF0`–`0x4093D4`, DirectInput set-up, whether a joystick
-    option exists)?** *Recommended: no — it changes no design decision here.* *Other options:* yes, as R1 in this release; yes, but later.
+    option exists)?** *Recommended: no — it changes no design decision here.* *Other options:* ~~yes, as R1 in this release; yes, but later.~~
 15. **Prompt wording when a pad is in use ("START/A - YES")?** *Recommended: text only, names by pad type (A/B on Xbox, CROSS/CIRCLE on
-    PlayStation), switching with the last-used device.* *Other options:* always the Xbox names; keep "ENTER/Y" everywhere (keyboard words only).
+    PlayStation), switching with the last-used device.* *Other options:* ~~always the Xbox names; keep "ENTER/Y" everywhere (keyboard words only).~~
 16. **Pad layout: is this the mapping you want (jump A, throw X, weapon B, spare Y, wheel L1, run R2/R1, Start/Back)?** *Recommended: yes, §4.*
-    *Other options:* swap throw and weapon (X = weapon, B = throw); put jump on the shoulder button / "Lomax Plus" style (name any layout).
+    *Other options:* ~~swap throw and weapon (X = weapon, B = throw); put jump on the shoulder button / "Lomax Plus" style (name any layout).~~
 17. **Weapon wheel on the pad: hold L1 and use the stick/D-pad, release to pick?** *Recommended: yes, same as Tab (held).* *Other options:*
-    toggle-press L1 to open and A to choose; take it out of this release and ship wheel on keyboard only.
+    ~~toggle-press L1 to open and A to choose; take it out of this release and ship wheel on keyboard only.~~
 18. **Does the release wait for pad support?** *Recommended: yes, it is in "this release", but slices C0–C1 (play with a pad) and C3–C4
-    (rumble) are separable, so rumble may slip without blocking the others.* *Other options:* ship only after the full list incl. C7 passes;
-    ship pad input now, rumble in the next release.
-19. **Rumble that continues in menus or the title?** *Recommended: never (§5, "must not vibrate").* *Other options:* a light tick on
-    menu moves.
-20. **"Test vibration" button in the launcher?** *Recommended: yes, one button playing the Magic-box pattern.* *Other options:* no button.
+    (rumble) are separable, so rumble may slip without blocking the others.* *Other options:* ~~ship only after the full list incl. C7 passes;~~
+   ~~ship pad input now, rumble in the next release.~~
+19. **Rumble that continues in menus or the title?** *Recommended: never (§5, "must not vibrate").* *Other options:* ~~a light tick on~~
+   ~~menu moves.~~
+20. **"Test vibration" button in the launcher?** *Recommended: yes, one button playing the Magic-box pattern.* *Other options:* ~~no button.~~
 21. **Bundle the community `gamecontrollerdb.txt`?** *Recommended: no — SDL2's built-in database covers Xbox/PlayStation/Switch; a user may add
-    `SDL_GAMECONTROLLERCONFIG`.* *Other options:* yes, after checking its licence; ship the file next to the exe.
+    `SDL_GAMECONTROLLERCONFIG`.* *Other options:* ~~yes, after checking its licence; ship the file next to the exe.~~
 22. **Linux permissions for the pad (udev rules, `steam-devices`): do we document them only, or also check at start?** *Recommended: document
-    in `usage.md` and print a one-line hint from `doctor` when a pad is seen but rumble is unavailable.* *Other options:* docs only; nothing.
+    in `usage.md` and print a one-line hint from `doctor` when a pad is seen but rumble is unavailable.* *Other options:* ~~docs only; nothing.~~
 23. **Who runs the hardware checklist (C7) and when?** *Recommended: you, once, on the integration build before the release is tagged;
-    findings come back as one comment per pad.* *Other options:* each card's reviewer on a virtual controller only; skip until after release.
+    findings come back as one comment per pad.* *Other options:* ~~each card's reviewer on a virtual controller only; skip until after release.~~
 
 ## 9. Risks
 
