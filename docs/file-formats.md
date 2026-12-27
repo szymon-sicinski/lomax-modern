@@ -11525,6 +11525,12 @@ The other callers of `0x414280` (`0x4199C2`, `0x41B92E`) use the mask `0x800000`
 - **Hero layers** [M]: `HEL0` poses 0–2 one layer each (chunk 111 frames 1, 2, 3, offsets (−25, −39), (−22, −36), (−21, −32)) and the event marker; `HEL5` one layer (chunk 132) and the marker; `HEL8` three keyframes (chunks 248 marker, 14 flag `0x1`, 13). `HEL1` poses 0–11 chunk 111 frames 4–10 (the last six poses repeat frame 10).
 - **Sounds** [V]: `0x2D` at creation, `0x2E` at the turn and at a latch, `0x0E` at a latch; all positional at the hook (`0x40D5F0(hook, id)`); none at the press.
 
+**Chain links and the flight's hurt box (2026-12-27, playtest of 3.1).**
+
+- **The links do not use the keyframe offsets [V].** Both draws hand the link to the bare primitive `0x40AA70`, which adds nothing; the offsets added by `0x42F060`-`0x42F08B` (A) and `0x42F390`-`0x42F3CF` (B) are the frame struct's `+0x10` / `+0x12`, the **third and fourth words of the `ANIM` frame header** (stored at `0x414B69`-`0x414B9E`), not the `dx`/`dy` of the keyframe (which `0x4163A0` puts in `0x59F168`/`0x59F16C`, unread by these draws). [M, the maintainer's `MAIN.WLD`] `HEL2` link (0, 8), `HEL6` link (0, 0): B's links then sit on rows oy, oy+1, the rows of the head's stem. The keyframe offsets (−8, −2) put them 10 px higher, the two separate red lines of the playtest. A left-facing link is at x = ox − 16 k and is not mirrored by the facing; the A head is never mirrored (`+0x58` = 0, §2.60.d).
+- **No invulnerability under a pull [V].** The contact loop's only clip exemption is `SPIN` / `TUMB` (`0x40FF20`-`0x40FF3C`), and `Spikes` (`0x200000`) ignore it. What differs is the **box of the current clip**: `HEL1`, held for the whole side pull and its launch, is (−11, −26, 11, −12) [M, §2.60.c] against `STA1`'s top of −41. The engine had no `HEL*` rows and fell back to `STA1`'s box, so in 3.1 the launch off the posts (312, 464) / (460, 464) hit the ceiling strip at y 395.
+- Still not observed in a running `LOMAX.EXE`; the hero's own tick under a pull remains [H] (Q113 c).
+
 #### §2.60.i Interactions, end and persistence
 
 | Case | Result | Grade |
