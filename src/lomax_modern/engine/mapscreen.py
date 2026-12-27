@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 from pathlib import Path
 
 from .. import anim_clip, art, wld
@@ -34,9 +35,17 @@ from ..renderer import (
     head_palette565,
     rgb565_to_rgb8,
 )
+from .confetti import MsvcRand
 from .entry import FADE_TICKS, _fade_tables
 from .hud import Hud, HudClip, HudElement, HudPart, HudSprite, anchor_offset, load_hud
-from .level import CELL_PX, _records_by_name, _sprite_clip, _star_clip, load_level
+from .level import (
+    CELL_PX,
+    SpriteClip,
+    _records_by_name,
+    _sprite_clip,
+    _star_clip,
+    load_level,
+)
 from .lorock import GLYPH_ADVANCE, glyph_index
 
 MAP_WORLD_NAME = "MAP.WLD"
@@ -233,6 +242,46 @@ def hop(tick: int) -> tuple[int, int]:
     return int(t < HOP_CYCLE), (n * (n + 1) // 2 - 16 * n) // 16
 
 
+#: [H] The original's ``rand()`` (``0x43AAD0``) seed at this point is not known.
+WIZARD_SEED = 0x2E91
+
+
+class WizardTimeline:
+    """The wizard's ``(clip, pose)`` by tick (§2.66.c, ``0x423F30``) [V].
+
+    ``clips`` is ``(ATEM, RAUG)``.  Each tick adds the clip's 8.8 rate to the pose
+    position.  When ``ATEM`` wraps he changes to ``RAUG`` with chance 1/4; when
+    ``RAUG`` wraps he goes back.  A change of clip starts at position 0.
+
+    The state of the last tick asked for is kept: the next one costs one step.
+    """
+
+    def __init__(self, clips: tuple[SpriteClip, SpriteClip]) -> None:
+        self.clips = clips
+        self._restart()
+
+    def _restart(self) -> None:
+        self._tick = self._clip = self._pos = 0
+        self._rand = MsvcRand(WIZARD_SEED)
+
+    def at(self, tick: int) -> tuple[int, int]:
+        if tick < self._tick:
+            self._restart()
+        while self._tick < tick:
+            self._tick += 1
+            clip = self.clips[self._clip]
+            self._pos += clip.rate
+            length = len(clip.poses) << 8
+            if self._pos < length:
+                continue
+            self._pos -= length
+            if self._clip:
+                self._clip = self._pos = 0
+            elif not self._rand() & 3:
+                self._clip, self._pos = 1, 0
+        return self._clip, self._pos >> 8
+
+
 def label_text(section: int) -> str:
     """Q2: players count from 1."""
     return f"LEVEL {section + 1}"
@@ -252,7 +301,7 @@ class MapView:
     coins: int
     #: Kept brightness, 0 (black) ... 64 (:func:`fade_level`).
     fade: int = FADE_TICKS
-    #: Drives the hop and the coin's spin.
+    #: Drives the hop, the wizard and the coin's spin.
     tick: int = 0
 
     @property
@@ -284,12 +333,18 @@ LABEL_Y = 19
 
 #: The panel's counts (Q15) with the HUD's own icons and small digits.  Origins
 #: are a port layout [H], authored for 320 and right-anchored like the panel.
+#: An icon's origin is the top centre of its opaque box (:func:`levelled`).
+ICON_TOP = 48
+#: The three icons are resampled to the opaque height of this one (the maintainer,
+#: 2026-12-27: all the same size).  It is the middle of the three.
+ICON_REFERENCE = "Display.DREI"
+ICON_CLIPS = ("Display.ZWEI", "Display.DREI", "Display.VIER")
 PANEL_ELEMENTS: tuple[HudElement, ...] = tuple(
     HudElement(
         name,
         True,
         (
-            HudPart(1, icon, "sprite", (icon_x, icon_y), pose=pose, anchor="right"),
+            HudPart(1, icon, "sprite", (icon_x, ICON_TOP), pose=pose, anchor="right"),
             HudPart(
                 2,
                 "Display.KLEI",
@@ -302,12 +357,81 @@ PANEL_ELEMENTS: tuple[HudElement, ...] = tuple(
         ),
         value,
     )
-    for name, icon, icon_x, icon_y, pose, digit_x, value in (
-        ("lives", "Display.ZWEI", 198, 78, lambda _t: 0, 217, lambda v: max(0, v.lives)),
-        ("lemmings", "Display.DREI", 243, 77, lambda _t: 0, 259, lambda v: max(0, v.lemmings)),
-        ("coins", "Display.VIER", 281, 76, lambda t: (t >> 2) & 7, 295, lambda v: max(0, v.coins)),
+    for name, icon, icon_x, pose, digit_x, value in (
+        ("lives", "Display.ZWEI", 196, lambda _t: 0, 213, lambda v: max(0, v.lives)),
+        ("lemmings", "Display.DREI", 240, lambda _t: 0, 256, lambda v: max(0, v.lemmings)),
+        ("coins", "Display.VIER", 281, lambda t: (t >> 2) & 7, 297, lambda v: max(0, v.coins)),
     )
 )
+
+
+def _opaque_box(layer: HudSprite) -> tuple[int, int, int, int] | None:
+    """``(x0, y0, x1, y1)`` of ``layer``'s opaque pixels, sprite coordinates."""
+    w = layer.width
+    opaque = [i for i, v in enumerate(layer.indices) if v]
+    if not opaque:
+        return None
+    columns = [i % w for i in opaque]
+    return min(columns), opaque[0] // w, max(columns) + 1, opaque[-1] // w + 1
+
+
+def levelled(clip: HudClip, height: int) -> HudClip:
+    """``clip`` resampled (nearest pixel, aspect kept) so pose 0 is ``height`` tall.
+
+    Offsets become relative to the top centre of pose 0's opaque box; the other
+    poses keep their place around it (the coin turns about its middle).
+    """
+    boxes = [(layer, _opaque_box(layer)) for layer in clip.poses[0]]
+    first = [
+        (s.dx + b[0], s.dy + b[1], s.dx + b[2], s.dy + b[3]) for s, b in boxes if b
+    ]
+    if not first:
+        raise ValueError(f"clip {clip.key} has an empty first pose")
+    left, top, right = (f(b[i] for b in first) for f, i in ((min, 0), (min, 1), (max, 2)))
+    factor = height / (max(b[3] for b in first) - top)
+    middle = (left + right) / 2
+
+    def resample(layer: HudSprite) -> HudSprite:
+        box = _opaque_box(layer)
+        if box is None:
+            return layer
+        x0, y0, x1, y1 = box
+        w, h = max(1, round((x1 - x0) * factor)), max(1, round((y1 - y0) * factor))
+        columns = [x0 + (2 * i + 1) * (x1 - x0) // (2 * w) for i in range(w)]
+        rows = [y0 + (2 * j + 1) * (y1 - y0) // (2 * h) for j in range(h)]
+        source, line = layer.indices, layer.width
+        out = [source[y * line + x] for y in rows for x in columns]
+        # A one-pixel tip (the hair of the lives icon) can fall between the
+        # samples: put an edge line that came out empty back, or the icon is short.
+        for y, at in ((y0, 0), (y1 - 1, h - 1)):
+            if not any(out[at * w : (at + 1) * w]):
+                for x in range(x0, x1):
+                    if source[y * line + x]:
+                        out[at * w + (x - x0) * w // (x1 - x0)] = source[y * line + x]
+        for x, at in ((x0, 0), (x1 - 1, w - 1)):
+            if not any(out[at::w]):
+                for y in range(y0, y1):
+                    if source[y * line + x]:
+                        out[(y - y0) * h // (y1 - y0) * w + at] = source[y * line + x]
+        return replace(
+            layer,
+            dx=round((layer.dx + x0 - middle) * factor),
+            dy=round((layer.dy + y0 - top) * factor),
+            width=w,
+            height=h,
+            indices=tuple(out),
+        )
+
+    return replace(clip, poses=tuple(tuple(resample(s) for s in pose) for pose in clip.poses))
+
+
+def panel_clips(clips: dict[str, HudClip]) -> dict[str, HudClip]:
+    """The HUD's clips with the three panel icons at one height."""
+    reference = [(s, _opaque_box(s)) for s in clips[ICON_REFERENCE].poses[0]]
+    height = max(s.dy + b[3] for s, b in reference if b) - min(
+        s.dy + b[1] for s, b in reference if b
+    )
+    return {**clips, **{key: levelled(clips[key], height) for key in ICON_CLIPS}}
 
 
 @dataclass(frozen=True)
@@ -324,7 +448,8 @@ class MapArt:
     strip: tuple[tuple[int, int, int, Layers], ...]
     tree: Layers
     stump: Layers
-    wizard: Layers
+    #: ``(ATEM, RAUG)``: breathing, and the other thing he does now and then.
+    wizard: tuple[SpriteClip, SpriteClip]
     crate: Layers
     #: The right-pointing triangle, trimmed to its opaque pixels.
     arrow: HudSprite
@@ -334,6 +459,14 @@ class MapArt:
     window_fill: tuple[Layers, ...]
     window_frame: tuple[Layers, ...]
     hud_clips: dict[str, HudClip]
+
+    @cached_property
+    def panel_clips(self) -> dict[str, HudClip]:
+        return panel_clips(self.hud_clips)
+
+    @cached_property
+    def wizard_timeline(self) -> WizardTimeline:
+        return WizardTimeline(self.wizard)
 
 
 def trimmed(sprite: HudSprite) -> HudSprite:
@@ -365,12 +498,15 @@ def load_map_art(game_dir: str | Path) -> MapArt:
     head = level.sections[level.playfield].head
     hud = _required(load_hud(main_path), "the HUD clips of MAIN.WLD")
 
-    def clip(world_sprites, record, tag: str, **kwargs):
+    def whole_clip(world_sprites, record, tag: str, **kwargs) -> SpriteClip:
         anim = next(
             (a for a in record.anims if anim_tag_name(a.tag).strip() == tag), None
         )
         made = _sprite_clip(anim, world_sprites, slot=True, **kwargs)
-        return _required(made, f"clip {record.name}.{tag}").poses
+        return _required(made, f"clip {record.name}.{tag}")
+
+    def clip(world_sprites, record, tag: str, **kwargs):
+        return whole_clip(world_sprites, record, tag, **kwargs).poses
 
     map_sprites = anim_clip.sprite_map(map_world)
     main_sprites = anim_clip.sprite_map(main_world)
@@ -400,8 +536,13 @@ def load_map_art(game_dir: str | Path) -> MapArt:
         depth = entry.flags >> 10 & 7
         if tag == "ZOOM":
             strip.append((entry.x, entry.y, entry.params[0], layers))
+        elif tag == "ATEM":
+            scenery["wizard"] = tuple(
+                whole_clip(map_sprites, record, t, per_keyframe=False, keep_order=True)
+                for t in ("ATEM", "RAUG")
+            )
         else:
-            scenery["wizard" if tag == "ATEM" else {1: "tree", 2: "stump"}.get(depth)] = layers
+            scenery[{1: "tree", 2: "stump"}.get(depth)] = layers
 
     heroes = sorted(
         (e for e in level.gnmy if e.name == NODE_RECORD), key=lambda e: e.params[0]
@@ -490,7 +631,9 @@ def _draw_scenery(
     _blit(fb, map_art, stump, STUMP_XY[0] + right, STUMP_XY[1])
     for base_x, base_y, ratio, layers in map_art.strip:
         _blit(fb, map_art, layers, base_x - cam * ratio // 100, base_y)
-    _blit(fb, map_art, map_art.wizard, WIZARD_XY[0] + right, WIZARD_XY[1])
+    which, frame = map_art.wizard_timeline.at(view.tick)
+    wizard = map_art.wizard[which].poses[frame]
+    _blit(fb, map_art, wizard, WIZARD_XY[0] + right, WIZARD_XY[1])
     _blit(fb, map_art, map_art.tree, *TREE_XY)
     _blit(fb, map_art, horn, STUMP_XY[0] + right, STUMP_XY[1])
     if front:
@@ -542,7 +685,7 @@ def _draw_panel(fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView) 
         for index, x, y in pieces:
             if index < len(bank):  # the frame has no fill piece
                 _blit(fb, map_art, bank[index], x, y, alpha)
-    Hud(map_art.hud_clips, PANEL_ELEMENTS).draw(
+    Hud(map_art.panel_clips, PANEL_ELEMENTS).draw(
         fb, view, map_art.palettes[art.SPRITE_PALETTE_SLOT]
     )
 

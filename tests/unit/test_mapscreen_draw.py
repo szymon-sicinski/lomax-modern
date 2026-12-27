@@ -6,17 +6,23 @@ Every sprite is a flat block of its own palette index, and every palette word is
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from lomax_modern import art, wld
 from lomax_modern.anim_nmy import GnmyEntry
 from lomax_modern.engine import mapscreen as m
+from lomax_modern.engine import mapscreen_loop as loop
+from lomax_modern.engine import progress as rules
 from lomax_modern.engine.hud import HudClip, HudSprite
+from lomax_modern.engine.level import SpriteClip
 from lomax_modern.renderer import Palette565, mix565, new_framebuffer, rgb565_to_rgb8
 
 MINI, MINI_AIR, STRIP, TREE, STUMP, HORN, WIZARD, CRATE = range(200, 208)
 FILL, FRAME, FACE, LEMMING, COIN = 150, 151, 180, 181, 182
 ARROW, GLYPH, DIGIT = 40, 100, 160
+WIZARD_2, RAUG = 208, 209
 #: Plane columns are 16 px; column c holds index c + 1.  Rows 6 and below only.
 COLS, FIRST_ROW = 60, 6
 NODES = ((88, 181), (139, 170), (160, 160), (400, 170), (650, 180), (900, 190))
@@ -75,7 +81,11 @@ def _art(front=(True, False, True, True, True, True)) -> m.MapArt:
             _sprite(STUMP, 24, 8, 0, -50),
             _sprite(HORN, 8, 8, 16, -50, flags=0x102),
         ),
-        wizard=(_sprite(WIZARD, 16, 8, 8, 0),),
+        # ATEM: two poses at one a tick; RAUG: one pose.  All cover one box.
+        wizard=(
+            SpriteClip(256, ((_sprite(WIZARD, 16, 8, 8, 0),), (_sprite(WIZARD_2, 16, 8, 8, 0),))),
+            SpriteClip(256, ((_sprite(RAUG, 16, 8, 8, 0),),)),
+        ),
         crate=(_sprite(CRATE, 8, 8),),
         arrow=HudSprite(0, 0, 13, 9, triangle, 6),
         font=tuple((_sprite(GLYPH + k, 8, 8, 0, 4, 6),) for k in range(46)),
@@ -155,14 +165,14 @@ def test_the_panel_holds_the_three_counts_and_nothing_else(view_w: int) -> None:
     fill = fb.pixel(panel.x + 40, panel.y + 12)  # between the face and the digits' top
     frame = 6 << 8 | FRAME
     boxes = {  # index -> (x, y, w, h) at 320
-        FACE: (183, 46, 29, 25),
-        DIGIT + 3: (220, 55, 5, 7),  # 3 lives: no tens digit
-        LEMMING: (232, 48, 22, 20),
-        DIGIT + 1: (256, 55, 5, 7),
-        DIGIT + 2: (262, 55, 5, 7),
-        COIN: (274, 51, 16, 15),
-        DIGIT + 4: (292, 55, 5, 7),
-        DIGIT + 5: (298, 55, 5, 7),
+        FACE: (184, 48, 23, 20),
+        DIGIT + 3: (216, 55, 5, 7),  # 3 lives: no tens digit
+        LEMMING: (229, 48, 22, 20),
+        DIGIT + 1: (253, 55, 5, 7),
+        DIGIT + 2: (259, 55, 5, 7),
+        COIN: (270, 48, 21, 20),
+        DIGIT + 4: (294, 55, 5, 7),
+        DIGIT + 5: (300, 55, 5, 7),
     }
     for index, (x, y, w, h) in boxes.items():
         drawn = {p for p, word in inside.items() if word == index}
@@ -278,3 +288,134 @@ def test_a_framebuffer_of_the_wrong_width_is_refused() -> None:
 def test_trimmed_cuts_to_the_opaque_box() -> None:
     sprite = HudSprite(3, 4, 4, 3, (0, 0, 0, 0, 0, 7, 8, 0, 0, 0, 9, 0), 6)
     assert m.trimmed(sprite) == HudSprite(0, 0, 2, 2, (7, 8, 0, 9), 6)
+
+
+def _boxed(index: int, w: int, h: int, pad: int) -> HudSprite:
+    """An opaque ``w`` x ``h`` block inside a transparent border of ``pad`` pixels."""
+    wide, high = w + 2 * pad, h + 2 * pad
+    indices = tuple(
+        index if pad <= x < pad + w and pad <= y < pad + h else 0
+        for y in range(high)
+        for x in range(wide)
+    )
+    return HudSprite(-pad - w // 2, -pad - 30, wide, high, indices)
+
+
+@pytest.mark.parametrize("scale", [1, 2, 4])
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_the_three_panel_icons_are_drawn_at_one_height(view_w: int, scale: int) -> None:
+    sizes = {"Display.ZWEI": (FACE, 29, 25), "Display.DREI": (LEMMING, 22, 20),
+             "Display.VIER": (COIN, 16, 15)}  # fmt: skip
+    clips = dict(_art().hud_clips)
+    for key, (index, w, h) in sizes.items():
+        record, tag = key.split(".")
+        clips[key] = HudClip(record, tag, ((_boxed(index, w, h, 3),),) * 8)
+    fb = _draw(view_w, scale, m.MapArt(**{**_art().__dict__, "hud_clips": clips}))
+
+    boxes = {}
+    for index, _w, _h in sizes.values():
+        points = [
+            (x, y)
+            for y in range(30 * scale, 90 * scale)
+            for x in range(fb.width * scale)
+            if fb.pixels[y * fb.width * scale + x] == index
+        ]
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        boxes[index] = (min(xs), min(ys), max(xs) + 1, max(ys) + 1)
+    assert {(top, bottom) for _, top, _, bottom in boxes.values()} == {(48 * scale, 68 * scale)}
+    shift = view_w - 320
+    widths = {FACE: (184, 207), LEMMING: (229, 251), COIN: (270, 291)}  # aspect kept
+    for index, (left, right) in widths.items():
+        assert boxes[index][0::2] == ((left + shift) * scale, (right + shift) * scale)
+
+
+def test_levelling_keeps_every_coin_pose_about_one_middle() -> None:
+    spin = HudClip("Display", "VIER", tuple((_sprite(COIN, w, 15, -w // 2, -25),) for w in (16, 4)))
+    wide, edge = (pose[0] for pose in m.levelled(spin, 20).poses)
+    assert (wide.width, wide.height, edge.width, edge.height) == (21, 20, 5, 20)
+    assert abs((wide.dx + wide.width / 2) - (edge.dx + edge.width / 2)) <= 1
+
+
+def test_levelling_does_not_lose_a_one_pixel_tip() -> None:
+    # A 9 x 24 block with a single pixel on each of the four sides of it.
+    w, h = 11, 26
+    tips = {(8, 0), (8, h - 1), (0, 3), (w - 1, 3)}
+    indices = tuple(
+        FACE if (x, y) in tips or (0 < x < w - 1 and 0 < y < h - 1) else 0
+        for y in range(h)
+        for x in range(w)
+    )
+    clip = HudClip("Display", "ZWEI", ((HudSprite(0, 0, w, h, indices),),))
+
+    out = m.levelled(clip, 20).poses[0][0]
+
+    rows = [out.indices[y * out.width : (y + 1) * out.width] for y in range(out.height)]
+    assert out.height == 20
+    assert all(any(line) for line in (rows[0], rows[-1]))
+    assert all(any(r[x] for r in rows) for x in (0, out.width - 1))
+
+
+class _Scripted:
+    def __init__(self, *numbers: int) -> None:
+        self.numbers = list(numbers)
+
+    def __call__(self) -> int:
+        return self.numbers.pop(0)
+
+
+def test_the_wizard_changes_to_raug_on_one_chance_in_four_and_back(monkeypatch) -> None:
+    monkeypatch.setattr(m, "MsvcRand", lambda seed: _Scripted(1, 4, 7))
+    atem = SpriteClip(128, ((), ()))  # two poses, two ticks each
+    raug = SpriteClip(256, ((), (), ()))
+    timeline = m.WizardTimeline((atem, raug))
+
+    got = [timeline.at(t) for t in range(16)]
+
+    assert got == [
+        (0, 0), (0, 0), (0, 1), (0, 1),  # ATEM wraps at 4: rand 1, he breathes on
+        (0, 0), (0, 0), (0, 1), (0, 1),  # wraps at 8: rand 4, a quarter
+        (1, 0), (1, 1), (1, 2),  # RAUG, then back
+        (0, 0), (0, 0), (0, 1), (0, 1), (0, 0),
+    ]  # fmt: skip
+
+
+def test_the_wizard_at_an_earlier_tick_is_the_same_as_the_first_time() -> None:
+    clips = (SpriteClip(80, ((),) * 17), SpriteClip(64, ((),) * 5))
+    once = m.WizardTimeline(clips)
+    ahead = [once.at(t) for t in range(2000)]
+
+    assert {clip for clip, _ in ahead} == {0, 1}
+    assert [once.at(t) for t in (700, 3, 1999)] == [ahead[700], ahead[3], ahead[1999]]
+
+
+def test_the_miniature_and_the_wizard_move_in_the_map_loop() -> None:
+    """Frames as ``play``'s map loop presents them, the real drawing included."""
+    frames: list = []
+    window = SimpleNamespace(
+        close_requested=False,
+        esc_pressed=False,
+        focus_events=[],
+        set_source_size=lambda size: None,
+        present=lambda fb: frames.append(list(fb.pixels)),
+    )
+
+    def poll_input():
+        window.close_requested = len(frames) >= 130
+        return frozenset(), frozenset(), False
+
+    window.poll_input = poll_input
+    loop.run_map(
+        window,
+        loop.MapAssets(_data(320), _art(), None),
+        rules.Progress(furthest=0, carried=rules.CarriedState(lives=3)),
+        rules.MapEvent(rules.Outcome.START),
+        pacer=SimpleNamespace(wait=lambda: None),
+    )
+
+    def region(frame, x0, y0, x1, y1):
+        return tuple(frame[y * 320 + x] for y in range(y0, y1) for x in range(x0, x1))
+
+    settled = frames[64:]  # after the fade-in, so only movement can change a pixel
+    assert len(settled) == 66
+    for box in ((80, 148, 96, 181), (288, 136, 304, 144)):  # miniature, wizard
+        assert len({region(f, *box) for f in settled}) > 1, box
