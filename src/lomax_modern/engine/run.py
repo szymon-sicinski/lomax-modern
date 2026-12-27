@@ -106,6 +106,14 @@ class CatchUp:
     held_input: Callable[[], Input]  # the Input of one extra tick
 
 
+class BonusSink(Protocol):
+    """A bonus level's session (``engine.bonus_play.BonusSession``)."""
+
+    def enter(self, state: GameState) -> None: ...
+
+    def after_tick(self, state: GameState) -> bool: ...
+
+
 class SoundSink(Protocol):
     """Plays a tick's ``state.sounds`` (``lomax_modern.audio.SoundMixer``)."""
 
@@ -657,6 +665,7 @@ def run_slice(
     catch_up: CatchUp | None = None,
     variant_key: int | None = None,
     save_session: SaveSession | None = None,
+    bonus: BonusSink | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -726,6 +735,9 @@ def run_slice(
     carried state, the ``Finish`` writes the save and ends the run instead of handing over, and a
     game over ends it too; ``save_session.result`` says which.  It needs a ``cursor`` and refuses
     the debug options (``ValueError``, Q25) unless it is an ``unlock_map`` session, which writes nothing.  ``None`` (the default) never touches a save.
+
+    ``bonus`` (BON-B4) makes the level a bonus level: it gives the fresh state the carried state
+    and says when the run is over.  It takes no ``cursor`` and no ``save_session``.
     """
     if save_session is not None:
         if cursor is None:
@@ -734,6 +746,8 @@ def run_slice(
         options = start_helmet or start_spare or skip_entry or cursor.limit is not None
         if (debug.any() and writes) or options:
             raise ValueError("a debug run never reads or writes the save")
+    if bonus is not None and (cursor is not None or save_session is not None):
+        raise ValueError("a bonus level takes no level cursor and no save session")
     script = script or default_script
     root = Path(game_dir)
     world_name = worlds[0]
@@ -784,6 +798,8 @@ def run_slice(
     state.debug = debug
     state.helmet = start_helmet
     state.spare_helmet = start_spare
+    if bonus is not None:
+        bonus.enter(state)
     state.apply_debug_start()
     if save_session is not None:
         save_session.enter(state)
@@ -846,6 +862,7 @@ def run_slice(
             perf.lap("tick")
         ticks += 1
         leave = save_session is not None and save_session.after_tick(state, cursor.section)
+        leave = leave or (bonus is not None and bonus.after_tick(state))
         sound_lines.extend(event.line() for event in state.sounds)
         if music is not None:
             music.update(state)  # before the mixer, which consumes state.sounds
@@ -918,7 +935,8 @@ def run_slice(
             if on_frame is not None:
                 captured = None
         # with a save session a game over ends the run after its hold, not at once
-        over = state.level_over or (state.game_over and save_session is None)
+        held = save_session is not None or bonus is not None
+        over = state.level_over or (state.game_over and not held)
         if leave or (stop_on_end and over):
             break
         if stop_on_life_lost and state.lives < lives_at_start and state.hurt_by >= 0:

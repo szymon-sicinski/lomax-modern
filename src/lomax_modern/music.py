@@ -199,6 +199,7 @@ class MusicDirector:
         self._level: Level | None = None
         self._p_paused = False
         self._focused = True
+        self._wheel_paused = False  # BON-B4: the weapon wheel of a bonus level
 
     # -- cues ----------------------------------------------------------------
 
@@ -245,6 +246,7 @@ class MusicDirector:
         """A level build, also a sub-level advance: no stop."""
         self._level = level
         self._rebuilds = 0
+        self._set_wheel_pause(False)
         self._level_init()
 
     def _level_init(self) -> None:
@@ -270,6 +272,14 @@ class MusicDirector:
 
     def update(self, state: object) -> None:
         """One tick: the running fade, then this tick's events."""
+        # §2.67.f: the original pauses the CD under the wheel in the BONUS world only.
+        self._set_wheel_pause(
+            getattr(state, "in_bonus", False) and getattr(state, "wheel", None) is not None
+        )
+        if getattr(state, "in_bonus", False) and (
+            state.bonus_pit_tick >= 0 or state.timed_out  # type: ignore[attr-defined]
+        ):
+            self.fade_flag = True  # §2.67.c: a pit and a time-out raise it themselves
         if self._restore_in:
             self._restore_in -= 1
             if not self._restore_in:
@@ -310,12 +320,17 @@ class MusicDirector:
 
     @property
     def paused(self) -> bool:
-        return self._p_paused or not self._focused
+        return self._p_paused or self._wheel_paused or not self._focused
 
     def toggle_pause(self) -> None:
         """The ``P`` key (music only; the simulation keeps running)."""
         was = self.paused
         self._p_paused = not self._p_paused
+        self._sync_pause(was)
+
+    def _set_wheel_pause(self, on: bool) -> None:
+        was = self.paused
+        self._wheel_paused = on
         self._sync_pause(was)
 
     def set_focus(self, focused: bool) -> None:

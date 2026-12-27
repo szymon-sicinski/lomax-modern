@@ -22,7 +22,14 @@ from .progress import (
 from .sequence import carry_across_section
 from .state import GameState
 
-__all__ = ["capture", "progress_from_save", "restore", "restore_after_game_over"]
+__all__ = [
+    "capture",
+    "carried_from",
+    "enter_carried",
+    "progress_from_save",
+    "restore",
+    "restore_after_game_over",
+]
 
 
 class _HandOver:
@@ -55,6 +62,14 @@ def progress_from_save(save: SaveData | None, modelled_through: Cap = None) -> P
     return replace(progress, furthest=unlocked_through(progress, modelled_through))
 
 
+def carried_from(state: GameState) -> CarriedState:
+    """The carried state as a hand-over leaves it (a flying helmet is back).  ``state`` is read
+    only."""
+    handed_over = _HandOver()
+    carry_across_section(state, handed_over)
+    return _carried(handed_over)
+
+
 def capture(
     previous: SaveData | None,
     state: GameState,
@@ -67,13 +82,12 @@ def capture(
     on the head.  ``previous`` is the save as loaded; its mark is never lowered (Q7).  ``state``
     is not changed.
     """
-    handed_over = _HandOver()
-    carry_across_section(state, handed_over)
-    progress = finish_section(_stored(previous), section, _carried(handed_over), modelled_through)
+    progress = finish_section(_stored(previous), section, carried_from(state), modelled_through)
     return SaveData(furthest_section=progress.furthest, **asdict(progress.carried))
 
 
-def _enter(carried: CarriedState, new_state: GameState) -> None:
+def enter_carried(carried: CarriedState, new_state: GameState) -> None:
+    """Give a freshly built ``new_state`` the ``carried`` state."""
     # What is not saved (Q20) enters as in a fresh state.
     source = SimpleNamespace(
         **asdict(carried), bonus_flag=False, helmet_flying=False, flash_timer=0
@@ -83,11 +97,11 @@ def _enter(carried: CarriedState, new_state: GameState) -> None:
 
 def restore(save: SaveData, new_state: GameState) -> None:
     """Give a freshly built ``new_state`` the saved carried state (D2: whatever the section)."""
-    _enter(_carried(save), new_state)
+    enter_carried(_carried(save), new_state)
 
 
 def restore_after_game_over(
     save: SaveData, new_state: GameState, starting_lives: int | None = None
 ) -> None:
     """:func:`restore`, with the lives raised to ``starting_lives`` if the save holds fewer (Q18)."""
-    _enter(top_up_lives(_carried(save), starting_lives), new_state)
+    enter_carried(top_up_lives(_carried(save), starting_lives), new_state)

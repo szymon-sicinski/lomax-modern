@@ -12645,6 +12645,8 @@ B, E, P = the tick of the banner, of the expiry, of the trigger; "ends" = the ti
 - After a time-out the hero is locked from the next tick and cannot be hurt (`0x412E4C`) [V, M]. Coins that touch him still count [M].
 - **A lift launched in time wins**: the launch sets `0x59F174`, which stops the `Timer` for good, and lifts are updated before it [V order; M that the count stands still].
 
+**Built by BON-B4** (`engine/bonus_play.py`, `engine/bonus_end.py`; nothing in `play` starts a bonus yet): the three ways out with the offsets of the table (B + 182, E + 183, P + 63), the `TIME OUT` banner, the carried state in and out, the wheel's music pause. A **story** level's lift still fills at B + 183 in the engine (its banner is first updated one tick late, §2.38.e's "± 2"; not changed here). Differences and choices: death offsets are the engine's existing ones (§2.22), not T + 49 / 149 / 212 above; the last life ends the bonus and hands back the state it was entered with, lives topped up (roadmap 58 Q26, 57 Q18; no continue screen); that banner kind 3 is drawn from the expiry tick for 120 ticks and animated like the lift's is [H].
+
 #### §2.67.d (f) The time limit
 
 `Timer` (index 55): init `0x427EB0`, update `0x427F60`, draw `0x427FE0`. **`p1` is seconds**: ticks = `p1` · 60 (`0x427F33`–`0x427F3C`; · 50 with the 50 Hz word `0x46441C` set). All five bonus planes have **`p1` = 54 → 3,240 ticks**. The only other `Timer` in all world files is `MAIN` plane 0's, `p1` = 10: the continue screen [M]. A second branch takes the start value from `0x59E954` when there is no placement; nothing writes that word and no caller was found [V].

@@ -30,9 +30,15 @@ LIFT_X, LIFT_Y = 800, 458
 DIGIT_DX, DIGIT_DY, DIGIT_W, DIGIT_H, DIGIT_SLOT = -1, -1, 3, 2, 6
 
 
-def timer_world(tmp_path: Path, *, p1: int | None = 54, lift: bool = False) -> Path:
-    """``p1=None`` places no ``Timer`` at all."""
-    cells = [(0, 0xC0 if row == FLOOR_ROW else 0) for row in range(H) for _ in range(W)]
+def timer_world(
+    tmp_path: Path, *, p1: int | None = 54, lift: bool = False, pit_col: int = W
+) -> Path:
+    """``p1=None`` places no ``Timer`` at all.  Columns from ``pit_col`` on have no floor."""
+    cells = [
+        (0, 0xC0 if row == FLOOR_ROW and col < pit_col else 0)
+        for row in range(H)
+        for col in range(W)
+    ]
     records = [("Start", 0x10, []), ("Timer", 0x10, []), ("Finish", 0, [])]
     entries = [(0, START_X, START_Y, 0x4000, (1,), None)]
     if p1 is not None:
