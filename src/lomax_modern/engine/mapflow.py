@@ -29,8 +29,9 @@ _OUTCOMES = {
 ShowMap = Callable[[rules.Progress, rules.MapEvent], "int | None"]
 #: Play one section from its first level.
 PlaySection = Callable[[int], SectionResult]
-#: Play one bonus level with the carried state; what comes out, or ``None`` if the player quit.
-PlayBonus = Callable[[int, CarriedState], "CarriedState | None"]
+#: Play one bonus level with the carried state; what comes out, ``LEFT_TO_MAP`` if the player
+#: confirmed Esc inside it, or ``None`` if the player quit.
+PlayBonus = Callable[[int, CarriedState], "CarriedState | SectionResult | None"]
 
 
 def run_map_flow(
@@ -53,6 +54,7 @@ def run_map_flow(
     the session writes what came out; ``save_failed`` gets the error if that write fails.  After
     a bonus at the last modelled section ``show_end`` shows the End-of-demo dialog (``False`` =
     the player closed the game).  However the bonus ends, the map follows as after a finish.
+    A bonus left by Esc (BON-B5c, Q11) writes nothing more and shows no dialog.
     """
     event = rules.MapEvent(rules.Outcome.START)
     while True:
@@ -70,9 +72,10 @@ def run_map_flow(
             carried = play_bonus(sublevel, progress_from_save(session.data).carried)
             if carried is None:  # quit inside: only this bonus is forfeit (Q14)
                 return
-            session.finish_bonus(carried)
-            if session.error and save_failed is not None:
-                save_failed(session.error)
-            if session.last_section and show_end is not None and not show_end():
-                return
+            if carried is not SectionResult.LEFT_TO_MAP:
+                session.finish_bonus(carried)
+                if session.error and save_failed is not None:
+                    save_failed(session.error)
+                if session.last_section and show_end is not None and not show_end():
+                    return
         event = rules.MapEvent(_OUTCOMES[result], section)

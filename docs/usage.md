@@ -139,8 +139,10 @@ section. After the last section the end-of-demo dialog leads back to the map.
 before the map (at the last section also before the end-of-demo dialog). The five bonus levels come
 in order and then start again. The game is saved before the bonus, with it already counted as
 played, and again when it ends, so quitting inside forfeits only that bonus. A game over loses a
-waiting bonus. Esc does nothing inside a bonus level yet; closing the window quits. A direct level
-start (the debug override below) has no bonus levels.
+waiting bonus. Esc inside a bonus level asks the same *Return to the map?* as in a section:
+confirming opens the map, the bonus counts as played and what was collected inside is not saved (at
+the last section without the end-of-demo dialog). Closing the window quits. A direct level start
+(the debug override below) has no bonus levels.
 
 **Leaving (Esc).** Inside an unfinished section Esc asks *Return to the map?*; on the map it asks
 *Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored. The

@@ -50,6 +50,7 @@ from .engine.lorock import TEXT_BOX_STYLES, resolve_text_box_style
 from .engine.mapflow import run_map_flow
 from .engine.mapscreen import MAP_WORLD_NAME
 from .engine.mapscreen_loop import load_map_assets, run_map
+from .engine.progress import top_up_lives
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     CatchUp,
@@ -1994,8 +1995,33 @@ def _cmd_play(args: argparse.Namespace) -> int:
             pacer = _pacer_for(sprite_scale)
             catch_up = _catch_up_for(sprite_scale, pacer, keymap, poll_cell, extra_counter)
 
+        def ask_to_leave(frame) -> bool:
+            """MAP-10's question over ``frame``: ``True`` = leave for the map, ``False`` = play on.
+
+            The close button in it leaves the game (``_WindowQuit``).  No tick runs until it is
+            answered: that is the pause.
+            """
+            nonlocal last_hud
+            window.perf = None
+            reply = ask(
+                _MapWindow(window, ticks_left, map_presented),
+                frame,
+                RETURN_TO_MAP,
+                assets.art,
+                pacer,
+                on_poll=pause_music_keys,
+            )
+            window.perf = perf
+            if perf is not None:
+                perf.start()  # the pause is not part of a frame
+            last_hud = None  # nor of the HUD's fps
+            if reply not in (CANCEL, CONFIRM):
+                poll_cell["close"] = True
+                raise _WindowQuit()
+            return reply == CONFIRM
+
         def play_section(section: int) -> SectionResult:
-            nonlocal world_path, end_gate, last_hud
+            nonlocal world_path, end_gate
             resolved = resolve_level(table, section, 0)
             world_path = _cursor_world_path(manifest, resolved)
             if not _planes_present(world_path, resolved):
@@ -2009,32 +2035,13 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
             def esc_or_close(frame) -> None:
                 """Return to let the level go on; ``_WindowQuit`` leaves it."""
-                nonlocal last_hud
                 if poll_cell["close"] or session.result is not SectionResult.QUIT:
                     raise _WindowQuit()  # close, or the section has ended already
                 if not poll_cell["esc"]:
                     return  # the repeat of a held Esc
-                # No tick runs until ask() returns: that is the pause.
-                window.perf = None
-                reply = ask(
-                    _MapWindow(window, ticks_left, map_presented),
-                    frame,
-                    RETURN_TO_MAP,
-                    assets.art,
-                    pacer,
-                    on_poll=pause_music_keys,
-                )
-                window.perf = perf
-                if perf is not None:
-                    perf.start()  # the pause is not part of a frame
-                last_hud = None  # nor of the HUD's fps
-                if reply == CANCEL:
-                    return
-                if reply == CONFIRM:
+                if ask_to_leave(frame):
                     session.result = SectionResult.LEFT_TO_MAP
-                else:
-                    poll_cell["close"] = True
-                raise _WindowQuit()
+                    raise _WindowQuit()
 
             leave_cell[0] = esc_or_close
             try:
@@ -2059,9 +2066,14 @@ def _cmd_play(args: argparse.Namespace) -> int:
         bonus_frame: list = [None]  # the last bonus level's final frame, behind the end dialog
 
         def play_bonus_level(sublevel: int, carried):
-            def close_only(frame) -> None:
-                """The close button leaves the game; Esc does nothing here until BON-B5c."""
+            def esc_or_close(frame) -> None:
+                """As in a section (Q11): return to play on; ``_WindowQuit`` leaves the bonus."""
                 if poll_cell["close"]:
+                    raise _WindowQuit()
+                live = state_cell[0]
+                if not poll_cell["esc"] or live.bonus_end:
+                    return  # no new Esc, or the bonus has ended: the run stops by itself
+                if live.game_over or ask_to_leave(frame):  # a lost game asks nothing
                     raise _WindowQuit()
 
             def bonus_world(resolved: ResolvedLevel) -> Path:
@@ -2073,7 +2085,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 return world_path
 
             fresh_run()
-            leave_cell[0] = close_only
+            leave_cell[0] = esc_or_close
             window.perf = perf
             try:
                 result = play_bonus(
@@ -2097,7 +2109,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     catch_up=catch_up,
                 )
             except _WindowQuit:
-                return None
+                if poll_cell["close"]:
+                    return None
+                if state_cell[0].game_over:  # Esc skipped its hold; the game over stands (Q26)
+                    return top_up_lives(carried)
+                return SectionResult.LEFT_TO_MAP
             finally:
                 if sound is not None:
                     sound.stop_loops()
