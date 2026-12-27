@@ -41,6 +41,12 @@ HERO_BOXES: dict[str, tuple[int, int, int, int]] = {
     "JMP2": (-10, -33, 12, -2),
     "DUCK": (-11, -19, 15, -1),
     "SPIN": SPIN_BOX,  # [M] not mirrored by facing (symmetric)
+    # The hook's clips (§2.60.c): HEL1, the flat flight, tops out 15 px below STA1.
+    "HEL0": (-11, -29, 11, -6),
+    "HEL1": (-11, -26, 11, -12),
+    "HEL4": (-11, -26, 11, -10),
+    "HEL5": (-7, -45, 7, -3),
+    "HEL8": (-6, -50, 6, -7),
 }
 
 # --- enemy clip boxes, relative to ``(e.x, e.y)`` [M, §2.13.e] ------------------

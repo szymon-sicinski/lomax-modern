@@ -147,6 +147,9 @@ class BodyPose:
     #: The layer's own chunk's palette slot, set by :func:`resolve_run_poses` only (``None`` =
     #: the caller's hero palette); the weapon wheel's ``WAHL`` body draws through it (S0-18).
     palette_slot: int | None = None
+    #: The ``ANIM`` frame's own hot spot (its two header words ``field_d``/``field_e``).  Only
+    #: draws that bypass the keyframe offsets use it (the hook's chain links, §2.60.h).
+    hot: tuple[int, int] = (0, 0)
 
 
 @dataclass(frozen=True)
@@ -404,6 +407,11 @@ def resolve_body_poses(
     return tuple(pose for _, pose in _body_selection(sprite_map(world), anim.frames))
 
 
+def _hot(chunk: AnimDecode, sub: int) -> tuple[int, int]:
+    frame = chunk.frames[sub]
+    return _signed(frame.field_d), _signed(frame.field_e)
+
+
 def _body_selection(sprites, frames) -> list[tuple[int, BodyPose]]:
     """:func:`resolve_body_poses`' poses, each with its keyframe's index in ``frames``."""
     layers: dict[int, list[tuple[int, int, int, int, int, AnimPixels]]] = {}
@@ -422,16 +430,18 @@ def _body_selection(sprites, frames) -> list[tuple[int, BodyPose]]:
         if pixels is None:
             dropped.add(step)
             continue
-        layers.setdefault(step, []).append((index, sprite, sub, dx, dy, pixels))
+        layers.setdefault(step, []).append(
+            (index, sprite, sub, dx, dy, pixels, _hot(chunk, sub))
+        )
 
     poses: list[tuple[int, BodyPose]] = []
     for step in sorted(layers):
         if step in dropped:
             continue
-        index, sprite, sub, dx, dy, pixels = max(
+        index, sprite, sub, dx, dy, pixels, hot = max(
             layers[step], key=lambda layer: _content_area(layer[5])
         )
-        poses.append((index, BodyPose(step, sprite, sub, dx, dy, pixels)))
+        poses.append((index, BodyPose(step, sprite, sub, dx, dy, pixels, hot=hot)))
     return poses
 
 
@@ -498,7 +508,8 @@ def resolve_run_poses(
         if body_slot >= art.PALETTE_SLOT_COUNT:
             body_slot = art.SPRITE_PALETTE_SLOT
         body = BodyPose(
-            body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels, body_slot
+            body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels, body_slot,
+            _hot(_chunk, sub),
         )
         extras: list[OverlayLayer] = []
         for kf, (chunk, esub, epixels) in slot0:
