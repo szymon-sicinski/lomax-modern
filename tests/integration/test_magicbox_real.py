@@ -13,10 +13,12 @@ import pytest
 
 from lomax_modern.engine import Input, load_level, new_game_state
 from lomax_modern.engine.magicbox import (
+    draw_magic_box_sparks,
     init_magic_box,
     step_hero_in_box,
     step_magic_boxes,
 )
+from lomax_modern.engine.render import Framebuffer
 from lomax_modern.engine.state import CameraRig
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
@@ -30,6 +32,16 @@ pytestmark = [
 ]
 
 IDLE, PRESS = Input(), Input(jump=True)
+
+
+class _Pal:
+    def __init__(self, slot):
+        pass
+
+    def word(self, i):
+        return i
+
+
 PLANES = {"3.2": 8, "5.0": 9}
 #: §2.61.d: the number of placements and their flag histogram
 EXPECTED = {
@@ -107,3 +119,24 @@ def test_a_hero_dropped_into_the_first_box_is_held_and_fired(levels, level_id) -
     assert box.launches == 1 and not p.in_box
     assert round(p.vy * 65536) == -393216
     assert round(p.vx * 65536) == -box.angle * 3072
+
+
+@pytest.mark.parametrize("level_id", sorted(PLANES))
+def test_every_empty_box_has_a_column_of_drawn_sparkles(levels, level_id) -> None:
+    level = levels[level_id]
+    assert all(level.entry_clips.get(f"STE{n}") for n in range(1, 5))
+    for index in range(len(new_game_state(level).entities.magic_boxes)):
+        state, box = _state_at(level, index)
+        alive = []
+        for _ in range(200):
+            step_magic_boxes(state, IDLE)
+            alive.append(len(box.sparks))
+            state.tick_count += 1
+        # one child every 4th tick, about 50 updates of life
+        assert 10 <= min(alive[60:]) and max(alive[60:]) <= 14
+        for other in state.entities.magic_boxes:  # neighbours in the column draw too
+            other.spawned = other is box
+        fb = Framebuffer(320, 240)
+        draw_magic_box_sparks(fb, state, _Pal, box.x - 160, box.cy - 140)
+        painted = [i // 320 for i, v in enumerate(fb.pixels) if v]
+        assert painted and max(painted) + box.cy - 140 < box.cy - 13
