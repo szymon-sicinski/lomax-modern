@@ -43,12 +43,15 @@ __all__ = [
     "ExeLayoutError",
     "SectionEntry",
     "SectionTable",
+    "read_quad_list",
     "read_section_table",
     "read_sine_table",
 ]
 
 SINE_TABLE_VA = 0x4639C0  # the Mega platform's path table (§2.39.h)
 SINE_TABLE_COUNT = 1024  # little-endian s16 entries
+
+MAX_LIST_QUADS = 64  # sanity bound of a 3-D model list (the longest has 8)
 
 SECTION_TABLE_VA = 0x466450  # entry table, 24 entries
 SECTION_ENTRY_STRIDE = 24
@@ -277,6 +280,35 @@ def _section_regions(data: bytes) -> list[_Region]:
         )
         regions.append(_Region(image_base + rva, raw_size, raw_ptr))
     return regions
+
+
+def read_quad_list(
+    exe_path: str | os.PathLike[str], va: int
+) -> tuple[tuple[int, tuple[tuple[int, int, int], ...]], ...]:
+    """The 3-D model list at ``va`` (§2.54.f), read at run time: ``(pose, four vertices)`` per quad.
+
+    A list is ``u32 n``, then ``n`` times ``u32 4, u32 pose`` and four pointers to ``s16`` triples.
+    """
+    with open(os.fspath(exe_path), "rb") as handle:
+        data = handle.read()
+    regions = _section_regions(data)
+
+    def words(at: int, fmt: str) -> tuple[int, ...]:
+        where = _map_range(regions, data, at, struct.calcsize(fmt))
+        if where is None:
+            raise ExeLayoutError(f"model list: {at:#010x} is outside every section's raw bytes")
+        return struct.unpack_from(fmt, data, where[0])
+
+    (count,) = words(va, "<I")
+    if not 1 <= count <= MAX_LIST_QUADS:
+        raise ExeLayoutError(f"model list: {count} quads at {va:#010x}")
+    out = []
+    for i in range(count):
+        corners, pose, *pointers = words(va + 4 + 24 * i, "<6I")
+        if corners != 4 or pose >= MAX_LIST_QUADS:
+            raise ExeLayoutError(f"model list: quad {i} at {va:#010x} has {corners} corners")
+        out.append((pose, tuple(words(p, "<3h") for p in pointers)))
+    return tuple(out)
 
 
 def read_sine_table(exe_path: str | os.PathLike[str]) -> tuple[int, ...]:

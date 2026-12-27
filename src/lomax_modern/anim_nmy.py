@@ -403,7 +403,7 @@ ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
     "Swin": ("pendulum platform on a V of vines: swings by itself, or kicked by a landing hero", "[V], [M]; rotation pivot and sign, leaf anchor, wake phase, p2 = 0 guard [H] (§2.56.d, Q109)"),
     "Flow": ("stalk with a head the hero stands on: bends and sways under a landing hero; a frail one tips over", "[V], [M]; rotation pivot and sign, leaf anchor, stalk depth order, wake phase [H] (§2.56.e, Q109)"),
     "Spik": ("spike strip: hurts on touch, also a spinning hero, never stomped", "[V], [M]; contact order against other sources [H] (§2.56.c)"),
-    "Brid": ("portal between two planes: Up in plane P (Down in P + 1) starts a 125-tick crossing", "[V], [M]; input lock, transition blit, camera offset, IN/OUT poses [H]; 3-D footbridge not drawn, a 2-D marker stands in (§2.57.d, Q110)"),
+    "Brid": ("portal between two planes: Up in plane P (Down in P + 1) starts a 125-tick crossing", "[V], [M]; input lock, IN/OUT poses [H]; drawn in 3-D with the zoomed planes, §2.69 (§2.57.d, Q110)"),
     "Barr": ("walking barrel: hurts on touch, hops and explodes 80 ticks after the hero comes near", "[V], [M]; wake phase, contact order, debris motion, random streams [H] (§2.57.c, Q110)"),
     "Boul": ("warning sign and a spawner of three bouncing rocks that hurt on a point-in-box test", "[V], [M]; the sign's scale pivot, the rotation unit and pivot, the random stream, the wake phase, the pool test [H] (§2.57.e, Q110)"),
     "Turm": ("two 3-D towers, never updated", "[V]; modelled, not drawn (§2.54.e, K5 a)"),
