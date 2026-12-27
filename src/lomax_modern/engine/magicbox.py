@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 from ..anim_nmy import placement_role
 from .confetti import MsvcRand
 from .entities import JUMPPAD_VY, VIEW_H, Input, MagicBox
+from .finish import SPARK_CLIPS, SPARK_RATE_FALLBACK
 from .megaplatform import DESPAWN_PERIOD, MEGA_MARGINS, SPAWN_PERIOD
 from .sound import SND_TDOREXPL, SND_WOOAAH
 
@@ -62,8 +63,10 @@ RULES_LINE = (
     "and pivot (the box origin); the hero does not blink inside (the engine counts a -1 timer "
     "back to 0 each tick); a hero hit by death is released without a launch (the original "
     "does not test it); capture needs no hero plane test and refuses a hero on a rope or in a "
-    "forced run; SPIN is cancelled at the capture; the 4 star bursts at the launch and the "
-    "sparkles are decor-only data (nothing is drawn); the camera look (-40 at rest) and the hero "
+    "forced run; SPIN is cancelled at the capture; the 4 star bursts at the launch are not "
+    "drawn; the sparkles (STE1-4, one per 4 ticks while empty, drawn above box y - 13, their "
+    "depth that of the Finish column [H], their random stream the engine's own, not kept in "
+    "snapshots); the camera look (-40 at rest) and the hero "
     "clip line (his sprite is cut below box y - 13) are drawn; a box that holds or releases the "
     "hero is not despawned; spawn / despawn phases as the Mega platform's (tick % 4 == 1 / "
     "tick % 3 == 1)"
@@ -243,12 +246,12 @@ def _update_sparks(box: MagicBox) -> None:
     """The sparkle children of §2.61.c: pulled into the mouth, released below it (decor)."""
     kept = []
     for spark in box.sparks:
-        x16, y16, vy16, limit, clip = spark
+        x16, y16, vy16, limit, clip, age = spark
         if limit < (y16 >> 16):
             continue
         vx16 = (box.x - (x16 >> 16)) << 11
         vy16 += SPARK_GRAVITY16
-        kept.append((x16 + vx16, y16 + vy16, vy16, limit, clip))
+        kept.append((x16 + vx16, y16 + vy16, vy16, limit, clip, age + 1))
     box.sparks = kept
 
 
@@ -257,7 +260,46 @@ def spawn_spark(box: MagicBox, r1: int, r2: int, r3: int, r4: int) -> None:
     x = box.x + (r2 & 0x7F) - SPARK_DX
     y = box.cy - ((r3 & 0x1F) + SPARK_DY)
     vy16 = ((r4 & 0x1F) << 10) + 0x4000
-    box.sparks.append((x << 16, y << 16, vy16, box.cy + SPARK_LIMIT_DY, r1 & 3))
+    box.sparks.append((x << 16, y << 16, vy16, box.cy + SPARK_LIMIT_DY, r1 & 3, 0))
+
+
+def draw_magic_box_sparks(
+    fb, state: GameState, palette, cam_x: int, cam_y: int
+) -> None:
+    """The sparkles of every spawned box, cut from box y - 13 down (they vanish in its mouth).
+
+    ``age`` counts the child's updates, so the pose is the clip advanced once per update."""
+    clips = state.level.entry_clips
+    if not clips:
+        return
+    for box in state.entities.magic_boxes:
+        if not box.spawned:
+            continue
+        cut_line = box.cy - CLIP_LINE_DY - cam_y
+        for x16, y16, _, _, index, age in box.sparks:
+            clip = clips.get(SPARK_CLIPS[index])
+            if clip is None or not clip.poses:
+                continue
+            rate = clip.rate if clip.rate > 0 else SPARK_RATE_FALLBACK
+            ox, oy = (x16 >> 16) - cam_x, (y16 >> 16) - cam_y
+            for layer in clip.poses[((age * rate) >> 8) % len(clip.poses)]:
+                slot = (
+                    layer.palette_slot
+                    if layer.palette_slot is not None
+                    else clip.palette_slot
+                )
+                pal = palette(slot) if callable(palette) else palette
+                x, y = ox + layer.dx, oy + layer.dy
+                height = min(layer.height, cut_line - y)
+                if height > 0:
+                    fb.blit_sprite(
+                        layer.indices[: height * layer.width],
+                        layer.width,
+                        height,
+                        pal,
+                        x,
+                        y,
+                    )
 
 
 def _update(state: GameState, box: MagicBox, inp: Input) -> None:

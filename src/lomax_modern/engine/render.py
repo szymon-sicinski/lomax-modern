@@ -79,7 +79,7 @@ from .finish import (
     hero_clip_top,
 )
 from .jumppad import pad_draw_sprites
-from .magicbox import magic_box_clip_line, magicbox_draw_sprites
+from .magicbox import draw_magic_box_sparks, magic_box_clip_line, magicbox_draw_sprites
 from .risingbubble import draw_rising_bubbles
 from .lemming import DEPTH_BEHIND, DEPTH_FRONT, draw_lemmings
 from .level import (
@@ -1253,6 +1253,7 @@ def _draw_behind_hero(
         draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_finish_sparkles(fb, state, palettes, cam_x, cam_y)  # FL108: STE1-4, depth 1 [H: here]
+    draw_magic_box_sparks(fb, state, palettes, cam_x, cam_y)  # §2.61.c: the same clips and depth
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
     draw_vissekops(fb, state, palettes, cam_x, cam_y, front=False)  # S0-11: the fish + BUB [H depth]
     draw_blowfish(fb, state, palettes, cam_x, cam_y)  # LV-06: the follower, scaled [H depth]

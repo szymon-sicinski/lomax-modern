@@ -447,7 +447,7 @@ def test_mb13_sparkle_children(tmp_path: Path) -> None:
     sim = Sim(tmp_path)
     sim.box.y16 = 499 << 16
     spawn_spark(sim.box, 0, 0x40, 0, 0)
-    x16, y16, vy16, limit, clip = sim.box.sparks[0]
+    x16, y16, vy16, limit, clip, _ = sim.box.sparks[0]
     assert (x16 >> 16, y16 >> 16, vy16, limit, clip) == (1000, 435, 16384, 515, 0)
     _update_sparks(sim.box)
     assert (sim.box.sparks[0][1] >> 16, sim.box.sparks[0][2]) == (435, 20480)
