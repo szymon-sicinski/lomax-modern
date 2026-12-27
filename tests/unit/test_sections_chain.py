@@ -263,7 +263,7 @@ CARRY = {"lives": 2, "coins": 37, "freed_lemmings": 12, "weapon_select": 1}
 COUNTS = [0, 3, 0, 0, 0, 0]
 
 
-def _lift_script(seen: list, *, only_level: str = "S0M1"):
+def _lift_script(seen: list, *, only_level: str = "S0M1", bonus: bool = True):
     """Put the hero under the lift of ``only_level`` and hold Up there; record each state."""
 
     def script(tick, state):
@@ -275,7 +275,8 @@ def _lift_script(seen: list, *, only_level: str = "S0M1"):
             for key, value in CARRY.items():
                 setattr(state, key, value)
             state.weapon_counts = list(COUNTS)
-            state.helmet = state.spare_helmet = state.bonus_flag = True
+            state.helmet = state.spare_helmet = True
+            state.bonus_flag = bonus
         return UP if state.level.name == only_level else IDLE
 
     return script

@@ -135,6 +135,13 @@ leads back to the map on the next one; after a game over the map is on the same 
 restarts with the saved equipment and the lives topped up. Nothing is saved in the middle of a
 section. After the last section the end-of-demo dialog leads back to the map.
 
+**Bonus levels.** Freeing 50 lemmings makes a bonus level wait; it is played when the section ends,
+before the map (at the last section also before the end-of-demo dialog). The five bonus levels come
+in order and then start again. The game is saved before the bonus, with it already counted as
+played, and again when it ends, so quitting inside forfeits only that bonus. A game over loses a
+waiting bonus. Esc does nothing inside a bonus level yet; closing the window quits. A direct level
+start (the debug override below) has no bonus levels.
+
 **Leaving (Esc).** Inside an unfinished section Esc asks *Return to the map?*; on the map it asks
 *Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored. The
 level or the map stands still while the question is open (the music plays on; `P` still pauses it),

@@ -8,16 +8,23 @@ With one, a run is one section: it is entered with the saved carried state, its 
 the save once and returns to the caller instead of handing over to the next section, and a game
 over writes nothing.
 
+BON-B5a: a waiting bonus is taken at that ``Finish``, before the write, so the save already holds
+the advanced cursor (Q14); the run then ends at once, also at the last modelled section, and the
+caller plays the bonus and saves a second time with :meth:`SaveSession.finish_bonus`.
+
 An ``unlock_map`` session (the debug ``play --unlock-map``) reads the save and never changes
 anything on disk: a ``Finish`` keeps the carried state in memory only.
 """
 
 from __future__ import annotations
 
+from dataclasses import asdict, replace
 from enum import Enum
 from pathlib import Path
 
 from ..save import SaveData, SaveError, load_save, write_save
+from .bonus import BonusState, take
+from .progress import CarriedState
 from .savestate import capture, restore, restore_after_game_over
 from .state import GameState
 
@@ -60,6 +67,8 @@ class SaveSession:
         self.data = data
         self.result = SectionResult.QUIT
         self.error: str | None = None
+        self.bonus: int | None = None  # the bonus level taken at the last Finish, not yet played
+        self.last_section = False  # that Finish was at the last modelled section
         self._lost = False  # a game over since the last finish: enter with lives topped up
         self._saved = False
         self._over_ticks = 0
@@ -76,6 +85,8 @@ class SaveSession:
         """Start a section run: give the fresh ``state`` the saved carried state (Q6, Q18)."""
         self.result = SectionResult.QUIT
         self.error = None
+        self.bonus = None
+        self.last_section = False
         self._saved = False
         self._over_ticks = 0
         if self.data is None:
@@ -90,13 +101,13 @@ class SaveSession:
 
         The ``Finish`` writes the save (once).  A ``Finish`` with a next section ends the run at
         once; at the last modelled one the caller's end rule applies (the End-of-demo dialog,
-        Q26).  A game over ends it after :data:`GAME_OVER_HOLD_TICKS`.
+        Q26), unless a bonus was taken: then the run ends at once too (bonus first).  A game over ends it after :data:`GAME_OVER_HOLD_TICKS`.
         """
         if state.section_end:
             if not self._saved:
                 self._saved = True
                 self._finish(state, section)
-            return state.has_next_section
+            return state.has_next_section or self.bonus is not None
         if state.level_over:  # the cap stops at an Exit: the run is done, nothing is saved (Q17)
             self.result = SectionResult.FINISHED
         elif state.game_over:
@@ -109,7 +120,24 @@ class SaveSession:
     def _finish(self, state: GameState, section: int) -> None:
         self.result = SectionResult.FINISHED
         self._lost = False
-        self.data = capture(self.data, state, section)
+        self.last_section = not state.has_next_section
+        self.bonus, rest = take(BonusState(state.bonus_flag, state.bonus_cursor))
+        self.data = replace(capture(self.data, state, section), bonus_cursor=rest.cursor)
+        self._write()
+
+    def take_bonus(self) -> int | None:
+        """The bonus level to play now (``None`` without one); it is handed out once."""
+        sublevel, self.bonus = self.bonus, None
+        return sublevel
+
+    def finish_bonus(self, carried: CarriedState) -> None:
+        """The second write (Q14): what came out of the bonus level.  The mark is kept."""
+        assert self.data is not None  # the Finish that gave the bonus captured it
+        self.error = None
+        self.data = replace(self.data, **asdict(carried))
+        self._write()
+
+    def _write(self) -> None:
         if self.unlock_map:
             return
         try:

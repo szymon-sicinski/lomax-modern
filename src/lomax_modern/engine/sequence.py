@@ -338,8 +338,9 @@ def build_next_section_state(
 
 def carry_across_section(old: GameState, new: GameState) -> None:
     """§2.53.h: what crosses a section hand-over = :func:`carry_across_exit` plus the bonus flag
-    cleared (the stand-in clears it at the hand-over; no flow takes the bonus yet).  The pending 100-coin life needs nothing here: the engine
-    grants it at the 100th coin (coins 0, lives + 1 below 30), so no coin total is pending at a hand-over."""
+    cleared.  A direct level start clears it here and plays no bonus; the map flow takes it before,
+    at the ``Finish`` (:mod:`savesession`, BON-B5a).  The pending 100-coin life needs nothing here:
+    the engine grants it at the 100th coin (coins 0, lives + 1 below 30), so no coin total is pending at a hand-over."""
     carry_across_exit(old, new)
     new.bonus_flag = False
 

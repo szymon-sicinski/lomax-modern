@@ -65,7 +65,9 @@ class Play:
     ``"close"``, ``"repeat"`` (a held Esc), ``"p"``, ``"blur"`` or ``None``.
     """
 
-    def __init__(self, monkeypatch, choices=(), ending=None, press=None, dialog=()) -> None:
+    def __init__(
+        self, monkeypatch, choices=(), ending=None, press=None, dialog=(), bonus=False
+    ) -> None:
         self.choices = list(choices)
         self.dialog = list(dialog)
         self.questions: list = []
@@ -112,6 +114,7 @@ class Play:
                         state.lives, state.game_over = 0, True
                     else:
                         state.coins = 42
+                        state.bonus_flag = bonus  # BON-B5a: a bonus is waiting at the Finish
                         state.complete = state.section_end = True
                         if ending == "last":
                             state.has_next = state.has_next_section = False
