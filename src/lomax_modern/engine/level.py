@@ -1998,7 +1998,8 @@ def load_text_box_clips(
 def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     """``Trapdoor`` ``EINS``/``ZWEI``, ``Inserts`` ``ZWEI`` (key ``BANNER``, the ``LET'S GO!``
     banner) and the other ``Inserts`` clips, the ``ZAHL`` digits among them, from ``MAIN.WLD``
-    (§2.20); a missing file or clip is simply absent."""
+    (§2.20); ``Bonus`` ``TRAP`` is the Finish lift's bonus look (§2.67.h); a missing file or clip
+    is simply absent."""
     source = Path(main_world_path)
     if not source.is_file():
         return {}
@@ -2016,6 +2017,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
         ("FUNF", "Inserts", "FUNF"),  # S0-10: banner kind 4 (§2.38.e)
         ("VIER", "Inserts", "VIER"),  # BON-B4: banner kind 3, TIME OUT (§2.67.c)
         ("SECH", "Inserts", "SECH"),  # LV-32: banner kind 6, the Airship's defeat (§2.64.d)
+        ("TRAP", "Bonus", "TRAP"),  # BON-B5b: the lift while a bonus waits; slot 0 [M]
         *((tag, "Trapdoor", tag) for tag in ("STE1", "STE2", "STE3", "STE4")),  # FL108
     )
     out: dict[str, SpriteClip] = {}

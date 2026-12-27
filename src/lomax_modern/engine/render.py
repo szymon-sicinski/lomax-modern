@@ -74,6 +74,7 @@ from .entry import (
 from .finish import (
     draw_finish_banner,
     draw_finish_lifts,
+    draw_finish_puffs,
     draw_finish_sparkles,
     hero_clip_top,
 )
@@ -1377,6 +1378,7 @@ def render_tiles(
             fb.fill_rect(sx, top, state.player.width, sy + state.player.height - top, COLOUR_PLAYER)
 
     draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
+    draw_finish_puffs(fb, state, palettes, cam_x, cam_y)  # BON-B5b: the lift's change
     draw_coins(fb, state, palettes, cam_x, cam_y)  # BON-B3c: landing coins, depth 154
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_FRONT)  # FL36: the umbrella, depth 154
     origin = pose_origin(state.player)  # FL50: depth key 1000, over the hero
