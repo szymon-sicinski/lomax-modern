@@ -1,7 +1,7 @@
 """MAP-09: ``play`` with no level option on a real installation (opt-in, game folder read-only).
 
-A real SDL window (set ``SDL_VIDEODRIVER=dummy`` or run under Xvfb).  The save goes to a
-temporary folder, never to the player's own.
+A real SDL window (set ``SDL_VIDEODRIVER=dummy`` or run under Xvfb; skipped without a video
+device).  The save goes to a temporary folder, never to the player's own.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from lomax_modern import cli
-from lomax_modern.sdl_window import load_sdl2
+from tests.fixtures.video import require_video_device
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -29,10 +29,7 @@ pytestmark = [
 def test_play_reaches_the_map_and_writes_nothing(
     tmp_path, monkeypatch, capsys, profile
 ) -> None:
-    try:
-        load_sdl2()
-    except Exception as exc:  # noqa: BLE001 - no SDL2 on this machine
-        pytest.skip(str(exc))
+    require_video_device()
     save = tmp_path / "save.json"
     monkeypatch.setattr(cli, "default_save_path", lambda: save)
     code = cli.main(
