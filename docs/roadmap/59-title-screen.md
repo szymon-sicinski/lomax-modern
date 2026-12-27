@@ -158,7 +158,7 @@ play (no option) ─► TITLE ─► [menu B] ─► MAP ─► section ─► [
 |---|---|---|---|
 | **TTL-R1** | `t_3d394a53` | What `TITLE` sub-levels 0 and 1 do, every object's motion in ticks, the key mask, the exit transition, the idle time-out and the demo playlist order, how a demo returns, whether the password/continue/language screens hang off the title, the plane's width | a new section of `file-formats.md`, items in `05-open-questions.md`, `changelog.d/TTL-R1.docs.md`; owner **specialist** (binary reading, justification 1 of the routing table); `[H]` where unread |
 
-**Result (2026-12-27): [`file-formats.md`](../file-formats.md) §2.69 (tick table, formulas, key and demo rules), Q123.**
+**Result (2026-12-27): [`file-formats.md`](../file-formats.md) §2.70 (tick table, formulas, key and demo rules), Q123.**
 Where it differs from §2 or touches a question of §8:
 
 - **Q1, Q2:** the scene is a level: a pan, umbrella lemmings, the spinning logo, two credit lines, then a hero who

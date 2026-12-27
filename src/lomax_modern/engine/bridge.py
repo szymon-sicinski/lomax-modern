@@ -14,13 +14,12 @@ The crossing is a property of the game, not of the bridge entity: the object tha
 lives in the plane the hero just left, which is frozen, so its counter is kept on
 :attr:`GameState.crossing`.
 
-Not modelled (each is named in :data:`RULES_LINE`): the 3-D arched footbridge (three lists of
-eight quads through the unread §2.65 primitive: ``engine/quad.py`` does not exist), the marker
-sprite drawn in the *arrival* plane (the generic placed-sprite path draws it in the plane of the
-placement only), the transition blit of ``0x40C431`` (Q110 b: the counter-driven scale of the old
-plane's sprites) — a plain dim stands in for it — and the camera offset ``0x52C5C4`` (computed and
-kept in :attr:`Crossing.cam_offset`, applied nowhere).  Tags as elsewhere: [V] an instruction,
-[M] measured, [H] a guess.
+The view (§2.69): the crossing slides the viewer among the zoom planes (:attr:`Crossing.cam_offset`
+-> ``GameState.zoom_offset``) and the hero is drawn at his own distance between the two planes; both
+are drawn by :mod:`zoomrender`, with the 3-D footbridge (:func:`bridge_nodes`) and the two marker
+pairs.  A bridge whose placement flag bit 0 is set does not slide the view: the hero then walks off
+into the distance and is played there at 75 %.  Tags as elsewhere: [V] an instruction, [M] measured,
+[H] a guess.
 """
 
 from __future__ import annotations
@@ -29,7 +28,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
+from . import quad
 from .entities import Input
+from .zoomplane import DEPTH_STEP, ZOOM_1
 
 if TYPE_CHECKING:
     from .level import Level
@@ -54,10 +55,9 @@ RULES_LINE = (
     "once his plane changes, x and y stay, he is frozen and invulnerable for 125 updates "
     "(counter 1000 <-> 750, 2 a tick); the opposite held key reverses it (Down first); at the end "
     "he is free in the same update; "
+    "the view slides by 335 (one plane) unless the placement's flag bit 0 is set [M §2.69]; "
     "[H, Q110]: the input lock 0x52C52C (here: the entry hold, a walk-in, the exit run), the "
-    "3-D footbridge (no quad primitive yet: only the 2-D EINS marker, in the placement's plane), "
-    "the transition blit 0x40C431 (a plain dim stands in), the camera offset 0x52C5C4 (kept, not "
-    "applied), the IN / OUT clip's poses (looped)"
+    "IN / OUT clip's poses (looped)"
 )
 
 
@@ -72,7 +72,7 @@ class Bridge:
     y: int  # the object's y: the placement's - 4
     #: ``+0xF4`` = not (flags & 1): the camera-offset tween on the way in.
     tween: bool = True
-    #: ``p0`` -> ``+0x88``: the 3-D model's vertical offset (unused while the model is not drawn).
+    #: ``p0`` -> ``+0x88``: the 3-D model's vertical offset.
     model_dy: int = 0
 
 
@@ -85,8 +85,9 @@ class Crossing:
     d: int
     tween: bool
     base: int = 0  # ``+0xF8``: the camera offset the interpolation starts from
-    cam_offset: int = 0  # ``0x52C5C4``: computed, not applied [H, Q110 b]
+    cam_offset: int = 0  # ``0x52C5C4``, copied to ``GameState.zoom_offset`` on every update
     phase: int = 0  # the hero's IN / OUT clip position, 1/256 poses
+    seen: int = 0  # ``0x52C568``: the counter the draw of this update reads (before the step)
 
     @property
     def clip(self) -> str:
@@ -132,6 +133,32 @@ def blit_shift(c: int) -> int:
     return (3 * g) // 2
 
 
+#: [V] ``0x4332AB`` / ``0x43323C``: y of the marker in the bridge's own plane and in the next one,
+#: relative to the placement.
+MARKER_DY_HERE, MARKER_DY_NEXT = -2, 2
+MODEL_PITCH = 0x2C  # [V] 0x432CD6: the model's one turn, 44 / 4096
+
+
+def bridge_nodes(
+    b: Bridge, art, n: int, cam: tuple[int, int], w: int, sine, view_w: int
+) -> list[quad.Node]:
+    """The footbridge's queued quads (draw ``0x4330F0``): three lists, each with its own bucket.
+
+    ``n`` is the bridge plane's place among the zoom planes, ``cam`` the camera, ``w`` the zoom
+    offset.  The base is ``(x - cam x - 160, p0 + y - cam y - 120, 180 n)`` with the y left by the
+    marker draw of the frame before (``+0x40`` = init y + 2, ``0x433266``).
+    """
+    base = (
+        b.x - cam[0] - view_w // 2,
+        b.model_dy + b.y + 2 - cam[1] - 120,
+        DEPTH_STEP * n,
+    )
+    nodes: list[quad.Node] = []
+    for quads in art.lists:
+        nodes += quad.queue_list(quads, (MODEL_PITCH, 0, 0), base, w, sine, centre_x=view_w // 2)
+    return nodes
+
+
 def camera_offset(c: int, base: int) -> int:
     """``0x52C5C4`` while the tween runs (808 ≤ c ≤ 942): ``trunc((c - 942) / 2) * 5 + base``."""
     return int((c - TWEEN_TO) / 2) * 5 + base
@@ -166,24 +193,18 @@ def _cancel_spin(state: GameState) -> None:
 
 def _start(state: GameState, b: Bridge, going_up: bool) -> None:
     here = state.player.plane
-    base = state.crossing.cam_offset if state.crossing is not None else 0
+    base = state.zoom_offset
     if going_up:
         tween = b.tween
         target, c, d, offset_base = b.plane + 1, START_UP, -STEP, base
     else:
-        tween = _plane_zoom_is_1000(state)
+        tween = state.hero_plane_zoom() == ZOOM_1  # [V] 0x432E67
         target, c, d, offset_base = b.plane, START_DOWN, STEP, base + TWEEN_SPAN
-    state.crossing = Crossing(b.plane, c, d, tween, offset_base)
+    state.crossing = Crossing(b.plane, c, d, tween, offset_base, base)
     if target != here:
-        state.enter_plane(target)
+        state.enter_plane(target, keep_zoom=True)
     state.player.vx = 0.0
     _cancel_spin(state)
-
-
-def _plane_zoom_is_1000(state: GameState) -> bool:
-    """[H] the OUT tween follows the hero's plane record ``+0x42`` = 1000: the zoom word; the
-    engine keeps no such word (Q110 c), so the tween is on."""
-    return True
 
 
 def _candidates(state: GameState, going_up: bool) -> list[Bridge]:
@@ -229,6 +250,8 @@ def step_bridges(state: GameState, inp: Input, up_new: bool, down_new: bool) -> 
         if cr.tween and TWEEN_FROM <= c <= TWEEN_TO
         else cr.cam_offset
     )
+    state.zoom_offset = cr.cam_offset
+    cr.seen = c
     cr.c = c + cr.d
     cr.phase = (cr.phase + HERO_CLIP_RATE) & 0xFFFFFF
     if cr.c in (START_DOWN, START_UP):
@@ -241,11 +264,11 @@ def step_bridges(state: GameState, inp: Input, up_new: bool, down_new: bool) -> 
         return Input()
     if inp.down:  # reverse an IN (a no-op while going out)
         if state.player.plane != cr.plane:
-            state.enter_plane(cr.plane)
+            state.enter_plane(cr.plane, keep_zoom=True)
         cr.d = STEP
     elif inp.up:  # reverse an OUT
         if state.player.plane != cr.plane + 1:
-            state.enter_plane(cr.plane + 1)
+            state.enter_plane(cr.plane + 1, keep_zoom=True)
         cr.d = -STEP
     state.player.door_clip = cr.clip
     state.player.door_phase = cr.phase
@@ -259,11 +282,6 @@ def step_hero_crossing(state: GameState) -> None:
     p.knockback_vx = 0.0
     p.duck_shown = p.tumb_active = p.lnd1_shown = False
     p.edge_shown = p.edge_spent = False
-
-
-def crossing_dim(state: GameState) -> int:
-    """The stand-in for the transition blit [H, Q110 b]: 0 … 24 (:func:`blit_shift`)."""
-    return blit_shift(state.crossing.c) if state.crossing is not None else 0
 
 
 def capture_crossing(state: GameState) -> dict[str, tuple[int, ...]]:
@@ -280,6 +298,7 @@ def capture_crossing(state: GameState) -> dict[str, tuple[int, ...]]:
             cr.base,
             cr.cam_offset,
             cr.phase,
+            cr.seen,
         )
     }
 
@@ -290,31 +309,8 @@ def restore_crossing(state: GameState, snapshot: Snapshot) -> None:
         state.crossing = None
         state.player.door_clip = ""
         return
-    plane, c, d, tween, base, cam_offset, phase = data
-    state.crossing = Crossing(plane, c, d, bool(tween), base, cam_offset, phase)
+    plane, c, d, tween, base, cam_offset, phase = data[:7]
+    seen = data[7] if len(data) > 7 else c - d  # an older save has no eighth word
+    state.crossing = Crossing(plane, c, d, bool(tween), base, cam_offset, phase, seen)
     state.player.door_clip = state.crossing.clip
     state.player.door_phase = phase
-
-
-def apply_crossing_dim(fb, state: GameState) -> None:
-    """[H, Q110 b] the transition stand-in: the finished frame dimmed by ``blit_shift(c) / 64``.
-
-    The original scales the old plane's sprites while the counter runs (``0x40C431``); that blit
-    is unread, so the frame is dimmed by the same 0 … 24 word instead.  No frame outside a
-    crossing is touched.
-    """
-    k = crossing_dim(state)
-    if k <= 0:
-        return
-    from .entry import _fade_tables
-
-    red, green, blue = _fade_tables(k)
-    fade_rgb = getattr(fb, "fade_rgb", None)
-    if fade_rgb is not None:
-        fade_rgb(red, green, blue)
-        return
-    faded = {
-        w: red[(w >> 11) & 31] | green[(w >> 5) & 63] | blue[w & 31]
-        for w in set(fb.pixels)
-    }
-    fb.remap(faded)

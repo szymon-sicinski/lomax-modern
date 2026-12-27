@@ -109,12 +109,12 @@ from .barrel import draw_barrel_blasts, draw_barrels
 from .boulders import draw_boulder_rocks, draw_boulder_signs
 from .flower import flower_draw_sprites
 from .swing import swing_draw_sprites
-from .bridge import apply_crossing_dim
 from .tonnetje import draw_tonnetje_children, tonnetje_draw_sprites
 from .kippfelsen import draw_kippfelsen_children, kippfelsen_draw_sprites
 from .seesaw import seesaw_draw_sprites
 from .state import CameraRig, GameState, clamp_cam_y, select_clip
 from .wheel_draw import draw_wheel
+from .zoomrender import draw_zoom_world
 from .timer import draw_timers
 from .bonus_end import draw_time_out_banner
 from .flash import draw_flashes
@@ -474,6 +474,7 @@ def draw_placed_sprites(
     cam_y: int,
     skip_henc: bool = False,
     palettes=None,
+    skip_bridge: bool = False,
 ) -> None:
     """Blit the load-time resolved placement sprites that overlap the viewport.
 
@@ -484,6 +485,8 @@ def draw_placed_sprites(
     """
     if skip_henc:
         sprites = [sp for sp in sprites if (sp.entry.name or "")[:4] != "Henc"]
+    if skip_bridge:  # its two marker pairs are drawn by :mod:`zoomrender`
+        sprites = [sp for sp in sprites if (sp.entry.name or "")[:4] != "Brid"]
     if not sprites:
         return
     vw, vh = fb.width, fb.height
@@ -871,6 +874,8 @@ class BackdropCache:
         # §2.11.a: the plane with the lowest depth is drawn first, i.e. the
         # reverse of the ``backdrop`` tuple; a plane's Parallax follows its tiles.
         for plane in reversed(level.backdrops):
+            if plane.plane in level.zoom_planes:
+                continue  # drawn at its distance by :mod:`zoomrender`
             bitmap = _build_tile_bitmap(level, plane.plane, palette)
             if not bitmap.empty:
                 self.layers.append(("tiles", plane, bitmap))
@@ -1084,72 +1089,32 @@ def backdrop_report(level: Level) -> str:
     return "\n".join(lines)
 
 
-def render_tiles(
-    level: Level,
-    state: GameState,
-    *,
-    viewport: tuple[int, int] | None = None,
-    text_box: str = "original",
-    sprite_scale: int = 1,
-) -> Frame:
-    """Compose the visible tile art: MAP -> TTAB -> CELL -> HEAD palette.
+def _draw_under_tiles(fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int) -> None:
+    """The objects of one plane whose depth is below its tiles."""
+    draw_water_back(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV1 + BACK, depth 134
+    draw_ballons(fb, state, palettes, cam_x, cam_y, BELOW)  # S0-13: a young balloon, depth 136
+    draw_airship(fb, state, palettes, cam_x, cam_y, AIR_BELOW)  # LV-31: BOSS 28, smoke 27, bombs 22-9
 
-    Walks the ``MAP`` cells visible under the camera and, for each, resolves
-    its ``tile_word`` to the playfield's ``TTAB`` record and blits the record's
-    four ``CELL`` blocks in the verified 2x2 column-major order with the ``HEAD`` palette
-    (slot 1) and index-0 transparency.  A ``tile_word`` outside the plane's
-    ``TTAB`` bank leaves the backdrop untouched — it is never repaired.
 
-    The backdrop (transparent regions) is :data:`COLOUR_SKY`, a placeholder:
-    the real parallax/sky layer is a separate plane this card does not draw.
-    The playfield's ``GNMY`` placements are overlaid as markers styled by the
-    placement's ``NMY`` name — ``Start`` (spawn), ``Exit`` and ``Moneybag``
-    (collectable) distinct, every other name one grey "other type" bucket
-    (Q32 **[V]**; the remaining handlers are unmapped, so nothing is invented)
-    — then the player is overlaid last so camera-follow and scrolling stay
-    visible.  The player is drawn from the level's **clip table**
-    (:meth:`lomax_modern.engine.level.Level.clip_pose`): the pure
-    :func:`lomax_modern.engine.state.select_clip` names a ``(tag, pose index)``
-    pair and the table resolves it to a whole-body pose (standing ``STA1``,
-    ``WALK``/``RUN`` by ``|vx|`` on the ground, ``LND1`` after a straight
-    landing, ``JMP1``/``JMP2``/``FLO1``/``FLO2`` in the air), blitted through the
-    ``HEAD`` palette with index-0 transparency.  A world without the global bank
-    (a synthetic world) falls back to the marker.
-    """
-    vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
-    cam_x, cam_y = shaken_camera(level, state, vw, vh)
+def _draw_tile_plane(fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int) -> None:
+    """The tiles of the plane ``level`` is a view of, 1 : 1."""
     section = level.sections[level.playfield]
     plane = section.plane
     tiles = section.tiles
     cells = level.cells
-    # Tiles and sprites resolve their palette indices through *different* slots:
-    # tiles through the tile slot (1), ANIM sprites through the sprite slot (0).
-    # See ``art.SPRITE_PALETTE_SLOT`` — the hero's true colours live in slot 0.
     tile_palette = cached_head_palette565(section.head, DEFAULT_PALETTE_SLOT)
-    sprite_palette = cached_head_palette565(section.head, SPRITE_PALETTE_SLOT)
-    # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
-    palettes = slot_palettes(section.head, sprite_palette)
-
-    fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale)
-    if level.backdrops:
-        # Backdrop planes (and their sky) go under the playfield, back to front.
-        birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
-        backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
-    draw_water_back(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV1 + BACK, depth 134
-    draw_ballons(fb, state, palettes, cam_x, cam_y, BELOW)  # S0-13: a young balloon, depth 136
-    draw_airship(fb, state, palettes, cam_x, cam_y, AIR_BELOW)  # LV-31: BOSS 28, smoke 27, bombs 22-9
     if fb.scale > 1 and bake.ENABLED:
         # UPS-7: the tile plane never changes in a level, so at k > 1 it is baked once (in
         # bands) and only the camera window is copied; every moving thing is drawn below.
         baked = bake.tile_bake(level, fb.scale, CELL_PX)
-        for copy_x in plane_copies(cam_x, vw, level.width_px):
+        for copy_x in plane_copies(cam_x, fb.width, level.width_px):
             baked.draw(fb, copy_x, cam_y)
     else:
         cy0 = max(0, cam_y // CELL_PX)
-        cy1 = min(plane.height_cells - 1, (cam_y + vh - 1) // CELL_PX)
-        for copy_x in plane_copies(cam_x, vw, level.width_px):
+        cy1 = min(plane.height_cells - 1, (cam_y + fb.height - 1) // CELL_PX)
+        for copy_x in plane_copies(cam_x, fb.width, level.width_px):
             cx0 = max(0, copy_x // CELL_PX)
-            cx1 = min(plane.width_cells - 1, (copy_x + vw - 1) // CELL_PX)
+            cx1 = min(plane.width_cells - 1, (copy_x + fb.width - 1) // CELL_PX)
             for cell_y in range(cy0, cy1 + 1):
                 for cell_x in range(cx0, cx1 + 1):
                     tile_word = plane.at(cell_x, cell_y).tile_word
@@ -1163,6 +1128,11 @@ def render_tiles(
                             layout="2x2",
                         )
 
+
+def _draw_behind_hero(
+    fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int, live: bool = True
+) -> None:
+    """The objects of one plane between its tiles and the hero; ``live``: it is the hero's plane."""
     draw_parallax_behind(fb, state, palettes, cam_x, cam_y)  # BON-O6: depth 147/148, on the tiles
     draw_flashes(fb, state, palettes, cam_x, cam_y)  # BON-B3c: depth 147 [H: order within it]
     overlay_gnmy(fb, level.marker_entries(), cam_x, cam_y)
@@ -1235,6 +1205,7 @@ def render_tiles(
         cam_x,
         cam_y,
         skip_henc=bool(level.enemy_clips),
+        skip_bridge=bool(level.zoom_planes),
         palettes=palettes,
     )
     draw_enemies(fb, level, state.entities.enemies, sprite_palette, cam_x, cam_y)
@@ -1249,8 +1220,10 @@ def render_tiles(
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_BEHIND)  # FL36: depth 148, before the hero
     draw_lorocks(fb, level, state, sprite_palette, cam_x, cam_y)
     draw_bubbles(fb, level, state, palettes, cam_x, cam_y)  # S0-20: depth index 1, behind the hero
-    draw_hook(fb, level, state, palettes, sprite_palette, cam_x, cam_y)  # LV-21: links 1, head 2
-    draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
+    if live:
+        draw_hook(fb, level, state, palettes, sprite_palette, cam_x, cam_y)  # LV-21: links 1, head 2
+    if live:
+        draw_trapdoor(fb, state, sprite_palette, cam_x, cam_y)  # depth 148, behind the hero (FL30)
     draw_finish_lifts(fb, state, palettes, cam_x, cam_y)  # S0-10: the Finish lift, same depth
     draw_finish_sparkles(fb, state, palettes, cam_x, cam_y)  # FL108: STE1-4, depth 1 [H: here]
     draw_water_children(fb, state, palettes, cam_x, cam_y, front=False)  # SPLA, depth 147
@@ -1260,10 +1233,13 @@ def render_tiles(
     draw_tonnetje_children(fb, state, palettes, cam_x, cam_y)  # LV-06: SPL4; clears the cap
     draw_ballons(fb, state, palettes, cam_x, cam_y, BEHIND)  # S0-13: balloon 146-148, the bomb 148
     draw_airship(fb, state, palettes, cam_x, cam_y, AIR_BEHIND)  # LV-31: Obstacle 7, EndSpikes 0, hull 1
-    draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
+    if live:
+        draw_helmet(fb, level, state.projectile, palettes, cam_x, cam_y)
     # FL29: Ufos bugs of depth 147/148 pass behind the hero (150); 152/154 and Beestjes in front.
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=False)
 
+
+def _draw_hero(fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int) -> None:
     # Clip choice is data: the pure selector names a (tag, pose index) pair, the
     # level's clip table resolves it to a whole-body pose.  No branch per clip
     # lives here, so AN4's air states / AN5's duck / AN6's idle change the
@@ -1377,12 +1353,20 @@ def render_tiles(
         if top < sy + state.player.height:
             fb.fill_rect(sx, top, state.player.width, sy + state.player.height - top, COLOUR_PLAYER)
 
-    draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
+
+def _draw_over_hero(
+    fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int, live: bool = True
+) -> None:
+    """The objects of one plane in front of the hero; ``live``: it is the hero's plane."""
+    if live:
+        draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
     draw_finish_puffs(fb, state, palettes, cam_x, cam_y)  # BON-B5b: the lift's change
-    draw_coins(fb, state, palettes, cam_x, cam_y)  # BON-B3c: landing coins, depth 154
+    if live:
+        draw_coins(fb, state, palettes, cam_x, cam_y)  # BON-B3c: landing coins, depth 154
     draw_lemmings(fb, state, palettes, cam_x, cam_y, DEPTH_FRONT)  # FL36: the umbrella, depth 154
-    origin = pose_origin(state.player)  # FL50: depth key 1000, over the hero
-    draw_clinging_thieves(fb, level, state, palettes, origin, cam_x, cam_y)
+    if live:
+        origin = pose_origin(state.player)  # FL50: depth key 1000, over the hero
+        draw_clinging_thieves(fb, level, state, palettes, origin, cam_x, cam_y)
 
     draw_critters(fb, level, state.critters, cam_x, cam_y, front=True)
     draw_rising_bubbles(fb, state, palettes, cam_x, cam_y)  # LV-24: the Bubble's EINS [H depth]
@@ -1395,6 +1379,63 @@ def render_tiles(
     draw_boulder_rocks(fb, state, palettes, cam_x, cam_y)  # LV-14b: the three rocks, 152
     draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
+
+
+def render_tiles(
+    level: Level,
+    state: GameState,
+    *,
+    viewport: tuple[int, int] | None = None,
+    text_box: str = "original",
+    sprite_scale: int = 1,
+) -> Frame:
+    """Compose the visible tile art: MAP -> TTAB -> CELL -> HEAD palette.
+
+    Walks the ``MAP`` cells visible under the camera and, for each, resolves
+    its ``tile_word`` to the playfield's ``TTAB`` record and blits the record's
+    four ``CELL`` blocks in the verified 2x2 column-major order with the ``HEAD`` palette
+    (slot 1) and index-0 transparency.  A ``tile_word`` outside the plane's
+    ``TTAB`` bank leaves the backdrop untouched — it is never repaired.
+
+    The backdrop (transparent regions) is :data:`COLOUR_SKY`, a placeholder:
+    the real parallax/sky layer is a separate plane this card does not draw.
+    The playfield's ``GNMY`` placements are overlaid as markers styled by the
+    placement's ``NMY`` name — ``Start`` (spawn), ``Exit`` and ``Moneybag``
+    (collectable) distinct, every other name one grey "other type" bucket
+    (Q32 **[V]**; the remaining handlers are unmapped, so nothing is invented)
+    — then the player is overlaid last so camera-follow and scrolling stay
+    visible.  The player is drawn from the level's **clip table**
+    (:meth:`lomax_modern.engine.level.Level.clip_pose`): the pure
+    :func:`lomax_modern.engine.state.select_clip` names a ``(tag, pose index)``
+    pair and the table resolves it to a whole-body pose (standing ``STA1``,
+    ``WALK``/``RUN`` by ``|vx|`` on the ground, ``LND1`` after a straight
+    landing, ``JMP1``/``JMP2``/``FLO1``/``FLO2`` in the air), blitted through the
+    ``HEAD`` palette with index-0 transparency.  A world without the global bank
+    (a synthetic world) falls back to the marker.
+    """
+    vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
+    cam_x, cam_y = shaken_camera(level, state, vw, vh)
+    section = level.sections[level.playfield]
+    # Tiles and sprites resolve their palette indices through *different* slots:
+    # tiles through the tile slot (1), ANIM sprites through the sprite slot (0).
+    # See ``art.SPRITE_PALETTE_SLOT`` — the hero's true colours live in slot 0.
+    sprite_palette = cached_head_palette565(section.head, SPRITE_PALETTE_SLOT)
+    # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
+    palettes = slot_palettes(section.head, sprite_palette)
+
+    fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale)
+    if level.backdrops:
+        # Backdrop planes (and their sky) go under the playfield, back to front.
+        birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
+        backdrop_cache(level).draw(fb, cam_x, cam_y, state.tick_count, birds)
+    if level.zoom_planes:  # VILLAGE 2.0, 2.1, 4.0 (§2.69): several playfields in depth
+        draw_zoom_world(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+    else:
+        _draw_under_tiles(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        _draw_tile_plane(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        _draw_behind_hero(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        _draw_hero(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        _draw_over_hero(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
     draw_boulder_signs(fb, state, palettes)  # LV-14b: the warning sign, depth -1 (screen-fixed)
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
@@ -1411,7 +1452,6 @@ def render_tiles(
     draw_wheel(fb, level, state, palettes, sprite_palette, cam_x, cam_y)  # S0-18: depth 249
     apply_exit_fade(fb, state)  # [H] S0-02: the dissolve out of an Exit (§2.38.b)
     apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
-    apply_crossing_dim(fb, state)  # [H] LV-13: the Bridge crossing's transition stand-in
 
     if sprite_scale > 1:  # the frame is PHYSICAL (logical size * k)
         frame = Frame(1, 1)

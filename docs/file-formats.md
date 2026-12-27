@@ -1320,7 +1320,7 @@ placement flags have bit `0x4000` in all 11 planes 0–10 that have a `Start`
    the bonus flag `0x59C718` (`0x40EE25`) and the demo flag `0x52C6D0`
    (`0x40EE3B`). It does not write `0x4645C4`. Callers: `0x403453` (start-up),
    `0x40E2AA` (it also sets `0x52C59C` at `0x40E2AF`; a menu "new game"
-   command, *File → New Game* [V, §2.69.g]), `0x417A43` (password accepted), `0x417C27`
+   command, *File → New Game* [V, §2.70.g]), `0x417A43` (password accepted), `0x417C27`
    (selector, game over), `0x41D674` and `0x41D86F` (the `TITLE` level's
    handler) [V].
 2. **The selector `0x417BD0` [V]** (the branch block is `0x417C2C`–`0x417CDF`).
@@ -1348,8 +1348,8 @@ placement flags have bit `0x4000` in all 11 planes 0–10 that have a `Start`
    `sub-level + 1`). The demo flag is set by the `TITLE` handler when the hero's
    x passes `plane+0x30` + 320 (`0x41D7BA`–`0x41D7D6` store `0x4D2`, then
    `0x41D88B`) [V] — on the title the hero is driven by the title demo's input,
-   so this acts as an idle time-out: tick 1702 [M, §2.69.f] — and by `0x419E1F`
-   (the ending, §2.69.f); the playlist index `0x46AB50` advances and wraps at `0x41C9D8`–`0x41C9EB`
+   so this acts as an idle time-out: tick 1702 [M, §2.70.f] — and by `0x419E1F`
+   (the ending, §2.70.f); the playlist index `0x46AB50` advances and wraps at `0x41C9D8`–`0x41C9EB`
    [V].
 4. **The path of a new game [V for each write; order of ticks H].** Reset
    (title = 1, map = 1, story section = 0) → selector loads `TITLE` (23 / 1) →
@@ -5736,7 +5736,7 @@ these files — it plays the tracks by number with MCI. The level → track rule
 Input recordings for the title-screen and attract demos, named by section and
 sub-level (`DEMO%02dN%d.DAT`) `[S2]`. Measured: 14 files, fixed sizes of
 **2,048 bytes (×8)** and **8,192 bytes (×6)** — a size class per demo type,
-which is a useful regression handle. **The record layout is known (TTL-R1, §2.69.f):**
+which is a useful regression handle. **The record layout is known (TTL-R1, §2.70.f):**
 4-byte records, little-endian `u16` held-key word and `u16` count n, the word held for
 n + 1 ticks, `0x7FFF` as the end mark. Any render-layer change must keep these replaying
 tick-for-tick.
@@ -7562,10 +7562,10 @@ section 0 sub-level 0 (plane 0, `Music` at (117, 407), flags `0x4001`, `p1` = 1)
 | Bonus (5 sub-levels) | 23 → 24 `BONUS` | each sub-level's placement | [V] |
 | Weapon wheel open in a `BONUS` level (**corrected by BON-R1**: this row said "Bonus tally"; there is none, §2.67.f) | music **paused** while the wheel is open, resumed after | `0x430C67` pause, `0x430D56` resume, both only when the section's world-file index (`+0x0A`) is 5 = `BONUS` | [V] |
 | Continue / `MAIN` plane 0 | 22 → 23 `CONTINU2` | `MAIN.WLD` plane 0 holds a `Music` (flags `0x4000`); that plane is the continue screen (§2.67.e) | [V; M] |
-| The game's **ending** with the credits (playlist entry 7, §2.69.f; **corrected by TTL-R1**: this row said "attract demo", but the rotation never reaches entry 7) | 21 → 22 `TRAINING` | the demo overlay's init `0x41C870` calls `0x40E0B0(0x15)` (`0x41C9C4`) when the playlist index `0x46AB50` = 7, which only the `Evil` boss's defeat writes (`0x419E16`); entry 7 is section 16 sub-level 0. The level's own cue 9 is requested first, in the same build (`0x40FB45` before `0x40FB54`), so 21 is what plays. The attract demos 0–6 get their level's own cue | [V; order M] |
+| The game's **ending** with the credits (playlist entry 7, §2.70.f; **corrected by TTL-R1**: this row said "attract demo", but the rotation never reaches entry 7) | 21 → 22 `TRAINING` | the demo overlay's init `0x41C870` calls `0x40E0B0(0x15)` (`0x41C9C4`) when the playlist index `0x46AB50` = 7, which only the `Evil` boss's defeat writes (`0x419E16`); entry 7 is section 16 sub-level 0. The level's own cue 9 is requested first, in the same build (`0x40FB45` before `0x40FB54`), so 21 is what plays. The attract demos 0–6 get their level's own cue | [V; order M] |
 | Level complete, world end, game over | **no track**: three jingles (§2.34.f), music fades out | banner routine `0x427940` | [V] |
 | Boss / end-of-world levels | 13 `EOL2`, 12 `EOL1`, 14 `EOL3`, 19 `SHOWDOWN` | sub-level 1 of sections 5, 12, 17, 20 | [V] cue, [H] "boss" |
-| Credits over the attract demos | the demo level's own cue | the text table (`0x464AD0`) is drawn by the same overlay (§2.69.f) | [V] |
+| Credits over the attract demos | the demo level's own cue | the text table (`0x464AD0`) is drawn by the same overlay (§2.70.f) | [V] |
 
 #### §2.34.e When the music starts and stops [V unless marked]
 
@@ -11084,9 +11084,9 @@ See `05-open-questions.md` Q110.
 | Start | grounded hero, |Δx| < 8, |Δy| < 10 of the *feet*, no input lock, fresh **Up** in plane P / fresh **Down** in plane P + 1 (the object is looked up in the lower plane's dormant set) | [V]; the lock `0x52C52C` is approximated by the entry hold / walk-in, the exit run and a forced run [H] |
 | Crossing | `GameState.crossing` (`plane`, counter 1000 ↔ 750, step ±2, tween, camera offset, clip phase): the hero's plane changes on the first update through `enter_plane`, x and y stay, SPIN ends, he is frozen (`step_hero_crossing`) and the contact loop is off (`hero_hurtable`); update 125 clears everything and he moves in the same tick; the opposite *held* key reverses (Down first); a respawn or a restored save ends it | [V] |
 | Hero clip | `IN` / `OUT` from `MAIN.WLD`'s `Hero`, one pose per 4 ticks (rate 64), **looped**; the pose list and whether it holds are unread | [H] |
-| Camera offset `0x52C5C4` | computed (`camera_offset`: base at counter ≥ 942, base − 335 at 808) and kept on the crossing; **applied nowhere** | [V] value, [H] use |
-| Transition blit `0x40C431` | not read; the finished frame is dimmed by `blit_shift(c)` / 64 (0 … 24 of 64, K5) | [H] |
-| Draw | the 2-D `EINS` marker through the generic placed-sprite path, at the placement point, **in the placement's plane only**; the 3-D footbridge needs `engine/quad.py` (§2.65), which does not exist; the arrival plane's marker (6 px below, depth 4) is not drawn | placeholder |
+| Camera offset `0x52C5C4` | `camera_offset`: base at counter ≥ 942, base − 335 at 808; it moves the view among the planes (§2.69) | [V], [M] |
+| Transition blit `0x40C365` | the hero at his own distance, raised by `blit_shift(c)` px (§2.69.d); the earlier dim was wrong and is gone | [V], [M] |
+| Draw | the 3-D footbridge and both marker pairs (§2.69.d) | [V], [M] |
 | Guards | `bridge.freeze_word(state)` is the original's `0x52C568`; `Barrel` and `Boulders` (LV-14) read it | — |
 
 The planes the hero is not in stay frozen (`docs/architecture.md` §4), so a bridge that is not in the hero's plane is only found by the OUT test. Census after LV-13b [M, `load_level` on the maintainer's install]: 2.0 drawn 11 / missing 11 (before 1 / 21), 2.1 2 / 2 (1 / 3), 4.0 37 / 2 (25 / 14); `Bridge` is gone from every missing list.
@@ -12220,7 +12220,7 @@ Every tick of the **`BOSS` form** (step 11 of §2.63.e; the `BIG` forms never re
 
 - **Section 5 is the end of the first world**: the byte at `0x466458 + 24 · 5` (the preload byte of §2.34.f) is 2 (`WORLDEND`), as for sections 12 and 17 (the ends of `HAUNTED` and `WEST`), where the Airship of kinds 2 and 3 ends the world the same way (hit counts 3 and 4). [V: dump of the 24 entries, that byte for sections 0 … 23: 1, 1, 1, 1, 1, **2**, 5, 1, 5, 5, 5, 5, **2**, 1, 1, 1, 1, **2**, 5, 5, 6, 5, 5, 1 — the values §2.34.f already lists; bits 0 and 1 name the slot, bit 2 is Q82.]
 - **The sub-level count of section 5 is 2** (the word at `0x46645C + 24 · 5` = 2: 5.0 and 5.1; the same word gives 2 for section 6) and the map's story section moves to **6**. **Section 6 is kind 2** (`HAUNTED`, sub-level count 2, CD track byte 2, jingle byte 5 → `LEVELEND`, i.e. no world-end fanfare at its start).
-- **There is no ending, credits or "the end" path in the code reached from 5.1.** The writers of the story section are the banner (kinds 4 and 6), the reset, the password and the loader's store (§2.53.c); the callers of the banner routine are the nine of §2.53.f. **What ends the whole game** (sections 18 – 20, kind 4, and what the story section 21 does at the selector) **is not read** (Q117 e), except the last step: the final boss's fifth hit starts the ending of §2.69.f.
+- **There is no ending, credits or "the end" path in the code reached from 5.1.** The writers of the story section are the banner (kinds 4 and 6), the reset, the password and the loader's store (§2.53.c); the callers of the banner routine are the nine of §2.53.f. **What ends the whole game** (sections 18 – 20, kind 4, and what the story section 21 does at the selector) **is not read** (Q117 e), except the last step: the final boss's fifth hit starts the ending of §2.70.f.
 - **Carried state:** exactly §2.53.c (lives, credits, coins, lemming counter, bonus flag, helmets, weapon selection and counts; a pending 100-coin life settled at the first rebuild); the Airship's hit count is in a node and **dies with the section** (the loader reloads the world, §2.53.d).
 
 #### §2.64.f Corrections made in this change
@@ -12926,26 +12926,72 @@ Needed to finish and end the levels: **O1 and O5**. Needed to play like the orig
 
 See [`research/05-open-questions.md`](research/05-open-questions.md) Q122.
 
-### 2.69 The original title screen: a level played by a recording, with no menu — any of six keys starts the game, 28 seconds of idling start a demo (2026-12-27, TTL-R1)
+### 2.69 The zoomed planes of `VILLAGE` (2.0, 2.1, 4.0): several playfields in depth, and what a `Bridge` crossing shows (2026-12-27, card t_b5bda836)
 
-Written for the title-screen plan (roadmap 59, card TTL-R1). Method: a static read of `LOMAX.EXE` (listing kept outside the repository), then the **original code run by Unicorn**, as in §2.67 but with the real input poll `0x416660`, the real `DEMOS` record and the **real draw handlers** (they create objects: without them the recorded hero loses step and never reaches the boat). All data is read from the user's install at run time; surfaces, sound output, CD and the random generator are stubs. The run was compared with the maintainer's 13.5 s **recording** of the original under Lomax+ (outside Git, **no audio track**): §2.69.h. Grades: **[V]** an instruction or static value; **[M]** measured, by the run, on the file or on the recording; **[derived]** arithmetic; **[H]** a guess. **Tick 1 is the first tick after the level is built**; the main loop makes 10 ticks per 167 ms = 59.88 ticks/s (`0x404BE8`–`0x404C01`) [V].
+**Method.** The original loader, level build, update and draw code of `LOMAX.EXE` was run under Unicorn; the queue it fills (`0x471B24`) was composed into pictures in software, with the user's own files read at run time. The hero was moved beside a bridge and the crossing started with the Up / Down words. The maintainer's recording of the original (2.0, 24 s) was looked at by eye against it. No frame is stored in the repository. [M] below means this run.
 
-#### §2.69.a Verdict (the ten questions of the card)
+#### §2.69.a What was wrong
 
-1. **Sub-level 1 is the title, sub-level 0 is a language menu that nothing loads.** Sub-level 1 = planes 0–3 of `TITLE.WLD` (mask `0x000F`), sub-level 0 = plane 4 (mask `0x0010`), an empty 320 × 256 plane with one `LanguageMenu` [V, M]. §2.69.g.
-2. **The title is a real level with the camera on rails, then a real hero.** A 383-tick diagonal pan over the scene, 24 lemmings on umbrellas, a logo that spins in, two credit lines that are "typed", then a crate that drops the hero, who **plays the level from a recording** and sails off on a boat. No palette effect and no flash other than small star sprites on the logo [V, M]. §2.69.b–d.
-3. **No menu.** One blinking start prompt, one copyright sprite, two credit lines. **Six keys count** (Jump, Shoot, Ability, Select, Run, Helm; new press); arrows, look keys and Pause do nothing; there is no mouse code in the handler [V; M, all 13 keys tried]. §2.69.e.
-4. **Out:** 64 ticks of the ordinary dissolve to black, music fading with it, no sound effect; then the `MAP`, with lives 3, credits 3, everything else new [V, M]. §2.69.e.
-5. **Idle time-out: tick 1702 (28.4 s)**, when the recorded hero's x passes 2112. One attract demo follows, seven in rotation, each returning to the title, for ever. Any of the 13 mapped keys ends a demo and **returns to the title, not to the game** [V, M]. §2.69.f.
-6. **Silence:** the cue 20 request comes in tick 240, the tick in which the logo appears. **Cue 21 is the music of the game's ending**, not of an attract demo [V, M]. §2.69.d, §2.69.f.
-7. **Nothing hangs off the title.** The password is a Windows dialog in the window's *File* menu; the continue screen is a level of its own reached only by dying [V, M]. §2.69.g.
-8. **Game over** with no credits shows the banner over the frozen level, then the title from its tick 1; a continue screen left alone returns 967 ticks after the fatal hit [M]. §2.69.g.
-9. **Built for 320 × 240.** Playfield 2112 × 576, but its first 928 px are empty; all text and the logo sit at fixed screen places [M]. §2.69.c.
-10. **The language menu is not reachable** in this executable; the language is chosen in the window's *Language* menu [V by scan, M]. §2.69.g.
+The portal rule of §2.57.d was right; what the player saw was not. The engine drew the arrival plane alone, at 1 : 1, over the backdrops, dimmed the frame during the crossing and drew no footbridge. So the two islands had no visible relation, and the place he went to could not be told from the place he left. In the original both playfields are on the screen all the time.
+
+#### §2.69.b The distance of a plane
+
+- A section whose table byte `+0x0B` is not 0 is a **zoom section**: every active plane but the last gets `+0x3C` = 1 (`0x414E9C`–`0x414ED6`) [V]. Among 0.0–5.1 these are 2.0, 2.1 and 4.0 [M].
+- The `n`-th such plane gets `+0x40` = 1000 + 335 `n` and the depth word `+0x36` = 180 `n` (`0x40ED25`–`0x40ED41`) [V]. This answers Q110 b's open writers.
+- With `W` = `0x52C5C4`: scale = 1,000,000 / (`+0x40` + `W`) per mille, 2500 at 400 or less, 748–752 snapped to 750 and 998–1002 to 1000 (§2.58.d); depth = `trunc((trunc(-180 W / 335) - +0x36) * 100 / 360) + 144` (`0x4168E0`) [V].
+
+| `W` | scales of planes 0, 1, 2 [M] | depths [M] |
+|---:|---|---|
+| 0 | 1000, 750, 598 | 144, 94, 44 |
+| −95 | 1104, 806, 634 | 158, 109, 59 |
+| −155 | 1183, 847, 660 | 167, 118, 68 |
+| −335 | 1503, 1000, 750 | 194, 144, 94 |
+
+- Tiles are drawn for depths 77 … 176, sprites strictly between them, and at most two planes are drawn (`0x40F476`) [V]. An object with `+0x74` ≠ 0, as the `Bridge`, has only the lower limit (`0x40F36C`–`0x40F378`) [V]: the bridge just crossed stays in sight in front of the hero.
+- Level start, a touched `Revive` and a respawn set `W` = 1000 − `+0x40` of the hero's plane (`0x42A9AD`, `0x427869`, `0x42AB15`) [V].
+
+#### §2.69.c One camera
+
+All zoom planes share the camera word pair [M: equal in every plane of every sampled tick]. A point `p` is on the screen at `p * scale / 1000 - offset`, with offset x = `(320 s / 1000 - 320) / 2 + cam x * s / 1000` and offset y = `(240 s / 1000 - 240) / 3 + cam y * s / 1000`. The camera's y stays in 32 … the smallest `height - 240` of the zoom planes **without the farthest** (`0x40EC8F`, `0x40ECDE`–`0x40ECE9`) [V]: 144 in 2.0, 112 in 2.1, 2688 in 4.0 [M].
+
+#### §2.69.d The crossing
+
+- `W` slides by −335 between the counters 942 and 808, unless the placement's flag bit 0 is set. With the bit set (four bridges of 2.0: x 1100, 1633, 2957, 3461) `W` does not move: the hero walks off into the distance and is **played there at 75 %** until he comes back [M]. The way back slides only if his plane is at 1000 (`0x432E67`).
+- The hero is drawn at his own distance, `1,000,000 / (+0x40 of P + 1,000,000 / c + W - 1000)`, raised by `0x4777C4` px, in bucket `depth((1000 - c) * 8 / 10 + +0x36 - 50)` (`0x40C365`–`0x40C4BA`) [V]. Buckets 149, 149, 158, 164 at `c` = 960, 910, 850, 802 [M]. There is no fade.
+- The footbridge is the three quad lists of §2.57.d through §2.65's pipeline, base `(x - cam x - 160, p0 + y - 2 - cam y - 120, 180 n)` with y the placement's, turn (44, 0, 0). Buckets 143, 129, 114 at `W` = 0 and 193, 179, 164 at −335 [M]: at rest it lies behind the near plane's tiles and before the far plane.
+- The `EINS` post pair is drawn twice: in the bridge's plane 2 px above the placement (depth + 2) and in the next plane 2 px below it (depth + 12) [V; M].
+
+#### §2.69.e What the engine does
+
+`engine/zoomplane.py` (geometry, scaled drawing), `engine/quad.py` (§2.65 in software), `engine/zoomrender.py` (draw order), `GameState.zoom_offset` (`W`). Same bridge, camera and counter, original queue against engine, pixels below the HUD row that differ by more than 12 of 255: 3 to 11 % in the samples of both kinds of bridge in which both sides were crossing; seen in the pictures, most of it is objects at another phase [M]. Named guesses [H]: the wide view (the same formulas with its width), §2.65's sampling (Q118 a), the `IN` / `OUT` pose list.
+
+`tests/integration/test_place_changes_real.py` (opt-in) plays every `Bridge`, `Exit` and `Finish` of 0.0–5.1 by input: 31 bridges both ways, 8 exits, 5 lifts. The hero is put near each object and the moving hazards are taken out, so it does **not** prove that a level can be walked from start to end.
+
+#### §2.69.f What stays open
+
+- **The planes the hero is not in are frozen here and run in the original** [M: with the hero idle in plane 0 of 2.0, a barrel of plane 1 walked 45 px on the screen in 90 ticks]. Now that both planes are visible this can be seen (Q110 h).
+- `Turm`, `Tumble`, the `Clock` and the handlers `Hang`, `Flue`, `Bret` do not use `engine/quad.py` yet.
+
+### 2.70 The original title screen: a level played by a recording, with no menu — any of six keys starts the game, 28 seconds of idling start a demo (2026-12-27, TTL-R1)
+
+Written for the title-screen plan (roadmap 59, card TTL-R1). Method: a static read of `LOMAX.EXE` (listing kept outside the repository), then the **original code run by Unicorn**, as in §2.67 but with the real input poll `0x416660`, the real `DEMOS` record and the **real draw handlers** (they create objects: without them the recorded hero loses step and never reaches the boat). All data is read from the user's install at run time; surfaces, sound output, CD and the random generator are stubs. The run was compared with the maintainer's 13.5 s **recording** of the original under Lomax+ (outside Git, **no audio track**): §2.70.h. Grades: **[V]** an instruction or static value; **[M]** measured, by the run, on the file or on the recording; **[derived]** arithmetic; **[H]** a guess. **Tick 1 is the first tick after the level is built**; the main loop makes 10 ticks per 167 ms = 59.88 ticks/s (`0x404BE8`–`0x404C01`) [V].
+
+#### §2.70.a Verdict (the ten questions of the card)
+
+1. **Sub-level 1 is the title, sub-level 0 is a language menu that nothing loads.** Sub-level 1 = planes 0–3 of `TITLE.WLD` (mask `0x000F`), sub-level 0 = plane 4 (mask `0x0010`), an empty 320 × 256 plane with one `LanguageMenu` [V, M]. §2.70.g.
+2. **The title is a real level with the camera on rails, then a real hero.** A 383-tick diagonal pan over the scene, 24 lemmings on umbrellas, a logo that spins in, two credit lines that are "typed", then a crate that drops the hero, who **plays the level from a recording** and sails off on a boat. No palette effect and no flash other than small star sprites on the logo [V, M]. §2.70.b–d.
+3. **No menu.** One blinking start prompt, one copyright sprite, two credit lines. **Six keys count** (Jump, Shoot, Ability, Select, Run, Helm; new press); arrows, look keys and Pause do nothing; there is no mouse code in the handler [V; M, all 13 keys tried]. §2.70.e.
+4. **Out:** 64 ticks of the ordinary dissolve to black, music fading with it, no sound effect; then the `MAP`, with lives 3, credits 3, everything else new [V, M]. §2.70.e.
+5. **Idle time-out: tick 1702 (28.4 s)**, when the recorded hero's x passes 2112. One attract demo follows, seven in rotation, each returning to the title, for ever. Any of the 13 mapped keys ends a demo and **returns to the title, not to the game** [V, M]. §2.70.f.
+6. **Silence:** the cue 20 request comes in tick 240, the tick in which the logo appears. **Cue 21 is the music of the game's ending**, not of an attract demo [V, M]. §2.70.d, §2.70.f.
+7. **Nothing hangs off the title.** The password is a Windows dialog in the window's *File* menu; the continue screen is a level of its own reached only by dying [V, M]. §2.70.g.
+8. **Game over** with no credits shows the banner over the frozen level, then the title from its tick 1; a continue screen left alone returns 967 ticks after the fatal hit [M]. §2.70.g.
+9. **Built for 320 × 240.** Playfield 2112 × 576, but its first 928 px are empty; all text and the logo sit at fixed screen places [M]. §2.70.c.
+10. **The language menu is not reachable** in this executable; the language is chosen in the window's *Language* menu [V by scan, M]. §2.70.g.
 
 Handlers (name table `0x464650` → `0x4647B8`) [V]: `LanguageMenu` 4 → `0x417E60` (draw `0x417F00`), `Copyright` 9 → `0x41C430`, `Flummis` 10 → `0x41CC30`, `Message` 11 → `0x41CF40`, `Logo` 12 → `0x41D010` (update `0x41D1A0`, draw `0x41D2F0`), `TitTrapdoor` 13 → `0x41D570` (then the crate's update `0x42AD80`), `TitleControl` 14 → `0x41D670` (update `0x41D6F0`, draw `0x41D7B0`).
 
-#### §2.69.b Tick table [M, run; rules V]
+#### §2.70.b Tick table [M, run; rules V]
 
 | Tick | Event |
 |---|---|
@@ -12958,7 +13004,7 @@ Handlers (name table `0x464650` → `0x4647B8`) [V]: `LanguageMenu` 4 → `0x417
 | 350 – 412 | the pan slows to a stop: at rest at camera **(824, 336)** |
 | 1, 13, 25 … 277 | one umbrella lemming each; the last one had left by tick 476 (depends on random) |
 | **240** | music cue 20 requested; the logo becomes visible at scale 3360 ‰, x 396, turned by 590 units |
-| 240 – 299 | logo spins in, §2.69.c; at rest from 299: (160, 100), 1000 ‰, 0 |
+| 240 – 299 | logo spins in, §2.70.c; at rest from 299: (160, 100), 1000 ‰, 0 |
 | 299 – 502 | star sprites on the logo: 16 in the run, 9–21 ticks apart (random) |
 | 402 – 420 | credit line 1 (9 characters) appears from left to right, one character per 2 ticks |
 | 418 – 470 | credit line 2 (26 characters) appears from right to left, one per 2 ticks |
@@ -12968,13 +13014,13 @@ Handlers (name table `0x464650` → `0x4647B8`) [V]: `LanguageMenu` 4 → `0x417
 | 616 | the crate itself becomes visible |
 | 721 | the crate opens (sound `0x45`), the hero falls |
 | 744 | he lands at (984, 496); 745: sound `0x1A`, input lock off. The banner is requested and suppressed (§2.66.d) |
-| 746 – 1701 | the recorded play, §2.69.d; the camera follows the hero |
+| 746 – 1701 | the recorded play, §2.70.d; the camera follows the hero |
 | **1702** | hero x = 2113 > 2112: `0x52C5F4` := −64 |
 | **1766** | the selector loads the demo |
 
 The start prompt is lit while **(tick mod 64) < 32** (its counter starts at 0; `0x41CFA0`, `0x41CFBC`), from the first visible tick to the last. Its blink never changes.
 
-#### §2.69.c The objects and their formulas
+#### §2.70.c The objects and their formulas
 
 **Planes [M].** The camera is that of plane 0; the others follow through `ScrollMap`.
 
@@ -12999,16 +13045,16 @@ Palettes: plane 0 uses slots 0 and 1, plane 1 slot 2, plane 2 slots 0, 2, 3. **N
 
 **Fixed things.** Prompt: 21 characters centred on x 160, y 202; copyright sprite at (160, 224); both on the front layer −2. No HUD: the `Start` that would make it is never spawned (flags `0x2000`). One `Water` fills the bottom from x 943 on; three `Birds` on plane 2; 14 `Beestjes` (insects) sit on the ground.
 
-#### §2.69.d Music, sound and the recorded play
+#### §2.70.d Music, sound and the recorded play
 
 - **Music [V; M].** `Logo` holds the CD at volume 0 for 240 ticks (`0x41D1FF`–`0x41D212`), then forgets the current cue and requests cue 20 (`0x41D1BA`–`0x41D1D0`). The silence therefore ends exactly **when the logo flies in**: 4.0 s after the build, 3.4 s after the picture appears. The request is repeated in every pass of the title, so `TITLES` restarts from its beginning each time.
 - **Sound [V, M].** `MEDIEV` ambience (§2.34.h), the lemmings' cries, the crate's three sounds and the hero's own.
 - **The play [M].** It is ordinary play, with no special code: he jumps and spins off the island's props, defeats two `Henchlemming`s (ticks 834, 1268), breaks two pots (903, 1317), picks up a helmet (969), swims (1075–1144), throws and recovers the helmet (1245–1284), lands on the `Trireme` at about 1497 and stands on it while it sails off to the right; a `Shark` appears at 1565. With 13 different random seeds the hero passed x 2112 in tick 1702 every time.
 - **If the hero never gets there:** the end mark of a recording starts the −64 transition **without** the "level ended" flag (`0x416877`–`0x4168A9`), so the level is rebuilt and the title simply starts again; so does a death [V; M, both forced].
 
-#### §2.69.e The keys and the way out
+#### §2.70.e The keys and the way out
 
-`0x41D7B0` runs twice per tick (called by the update, and as the draw handler). It tests the **keyboard's** newly-pressed word `0x464440` & `0x1F8` (the recording cannot trigger it, §2.69.f) while the transition counter is 0. The second test, bit `0x40`, is inside `0x1F8` and can decide nothing, as on the map (§2.66.d). By §2.28.a the keys are Jump W, Shoot E, Ability Q, Select Space, Run Right Ctrl, Helm S by default.
+`0x41D7B0` runs twice per tick (called by the update, and as the draw handler). It tests the **keyboard's** newly-pressed word `0x464440` & `0x1F8` (the recording cannot trigger it, §2.70.f) while the transition counter is 0. The second test, bit `0x40`, is inside `0x1F8` and can decide nothing, as on the map (§2.66.d). By §2.28.a the keys are Jump W, Shoot E, Ability Q, Select Space, Run Right Ctrl, Helm S by default.
 
 | New press in tick | Result [M] |
 |---|---|
@@ -13018,7 +13064,7 @@ Palettes: plane 0 uses slots 0 and 1, plane 1 slot 2, plane 2 slots 0, 2, 3. **N
 
 A key held since before the level does not count until it is released and pressed again [V]; a key held from tick 1 counts in tick 1 [M]. In the last tick the handler runs the reset `0x40EDC0` again and clears the title flag (`0x41D85B`–`0x41D874`), so the map flag is what the selector finds: **`MAP`, story section 0, lives 3, credits 3, coins, lemmings, weapons, helmets and bonus cursor as new** (§2.10.a). The dissolve is the general one, to black (§2.20.d, §2.38.b); the CD fades over the same 64 ticks (§2.34.f), and there is **no confirm sound** [V, M]. The window's keys (Esc, F5–F8, Alt+Enter) are the window procedure's, as on every screen.
 
-#### §2.69.f The attract demos and the ending
+#### §2.70.f The attract demos and the ending
 
 **Start [V; M].** The time-out branch differs from a key only in `+0xA4` = `0x4D2`: after the reset it sets the demo flag and clears the map flag (`0x41D87E`–`0x41D895`). The selector then takes entry `0x46AB50` of the list at `0x466410` (four `i16`: section + 1, sub-level + 1, weapon selection, seconds), and after the build `0x40FB54` creates the overlay `0x41C870`. All weapon counts, helmets, coins and lemmings are 0 there; no HUD is made (`0x42A859`); Pause is disabled.
 
@@ -13041,14 +13087,14 @@ A key held since before the level does not count until it is released and presse
 
 **The recording format (§5, Q6) [V; M].** A `DEMOS` file is a list of 4-byte records, two little-endian `u16`: the held-key word (bits of §2.28.a) and a count n; the word is held for **n + 1 ticks**, from tick 1 of the level. Word `0x7FFF` ends it (`0x416837`–`0x4168A9`). 950 of 950 compared title ticks agree with a decoder written from this sentence; all 14 files end with the mark. The poll replaces the *game's* held word `0x464434` / `0x464438` and leaves the keyboard's own `0x46443C` / `0x464440` alone: that is how a demo can be interrupted. The poll does not feed the record while the hero has state `0x4000000` (language menu) or the game is paused.
 
-#### §2.69.g What is reachable from where
+#### §2.70.g What is reachable from where
 
 - **Language menu (`0x417E60`, `0x417F00`) [V; M, loaded by force].** Five languages, 8 px apart, from (131, 97), window frame and hand cursor on black. Up / Down move (sound `0x41`), Jump or Pause accepts, and 1,200 idle ticks accept too; every way out sets the title flag. **No path loads it:** the section word is 23 only through the title branch of the selector, which writes sub-level 1 (`0x417C35`–`0x417C49`), and with the title running the map flag is always set or the demo flag is; all writers of `0x4645C4` / `0x4645BC` were listed [V by scan]. It has no `Music`; a `DEMOS` file with its number exists, but the poll ignores recordings while the menu is up. The language word `0x464570` is a profile value and is set by five commands of the window's *Language* menu (`0x40E1B0`–`0x40E270`; menu resource [M]).
 - **Password [V; M].** *File → Enter Password* (command `0x8014`, `0x40E6C0`) is an ordinary dialog, open to use on every screen; *File → New Game* (`0x800E`, `0x40E2A0`) resets and shows the title. That closes the [H] of §2.10.a (1). No key, text or object of the title refers to either.
 - **Continue screen:** `MAIN` plane 0, §2.67.e.
 - **Game over [M, section 0.0, fatal hit at T forced].** No credits: lives 0 at T + 50, `GAMEOVER` banner and jingle at T + 150, dissolve at T + 330, title built at T + 393. Credits left and nothing pressed: the continue screen is built at T + 213, its clock runs from T + 304 for 600 ticks, dissolve at T + 904, title at T + 967. **The title is then the same one from tick 1**; there is no separate game-over picture and nothing on the title says why it appears.
 
-#### §2.69.h The recording against the run [M]
+#### §2.70.h The recording against the run [M]
 
 The window is Lomax+ at 5 : 1, showing **512 × 240** game px (the original: 320); centred things (logo, prompt, copyright, crate at rest) stand 96 px further right, (512 − 320) / 2. For its first 1.5 s the picture stands still. It then runs from about tick 115 to 829, so it does **not** show the first dissolve, a key press, the way out, or most of the play.
 
@@ -13058,7 +13104,7 @@ The window is Lomax+ at 5 : 1, showing **512 × 240** game px (the original: 320
 | the prompt's 22 switches seen, against (tick mod 64) < 32 | 21 within 4 ticks; one 16 ticks off, where the lit text and bright waves could not be told apart [H] |
 | logo path, credit lines, puff, crate, fall | same picture at the same tick, by eye, at seven instants |
 
-#### §2.69.i Known answers for synthetic tests
+#### §2.70.i Known answers for synthetic tests
 
 - Pan: ticks 30, 34, 60, 94, 200, 240, 300, 350, 380, 400, 412 → camera (125, 16), (133, 16), (185, 31), (253, 65), (465, 171), (545, 211), (665, 271), (764, 320), (808, 336), (821, 336), (824, 336).
 - Logo (x, y, ‰, angle): 240 → (396, 100, 3360, 590); 255 → (336, 100, 2760, 440); 270 → (276, 100, 2160, 290); 285 → (216, 100, 1560, 140); 299 – 537 → (160, 100, 1000, 0); 540 → (154, 97, 970, 0); 560 → (114, 77, 770, 0); 581 on → (72, 56, 560, 0).
@@ -13066,14 +13112,14 @@ The window is Lomax+ at 5 : 1, showing **512 × 240** game px (the original: 320
 - Keys: press in 29 → `MAP` at once; 30, 92 → nothing; 93 → `MAP` built after tick 157; 200 → after tick 263.
 - Idle: out at 1702, demo built after tick 1766; playlist 0, 1, 2, 3, 4, 5, 6, 0 …
 
-#### §2.69.j Corrections to earlier sections
+#### §2.70.j Corrections to earlier sections
 
-1. **§2.34.d**, "Attract demo, playlist entry 7" and "Credits / ending": the same thing. The ending is entry 7 and its music is cue 21; the pointer table there is the credits' (§2.69.f). Q83 is answered.
+1. **§2.34.d**, "Attract demo, playlist entry 7" and "Credits / ending": the same thing. The ending is entry 7 and its music is cue 21; the pointer table there is the credits' (§2.70.f). Q83 is answered.
 2. **§2.10.a (3)**: the "[H] idle time-out" is one: tick 1702. The list has 8 entries, 7 of them attract demos.
 3. **§5 / Q6**: the record layout is known.
-4. **Roadmap 59 §2** items 2, 3, 6, 7: see §2.69.a.
-5. **§2.64.e** "what ends the whole game … is not read": the last step is §2.69.f; the boss fight itself stays unread.
+4. **Roadmap 59 §2** items 2, 3, 6, 7: see §2.70.a.
+5. **§2.64.e** "what ends the whole game … is not read": the last step is §2.70.f; the boss fight itself stays unread.
 
-#### §2.69.k What stays open (Q123)
+#### §2.70.k What stays open (Q123)
 
 See [`research/05-open-questions.md`](research/05-open-questions.md) Q123.

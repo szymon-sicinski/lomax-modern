@@ -33,8 +33,9 @@ through yet.
   checklist in `docs/levels-playtest.md`). The hero walks into each level and the
   lift or `Exit` at its end leads on. Section 2 (2.0, 2.1) is in the VILLAGE
   world: the barrels, the boulders and the bridge portals; 2.1 is nine small
-  rooms joined by bridges, with the lift in the last. The clock of 2.0 and the
-  3-D footbridges are modelled but **not drawn** yet.
+  rooms joined by bridges, with the lift in the last. Neighbouring islands are
+  drawn in depth with the 3-D footbridge between them. The clock of 2.0 is
+  modelled but **not drawn** yet.
 - **What is in the levels:** the moving, sinking and column platforms, the
   loose, falling and seesaw trees, the water (you can drown), the fish you can
   stand on, the bomber balloon with its bomb, the signs and the foreground
