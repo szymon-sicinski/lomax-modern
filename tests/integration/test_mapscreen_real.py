@@ -13,10 +13,14 @@ import pytest
 
 from lomax_modern import png
 from lomax_modern.engine.mapscreen import (
+    DROP_TICK,
+    HERO_X,
     MapView,
     Rect,
     camera_x,
     draw_map,
+    fall_path,
+    hero_frame,
     load_map_art,
     load_map_data,
 )
@@ -91,3 +95,34 @@ def test_real_wizard_clips_and_panel_icon_heights() -> None:
         rows = [i // layer.width for i, v in enumerate(layer.indices) if v]
         heights[key] = max(rows) - min(rows) + 1
     assert set(heights.values()) == {20}
+
+
+def test_real_hero_clips_and_drop() -> None:
+    map_art = load_map_art(GAME_DIR or "")
+    hero = map_art.hero
+
+    clips = (hero.fall, hero.land, hero.stand, hero.fidget)
+    assert [(len(c.poses), c.rate) for c in clips] == [(5, 64), (1, 64), (30, 64), (76, 68)]
+    assert [(len(c.poses), c.rate) for c in map_art.crate] == [(8, 64), (28, 72)]
+    assert {len(p) for p in hero.fall.poses} == {2}  # body and slot-2 layer, no helmet
+    assert len(fall_path(53 - 40)) == 18  # lands on tick T0 + 199 (§2.66.d)
+
+
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_real_hero_stays_clear_of_the_arrows_label_and_panel(view_w: int) -> None:
+    data, map_art = load_map_data(GAME_DIR or "", view_w), load_map_art(GAME_DIR or "")
+    header = Rect(data.left_arrow.x, 0, data.right_arrow.x + 13 - data.left_arrow.x, 30)
+    seen = 0
+    for tick in range(DROP_TICK, DROP_TICK + 2000):
+        frame = hero_frame(map_art.hero, tick, data.crate[1])
+        assert frame is not None
+        layers, y = frame
+        for s in layers:
+            left, top = HERO_X + s.dx, y + s.dy
+            for box in (header, data.panel):
+                assert (
+                    left + s.width <= box.x or left >= box.x + box.w
+                    or top + s.height <= box.y or top >= box.y + box.h
+                ), (tick, box)
+            seen += 1
+    assert seen >= 2000
