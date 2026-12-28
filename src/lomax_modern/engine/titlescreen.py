@@ -9,6 +9,13 @@ picture and opens the menu; unpressed, the menu opens when the scene has played 
 final picture holds.  Esc asks "quit the game?".  The loop reads only :class:`TitleAction`
 values from a :class:`TitleInput`; :class:`KeyboardTitleInput` is the one implementation.
 
+The pad (CTL-C2b) comes in the same ``held`` / ``pressed`` sets: any pad button (the stick and
+right trigger too) is "any key", D-pad or stick up/down moves, A or Start selects, Back is Esc,
+and B is Esc in the menu only.  Questions are answered as :func:`~lomax_modern.confirm.answer`
+says.  Only press edges act, so a pad that leaves chooses nothing, and what a pad brings with
+it on arrival does not count until released (:data:`PAD_ARRIVAL_TICKS`).  The title never
+rumbles.
+
 The menu is silent: it reuses the map cursor's sounds (Q10), and the map plays none.
 
 Music (§2.34.i items 4 and 7): with a director, :func:`run_title` stops what plays, holds
@@ -32,12 +39,30 @@ from typing import Protocol
 
 from .. import __version__, anim_clip, wld
 from ..art import SPRITE_PALETTE_SLOT
-from ..confirm import CANCEL, CONFIRM, QUIT_GAME, answer, draw_confirm
+from ..confirm import (
+    CANCEL,
+    CONFIRM,
+    QUIT_GAME,
+    _pad_layout,
+    answer,
+    draw_confirm,
+    key_lines,
+)
 from ..end_dialog import ADVANCE, FONT, GLYPH_W, OUTLINE_RGB, TEXT_RGB
 from ..input import scancode_key
 from ..install import _child
 from ..music import TitleDelay
 from ..pacing import FramePacer
+from ..pad import (
+    PAD_A,
+    PAD_B,
+    PAD_BACK,
+    PAD_DOWN,
+    PAD_FLAG,
+    PAD_START,
+    PAD_UP,
+    last_device,
+)
 from ..renderer import Framebuffer, cached_head_palette565, new_framebuffer
 from ..sdl_window import SDLK_F11
 from .confetti import MsvcRand
@@ -113,7 +138,12 @@ VIEW_W, VIEW_H = 320, 240
 #: has been released.  ``False``: any held key counts.
 TITLE_IGNORE_HELD_KEYS = True
 
+#: [H] Ticks after a pad comes (or goes) in which a press is taken as held since before:
+#: SDL reports a held button of a newly opened pad as a press.
+PAD_ARRIVAL_TICKS = 15
+
 PROMPT = "PRESS ANY KEY"
+PAD_PROMPT = "PRESS ANY BUTTON"
 PROJECT_LINE = f"fan project, not the original - version {__version__}"
 ERASE_PROGRESS = "ERASE YOUR PROGRESS?"
 
@@ -139,6 +169,8 @@ class TitleAction(Enum):
     DOWN = "down"
     ACCEPT = "accept"
     BACK = "back"
+    #: The pad's B: :attr:`BACK` in the menu, nothing more than :attr:`ANY` on the scene.
+    MENU_BACK = "menu-back"
 
 
 # -- input ----------------------------------------------------------------------
@@ -153,27 +185,45 @@ class TitleInput(Protocol):
         ...
 
 
-_UP = 0x40000052
-_DOWN = 0x40000051
-_ENTER = frozenset({0x0D, 0x40000058})  # Return, keypad Enter
+_UP = frozenset({0x40000052, PAD_UP})
+_DOWN = frozenset({0x40000051, PAD_DOWN})
+_ACCEPT = frozenset({0x0D, 0x40000058, PAD_A, PAD_START})  # Return, keypad Enter
 #: The window's own key: F11, by keysym and by scancode (both are in ``pressed``).
 _WINDOW_KEYS = frozenset({SDLK_F11, scancode_key(68)})
 
 
 class KeyboardTitleInput:
-    """:class:`TitleInput` over ``window.poll_input``; one poll per tick."""
+    """:class:`TitleInput` over ``window.poll_input`` (keys and pad ids); one poll per tick."""
 
     def __init__(self, window) -> None:
         self._window = window
+        # ``play`` hands over a wrapper; the pads are asked of the real window inside it.
+        self._device = window if hasattr(window, "pads") else getattr(window, "_window", window)
         self._stale: set[int] | None = None
+        self._arriving = 0
+        self._layout = "unknown"
+
+    @property
+    def pad_layout(self) -> str | None:
+        """The pad's layout while a pad was the last device used, else ``None``."""
+        return self._layout if last_device.pad else None
 
     def poll(self, asking: bool) -> frozenset[TitleAction]:
         held, pressed, _quit = self._window.poll_input()
         if self._stale is None:
             self._stale = set(held) if TITLE_IGNORE_HELD_KEYS else set()
+        if getattr(self._device, "pads_changed", False):
+            self._arriving = PAD_ARRIVAL_TICKS
+        if self._arriving:
+            self._arriving -= 1
+            self._stale |= {ident for ident in pressed if ident & PAD_FLAG}
         keys = frozenset(pressed) - self._stale - _WINDOW_KEYS
-        self._stale &= held
         esc = self._window.esc_pressed
+        if PAD_BACK in pressed and PAD_BACK in self._stale:
+            esc = False  # the window raises Esc for a pad's Back
+        self._stale &= held
+        last_device.note(keys, esc=esc)
+        self._layout = _pad_layout(self._device, self._layout)
         if asking:
             reply = answer(keys, esc=esc)
             found = {CONFIRM: {TitleAction.ACCEPT}, CANCEL: {TitleAction.BACK}}
@@ -183,12 +233,14 @@ class KeyboardTitleInput:
             actions.add(TitleAction.BACK)
         if keys:
             actions.add(TitleAction.ANY)
-        if _UP in keys:
+        if keys & _UP:
             actions.add(TitleAction.UP)
-        if _DOWN in keys:
+        if keys & _DOWN:
             actions.add(TitleAction.DOWN)
-        if keys & _ENTER:
+        if keys & _ACCEPT:
             actions.add(TitleAction.ACCEPT)
+        if PAD_B in keys:
+            actions.add(TitleAction.MENU_BACK)
         return frozenset(actions)
 
 
@@ -233,7 +285,9 @@ class TitleState:
                 chosen = TitleOutcome.NEW_GAME if self.mode == ASK_NEW else TitleOutcome.QUIT
                 return replace(self, outcome=chosen)
             return self
-        if TitleAction.BACK in actions:
+        if TitleAction.BACK in actions or (
+            self.mode == MENU and TitleAction.MENU_BACK in actions
+        ):
             return replace(self, mode=ASK_QUIT, back=self.mode)
         if self.mode == SCENE:
             # The key that opens the menu does nothing else.
@@ -442,6 +496,8 @@ class TitleRenderer:
             game_over=False,
         )
         self.frame: TitleFrame
+        #: The words under the scene; the loop sets them from the last-used device.
+        self.prompt = PROMPT
         #: Live stars: ``[born tick, record, keyframe]``.
         self._stars: list[tuple[int, str, int]] = []
         self._born: dict[int, int] = {}  # lemming number -> first tick
@@ -611,7 +667,7 @@ def draw_title(renderer: TitleRenderer, state: TitleState, frame_tick: int) -> F
                 pose = _clip_pose(hand, frame_tick, loop=True)
                 renderer._clip(fb, hand, pose, x - HAND_GAP, y + 4)
     elif renderer.tick >= PAN_START_TICK and renderer.frame.prompt_lit:
-        draw_text(fb, PROMPT, centred_x(PROMPT), PROMPT_Y)
+        draw_text(fb, renderer.prompt, centred_x(renderer.prompt), PROMPT_Y)
     draw_text(fb, PROJECT_LINE, centred_x(PROJECT_LINE), PROJECT_Y)
     return fb
 
@@ -694,11 +750,14 @@ def run_title(
             if state.outcome is not None:
                 leaving += 1
                 brightness = brightness * (FADE_TICKS - leaving) // FADE_TICKS
+            pad = getattr(source, "pad_layout", None)
+            renderer.prompt = PROMPT if pad is None else PAD_PROMPT
             shown = centre(draw_title(renderer, state, tick), view_w, renderer.border)
             _apply_fade(shown, brightness)
             if state.asking:
                 question = ERASE_PROGRESS if state.mode == ASK_NEW else QUIT_GAME
-                shown = draw_confirm(shown, question, DIALOG_FONT, DIALOG_PALETTES)
+                lines = key_lines(pad)
+                shown = draw_confirm(shown, question, DIALOG_FONT, DIALOG_PALETTES, lines)
             window.present(shown)
             pacer.wait()
             if state.outcome is not None:

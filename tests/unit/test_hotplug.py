@@ -10,7 +10,7 @@ here, and coming back is ``ADDED`` (with the same or a new instance id).  A pad 
 with no ``REMOVED`` keeps what it held until the window loses focus; whether a real pad or
 receiver can do that is not proven here (roadmap 60 §0, CTL-C7).
 
-The title screen does not take the pad yet (CTL-C2b is not merged), so it is not covered.
+The title screen is covered in ``test_title_pad``.
 """
 
 from __future__ import annotations
