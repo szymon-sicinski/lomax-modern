@@ -1567,7 +1567,11 @@ def resolve_ballon_art(
 @dataclass(frozen=True)
 class AirshipArt:
     """What the ``Airship`` draws and hurts with (§2.63.b, LV-31).  ``boss`` / ``big`` / ``bomb`` /
-    ``tail`` are the Airship record's clips (a step-0 keyframe is an event point, not a layer);
+    ``tail`` are the Airship record's clips (a step-0 keyframe is an event point, not a layer).
+    Every pose's layers are in paint order, back first: the reverse of the stored keyframes, which the
+    original prepends to its draw list (§2.6.2 d).  ``boss`` keeps the keyframe flags (``& 7`` = the
+    damage layer) and ``vents`` its events ``(slot, dx, dy)``; ``bomb`` pose 0 faces the player, pose 1
+    away (a bomb that struck a rock).
     ``obstacle`` / ``spikes`` the by-name records' ``BOOM`` / ``OUCH``; ``eins`` and ``deb`` are
     ``MAIN``'s ``Explosions`` (an ``Obstacle`` that is hit explodes).  A part that does not resolve
     is ``None`` (nothing is invented); ``boss``, ``big``, ``bomb`` and ``tail`` are required."""
@@ -1584,6 +1588,23 @@ class AirshipArt:
     eins: SpriteClip | None = None
     eins_box: tuple[int, int, int, int] = (-38, -41, 39, 34)
     deb: tuple[SpriteClip | None, SpriteClip | None] = (None, None)
+    vents: tuple[tuple[int, int, int], ...] = ()
+
+
+def _split_events(frames: Sequence[tuple]) -> tuple[tuple[tuple, ...], tuple[tuple[int, int, int], ...]]:
+    """``(art keyframes, events)`` of a clip: a step-0 keyframe is an event / attachment point, not a
+    layer (§2.6.2 d).  An event can carry the ``0x80`` that ends its pose (the ``Airship``'s ``BOMB``),
+    so the flag moves to the pose's last art keyframe: dropping it would merge two poses.  ``events``
+    are ``(callback slot, dx, dy)``."""
+    art: list[tuple] = []
+    events: list[tuple[int, int, int]] = []
+    for pose in _pose_groups(frames):
+        kept = [kf for kf in pose if kf[1] != 0]
+        events += [(kf[4] & 7, _signed16(kf[2]), _signed16(kf[3])) for kf in pose if kf[1] == 0]
+        if kept:
+            kept[-1] = (*kept[-1][:4], kept[-1][4] | 0x80)
+            art += kept
+    return tuple(art), tuple(events)
 
 
 def resolve_airship_art(
@@ -1607,14 +1628,14 @@ def resolve_airship_art(
         anim = _clip_of(rec, tag) if tag is not None else next(iter(rec.anims), None)
         if anim is None:
             return None, None
-        # a step-0 keyframe is an event / attachment point, not a layer (§2.6.2 d)
-        art = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
-        return (
-            _sprite_clip(
-                art, sprites, per_keyframe=False, slot=True, bake_mirror=True, keep_order=True
-            ),
-            anim.box,
-        )
+        frames, _events = _split_events(anim.frames)
+        out = _sprite_clip(
+            replace(anim, frames=frames), sprites, per_keyframe=False, slot=True,
+            bake_mirror=True, keep_flags=True, keep_order=True,
+        )  # fmt: skip
+        if out is not None:
+            out = replace(out, poses=tuple(pose[::-1] for pose in out.poses))
+        return out, anim.box
 
     boss, _ = clip(record, "BOSS")
     big, _ = clip(record, "BIG")
@@ -1642,6 +1663,7 @@ def resolve_airship_art(
         eins,
         eins_box or AirshipArt.eins_box,
         deb,
+        _split_events(_clip_of(record, "BOSS").frames)[1],
     )
 
 
@@ -1914,7 +1936,8 @@ def _sprite_clip(
     ``bake_mirror`` a keyframe's ``0x08``/``0x10`` flags are applied to its pixels in place
     (columns / rows reversed, ``dx``/``dy`` unchanged): the ``PLOP`` star is two layers of one
     half-star sprite whose first layer is flagged ``0x18`` (FIX-Q, §2.23.e).  ``keep_order``
-    leaves the layers in keyframe order, the original's own (first keyframe at the back).
+    leaves the layers in the stored keyframe order.  The original paints them the other way round
+    (each is prepended to the draw list, §2.6.2 d): :func:`resolve_airship_art` reverses them.
     """
     if anim is None or not anim.frames:
         return None

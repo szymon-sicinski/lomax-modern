@@ -50,10 +50,13 @@ def test_the_art_resolves_with_the_boxes_and_pose_counts_of_the_section(level) -
     assert art is not None
     assert (len(art.boss.poses), len(art.bomb.poses), len(art.big.poses), len(art.tail.poses)) == (
         1,
-        1,
+        2,  # the rider's face, then his back (the first is closed by an event keyframe)
         1,
         8,
     )
+    assert [len(pose) for pose in art.bomb.poses] == [1, 1]
+    assert [layer.flags & 7 for layer in art.boss.poses[0]] == [0, 1, 2, 3]  # body, then the holes
+    assert art.vents == ((3, 23, -7), (2, -1, -26), (1, -9, 0))
     assert art.bomb_box == (-10, -23, 10, 5)
     assert art.obstacle is not None and art.obstacle_box == (-15, -57, 15, 0)
     assert art.spikes is not None and art.spikes_box == (-19, -19, 17, -1)
@@ -154,3 +157,55 @@ def test_the_phase_boundaries_of_the_first_two_forms(level) -> None:
     assert seen[1198][1] == 2 and seen[1198][4] == 60  # S2: the hold
     assert air.forms >= 2 and air.crushes == 0
     assert air.hits_counted == 0 and state.airship_hits == 0  # every flag was cleared by the test
+
+
+def _pinned(state, n: int):
+    """``n`` ticks with the hero held at screen x 100, unhurt."""
+    for _ in range(n):
+        p = state.player
+        p.x, p.y, p.vx, p.vy, p.on_ground = (
+            state.camera.cam_x + 100 - p.width / 2, FLOOR - p.height, 0.0, 0.0, True,
+        )  # fmt: skip
+        state.hurt_timer = 5
+        state.tick(Input())
+        yield
+
+
+@pytest.mark.parametrize("view_w", [320, 426, 480, 560])
+def test_nothing_the_airship_plants_hangs_over_a_pit(level, view_w: int) -> None:
+    """Playtest 2026-12-29, item 1: three forms, every rock, spike and pot has the deck under both of
+    its feet, whatever the view's width."""
+    state = new_game_state(level, view_w=view_w)
+    _until_the_scroll_wakes(state)
+    planted = set()
+    air = state.entities.airship
+    for _ in _pinned(state, 2700):
+        planted |= {(ch.kind, ch.x) for ch in air.children}
+        planted |= {("pot", p.x) for p in state.entities.pots if p.gnmy_index < 0}
+    assert {k for k, _x in planted} == {"Obstacle", "EndSpikes", "pot"} and len(planted) >= 10
+    for kind, x in sorted(planted):
+        for foot in (x - 15, x, x + 15):
+            found = level.floor_at(foot % level.width_px, FLOOR, 4)
+            assert found is not None and found[0] == FLOOR, (kind, x % level.width_px)
+
+
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_the_rider_turns_at_the_rock_and_his_return_tears_a_hole(level, view_w: int) -> None:
+    """Items 2 and 3, one uncut run: nothing is teleported but the held hero."""
+    state = new_game_state(level, view_w=view_w)
+    _until_the_scroll_wakes(state)
+    air = state.entities.airship
+    poses, hit_at, open_at = [], None, None
+    for _ in _pinned(state, 800):
+        for b in air.bombs:
+            poses.append((b.branch, b.pose))
+        if air.hits_counted and hit_at is None:
+            hit_at = state.tick_count
+            assert air.vent_mask == 0x0E  # not yet
+        if air.vent_mask == 0x0C and open_at is None:
+            open_at = state.tick_count
+    assert set(poses) == {(0, 0), (1, 1)}
+    assert hit_at is not None and open_at is not None and open_at - hit_at == 60
+    shown = [layer for layer in level.airship_art.boss.poses[0] if not air.vent_mask >> (layer.flags & 7) & 1]
+    assert len(shown) == 2  # the balloon and one hole, the hole on top
+    assert shown[0].width > 2 * shown[1].width
