@@ -35,7 +35,9 @@ __all__ = [
     "STICK_RELEASE",
     "TRIGGER_ENGAGE",
     "TRIGGER_RELEASE",
+    "LastDevice",
     "PadState",
+    "last_device",
     "pad_id",
 ]
 
@@ -79,6 +81,29 @@ PAD_R2 = pad_id(0x100)
 
 # ``SDL_GameControllerAxis`` values.
 _LEFT_X, _LEFT_Y, _TRIGGER_RIGHT = 0, 1, 5
+
+
+class LastDevice:
+    """Which device the player used last, for the on-screen words only (never the game)."""
+
+    def __init__(self) -> None:
+        self.pad = False
+
+    def note(self, pressed: Iterable[int], *, esc: bool = False) -> None:
+        """One tick's press edges; a tick without any keeps the answer.
+
+        A pad id wins, because a pad's Back also raises ``esc`` and its R3 also presses ``P``.
+        The keyboard's Esc is in no set, so the caller passes it as ``esc``.
+        """
+        keys = frozenset(pressed)
+        if any(ident & PAD_FLAG for ident in keys):
+            self.pad = True
+        elif keys or esc:
+            self.pad = False
+
+
+#: The one tracker: the level, the map and the dialogs write it, the prompts read it.
+last_device = LastDevice()
 
 
 class _Pad:

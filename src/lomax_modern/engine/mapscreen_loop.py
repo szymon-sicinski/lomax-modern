@@ -23,6 +23,7 @@ from ..confirm import CANCEL, CONFIRM, QUIT_GAME, ask
 from ..input import SDLK_SPACE, Keymap, keymap_for
 from ..install import _child
 from ..pacing import FramePacer
+from ..pad import PAD_A, PAD_START, last_device
 from ..renderer import new_framebuffer
 from . import progress as rules
 from .entry import FADE_TICKS
@@ -55,7 +56,7 @@ SDLK_RETURN = 0x0D
 SDLK_KP_ENTER = 0x40000058
 #: ``P`` pauses the music, as in a level.
 SDLK_p = 0x70
-START_KEYS = frozenset({SDLK_RETURN, SDLK_KP_ENTER, SDLK_SPACE})
+START_KEYS = frozenset({SDLK_RETURN, SDLK_KP_ENTER, SDLK_SPACE, PAD_A, PAD_START})
 
 VIEW_H = 240
 
@@ -77,6 +78,7 @@ def map_inputs(
 ) -> MapInputs:
     """:class:`MapInputs` from this tick's pressed keycodes, under ``keymap``'s layout."""
     keys = frozenset(pressed)
+    last_device.note(keys, esc=esc)
     return MapInputs(
         left=bool(keymap.bound("left") & keys),
         right=bool(keymap.bound("right") & keys),

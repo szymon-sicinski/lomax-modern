@@ -145,7 +145,8 @@ the last section without the end-of-demo dialog). Closing the window quits. A di
 (the debug override below) has no bonus levels.
 
 **Leaving (Esc).** Inside an unfinished section Esc asks *Return to the map?*; on the map it asks
-*Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored. The
+*Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored (the
+pad's buttons are under Controls below). The
 level or the map stands still while the question is open (the music plays on; `P` still pauses it),
 and after a cancel it goes on exactly where it was. Returning to the map drops the unfinished
 section's progress and saves nothing. **Closing the window always quits at once, without a
@@ -268,8 +269,12 @@ never read the keyboard. Rebinding does not exist.
 A game controller works in both layouts, next to the keyboard (not yet tried on
 real hardware): left stick or D-pad move, A jump, X throw, B use weapon, Y drop
 the spare helmet, L1 weapon wheel (press again to close), R1 or right trigger
-run, Back as Esc, right stick click pause the music. Start and A do not yet
-start a level on the map or answer yes in a dialog.
+run, Back as Esc, right stick click pause the music. On the map the D-pad or
+stick moves one step per push and A or Start starts the level; in the *Return to
+the map?* and *Quit the game?* questions A or Start is yes and B or Back is no.
+Their yes/no lines name the pad's buttons while the pad was the last device used
+(CROSS and CIRCLE on a PlayStation pad). The end-of-demo dialog closes on any
+button. The controls line printed at start names the keys only.
 
 If a key does nothing, run `play ... --debug-input` and send the lines it prints
 (key names, scancodes, `input:` and `throw:` lines).
