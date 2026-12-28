@@ -10,6 +10,7 @@ from __future__ import annotations
 import ctypes.util
 import os
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -19,6 +20,8 @@ from .. import __version__, audio, cdaudio
 from .. import config as _config
 from ..config import ConfigError, load_launcher
 from ..install import _child, check_install, is_inside_tree
+from ..rumble import DEFAULT_INTENSITY, INTENSITY, SdlRumbleSink, play_test
+from ..sdl_window import SDL2MissingError, open_pads
 
 __all__ = [
     "DEBUG_OPTIONS",
@@ -28,6 +31,7 @@ __all__ = [
     "FULLSCREEN_FLAG_AVAILABLE",
     "KEY_HELP",
     "MODELLED_SECTIONS",
+    "RUMBLE_LEVELS",
     "SPRITE_SCALES",
     "SPRITE_SCALE_FLAG_AVAILABLE",
     "START_FLAGS",
@@ -71,6 +75,7 @@ __all__ = [
     "start_over_argv",
     "startup_detection",
     "startup_settings",
+    "test_vibration",
     "validate_install",
 ]
 
@@ -144,6 +149,9 @@ MODELLED_SECTIONS = frozenset(range(6))
 DEMO_WORLD_FILE = "MEDIEVAL.WLD"
 
 KEY_LAYOUTS = ("default", "original")
+#: The "Vibration" row: ``play --rumble``'s values.
+RUMBLE_LEVELS = tuple(INTENSITY)
+NO_VIBRATION = "this controller reports no vibration"
 #: The looks the modern profile offers. `original` is not one of them: the old
 #: build wrote it for default settings, so a stored value cannot be told from a
 #: choice; the original box is the authentic profile (`play --authentic`).
@@ -215,6 +223,7 @@ class LauncherSettings:
     debug_weapons: bool = False
     unlock_map: bool = False
     skip_title: bool = False
+    rumble: str = DEFAULT_INTENSITY
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -242,6 +251,7 @@ class LauncherSettings:
             ("widescreen", WIDESCREEN_MODES),
             ("filter", FILTERS),
             ("sprite_scale", SPRITE_SCALES),
+            ("rumble", RUMBLE_LEVELS),
         ):
             value = getattr(self, name)
             if value not in choices:
@@ -277,6 +287,7 @@ class LauncherSettings:
             *(key for key, _label, _flag in DEBUG_OPTIONS),
             "unlock_map",
             "skip_title",
+            "rumble",
         ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
@@ -1006,6 +1017,9 @@ def play_argv(
     # silently alter a saved choice.
     if settings.modern:
         argv += ["--textbox", settings.textbox]
+    # CTL-C4: medium is `play`'s own default; `play --authentic` has vibration off.
+    if settings.modern and settings.rumble != DEFAULT_INTENSITY:
+        argv += ["--rumble", settings.rumble]
     # DBG-1: QA options; `play --authentic` refuses them, so the authentic profile drops all four.
     if settings.modern and not new_game:
         for (key, _label, flag), available in zip(
@@ -1040,6 +1054,31 @@ def start_over_argv(
     if not confirm(START_OVER_TITLE, question):
         return None
     return play_argv(settings, new_game=True, frozen=frozen, executable=executable)
+
+
+def test_vibration(
+    intensity: str,
+    *,
+    opener: Callable[[], Any] = open_pads,
+    sleep: Callable[[float], None] = time.sleep,
+) -> str:
+    """The "Test vibration" button: the Magic-box pattern once; returns the status text."""
+    if intensity == "off":
+        return "Vibration is off."
+    try:
+        with opener() as pads:
+            if not pads.infos():
+                return "No controller found."
+            if not play_test(SdlRumbleSink(pads), intensity, sleep):
+                return f"Not tested: {NO_VIBRATION}."
+    except SDL2MissingError:
+        return "Cannot test vibration: SDL2 is not installed."
+    except Exception as exc:  # noqa: BLE001 - a broken SDL must not close the launcher
+        return f"Cannot test vibration: {exc}"
+    return "Vibration test sent."
+
+
+test_vibration.__test__ = False  # the name starts like a pytest test; it is not one
 
 
 def exit_summary(code: int, lines: Sequence[str], keep: int = 5) -> str:

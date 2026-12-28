@@ -835,6 +835,37 @@ class _PadSet:
         self._last_used = None
 
 
+def _queued_pads(sdl: _SDL2) -> _PadSet:
+    """Open the pads SDL has announced; those connected at the init are queued as ADDED."""
+    pads = _PadSet(sdl)
+    buf = ctypes.create_string_buffer(_SDL_EVENT_SIZE)
+    while sdl.poll_event(ctypes.byref(buf)) != 0:
+        event_type = _decode_key_event(buf.raw)[0]
+        if event_type in (SDL_CONTROLLERDEVICEADDED, SDL_CONTROLLERDEVICEREMOVED):
+            pads.handle(event_type, buf.raw)
+    return pads
+
+
+@contextlib.contextmanager
+def open_pads(finder: Callable[[], str | None] = _find_sdl2) -> Iterator[_PadSet]:
+    """The controllers, opened without a window (the launcher's vibration test).
+
+    Raises :class:`SDL2MissingError`, :class:`SDL2Error` or ``OSError``.  Like
+    :func:`probe_pads` it ends with ``SDL_Quit``: never use it while a window is open.
+    """
+    sdl = load_sdl2(finder)
+    try:
+        sdl.init_gamecontroller()
+        pads = _queued_pads(sdl)
+        try:
+            yield pads
+        finally:
+            pads.close()
+    finally:
+        with contextlib.suppress(Exception):
+            sdl.quit()
+
+
 def probe_pads(
     finder: Callable[[], str | None] = _find_sdl2,
 ) -> tuple[list[PadInfo], str | None]:
@@ -851,13 +882,7 @@ def probe_pads(
         return [], f"SDL2 unusable: {exc}"
     try:
         sdl.init_gamecontroller()
-        pads = _PadSet(sdl)
-        buf = ctypes.create_string_buffer(_SDL_EVENT_SIZE)
-        # Pads already connected are queued as ADDED events by the init.
-        while sdl.poll_event(ctypes.byref(buf)) != 0:
-            event_type = _decode_key_event(buf.raw)[0]
-            if event_type in (SDL_CONTROLLERDEVICEADDED, SDL_CONTROLLERDEVICEREMOVED):
-                pads.handle(event_type, buf.raw)
+        pads = _queued_pads(sdl)
         found = pads.infos()
         pads.close()
         return found, None
@@ -955,6 +980,8 @@ class Window:
     _overlay: int | None = None
     _overlay_size: tuple[int, int] | None = None
     _scan_refusal: str | None = None
+    #: The last focus event of any poll: ``False`` while another window has the focus.
+    focused = True
     #: ``None`` when controllers are unavailable.
     _pads: _PadSet | None = None
     #: Controller input of the last :meth:`poll_input`: ``(kind, instance id,
@@ -1303,6 +1330,7 @@ class Window:
                 focused = _FOCUS_EVENTS.get(self._event_buf.raw[12])
                 if focused is not None:
                     self.focus_events.append(focused)
+                    self.focused = focused
             self._on_pad_event(event_type, self._event_buf.raw)
             if event_type in (SDL_KEYDOWN, SDL_KEYUP):
                 scancode = _decode_key_scancode(self._event_buf.raw)
