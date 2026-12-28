@@ -1,7 +1,9 @@
 # 58. Milestone — "Bonus levels, unlocked by freeing 50 lemmings"
 
-> **Status: DECIDED — build cards created; the bonus cards are held until the map release, the two `Parallax`
-> fixes are not** (plan card t_73a46086; the maintainer answered all 22 questions of
+> **Status: built, awaiting hand-play** (BON-B7, 2026-12-28; checklist
+> [`../bonus-playtest.md`](../bonus-playtest.md), results in [§12](#12-verification-bon-b7-2026-12-28); no
+> release is decided). The plan below is kept as written: §1 and §7 show the state before the build.
+> Decided (plan card t_73a46086; the maintainer answered all 22 questions of
 > [§9](#9-questions-for-the-maintainer) on 2026-12-24, "I agree with recommended answers"; folded in with
 > BON-R1/R2 by card t_f03aa332, and **Q23–Q26 answered the same day, "Use recommended"**, recorded by card
 > t_1ca17f15 — see [§0b](#0b-decisions-of-the-maintainer-2026-12-24) and
@@ -28,6 +30,7 @@
 9. [Questions for the maintainer](#9-questions-for-the-maintainer)
 10. [Risks](#10-risks)
 11. [Acceptance sketch](#11-acceptance-sketch)
+12. [Verification (BON-B7)](#12-verification-bon-b7-2026-12-28)
 
 ---
 
@@ -283,7 +286,7 @@ other build card is its descendant, so one unblock releases the chain.
 | B5c | `t_93fe0499` | **Esc inside a bonus** (Q11) | builder | B5a, **MAP-10** `t_d9a23c2e` | S |
 | B6 | `t_96654b77` | **Debug start**: `play --bonus N`, launcher rows | builder | B5c, **MAP-11** `t_10b681f6` | S |
 | B7 | `t_1cfa7f19` | **Verification**: five levels at 320/426, `docs/bonus-playtest.md`, frame time, one end-to-end flow test | builder (verify) | B6, B5b | M |
-| O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4. **Implemented, in review**: none of the eight story levels needs an O7b item | builder | — (**not held**) | S |
+| O7a | `t_7063a693` | **Backdrop `Parallax` draws its own record** (Q23): fixes 1.0, 1.1, 1.2, 2.0, 2.1, 3.2, 4.0, 5.1; before/after counts, goldens explained, frame time at none and ×4. **Built**: none of the eight story levels needs an O7b item | builder | — (**not held**) | S |
 | O6 | `t_ebd3d05c` | **Playfield `Parallax` drawn behind the hero** (Q24): fixes 5.0 (and 13.0); same acceptance. **Built:** 2 story placements (5.0, 13.0) and 43 bonus ones now drawn, none of index 1 | builder | — (**not held**) | S |
 | O7b | `t_7474be3a` | **Backdrop `Parallax` poses, layers, order, lift, `p7`, sway, blend** (bonus-only); **built** | builder | O7a | M |
 | B8 | — | Review; **release decision (human)**; the maintainer's hand-play first (C9) | reviewer; human | B7 | — |
@@ -481,3 +484,81 @@ Written for the recommended answers; tightened after the answers. A line marked 
 - **C9** The bonus hand-play checklist (`docs/bonus-playtest.md`) is done by the maintainer before any version
   number or tag is decided.
 - **C10\*** No game bytes, art or text are in the repository; no file is written into the game folder.
+
+## 12. Verification (BON-B7, 2026-12-28)
+
+Built on `main` = `9fa0b69` (with BON-O7b). Hand-play (C9) is **not done**:
+[`../bonus-playtest.md`](../bonus-playtest.md).
+
+### What the scripts show
+
+- **The five levels** (`tests/integration/test_bonus_milestone_real.py`, real install, no input):
+  each loads, draws every tick at 320 and 426 px, keeps the camera inside the plane and ends by
+  time-out on tick 3688, 3689, 3686, 3685, 3686 (21.0 to 21.4). `play --bonus N --widescreen 16:9`
+  starts for all five. The camera follow along 21.3 (2960 x 320, R7) is in `test_bonus_level_real.py`,
+  with the hero teleported along the plane.
+- **The flow** (`tests/unit/test_bonus_milestone.py`, synthetic): six sections through `play`, each
+  with 50 lemmings freed, a `Finish` lift, a bonus ended by its own clock and the map; bonus levels
+  0, 1, 2, 3, 4, 0; both saves read from the file each time.
+- **Not shown:** that any lift can be reached by playing (C8 "can be finished" stays open), anything
+  against a recording of the original, sound, a real window.
+
+### Frame time
+
+`scripts/bench_play.py <install> --section S --sublevel M --ticks 900`, with `--sprite-scale` and
+`--widescreen 16:9`: headless, dummy video driver, no pacing, no audio, as for the map
+([`57`](57-map-and-autosave-milestone.md), "Map frame time"). Each value is the median of three
+interleaved rounds (load average 2.1 to 2.7). ms per frame over all 900 frames, the first ones
+included, so `max` is mostly start-up (the map table leaves its fade-in out). The hero stands still,
+so the camera does not scroll, and the level runs as an ordinary level (the bonus end rules are
+off). Story levels 0.0 and 1.0 are the comparison.
+
+| View | Sprite scale | Level | tick mean | draw mean | present mean | frame mean / p99 / max |
+|---|---|---|---|---|---|---|
+| 320 | 1 | 0.0 | 0.25 | 3.98 | 1.32 | 5.54 / 8.64 / 38.05 |
+| 320 | 1 | 1.0 | 0.26 | 7.95 | 1.38 | 9.59 / 12.18 / 42.52 |
+| 320 | 1 | 21.0 | 0.22 | 5.68 | 1.29 | 7.20 / 13.26 / 43.55 |
+| 320 | 1 | 21.1 | 0.24 | 5.49 | 1.34 | 7.05 / 13.32 / 37.18 |
+| 320 | 1 | 21.2 | 0.30 | 6.06 | 1.42 | 7.80 / 13.53 / 44.06 |
+| 320 | 1 | 21.3 | 0.23 | 6.05 | 1.30 | 7.54 / 13.65 / 41.77 |
+| 320 | 1 | 21.4 | 0.21 | 5.56 | 1.37 | 7.14 / 13.26 / 44.49 |
+| 320 | 2 | 0.0 | 0.21 | 3.56 | 0.38 | 4.15 / 8.28 / 39.42 |
+| 320 | 2 | 1.0 | 0.24 | 11.12 | 0.40 | 11.76 / 17.03 / 48.74 |
+| 320 | 2 | 21.0 | 0.22 | 7.23 | 0.40 | 7.85 / 13.71 / 45.36 |
+| 320 | 2 | 21.1 | 0.24 | 7.10 | 0.43 | 7.77 / 13.88 / 40.54 |
+| 320 | 2 | 21.2 | 0.23 | 7.07 | 0.41 | 7.69 / 13.99 / 40.80 |
+| 320 | 2 | 21.3 | 0.21 | 8.29 | 0.50 | 9.00 / 14.67 / 45.12 |
+| 320 | 2 | 21.4 | 0.22 | 7.55 | 0.46 | 8.24 / 15.58 / 38.67 |
+| 320 | 4 | 0.0 | 0.33 | 9.22 | 1.58 | 11.12 / 26.47 / 52.60 |
+| 320 | 4 | 1.0 | 0.38 | 22.01 | 1.42 | 23.78 / 46.81 / 65.67 |
+| 320 | 4 | 21.0 | 0.29 | 16.41 | 1.50 | 18.22 / 34.10 / 65.23 |
+| 320 | 4 | 21.1 | 0.35 | 15.21 | 1.47 | 17.00 / 33.89 / 62.17 |
+| 320 | 4 | 21.2 | 0.32 | 15.71 | 1.48 | 17.52 / 38.33 / 61.14 |
+| 320 | 4 | 21.3 | 0.27 | 18.63 | 1.56 | 20.42 / 40.29 / 65.19 |
+| 320 | 4 | 21.4 | 0.28 | 16.81 | 1.68 | 18.79 / 41.98 / 73.55 |
+| 426 | 1 | 0.0 | 0.30 | 4.89 | 1.58 | 6.73 / 10.25 / 38.65 |
+| 426 | 1 | 1.0 | 0.30 | 10.46 | 1.55 | 12.28 / 16.24 / 47.27 |
+| 426 | 1 | 21.0 | 0.28 | 7.42 | 2.10 | 9.81 / 16.87 / 48.17 |
+| 426 | 1 | 21.1 | 0.29 | 6.85 | 1.94 | 9.08 / 16.18 / 42.14 |
+| 426 | 1 | 21.2 | 0.26 | 7.11 | 1.93 | 9.30 / 15.64 / 38.60 |
+| 426 | 1 | 21.3 | 0.23 | 7.81 | 1.97 | 9.92 / 15.99 / 39.57 |
+| 426 | 1 | 21.4 | 0.22 | 6.87 | 1.99 | 9.06 / 16.22 / 42.10 |
+| 426 | 2 | 0.0 | 0.24 | 4.25 | 0.58 | 4.98 / 10.21 / 42.53 |
+| 426 | 2 | 1.0 | 0.26 | 14.61 | 0.60 | 15.47 / 28.08 / 50.89 |
+| 426 | 2 | 21.0 | 0.25 | 8.93 | 0.63 | 9.82 / 15.73 / 49.84 |
+| 426 | 2 | 21.1 | 0.25 | 8.48 | 0.54 | 9.26 / 16.95 / 42.48 |
+| 426 | 2 | 21.2 | 0.30 | 8.60 | 0.66 | 9.53 / 17.33 / 46.64 |
+| 426 | 2 | 21.3 | 0.22 | 9.64 | 0.60 | 10.47 / 17.35 / 45.40 |
+| 426 | 2 | 21.4 | 0.24 | 8.88 | 0.72 | 9.85 / 17.54 / 41.74 |
+| 426 | 4 | 0.0 | 0.36 | 10.78 | 2.16 | 13.31 / 34.47 / 62.50 |
+| 426 | 4 | 1.0 | 0.34 | 27.93 | 1.82 | 30.10 / 52.93 / 80.03 |
+| 426 | 4 | 21.0 | 0.30 | 19.71 | 1.95 | 21.97 / 47.31 / 70.88 |
+| 426 | 4 | 21.1 | 0.32 | 18.17 | 1.85 | 20.42 / 42.10 / 61.41 |
+| 426 | 4 | 21.2 | 0.33 | 19.46 | 1.91 | 21.77 / 47.35 / 69.28 |
+| 426 | 4 | 21.3 | 0.28 | 22.50 | 2.01 | 24.62 / 50.42 / 68.73 |
+| 426 | 4 | 21.4 | 0.28 | 19.66 | 1.89 | 21.85 / 41.05 / 69.30 |
+
+At sprite scale 1 and 2 every mean is inside a 60 Hz frame (16.7 ms). At scale 1 the bonus levels
+(mean 7.05 to 7.80 ms at 320) are between 0.0 (5.54) and 1.0 (9.59). **At scale 4 their mean is above
+16.7 ms** (17.00 to 20.42 ms at 320, 20.42 to 24.62 at 426), as is 1.0's (23.78 and 30.10); 0.0's is
+not (11.12 and 13.31). Not fixed here. This is one loaded machine and a software video driver.
