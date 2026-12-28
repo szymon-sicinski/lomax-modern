@@ -57,6 +57,14 @@ BOOM_LAYERS = (
     (12, -5, -9, 2, 2, 4, bytes([60, 61, 62, 63]), 0x08),
     (13, 1, -4, 1, 2, 5, bytes([64, 65]), 0),
 )
+#: Six stones like 5.1's rock, in stored order (the first one is painted last).
+SIX_STONES = (
+    *BOOM_LAYERS,
+    (16, -9, -20, 2, 2, 6, bytes([32, 33, 34, 35]), 0),
+    (17, -10, -28, 2, 1, 7, bytes([36, 37]), 0),
+    (18, -14, -34, 1, 2, 8, bytes([38, 39]), 0),
+    (19, -20, -40, 2, 2, 9, bytes([44, 45, 46, 47]), 0x08),
+)
 OUCH_POSES = (
     ((14, -4, -3, 3, 1, 6, bytes([70, 71, 72]), 0x08),),
     ((15, -4, -3, 3, 1, 7, bytes([73, 74, 75]), 0),),
@@ -119,7 +127,7 @@ def _world(records, anims, entries, cells) -> bytes:
     )
 
 
-def airship_level(tmp_path, *, main: bool = True, boss_events: bool = True, extras: bool = True):
+def airship_level(tmp_path, *, main: bool = True, boss_events: bool = True, extras: bool = True, boom=BOOM_LAYERS):
     """A level whose ``Airship`` record resolves (placement at (537, 30) like 5.1's), with the
     ``Obstacle`` and ``EndSpikes`` records (``extras``) and ``MAIN``'s ``Explosions`` (``main``)."""
     boss = _kfs(BOSS_LAYERS)
@@ -139,7 +147,7 @@ def airship_level(tmp_path, *, main: bool = True, boss_events: bool = True, extr
     ]
     if extras:
         records += [
-            ("Obstacle", 0x00, [("BOOM", _kfs(BOOM_LAYERS), BOOM_BOX, 64)]),
+            ("Obstacle", 0x00, [("BOOM", _kfs(boom), BOOM_BOX, 64)]),
             ("EndSpikes", 0x00, [("OUCH", _poses(*OUCH_POSES), OUCH_BOX, 100)]),
         ]
     cells = [(0, 0xC0 if row == FLOOR_ROW else 0) for row in range(H) for _cx in range(W)]
@@ -159,7 +167,7 @@ def airship_level(tmp_path, *, main: bool = True, boss_events: bool = True, extr
             )
         )
     path = tmp_path / "TEST.WLD"
-    path.write_bytes(_world(records, _anims(*ALL_LAYERS), entries, cells))
+    path.write_bytes(_world(records, _anims(*ALL_LAYERS, *boom[len(BOOM_LAYERS):]), entries, cells))
     return load_level(path)
 
 
