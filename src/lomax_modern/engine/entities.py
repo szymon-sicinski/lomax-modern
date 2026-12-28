@@ -673,6 +673,8 @@ class Entities:
     #: (:mod:`risingbubble`, §2.61.e).
     bubble_spawners: list = field(default_factory=list)
     rising_bubbles: list = field(default_factory=list)
+    #: the popped bubbles' ``PLOP`` bursts, ``[x, y, 8.8 pose position]`` (draw only)
+    bubble_puffs: list = field(default_factory=list)
     #: S0-05: one per ``Mega`` placement with resolved art (:mod:`megaplatform`).
     megas: list = field(default_factory=list)
     #: S0-11: one per ``Vissekop`` placement with resolved art (:mod:`vissekop`).

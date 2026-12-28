@@ -2675,6 +2675,7 @@ def _placement_entities(level: Level) -> dict[str, list]:
         "magic_boxes": new_magic_boxes(level),
         "bubble_spawners": new_bubble_spawners(level),
         "rising_bubbles": [],
+        "bubble_puffs": [],
         "swings": new_swings(level),
         "spikes": new_spikes(level),
         "bridges": new_bridges(level),

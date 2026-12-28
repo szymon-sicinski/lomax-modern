@@ -492,6 +492,90 @@ def test_a_free_bubble_is_released_outside_its_160_by_110_window(
     assert sim.ents.rising_bubbles == []
 
 
+# --- the burst: the popped bubble becomes a Lemming PLOP (draw 0, update 0x42FD20) ---------
+
+
+def _pop_path(sim: Sim, path: str) -> tuple[int, int]:
+    """Make the carried bubble end by ``path``; the bubble's position on the ending tick."""
+    if path in ("jump", "hurt", "death"):
+        b = _carry(sim)
+        if path == "hurt":
+            sim.state.hurt_timer = 5
+        if path == "death":
+            sim.state.death_timer = 100
+        sim.tick(PRESS if path == "jump" else IDLE)
+    elif path == "floor":
+        b = sim.bubble(500, 632, vy16=0x8000, carried=True)
+        sim.hero(500, 652)
+        sim.p.in_bubble = True
+        sim.tick()
+    else:  # water
+        sim.state.entities.water = SimpleNamespace(y=610)
+        b = sim.bubble(500, 600)
+        sim.hero(500, 620)
+        sim.tick()
+        sim.tick()
+    assert not sim.p.in_bubble and sim.ents.rising_bubbles == []
+    return b.x, b.y
+
+
+@pytest.mark.parametrize("path", ["jump", "hurt", "death", "floor", "water"])
+def test_every_way_a_carried_bubble_ends_leaves_one_burst(
+    tmp_path: Path, path: str
+) -> None:
+    sim = Sim(tmp_path)
+    at = _pop_path(sim, path)
+    assert sim.ents.bubble_puffs == [[*at, 0]]  # where the bubble was, pose position 0
+
+
+def test_the_burst_advances_and_is_released_on_its_14th_update(tmp_path: Path) -> None:
+    sim = Sim(tmp_path)
+    _pop_path(sim, "jump")
+    positions = []
+    while sim.ents.bubble_puffs:
+        positions.append(sim.ents.bubble_puffs[0][2])
+        sim.tick()
+    assert positions == [92 * n for n in range(14)]  # rate 92, 5 poses: 14 x 92 >= 1280
+
+
+def test_a_free_bubble_leaving_its_window_leaves_no_burst(tmp_path: Path) -> None:
+    sim = Sim(tmp_path)
+    sim.bubble(500, 100)
+    sim.state.tick_count = 4
+    step_rising_bubbles(sim.state, IDLE)
+    assert sim.ents.rising_bubbles == [] and sim.ents.bubble_puffs == []
+
+
+@pytest.mark.parametrize("how", ["rebuild", "restore"])
+def test_a_rebuild_or_restore_drops_the_burst(tmp_path: Path, how: str) -> None:
+    sim = Sim(tmp_path)
+    snap = capture(sim.state)
+    _pop_path(sim, "jump")
+    assert sim.ents.bubble_puffs
+    if how == "rebuild":
+        sim.state.rebuild_level()
+    else:
+        restore(sim.state, snap)
+    assert sim.ents.bubble_puffs == []
+
+
+def test_the_burst_changes_the_drawn_pixels_then_is_gone(tmp_path: Path) -> None:
+    sim = Sim(tmp_path)
+    poses = tuple(
+        (HudSprite(-1, -1, 2, 2, (i + 1,) * 4),) for i in range(5)
+    )  # one colour per pose
+    sim.level.lemming_clips["Lemming.PLOP"] = SpriteClip(92, poses, 7)
+    x, y = _pop_path(sim, "jump")
+    seen = []
+    for _ in range(16):
+        fb = Framebuffer(200, 200)
+        draw_rising_bubbles(fb, sim.state, _Pal, x - 100, y - 100)
+        seen.append(fb.pixel(100, 100))
+        sim.tick()
+    want = [7000 + 1 + (92 * n >> 8) for n in range(14)]  # palette slot 7, pose colour
+    assert seen == [*want, 0, 0]
+
+
 # --- the draw: scale, asymmetric layers, slots --------------------------------------------
 
 
