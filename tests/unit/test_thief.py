@@ -616,6 +616,7 @@ def test_pit_boundary(state, dy, removed) -> None:
 
 
 def test_window_release_respawns_from_the_placement(state) -> None:
+    """A thief that was never on screen; a seen one stays gone (test_thief_no_respawn)."""
     t = _thief(state)
     _hero(state, 900, 100)
     state.camera.cam_x = 700

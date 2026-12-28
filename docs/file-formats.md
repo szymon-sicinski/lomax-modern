@@ -7230,7 +7230,7 @@ Init `0x4249D0`–`0x424A22`: clip `STAY` (`0x4249D1`/`0x4249E2`), update `0x424
 | **Thrown off** | release | update back to `0x424B70`, vy −4.0, vx ±3.0, falls | lands → chase again |
 | **Knocked** | hit | vx ±2.5, vy −4.0, 20-tick lunge cooldown, `0x10000` off (back on at the next ground tick) | lands |
 
-There is **no flee state and no despawn trigger**: it stays in the world until the pit release or the window releases it (§2.30.b). The `0x52C4C8` = 2 branch above is a slope walk, not a retreat.
+There is **no flee state and no despawn trigger**: it stays in the world until the pit release or the window releases it (§2.30.b). The `0x52C4C8` = 2 branch above is a slope walk, not a retreat. What the window release means for a second appearance, and where the engine departs from the original, is §2.30.j.
 
 #### §2.30.e Cling, steal and release [V]
 
@@ -7359,6 +7359,31 @@ The wobble at x ≈ 2090 is the **+x band 2048–2097**: a thief thrown −x lan
 #### §2.36.f Builder list [derived]
 
 No change to `thief.py`. Optional regression tests (synthetic, no game data) that pin today's behaviour: (1) `0x414510`-style probe on a synthetic 8-per-16 px ramp: a thief at the foot facing up flags at the cell where the 48-px window first reaches a ≥16 px height difference, and not one cell earlier; (2) coins = 0: lunge and cling happen, the cling ends 30 updates after the grab with zero coins flung, the lunge cooldown is still 20 at release; (3) hero standing at 198 px: thief stays idle. An engine option "never evade on shape 1" would be a **deviation**, off by default.
+
+#### §2.30.j Release and a second appearance: the engine departs from the original (2026-12-28)
+
+Maintainer, 2026-12-28: "The thief can respawn if he is outside of the view field. It should never do that."
+
+**The original does create it again [V + M].** The release pass calls `0x412B80`, which clears the placement's spawned bit (`0x412C2E`) whenever the entity still points at its placement (`+0x4` ≠ 0). The window spawn `0x412450` skips a placement only while that bit is set (`0x4125AA`). The `Thief` clears `+0x4` at the pit only (`0x424BD4`). Run under an emulator (the original's code, camera moved by the harness), the L1, 0.2 and 3.0 thieves are released when the camera leaves and exist again when it returns [M]. A plane in a zoom section releases by depth through the same routine (`0x40F2B1`, `0x40F2CC`, `0x40F312`) [V].
+
+**The engine's rule (maintainer's ruling, not a reading of the exe):**
+
+| Event | Engine |
+|---|---|
+| released by the window after it has been on screen | **gone**: neither the window nor its `Generator` creates it again |
+| released without ever having been on screen (spawned in the margin only) | may spawn again: it has not appeared yet |
+| pit or water | gone, as in the original (`+0x4` := 0) |
+| hit by `SPIN` / helmet | knocked away only; it is never defeated (§2.30.c) |
+| off screen but inside the release window | the same thief stays alive |
+| `Bridge` or other plane change | the plane keeps its own objects, so gone stays gone |
+| hero death / level rebuild | **appears again**, as in the original: `0x4123A0` clears every placement's spawned bit (`0x412416`, §2.31; emulated [M]) |
+| next sub-level, or the level started again | fresh level: appears again |
+
+"On screen" [derived, engine]: the box of the largest keyframes (68 × 56 about the feet) overlaps the camera's view, or it clings to the hero; in the smaller plane of a zoom section every spawned thief counts, since that plane shows more than its camera rectangle.
+
+**Placements** [M], all of the one `Thief` record: `MEDIEVAL` planes 0 (2298, 538), 2 (492, 624), 3 (4278, 272; `0x2000`), 4 (2220, 342), 6 (379, 240); `BONUS` plane 4 (546, 265), (247, 416); `WEST` plane 7 (4460, 752), plane 8 (5870, 704), (4916, 880; `0x2000`), (5116, 912). None in `VILLAGE` (the zoom sections), `HAUNTED`, `ED`, `MAIN`, `MAP` or `TITLE`.
+
+**Other objects.** The clearing in `0x412B80` is generic, so every window-released object that keeps `+0x4` is created again by the original too. Only the `Thief` is changed here.
 
 ### 2.31 What a lost life rebuilds: every placed object, and what survives (2026-12-07, FL48)
 

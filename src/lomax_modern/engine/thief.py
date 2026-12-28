@@ -8,6 +8,10 @@ Positions and velocities are 16.16 integers; y grows downward.  No random number
 
 The stored ``WALK``/``JUMP``/``GRAB`` art faces -x (keyframe flag ``0x08``, §2.30.i).
 
+One deliberate departure from the exe (§2.30.j, maintainer 2026-12-28): a Thief that has been on
+screen and is then released never appears again until the level is rebuilt.  The original clears
+the placement's spawned bit (``0x412C2E``) and creates him again.
+
 [H] choices of this engine (not read from the exe): the hit box (:data:`THIEF_BOX`, §2.30.h c);
 the engine has one gameplay plane, so the near test's plane check always passes.
 """
@@ -36,6 +40,7 @@ from .entities import (
 from .lemming import POOL_SLOTS, pool_used
 from .level import GENERATOR_SPAWNED_FLAG
 from .moneybag import COIN_DELAY_TICKS, Coin
+from .planelife import FAR
 
 if TYPE_CHECKING:
     from ..renderer import Framebuffer
@@ -75,6 +80,7 @@ PIT_BELOW_PLANE = 0x118  # 0x424BB5: below plane +0x32 (= height - 240)
 PLANE_VIEW_H = 240
 COIN_SOURCE = "thief"
 THIEF_BOX = (-12, -32, 12, 0)  # [H] the NMY record's box words are not read
+SEEN_BOX = (-34, -56, 34, 0)  # [derived] widest, highest keyframe (§2.30.a)
 
 #: ``0x4645E8`` as the thief reads it (vy has 0x8000 subtracted, §2.30.e), 16.16.
 THIEF_COIN_VELOCITIES16 = tuple(
@@ -106,7 +112,7 @@ class Thief:
     place_y: int
     static_fallback: bool = False  # flag 0x2000: waits for its Generator
     spawned: bool = False
-    released: bool = False  # by the despawn window; may respawn
+    released: bool = False  # by the despawn window; respawns only if never seen
     removed: bool = False  # by the pit; never respawns
     x: int = 0
     y: int = 0
@@ -130,6 +136,12 @@ class Thief:
     hold: int = 0  # +0x98
     budget: int = 0  # +0xA4
     grab_tick: int = -1
+    seen: bool = False  # has been on screen (kept last: older snapshots are shorter)
+
+    @property
+    def gone(self) -> bool:
+        """Never to appear again before the level is rebuilt (§2.30.j)."""
+        return self.removed or (self.released and self.seen)
 
 
 #: The mutable fields, in snapshot order.
@@ -169,7 +181,7 @@ def init_thief(t: Thief) -> None:
 def generate_thief(state: GameState, gnmy_index: int) -> None:
     """A Generator fired on placement ``gnmy_index``."""
     for t in state.entities.thieves:
-        if t.gnmy_index == gnmy_index and not t.removed:
+        if t.gnmy_index == gnmy_index and not t.gone:
             init_thief(t)
 
 
@@ -379,6 +391,15 @@ def _step_cling(state: GameState, t: Thief) -> None:
     )
 
 
+def _on_screen(state: GameState, t: Thief) -> bool:
+    """Whether the player can see ``t``; a smaller zoom plane shows more than its camera box."""
+    if state.sight == FAR:
+        return True
+    cam = state.camera
+    view = (0, 0, state.view_w, VIEW_H)
+    return boxes_overlap(view, (cam.cam_x, cam.cam_y), SEEN_BOX, (t.x, t.y))
+
+
 def step_thieves(state: GameState) -> None:
     """Spawn -> update -> despawn for one tick (wake rule of §2.13.f)."""
     thieves = state.entities.thieves
@@ -389,7 +410,7 @@ def step_thieves(state: GameState) -> None:
     if tick % HENCH_SPAWN_PERIOD == HENCH_SPAWN_PHASE_TICK:
         mx, my = HENCH_SPAWN_MARGIN
         for t in thieves:
-            if t.spawned or t.static_fallback or t.removed:
+            if t.spawned or t.static_fallback or t.gone:
                 continue
             if (
                 cx - mx <= t.place_x <= cx + state.view_w + mx
@@ -399,6 +420,7 @@ def step_thieves(state: GameState) -> None:
     for t in thieves:
         if t.spawned:
             (_step_cling if t.clinging else _step_free)(state, t)
+            t.seen = t.seen or (t.spawned and (t.clinging or _on_screen(state, t)))
     if tick % HENCH_DESPAWN_PERIOD == HENCH_DESPAWN_PHASE_TICK:
         mx, my = HENCH_DESPAWN_MARGIN
         for t in thieves:
