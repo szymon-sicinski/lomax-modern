@@ -336,12 +336,19 @@ def resolve_hero_floor(
     player,
     tile_floor: int | None,
     start_feet_y: int,
+    *,
+    airborne: bool = False,
 ) -> bool:
     """§2.39.e floor choice after the tile code.  Returns True when the platform is the floor.
 
     ``tile_floor`` is the floor the tile code left the hero on (``None`` = none).  On a
     platform win the hero is put on the surface (vy 0, grounded, flat row); the caller
     handles touchdown bookkeeping.  A hero not on a platform clears the rider (rule 4).
+
+    ``airborne`` = the hero started the tick in the air.  Such a hero lands only once his feet
+    reach the surface (``0x410DCF``-``0x410DDC`` [V]); above it he stays airborne and keeps
+    the rider.  This is what lets the up hook pull him off the platform he stood on: that
+    platform goes on claiming him during the pull (§2.39.d step 7).
     """
     best = support.best
     rule2 = best is not None and (tile_floor is None or tile_floor > best)
@@ -352,6 +359,8 @@ def resolve_hero_floor(
         and tile_floor < start_feet_y
     )
     if best is not None and (rule2 or rule3):
+        if airborne and math.floor(player.y + player.height) < best:
+            return False
         player.y = best - player.height
         player.vy = 0.0
         player.on_ground = True
