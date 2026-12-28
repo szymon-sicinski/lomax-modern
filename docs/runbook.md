@@ -207,10 +207,26 @@ switches to the retail layout: arrows only to move, climb and duck, `W` to jump,
 - `--seconds N` (default 60) bounds the run so the headless
   `SDL_VIDEODRIVER=dummy` check exits cleanly; without the bound a real session
   ends when you reach the exit or quit.
-- Gamepad support and rebinding remain **M5**
-  ([`roadmap/10-milestones.md`](roadmap/10-milestones.md) §M5, release v0.7);
-  the mapping above is the keyboard-only scope of the playable-level plan
-  (`docs/roadmap/45-playable-level-plan.md` §1.1).
+- Rebinding does not exist, for keys or for a controller.
+
+### Game controller
+
+`play` also reads a game controller, with a fixed layout: stick or D-pad to move,
+A jump, X throw, B weapon, Y spare helmet, LB wheel, RT/RB run, Back as Esc. The
+full table, hot-plug and vibration are in
+[`usage.md`](usage.md#game-controllers). Not tried on real hardware.
+
+```bash
+lomax-modern doctor "<install>"                  # lists controllers: name, type, rumble yes/no/unknown
+lomax-modern play "<install>" --rumble off       # or low | medium (default) | high
+```
+
+| Symptom | Check |
+|---|---|
+| `no controller seen` | Receiver or cable in, pad awake, then run `doctor` again. A reason in parentheses means SDL could not be asked |
+| Listed, `rumble: no` or `unknown` | Input still works. On Linux check udev rules / the `steam-devices` package (untested); the pad may have no motors |
+| No vibration, `rumble: yes` | Not `--rumble off` or `--authentic`; you are in a level, not the title, the map or a question |
+| A direction stays held | Click another window and back (focus loss releases the pads), then replug |
 
 ## 6. Modern defaults and the authentic toggle
 
@@ -347,7 +363,7 @@ Windows" as CI-verified only until someone runs it there.
 - [`docs/research/06-measurements-and-improvements.md`](research/06-measurements-and-improvements.md)
   — what a retail install actually contains, measured.
 - [`docs/roadmap/10-milestones.md`](roadmap/10-milestones.md) — what each future
-  milestone adds (M5 input, M6 audio, M7 packaging).
+  milestone adds (M5 input and what of it is built, M6 audio, M7 packaging).
 - [`docs/development.md`](development.md) — tests, fixtures, local game-data
   layout.
 

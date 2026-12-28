@@ -47,6 +47,34 @@ make -C native test                            # build + run the C renderer smok
    `tests/unit/test_wldscan.py`.
 5. A bug fix comes with a test that fails before the fix.
 
+## Testing controllers
+
+No test needs a controller. Three layers, all without game data:
+
+- **Pure:** `pad.PadState` (events to pad ids) in `tests/unit/test_pad.py`, and the
+  vibration core `rumble.py` with `RecordingSink` in `tests/unit/test_rumble.py`.
+- **Fake SDL:** `tests/unit/test_controller.py` has `_FakeLib`, a stand-in for the
+  SDL library. The real `Window.poll_input` runs over it: put raw events in
+  `lib.queue` (`_button`, `_axis`, `_focus`; `lib.unplug`). `test_hotplug.py` drives
+  the map, the dialogs, a level and a bonus level this way, `test_title_pad.py` the
+  title, `test_rumble_play.py` the `play` wiring.
+- **Virtual pad (opt-in):** SDL's own virtual joystick, through the real library.
+  It needs SDL2 2.0.14 or newer and loads the real SDL, which may also open pads
+  plugged into the machine:
+
+```bash
+python -m pytest tests -m "not realgame" -q -k "pad or controller or hotplug or rumble"
+LOMAX_VIRTUAL_PAD=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
+    python -m pytest tests/unit/test_hotplug_virtual.py -q -rs
+```
+
+`tests/integration/test_play_rumble_real.py` (`-m realgame`) runs `play --rumble
+medium` headless on your install. It shows the wiring runs, not that anything
+vibrates. None of these says how a real pad or receiver behaves.
+
+The strengths and lengths of the vibration table are constants in
+`src/lomax_modern/rumble.py` (`PATTERNS`, `INTENSITY`).
+
 ## Adding a format parser
 
 Use this order, and stop at the first step that fails:
@@ -271,7 +299,7 @@ today, and which improvements are still missing?* The headline answer is in
 | Fold a frame sequence into one looping animated GIF | **works** (`gif`) |
 | Conformance harness: depth 16 vs 24, transparency, integer scale | **works**, `PASS 10/10` |
 | A window you can watch | **works** (`window`) — a live SDL2 window that letterboxes the 60 Hz frame with a HUD |
-| Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump, `E` to throw the helmet; gamepad and rebinding are still M5 / v0.7 |
+| Keyboard input | **works** (`play`) — arrows/WASD + Space to move/jump, `E` to throw the helmet; a game controller and vibration too ([usage](usage.md#game-controllers), not tried on real hardware); rebinding does not exist |
 | Sound effects | **works** (`play`) from your install's `SFX/*.WAV`; the level-complete and game-over jingles too; ambience is **not yet** played |
 | Music | **works** (`play`): each level's own CD track, from your own cue/bin disc image; none is bundled |
 
