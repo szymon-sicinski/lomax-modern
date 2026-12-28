@@ -16,6 +16,83 @@ original are not part of the game yet. The released 0.6.0 archive still ends aft
 title screen, map or save: those and levels 1.0 to 5.1 are in the source only, and the maintainer has
 not played them through yet.
 
+## What this project adds to the original
+
+This is an unofficial fan project, and you need your own copy of the game: none
+of its files are included. The levels, the hero, his moves and weapons, the bonus
+levels and the music are the original's work. The list below is only what this
+project adds.
+
+**Which version has it:** the released 0.6.0 archive has widescreen, the
+resizable window, the launcher and the Linux build. Everything marked
+*(source only)* is in the source code and not in a release yet.
+
+### Widescreen
+
+See more of the level to the left and right: 16:9, 16:10 or a width of your own.
+It is off until you turn it on (`--widescreen`, or **Widescreen** in the
+launcher).
+
+| ![The start of level 0.0 at the original width](docs/screenshots/original-view.png) | ![The same moment in widescreen](docs/screenshots/widescreen.png) |
+|---|---|
+| Original width (320 x 240) | 16:9 (426 x 240) |
+
+### Smoother sprites: none, x2 or x4 *(source only)*
+
+The original art drawn at two or four times the detail with smoother edges. No
+new colours and no new artwork. Choose it in the launcher or with
+`--sprite-scale 2` or `4`. x4 can be slow on weaker machines.
+
+| ![None](src/lomax_modern/assets/upscale-examples/none.png) | ![x2](src/lomax_modern/assets/upscale-examples/x2.png) | ![x4](src/lomax_modern/assets/upscale-examples/x4.png) |
+|---|---|---|
+| None | x2 | x4 |
+
+These three are the same part of one scene of level 0.0, enlarged so that the
+difference shows.
+
+### A title menu *(source only)*
+
+The title scene is the original's. The menu on it is new: **Continue**, **New
+game** and **Quit**. More in [The title screen](#the-title-screen).
+
+![The title screen with the menu open](docs/screenshots/title-menu.png)
+
+### Choose your level on the map, with auto-save *(source only)*
+
+The original only passes through the map and remembers progress with passwords.
+Here you pick any section you have reached, and your progress is saved by itself
+when you finish a section: no passwords to write down. More in
+[The level map and the save](#the-level-map-and-the-save).
+
+![The level map with LEVEL 2 chosen and the saved lives, lemmings and coins](docs/screenshots/level-map.png)
+
+The picture uses a made-up save.
+
+### A launcher
+
+One window to choose your game folder and the options, with a check of what was
+found. The picture shows the launcher from the source; the 0.6.0 one has fewer
+options.
+
+<img src="docs/screenshots/launcher.png" alt="The launcher window" width="480">
+
+### Also added
+
+- **A modern window:** resize it, go fullscreen with `F11`, and choose sharp
+  square pixels or a filter for odd window sizes; scanlines are a command-line
+  option.
+- **Game controllers** *(source only)*: a new button layout, and you can plug a
+  controller in or out while playing. The original has some joystick code of its
+  own; this is not a copy of it.
+- **Vibration** *(source only)*: off, low, medium or high. We found none in the
+  original.
+- **Linux:** runs natively on Linux as well as on Windows.
+
+Controllers and vibration have not been tried on real hardware yet.
+
+The screenshots are made from the maintainer's own copy of the game by
+`scripts/make_upscale_examples.py`.
+
 ## What you can do in the demo
 
 - Play levels 0.0 to 5.1 with the keyboard: the `Exit` at the end of 0.0, 0.1,
@@ -243,16 +320,6 @@ variable, then `~/Games` and your home folder under `LOMAX`, `Lomax` and
 report says which one matched. To change it, clear the variable or choose another
 folder; the launcher never writes into the game folder. Deleting the config file
 does not stop `LOMAX_GAME_DIR` from being found.
-
-## What the sprite scaling looks like
-
-| ![None](src/lomax_modern/assets/upscale-examples/none.png) | ![x2](src/lomax_modern/assets/upscale-examples/x2.png) | ![x4](src/lomax_modern/assets/upscale-examples/x4.png) |
-|---|---|---|
-| None | x2 | x4 |
-
-These are ordinary gameplay screenshots of level 0.0, made by
-`scripts/make_upscale_examples.py` from the maintainer's own copy of the game.
-x4 can be slow on weaker machines.
 
 ## Troubleshooting
 

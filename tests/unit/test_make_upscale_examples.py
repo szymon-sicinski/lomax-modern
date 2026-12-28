@@ -69,3 +69,32 @@ def test_main_refuses_without_writing(tmp_path: Path, monkeypatch, capsys) -> No
     assert not target.exists()
     assert list(game.iterdir()) == []
     assert capsys.readouterr().err
+
+
+def test_readme_pictures_are_whole_frames() -> None:
+    assert [(name, width) for name, width in gen.VIEWS] == [
+        ("original-view.png", 320),
+        ("widescreen.png", 426),
+    ]
+    assert gen.README_OUT.parts[-2:] == ("docs", "screenshots")
+    frame = type("F", (), {"width": 2, "height": 1, "pixels": [0xF800, 0x001F]})()
+    width, height, rgba = gen.full_frame(frame)
+    assert (width, height) == (4, 2)
+    red, blue = bytes((255, 0, 0, 255)), bytes((0, 0, 255, 255))
+    assert rgba == (red * 2 + blue * 2) * 2
+
+
+@pytest.mark.parametrize("flag", ["--readme", "--launcher"])
+def test_readme_modes_refuse_another_folder(flag, tmp_path: Path, monkeypatch, capsys) -> None:
+    from lomax_modern import install
+
+    class Manifest:
+        ok = True
+        root = tmp_path / "game"
+
+    Manifest.root.mkdir()
+    monkeypatch.setattr(install, "check_install", lambda _root: Manifest)
+    for out in (gen.DEFAULT_OUT, tmp_path / "elsewhere"):
+        assert gen.main([str(Manifest.root), flag, "--out", str(out)]) == 2
+        assert "must be exactly" in capsys.readouterr().err
+    assert not (tmp_path / "elsewhere").exists()
