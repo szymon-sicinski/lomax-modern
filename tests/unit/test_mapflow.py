@@ -101,3 +101,59 @@ def test_a_mark_beyond_the_modelled_sections_is_clamped_in_memory(tmp_path) -> N
     assert shown[0][0].furthest == 3
     assert data.furthest_section == 12
     assert not (tmp_path / "save.json").exists()
+
+
+@pytest.mark.parametrize(
+    ("result", "last", "bonus", "opened"),
+    [
+        (SectionResult.FINISHED, True, None, "title map title map"),
+        (SectionResult.FINISHED, False, None, "title map map"),
+        (SectionResult.GAME_OVER, False, None, "title map map"),
+        (SectionResult.LEFT_TO_MAP, False, None, "title map map"),
+        (SectionResult.FINISHED, True, "played", "title map title map"),
+        (SectionResult.FINISHED, True, "left by esc", "title map map"),
+        (SectionResult.FINISHED, False, "played", "title map map"),
+    ],
+)
+def test_the_title_comes_first_and_again_after_the_last_section(
+    tmp_path, result, last, bonus, opened
+) -> None:
+    """TTL-T4 (Q16, Q20)."""
+    session = SaveSession(tmp_path / "save.json", tmp_path / "game", SaveData(furthest_section=3))
+    session.finish_bonus = lambda carried: None
+    screens: list[str] = []
+    events: list[rules.Outcome] = []
+    choices = [3, None]
+
+    def show_title() -> bool:
+        screens.append("title")
+        return True
+
+    def show_map(progress, event):
+        screens.append("map")
+        events.append(event.outcome)
+        return choices.pop(0)
+
+    def play_section(section):
+        session.last_section = last
+        session.bonus = None if bonus is None else 0
+        return result
+
+    def play_bonus(sublevel, carried):
+        return SectionResult.LEFT_TO_MAP if bonus == "left by esc" else carried
+
+    run_map_flow(
+        session, show_map, play_section, play_bonus=play_bonus, show_title=show_title
+    )
+    assert " ".join(screens) == opened
+    # the map after a title opens as at a start
+    assert (events[-1] is rules.Outcome.START) == (screens[-2] == "title")
+
+
+def test_quit_on_the_title_shows_no_map(tmp_path) -> None:
+    session = SaveSession(tmp_path / "save.json", tmp_path / "game")
+
+    def never(*_args):
+        raise AssertionError("no map and no section after Quit")
+
+    run_map_flow(session, never, never, show_title=lambda: False)

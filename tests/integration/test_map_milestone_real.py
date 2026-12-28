@@ -181,7 +181,7 @@ class Play:
         monkeypatch.setattr(loop, "FramePacer", _NoWait)
 
     def run(self, *extra: str) -> int:
-        args = ["play", GAME_DIR or "", "--no-sound", "--no-music", *extra]
+        args = ["play", GAME_DIR or "", "--no-title", "--no-sound", "--no-music", *extra]
         return cli.main(args)
 
 
