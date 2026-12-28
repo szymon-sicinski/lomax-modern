@@ -194,11 +194,11 @@ def step_flagged(state: GameState, water: Water) -> None:
 # --- the hero part (§2.41.f) -----------------------------------------------------------------
 
 
-def add_splash(state: GameState, water: Water, x: int) -> None:
+def add_splash(state: GameState, water: Water, x: int, own: bool = False) -> None:
     """``0x4320E0``: ``SPL2`` + ``SPLA`` at ``(x, S + 5)`` and the positional sound once."""
     water.splashes.append(Splash(x, water.y + SPLASH_DY))
     water.n_splashes += 1
-    state.emit_sound(SND_SPLASH3, (x, water.y + SPLASH_DY))
+    state.emit_sound(SND_SPLASH3, (x, water.y + SPLASH_DY), own=own)
 
 
 def _input_locked(state: GameState) -> bool:
@@ -237,7 +237,7 @@ def step_hero(state: GameState, water: Water, inp: Input) -> Input:
     airborne = not player.on_ground
 
     def splash() -> None:
-        add_splash(state, water, int(player.centre_x))
+        add_splash(state, water, int(player.centre_x), own=True)
         water.cooldown = SPLASH_COOLDOWN
 
     cooled = water.cooldown == 0

@@ -331,6 +331,7 @@ from .sequence import (
     step_exit_run,
 )
 from .sound import (
+    HERO_SOUND_IDS,
     LOCK_DIZZY,
     LOCK_SPIN,
     LOCK_TUMBLE,
@@ -2279,6 +2280,7 @@ class GameState:
         *,
         key: str | None = None,
         action: str = PLAY,
+        own: bool = False,
     ) -> bool:
         """Log one sound request (§2.21.c); ``False`` when the retrigger lock refused it.
 
@@ -2287,7 +2289,11 @@ class GameState:
         while the id's counter is non-zero, else emitted and the counter set to ``lock``.
         [H] the original arms the lock only when the request was not gated (plane depth,
         v < 10); the engine logs unfiltered and always arms it.
+
+        The event is the hero's own (§2.21.h) for ``entity`` 0, the ids of
+        :data:`~lomax_modern.engine.sound.HERO_SOUND_IDS`, or ``own=True``.
         """
+        own = own or sound_id in HERO_SOUND_IDS
         if lock > 0:
             if self.sound_locks.get(sound_id, 0) != 0:
                 return False
@@ -2299,8 +2305,9 @@ class GameState:
                 x, y = int(entity[0]), int(entity[1])
             else:
                 x, y = _feet(self.player)
+                own = True
             plane = self.level.playfield
-        event = SoundEvent(self.tick_count, sound_id, x, y, plane, key, action)
+        event = SoundEvent(self.tick_count, sound_id, x, y, plane, key, action, own)
         self.sounds.append(event)
         return True
 
