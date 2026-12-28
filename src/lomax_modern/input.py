@@ -1,6 +1,6 @@
 """Pure key and pad id → :class:`~lomax_modern.engine.entities.Input` mapping.
 
-M5 (``docs/roadmap/10-milestones.md`` §M5).  A :class:`Keymap` is a pure
+The input part of M5 (``docs/roadmap/10-milestones.md`` §M5).  A :class:`Keymap` is a pure
 function of two id sets: it reads no SDL events and depends on no SDL library,
 so it is unit-testable with no display and no pad attached.  Both layouts also
 list the controller's ids (:mod:`lomax_modern.pad`), one fixed pad layout
