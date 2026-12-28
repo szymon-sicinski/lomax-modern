@@ -21,7 +21,7 @@ from .ballon import scaled_layer
 from .boom import trunc_div
 from .confetti import MsvcRand
 from .entities import VIEW_H, BubbleSpawner, Input, RisingBubble
-from .lemming import POOL_SLOTS, pool_used
+from .lemming import PLOP_POSES, PLOP_RATE, POOL_SLOTS, _blit_pose, pool_used
 from .megaplatform import DESPAWN_PERIOD, MEGA_MARGINS, SPAWN_PERIOD
 from .sound import SND_HUP
 from .water import surface
@@ -67,14 +67,17 @@ RULES_LINE = (
     "bubble vx toward 0 by 1/512, vy += 1/32 (it rises 16.5 px, then sinks), the DROW clip; "
     "pop on a new jump press, a hurt timer > 0, a floor probe at y + 25 (only while vy >= 0) or "
     "the water surface <= y + 25: vy -6.0 / hold 0x9800 / sound HUP with the jump held, else vy "
-    "-5.0 / hold 0; never a platform; the bubble's window is 160 x 110; "
+    "-5.0 / hold 0; never a platform; the bubble's window is 160 x 110; a popped bubble becomes "
+    "the Lemming PLOP star where it was (5 poses at rate 92, 14 draws), a bubble leaving its "
+    "window has none; "
     "[H, Q114 e-g]: the x offset uses the engine's own stream (range -32 ... +31, the original's "
     "seed is shared), the spawn / despawn phases (tick % 4 == 0 / tick % 3 == 0 for the "
     "spawner, % 3 == 1 for the bubble) as the Mega platform's, a child is made only while the "
     "shared 61-slot pool has room, a bubble's age does not count while it carries (the draw "
     "scale holds), the DROW pose step is 8 ticks, a carried hero keeps the water state he "
-    "had (no clear at the pop), a dying hero is released with no pop effects, the "
-    "PLOP puff is not drawn, the draw depth is in front of the hero, the sine table is read "
+    "had (no clear at the pop), a dying hero is released with the puff but no launch, the "
+    "puff holds no pool slot and is not saved, the draw depth is in front of the hero, the "
+    "sine table is read "
     "from LOMAX.EXE (no table = scale 1000)"
 )
 
@@ -192,9 +195,24 @@ def release_hero(state: GameState) -> None:
     p.bubble_age = 0
 
 
-def _pop(state: GameState, inp: Input) -> None:
-    """``0x421FE1``-``0x42206B``: the hero's state and launch (the puff is decor, not drawn)."""
+def _burst(state: GameState, b: RisingBubble) -> None:
+    """``0x42203D``-``0x422069``: the bubble becomes ``Lemming`` ``PLOP`` where it is (update
+    ``0x42FD20``, draw 0).  ``[x, y, 8.8 pose position]``; cosmetic, not in the snapshot."""
+    state.entities.bubble_puffs.append([b.x, b.y, 0])
+
+
+def _update_puffs(state: GameState) -> None:
+    """``0x42FD20``: advance the clip, release at the wrap."""
+    puffs = state.entities.bubble_puffs
+    for puff in puffs:
+        puff[2] += PLOP_RATE
+    puffs[:] = [puff for puff in puffs if puff[2] < PLOP_POSES << 8]
+
+
+def _pop(state: GameState, b: RisingBubble, inp: Input) -> None:
+    """``0x421FE1``-``0x42206B``: the hero's state and launch, then the bubble's burst."""
     p = state.player
+    _burst(state, b)
     release_hero(state)
     p.on_ground = False
     p.jump_straight = True
@@ -227,6 +245,7 @@ def _update_carried(state: GameState, b: RisingBubble, inp: Input) -> bool:
     b.vy16 += CARRY_G16
     p.bubble_age += 1
     if state.death_timer > 0:  # [H] not in the original: released, no launch
+        _burst(state, b)  # the original pops here too (a death sets the hurt timer)
         release_hero(state)
         return False
     locked = state.exit_run is not None or state.forced_run
@@ -237,7 +256,7 @@ def _update_carried(state: GameState, b: RisingBubble, inp: Input) -> bool:
         or state.hurt_timer > 0
         or press
     ):
-        _pop(state, inp)
+        _pop(state, b, inp)
         return False
     return True
 
@@ -263,9 +282,12 @@ def step_rising_bubbles(state: GameState, inp: Input) -> None:
     """The spawners' and bubbles' update, before the hero: bubbles in slot order, then the
     spawners (a child made on tick K first updates on K + 1)."""
     ents = state.entities
-    if not (ents.bubble_spawners or ents.rising_bubbles) or state.camera is None:
+    if state.camera is None or not (
+        ents.bubble_spawners or ents.rising_bubbles or ents.bubble_puffs
+    ):
         return
     tick = state.tick_count
+    _update_puffs(state)  # first: a burst made on tick K first updates on K + 1
     kept = []
     for b in ents.rising_bubbles:
         alive = _update_carried(state, b, inp) if b.carried else _update_free(state, b)
@@ -322,7 +344,11 @@ def scaled_xy(layer, sx: int, sy: int):
 
 def draw_rising_bubbles(fb, state: GameState, palettes, cam_x: int, cam_y: int) -> None:
     """Every bubble, in front of the hero [H depth]: the ``EINS`` pose, each layer through its
-    own slot, scaled about the origin by the age's sine."""
+    own slot, scaled about the origin by the age's sine.  Then the bursts, unscaled."""
+    plop = state.level.lemming_clips.get("Lemming.PLOP")
+    if plop is not None:
+        for x, y, pos in state.entities.bubble_puffs:
+            _blit_pose(fb, plop, pos >> 8, palettes, x - cam_x, y - cam_y, False)
     bubbles = state.entities.rising_bubbles
     if not bubbles:
         return
@@ -390,6 +416,7 @@ def restore_rising_bubbles(state: GameState, snapshot: Snapshot) -> None:
     ents = state.entities
     ents.bubble_spawners = new_bubble_spawners(state.level)
     ents.rising_bubbles = []
+    ents.bubble_puffs = []  # cosmetic: not saved, a restored run has none
     state.player.in_bubble = False
     state.player.bubble_age = 0
     if len(snapshot.bubble_spawners) == len(ents.bubble_spawners):

@@ -5,6 +5,7 @@
 > `t_18609137`; decisions folded in by `t_5fb4dab2` (TTL-B0). The maintainer answered Q1–Q23 **as recommended**,
 > Q24 **yes** and Q25–Q27 **as recommended** on 2026-12-27 (§11, §12). §1–§10 are the plan as written before the
 > build. This page holds no game bytes, frames, art, text or hashes.
+> **On 2026-12-28 the maintainer reversed Q21 (centred 320 x 240) and Q7's hand cursor: [§14](#14-reversal-of-q21-and-of-q7s-hand-cursor-2026-12-28).**
 > The maintainer said on 2026-12-27: *"prepare title screen, it goes into current release. Gather all
 > questions to me."* The current release is the one release of [`57`](57-map-and-autosave-milestone.md) (map +
 > auto-save) and [`58`](58-bonus-levels-milestone.md) (bonus levels), shipped **together** from `main`.
@@ -30,6 +31,7 @@
 11. [Decisions (maintainer, 2026-12-27)](#11-decisions-maintainer-2026-12-27)
 12. [New questions the answers raise](#12-new-questions-the-answers-raise)
 13. [Build cards](#13-build-cards)
+14. [Reversal of Q21 and of Q7's hand cursor](#14-reversal-of-q21-and-of-q7s-hand-cursor-2026-12-28)
 
 ---
 
@@ -368,7 +370,7 @@ build cards carry this list in their own bodies.
 | 4 | A small project line at the bottom in the project's own glyphs ("fan project, not the original", the version). |
 | 5 | Design B: the scene plays alone first, any key opens a menu. |
 | 6 | Entries, in order: **Continue** (only if a save exists), **New game** (asks first), **Quit**. No Options, Credits or Language. |
-| 7 | Cursor on Continue if a save exists, else on New game; up/down and Enter; the install's hand as cursor; no mouse. |
+| 7 | Cursor on Continue if a save exists, else on New game; up/down and Enter; ~~the install's hand as cursor~~ yellow text (§14); no mouse. |
 | 8 | No password entry and no text about it; Continue is the auto-save. |
 | 9 | Silence for 240 ticks (4 s), then the `TITLES` track (cue 20) looping, stopped on leaving; silent with no disc, no error. |
 | 10 | The menu moves reuse the map cursor's sound effects; none new (the original has no confirm sound, §2.70.e). |
@@ -382,7 +384,7 @@ build cards carry this list in their own bodies.
 | 18 | Launcher: Play opens the title; Start over stays (resets, then the title with Continue hidden); a "Skip the title" check box in the advanced options, off by default. |
 | 19 | New game with a save asks "ERASE YOUR PROGRESS? ENTER = YES, ESC = NO" (project words and glyphs); yes resets the save and opens the map on section 0. Without a save there is nothing to erase and no question. |
 | 20 | Game over unchanged: back to the map, no title. |
-| 21 | 320 × 240, centred with the border in the picture's own colour at any width; never stretched. |
+| 21 | ~~320 × 240, centred with the border in the picture's own colour at any width~~ a wider view of the world (§14); never stretched. |
 | 22 | Menu text in the project's own glyphs (as `confirm.py`, `end_dialog.py`). |
 | 23 | The title shows on every start. |
 | 24 | Yes: the recording is `artifacts/playtest-1227/Screencast_20261227_155902.webm` (outside the repository, **never in Git**). |
@@ -457,3 +459,23 @@ version bump, tag or release. One card at a time (shared files `cli.py`, `engine
 Open cards on the shared files when this page was written: FIX level-entry camera `t_48d36dfc` (PR #343), FIX map
 screen `t_645fe935`, BON-O7b `t_7474be3a`; CTL-C4 `t_1623c674` (`play --rumble`) comes later. T4 checks the open PR
 list at its start and blocks with kind `dependency` on any that touches those files beyond a constant line.
+
+## 14. Reversal of Q21 and of Q7's hand cursor (2026-12-28)
+
+The maintainer: *"I want title to support widescreen and use text in yellow color as indicator of current choice
+instead of hand icon."* Card `t_07b2de75`. §8, §11 and §4 keep their wording as history; this section is what holds.
+
+| Was | Is |
+|---|---|
+| Q21: 320 x 240, centred, with a border of the picture's own colour | A `view_w` x 240 view of the title's world, the original camera's centre kept and clamped to the world, as levels and the map do. Never stretched or cropped. |
+| Q7: the install's hand beside the chosen entry | The chosen entry's text is yellow, the others white; no hand, and its art is no longer read. Keys and pad unchanged. |
+
+- **The two questions** have no cursor, and their keys are unchanged: the yellow line is *yes*, what Enter and
+  `A` pick [H: this reading of "current choice" is the builder's]. The level's and the map's questions are unchanged.
+- **The world fills the view** [M]: at widths 320, 336, 384, 416, 426, 432, 480 and 512, no pixel of any tick from 30
+  to 745 was left unpainted by the scene's layers. The playfield is 2112 px wide; the pan's camera runs from 125 to
+  824 at 320, and from 29 to 728 at 512, so the clamp never acts on this world.
+- **Screen things** (logo, its stars, copyright line, prompt, menu, project line) keep their places from the middle.
+  The credit lines are still not drawn (§12).
+- **Lemmings** come in and leave `(view_w - 320) / 2` px further out, so none appears or vanishes on screen [H].
+  Birds use the widescreen bands the levels already use. At 320 the scene is as before.
