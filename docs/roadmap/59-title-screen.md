@@ -400,6 +400,7 @@ and no confirm sound; the original idles into a demo, here the title loops (Q12)
 **Controller (roadmap 60) is not decided.** No controller card is made here. The menu's input sits behind a small
 `TitleInput` abstraction (actions ANY / UP / DOWN / ACCEPT / BACK) that a pad adapter can feed later without changing
 the loop (T2). CTL-C2b (`t_4453ccde`) is the card that would connect a pad, and waits for T2 and T4.
+*Since:* CTL-C2b connected it ([usage](../usage.md#game-controllers)).
 
 ## 12. New questions the answers raise
 

@@ -1,6 +1,14 @@
 # 60. Plan — game controller support with vibration (current release)
 
 > **Status: DECIDED — build cards created (card CTL-B0, t_debc8bda).** Written by card t_1dfdb676 against `main` = `a0d0128`; the maintainer's answers of 2026-12-27 are folded in under [Decisions](#0-decisions-maintainer-2026-12-27) and the rejected options of §8 are struck through.
+> **Built (card CTL-C6):** slices C0–C5 are in `main`: pad input, hot-plug, the title, map and dialogs,
+> vibration in `play`, the launcher row and test button, and the automated hot-plug tests; C6 is the
+> documentation ([usage](../usage.md#game-controllers)). **Remains:** the maintainer's hardware checklist (C7);
+> nothing has been tried on a real pad or receiver. **Where the code differs from the text below:** the launcher
+> passes its saved choice as `play --rumble`, while `play` run by hand does not read it (default *medium*);
+> the music pause stops vibration only while music is playing; `--authentic` shows the pad's button names in the
+> questions (§6.4 expected the original wording). §1 describes the code before these slices.
+>
 > Maintainer, 2026-12-27: *"Also add controller support in this release, think where we can utilize controller
 > vibrations."* The current release is map + auto-save + bonus levels + title screen
 > ([`57`](57-map-and-autosave-milestone.md), [`58`](58-bonus-levels-milestone.md), title plan card t_18609137),
