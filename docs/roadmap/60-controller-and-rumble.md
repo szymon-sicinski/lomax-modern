@@ -119,7 +119,7 @@ stick is converted to left/right/up/down with hysteresis — no analogue speed.
 | Throw helmet (`throw`) | **X** (Square) | |
 | Use the selected weapon (`weapon`, Q) | **B** (Circle) | |
 | Drop the spare helmet (`spare`, S) | **Y** (Triangle) | |
-| Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | Hold; the stick/D-pad picks while open, as the keyboard does (the wheel reads `left/right`; to be checked in slice C2). |
+| Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | As Tab: a press opens it, stick/D-pad left/right turns it, a **second press** closes it. Releasing L1 does not close it (read from `engine/wheel.py` and `engine/state.py` in slice C1; the "hold" of §0 and Q17 is not how the engine works). |
 | Run (`run`, Right Ctrl, held) | **Right trigger** (R2) at ≥ 50 % travel, **or** right shoulder (R1) | Trigger as a digital button; R1 is the fallback for pads with a digital trigger. |
 | Esc: "Return to the map?" / "Quit the game?" | **Back** (View, Share, Select) | Sets the same `esc_pressed`. |
 | Start a level (map), accept a dialog, leave the title | **Start** (Options) **or A** | Enter/Space equivalent. |

@@ -15,8 +15,8 @@ factor + offsets), and only once at open time — it never runs per frame.
 
 Game controllers (``docs/roadmap/60-controller-and-rumble.md``) are opened and
 closed here as SDL reports them, so plugging in, unplugging, sleeping and waking
-need no restart.  Their input is only *exposed* (:attr:`Window.pad_events`); it
-does not yet change what :meth:`Window.poll_input` returns.
+need no restart.  :meth:`Window.poll_input` turns their events into pad ids
+(:mod:`lomax_modern.pad`) and adds them to the key sets it returns.
 
 SDL2 is a *system* library located with ``ctypes.util.find_library("SDL2")``,
 so ``pyproject.toml`` keeps ``dependencies = []``.  When it is absent the entry
@@ -37,7 +37,8 @@ from fractions import Fraction
 from typing import Callable, Iterable, Iterator, Sequence
 
 from . import _sdl_lib, scaler
-from .input import scancode_key
+from .input import SDLK_p, scancode_key
+from .pad import PAD_BACK, PAD_R3, STICK_ENGAGE, PadState
 
 __all__ = [
     "MISSING_SDL2_MESSAGE",
@@ -116,8 +117,6 @@ _PAD_LAYOUTS = {
     3: "ps", 4: "ps", 7: "ps",
     5: "switch", 11: "switch", 12: "switch", 13: "switch",
 }
-#: Axis travel that counts as "the player is using this pad" (40 %, roadmap 60 §4).
-_PAD_ACTIVE_AXIS = 13107
 SDLK_ESCAPE = 0x1B
 SDLK_F11 = 0x40000044
 
@@ -711,6 +710,8 @@ class _PadSet:
         self._removed: list[int] = []
         self._changed = False
         self._release_all = False
+        #: Every pad's state is void (not only that of a pad that left).
+        self.voided = False
 
     def take(self) -> tuple[list[tuple[str, int, int, int]], list[int], bool, bool]:
         """``(events, removed ids, changed, release_all)``, then start afresh."""
@@ -734,7 +735,7 @@ class _PadSet:
             if event_type == SDL_CONTROLLERAXISMOTION:
                 kind = "axis"
                 value = struct.unpack_from("<h", raw, _PAD_VALUE_OFFSET)[0]
-                active = abs(value) >= _PAD_ACTIVE_AXIS
+                active = abs(value) >= STICK_ENGAGE  # "the player is using this pad"
             elif event_type in (SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP):
                 kind = "button"
                 value = int(event_type == SDL_CONTROLLERBUTTONDOWN)
@@ -751,7 +752,7 @@ class _PadSet:
     def release_all(self) -> None:
         """Everything held is void, including input not yet taken."""
         self._events = []
-        self._release_all = True
+        self._release_all = self.voided = True
 
     def _add(self, device_index: int) -> None:
         try:
@@ -1003,6 +1004,7 @@ class Window:
         self._pixels = ctypes.create_string_buffer(self._byte_count)
         self._event_buf = ctypes.create_string_buffer(_SDL_EVENT_SIZE)
         self._held: set[int] = set()
+        self._pad_state = PadState()
         #: ``(event_type, sym, scancode, repeat)`` seen by the last ``poll_input``.
         self.last_key_events: list[tuple[int, int, int, int]] = []
         #: Focus gained (``True``) / lost (``False``) in the last :meth:`poll_input`.
@@ -1261,6 +1263,11 @@ class Window:
         except Exception:  # noqa: BLE001
             return False
 
+    def release_pads(self) -> None:
+        """Void everything held on pads (a dialog opening), as of the next poll."""
+        if self._pads is not None:
+            self._pads.release_all()
+
     def poll_input(self) -> tuple[frozenset[int], frozenset[int], bool]:
         """Drain SDL events for one tick; return ``(held, pressed, quit)``.
 
@@ -1270,6 +1277,10 @@ class Window:
         ``True`` when the window was closed (``SDL_QUIT``) or Esc was pressed.
         Each key is in the sets twice: as its keysym and as its
         :func:`~lomax_modern.input.scancode_key`.
+
+        The sets also carry the ids of what the pads hold and pressed
+        (:mod:`lomax_modern.pad`).  A pad's Back acts as Esc; its right stick
+        click also presses ``P`` (music pause).
         """
         events: list[tuple[int, int, int]] = []
         self.last_key_events = []
@@ -1301,12 +1312,24 @@ class Window:
         held, pressed = fold_key_events(events, self._held)
         self._held = set(held)
         if self._pads is not None:
+            voided = self._pads.voided  # ``take`` resets it
             (
                 self.pad_events,
                 self.pads_removed,
                 self.pads_changed,
                 self.pad_release_all,
             ) = self._pads.take()
+            if voided:
+                self._pad_state.release_all()
+            for instance in self.pads_removed:
+                self._pad_state.remove(instance)
+            pad_pressed = self._pad_state.update(self.pad_events)
+            if PAD_R3 in pad_pressed:
+                pad_pressed |= {SDLK_p}
+            if PAD_BACK in pad_pressed:
+                quit_ = self.esc_pressed = True
+            held |= self._pad_state.held
+            pressed |= pad_pressed
         return held, pressed, quit_
 
     def key_name(self, key_sym: int) -> str:

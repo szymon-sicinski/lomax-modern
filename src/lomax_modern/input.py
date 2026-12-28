@@ -1,11 +1,10 @@
-"""Pure keyboard → :class:`~lomax_modern.engine.entities.Input` mapping.
+"""Pure key and pad id → :class:`~lomax_modern.engine.entities.Input` mapping.
 
-The keyboard half of M5 (``docs/roadmap/10-milestones.md`` §M5).  The plan
-(``docs/roadmap/45-playable-level-plan.md`` §1.1) scopes *keyboard only* for
-this milestone — gamepad, hot-plug, per-controller presets and rebinding are
-deferred.  A :class:`Keymap` is therefore a pure function of two keycode
-sets: it reads no SDL events and depends on no SDL library, so it is
-unit-testable with no display and no pad attached.
+M5 (``docs/roadmap/10-milestones.md`` §M5).  A :class:`Keymap` is a pure
+function of two id sets: it reads no SDL events and depends on no SDL library,
+so it is unit-testable with no display and no pad attached.  Both layouts also
+list the controller's ids (:mod:`lomax_modern.pad`), one fixed pad layout
+(``docs/roadmap/60-controller-and-rumble.md`` §4); rebinding does not exist.
 
 The keycodes are SDL *keysym* values (``SDL_keycode.h``) — the same values
 ``sdl_window._decode_event`` already yields — plus, for the letter bindings,
@@ -41,6 +40,19 @@ from dataclasses import dataclass, field
 from typing import Iterable
 
 from .engine.entities import Input
+from .pad import (
+    PAD_A,
+    PAD_B,
+    PAD_DOWN,
+    PAD_L1,
+    PAD_LEFT,
+    PAD_R1,
+    PAD_R2,
+    PAD_RIGHT,
+    PAD_UP,
+    PAD_X,
+    PAD_Y,
+)
 
 #: SDL keysym values for the keys the mappings bind.  These are
 #: SDL2's public ``SDL_keycode.h`` constants (a system library, not game
@@ -112,11 +124,30 @@ __all__ = [
 ]
 
 
+#: The one pad layout (roadmap 60 §4) as ``(action, pad id)`` pairs, in both key layouts.
+PAD_LAYOUT = frozenset(
+    {
+        ("left", PAD_LEFT),
+        ("right", PAD_RIGHT),
+        ("up", PAD_UP),
+        ("down", PAD_DOWN),
+        ("jump", PAD_A),
+        ("throw", PAD_X),
+        ("weapon", PAD_B),
+        ("spare", PAD_Y),
+        ("select", PAD_L1),
+        ("run", PAD_R1),
+        ("run", PAD_R2),
+    }
+)
+
+
 @dataclass(frozen=True)
 class Keymap:
-    """Bindings from keycodes to the ``Input`` axes.
+    """Bindings from keycodes and pad ids to the ``Input`` axes.
 
-    Every field is a keycode set.  ``update`` is level-triggered, with ``jump``
+    Every action field is a keycode set and ``pad`` holds the pad ids;
+    :meth:`bound` is both together.  ``update`` is level-triggered, with ``jump``
     and ``throw`` also set by a press, as documented at the module level.
     Constructing one with lists or sets coerces them to ``frozenset`` so the
     value stays hashable and immutable.
@@ -134,6 +165,12 @@ class Keymap:
     select: frozenset[int] = field(default_factory=frozenset)
     #: The original's ``Ability`` key (0x0080, DIK 16 = Q, §2.28.a): the selected weapon (S0-20).
     weapon: frozenset[int] = field(default_factory=frozenset)
+    #: ``(action name, pad id)`` pairs, next to the key sets above.
+    pad: frozenset[tuple[str, int]] = field(default_factory=frozenset)
+
+    def bound(self, action: str) -> frozenset[int]:
+        """Every id, key or pad, that drives ``action``."""
+        return getattr(self, action) | {ident for name, ident in self.pad if name == action}
 
     def __post_init__(self) -> None:
         for name in ("left", "right", "jump", "down", "up", "run", "throw", "spare", "select", "weapon"):
@@ -160,6 +197,7 @@ class Keymap:
             spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
             select=(SDLK_TAB, scancode_key(SDL_SCANCODE_TAB)),
             weapon=(SDLK_q, scancode_key(SDL_SCANCODE_Q)),
+            pad=PAD_LAYOUT,
         )
 
     @classmethod
@@ -176,6 +214,7 @@ class Keymap:
             spare=(SDLK_s, scancode_key(SDL_SCANCODE_S)),
             select=(SDLK_TAB, scancode_key(SDL_SCANCODE_TAB)),
             weapon=(SDLK_q, scancode_key(SDL_SCANCODE_Q)),
+            pad=PAD_LAYOUT,
         )
 
     def update(self, held: Iterable[int], pressed: Iterable[int]) -> Input:
@@ -189,19 +228,19 @@ class Keymap:
         """
         held_keys = frozenset(held)
         pressed_keys = frozenset(pressed)
-        left_held = bool(self.left & held_keys)
-        right_held = bool(self.right & held_keys)
+        left_held = bool(self.bound("left") & held_keys)
+        right_held = bool(self.bound("right") & held_keys)
         return Input(
             left=left_held and not right_held,
             right=right_held and not left_held,
-            jump=bool(self.jump & held_keys) or bool(self.jump & pressed_keys),
-            down=bool(self.down & held_keys),
-            up=bool(self.up & held_keys),
-            run=bool(self.run & held_keys),
-            throw=bool(self.throw & held_keys) or bool(self.throw & pressed_keys),
-            spare=bool(self.spare & held_keys) or bool(self.spare & pressed_keys),
-            select=bool(self.select & held_keys) or bool(self.select & pressed_keys),
-            weapon=bool(self.weapon & held_keys) or bool(self.weapon & pressed_keys),
+            jump=bool(self.bound("jump") & held_keys) or bool(self.bound("jump") & pressed_keys),
+            down=bool(self.bound("down") & held_keys),
+            up=bool(self.bound("up") & held_keys),
+            run=bool(self.bound("run") & held_keys),
+            throw=bool(self.bound("throw") & held_keys) or bool(self.bound("throw") & pressed_keys),
+            spare=bool(self.bound("spare") & held_keys) or bool(self.bound("spare") & pressed_keys),
+            select=bool(self.bound("select") & held_keys) or bool(self.bound("select") & pressed_keys),
+            weapon=bool(self.bound("weapon") & held_keys) or bool(self.bound("weapon") & pressed_keys),
         )
 
 
