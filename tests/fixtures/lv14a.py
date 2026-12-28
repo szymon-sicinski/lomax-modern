@@ -32,9 +32,9 @@ WALK_POSES, WAIT_POSES, EINS_POSES = 14, 17, 15
 #: slot per layer.  Even ``WALK`` poses draw ``WALK_A`` (mirror bit set), odd ones ``WALK_B``.
 WALK_A = (2, -5, -9, 3, 2, 4, bytes([1, 2, 3, 4, 5, 6]), 0x08)
 WALK_B = (3, 2, -7, 2, 2, 5, bytes([7, 0, 8, 9]), 0)
-#: ``WAIT``: a small layer first (behind), a bigger one over it; keyframe order, not size order.
-WAIT_BACK = (4, 0, -6, 2, 1, 7, bytes([11, 12]), 0)
-WAIT_FRONT = (5, 1, -6, 3, 1, 3, bytes([21, 22, 23]), 0)
+#: ``WAIT``: a small first keyframe (painted on top) over a bigger later one.
+WAIT_FIRST = (4, 0, -6, 2, 1, 7, bytes([11, 12]), 0)
+WAIT_LAST = (5, 1, -6, 3, 1, 3, bytes([21, 22, 23]), 0)
 BOOM = (
     (6, -4, -8, 2, 1, 6, bytes([31, 32]), 0),
     (7, 3, -5, 1, 2, 2, bytes([33, 34]), 0),
@@ -91,7 +91,7 @@ def barrel_level(tmp_path, placements, *, floor=lambda cx: FLOOR_ROW, main: bool
     """A level whose ``Barrel`` record resolves.  Placement 0 is the ``Start``; ``floor`` maps a
     cell column to its floor row (``None`` = a gap); ``main`` writes the ``Explosions`` record."""
     walk = tuple(kf for i in range(WALK_POSES) for kf in _pose(WALK_B if i & 1 else WALK_A))
-    wait = _pose(WAIT_BACK, WAIT_FRONT) * WAIT_POSES
+    wait = _pose(WAIT_FIRST, WAIT_LAST) * WAIT_POSES
     records = [
         ("Start", 0x10, [("STAY", ((1, 1, 0, 0, END),))]),
         (
@@ -106,7 +106,7 @@ def barrel_level(tmp_path, placements, *, floor=lambda cx: FLOOR_ROW, main: bool
         ("Generator", 0x11, []),
         ("Henchlemming", 0x00, []),
     ]
-    anims = _anims(WALK_A, WALK_B, WAIT_BACK, WAIT_FRONT, *BOOM)
+    anims = _anims(WALK_A, WALK_B, WAIT_FIRST, WAIT_LAST, *BOOM)
     cells = [(0, 0xC0 if row == floor(cx) else 0) for row in range(H) for cx in range(W)]
     entries = [(START, 64, FLOOR, 0, (1,), None), *placements]
     if main:

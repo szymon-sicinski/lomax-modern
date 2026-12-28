@@ -16,8 +16,9 @@ from pathlib import Path
 
 import pytest
 
-from lomax_modern.engine import Input, load_level, new_game_state
+from lomax_modern.engine import Input, load_level, new_game_state, turnsprite
 from lomax_modern.engine.backdrop_geom import variant_key
+from lomax_modern.engine.render import render_tiles
 
 GAME_DIR = os.environ.get("LOMAX_GAME_DIR")
 
@@ -209,3 +210,49 @@ def test_the_rider_turns_at_the_rock_and_his_return_tears_a_hole(level, view_w: 
     shown = [layer for layer in level.airship_art.boss.poses[0] if not air.vent_mask >> (layer.flags & 7) & 1]
     assert len(shown) == 2  # the balloon and one hole, the hole on top
     assert shown[0].width > 2 * shown[1].width
+
+
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_the_rock_falls_apart_and_the_pictures_turn(level, view_w: int) -> None:
+    """§2.63.r in one uncut run: the rock's six stones, the balloon's tilt, the struck bomb's spin, and
+    no more pictures built per frame than are shown."""
+    stones = [(sp.dx, sp.dy) for sp in reversed(level.airship_art.obstacle.poses[0])]
+    assert stones == [(0, -8), (-7, -60), (-9, -53), (-10, -42), (-14, -34), (-20, -21)]
+    state = new_game_state(level, view_w=view_w)
+    _until_the_scroll_wakes(state)
+    air = state.entities.airship
+    turnsprite.TILTED.clear()
+    turnsprite.SPUN.clear()
+    struck_at, broke_at, gone_at, spins, tilts, shown, again = None, None, None, [], [], [], 0
+    for _ in _pinned(state, 800):
+        if not air.spawned:
+            continue
+        tilts.append(air.angle)
+        struck = [b for b in air.bombs if b.branch]
+        if struck and struck_at is None:
+            struck_at = state.tick_count
+            assert not air.rubble and any(ch.hit for ch in air.children)
+        if struck_at is not None and struck and len(spins) < 40:
+            spins.append(struck[0].angle)
+        if air.rubble and broke_at is None:
+            broke_at = state.tick_count
+            (rubble,) = air.rubble
+            assert [(x >> 16, y >> 16) for x, y, *_v in rubble.stones] == [
+                (rubble.x + dx, rubble.y + dy) for dx, dy in stones
+            ]
+        if broke_at is not None and gone_at is None and not air.rubble:
+            gone_at = state.tick_count
+        before = turnsprite.TILTED.builds, turnsprite.SPUN.builds
+        render_tiles(level, state)
+        tilted, spun = turnsprite.TILTED.builds - before[0], turnsprite.SPUN.builds - before[1]
+        assert tilted <= 2 and spun <= len(air.bombs)
+        if (air.distance, air.angle, air.vent_mask) in shown[-80:] and air.distance < 1050:
+            again += 1
+            assert tilted == 0  # a hovering balloon: a tilt it had in the last sway is kept
+        shown.append((air.distance, air.angle, air.vent_mask))
+    assert struck_at is not None and broke_at == struck_at + 1
+    assert spins == [16 * i for i in range(40)]
+    assert gone_at is not None and 60 <= gone_at - broke_at <= 100  # [M] the original's: 73 to 84
+    assert tilts[1:11] == list(range(10)) and tilts[100:180] == tilts[180:260]
+    assert (min(tilts), max(tilts)) == (-14, 15)
+    assert again > 150

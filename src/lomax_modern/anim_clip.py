@@ -21,7 +21,7 @@ per-frame flag word ``flags``.  A stride pose is the keyframes that share one
 ``step`` value — for ``Hero.WALK`` a **base** layer (sprite 33 → ``type_index``
 32, 36×46, the whole character) and a smaller **overlay** layer (sprite 34 →
 ``type_index`` 33, 18×23) — and :func:`resolve_poses` composites them at their
-recorded offsets, painting the base first and the overlay on top.  A layer's
+recorded offsets in :func:`paint_order` (last keyframe first).  A layer's
 top-left is ``origin + (dx, dy)`` with screen y pointing down, and facing -x
 mirrors about the origin column (``dx' = 1 - w - dx``, VA ``0x40C696``;
 ``docs/file-formats.md`` §2.6.2 c [V]).  Evidence: the blit's vertical clip at VA
@@ -37,7 +37,7 @@ time against the caller's own ``.WLD``.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import art, wld
 from .anim_nmy import (
@@ -117,8 +117,7 @@ class PoseFrame:
     smaller **overlay** layer (sprite byte 34 → ``type_index`` 33) — and
     ``pixels`` is the composite of those layers
     painted at their recorded signed draw offsets into a canvas sized to the
-    clip's union content bounding box.  The base (the largest layer) is painted
-    first and any overlay on top.  Every pose therefore shares one canvas, so
+    clip's union content bounding box, painted in :func:`paint_order`.  Every pose therefore shares one canvas, so
     the clip can be blitted pose to pose without per-pose jitter.  Index 0 is
     transparent.  A ``step`` whose layers do not all resolve (the contact pose,
     sprite byte 169) is dropped rather than half-drawn.
@@ -150,6 +149,8 @@ class BodyPose:
     #: The ``ANIM`` frame's own hot spot (its two header words ``field_d``/``field_e``).  Only
     #: draws that bypass the keyframe offsets use it (the hook's chain links, §2.60.h).
     hot: tuple[int, int] = (0, 0)
+    #: The keyframe's position in its pose run (:func:`paint_hero_order`).
+    order: int = field(default=0, compare=False)
 
 
 @dataclass(frozen=True)
@@ -166,6 +167,8 @@ class OverlayLayer:
     dy: int
     pixels: AnimPixels
     palette_slot: int
+    #: The keyframe's position in its pose run (:func:`paint_hero_order`).
+    order: int = field(default=0, compare=False)
 
 
 def sprite_map(world: wld.World) -> dict[int, AnimDecode]:
@@ -277,7 +280,7 @@ def _content_area(pixels: AnimPixels) -> int:
 
     This is the "size" used to pick a pose's **base** sprite: the largest layer
     is the base (the whole character), and any smaller layer is an overlay
-    (e.g. the head) painted on top at its own offset.
+    (e.g. the head).  It says nothing about paint order (:func:`paint_order`).
     """
     box = _content_bbox(pixels)
     if box is None:
@@ -296,8 +299,7 @@ def resolve_poses(
     recorded signed offsets.  A layer's top-left is ``origin + (dx, dy)`` with
     screen y pointing down; facing -x mirrors about the origin column
     (``dx' = 1 - w - dx``, VA ``0x40C696``; ``docs/file-formats.md`` §2.6.2 c).
-    Layers are painted base-first: the largest layer (by content area) is the
-    whole character and any smaller layer paints on top of it, so the smaller
+    Layers are painted in :func:`paint_order`: the last keyframe first paints on top of it, so the smaller
     sprite's detail is never buried.
 
     Every pose is painted into the *same* canvas, sized to the clip's union
@@ -353,14 +355,7 @@ def resolve_poses(
         if step in dropped:
             continue
         canvas = [0] * (width * height)
-        # Base first, overlays last: the largest layer is the whole character
-        # (the base) and any smaller layer (the head) paints on top of it at
-        # its own offset, so the smaller sprite's detail is never buried under
-        # the base.
-        layers = sorted(
-            by_step[step], key=lambda layer: _content_area(layer[2]), reverse=True
-        )
-        for dx, dy, pixels in layers:
+        for dx, dy, pixels in paint_order(by_step[step]):
             for y in range(pixels.height):
                 for x in range(pixels.width):
                     index = pixels.at(x, y)
@@ -416,6 +411,7 @@ def _body_selection(sprites, frames) -> list[tuple[int, BodyPose]]:
     """:func:`resolve_body_poses`' poses, each with its keyframe's index in ``frames``."""
     layers: dict[int, list[tuple[int, int, int, int, int, AnimPixels]]] = {}
     dropped: set[int] = set()
+    order = [i for run in pose_runs(frames) for i in range(len(run))]
     for index, (sprite, step, w2, w3, _w4) in enumerate(frames):
         dx, dy = _signed(w2), _signed(w3)
         chunk = sprite_for(sprites, sprite)
@@ -441,8 +437,25 @@ def _body_selection(sprites, frames) -> list[tuple[int, BodyPose]]:
         index, sprite, sub, dx, dy, pixels, hot = max(
             layers[step], key=lambda layer: _content_area(layer[5])
         )
-        poses.append((index, BodyPose(step, sprite, sub, dx, dy, pixels, hot=hot)))
+        body = BodyPose(step, sprite, sub, dx, dy, pixels, hot=hot, order=order[index])
+        poses.append((index, body))
     return poses
+
+
+def paint_order(layers):
+    """One pose's layers, given in keyframe order, in the order the original paints them.
+
+    [V] §2.6.2 d: the actor blit prepends every keyframe to its depth bucket (``0x40C86E``) and
+    the renderer walks the bucket from its head, so the **last keyframe is painted first** (at
+    the back) and the first one on top.  Sizes play no part.
+    """
+    return layers[::-1]
+
+
+def paint_hero_order(body, layers) -> list:
+    """The hero's ``body`` pose and his other ``layers``, in paint order: :func:`paint_order`
+    by each one's keyframe position in its run (``order``)."""
+    return sorted((body, *layers), key=lambda layer: -layer.order)
 
 
 def pose_runs(frames) -> list[list]:
@@ -510,6 +523,7 @@ def resolve_run_poses(
         body = BodyPose(
             body_kf[1], body_kf[0], sub, _signed(body_kf[2]), _signed(body_kf[3]), pixels, body_slot,
             _hot(_chunk, sub),
+            next(i for i, kf in enumerate(run) if kf is body_kf),
         )
         extras: list[OverlayLayer] = []
         for kf, (chunk, esub, epixels) in slot0:
@@ -519,7 +533,10 @@ def resolve_run_poses(
             if slot >= art.PALETTE_SLOT_COUNT:
                 slot = art.SPRITE_PALETTE_SLOT
             extras.append(
-                OverlayLayer(kf[1], kf[0], esub, _signed(kf[2]), _signed(kf[3]), epixels, slot)
+                OverlayLayer(
+                    kf[1], kf[0], esub, _signed(kf[2]), _signed(kf[3]), epixels, slot,
+                    next(i for i, other in enumerate(run) if other is kf),
+                )
             )
         poses.append(RunPose(body, tuple(extras), _overlay_layers(sprites, run)))
     return tuple(poses)
@@ -532,7 +549,7 @@ def _overlay_layers(sprites, frames) -> tuple[OverlayLayer, ...]:
     are skipped.
     """
     found: list[OverlayLayer] = []
-    for sprite, step, w2, w3, flags in frames:
+    for order, (sprite, step, w2, w3, flags) in enumerate(frames):
         if flags & 7 != 1:
             continue
         chunk = sprite_for(sprites, sprite)
@@ -545,7 +562,7 @@ def _overlay_layers(sprites, frames) -> tuple[OverlayLayer, ...]:
         slot = chunk.flags & 0x7FFF
         if slot >= art.PALETTE_SLOT_COUNT:
             slot = art.SPRITE_PALETTE_SLOT
-        layer = OverlayLayer(step, sprite, sub, _signed(w2), _signed(w3), pixels, slot)
+        layer = OverlayLayer(step, sprite, sub, _signed(w2), _signed(w3), pixels, slot, order)
         if layer not in found:
             found.append(layer)
     return tuple(found)

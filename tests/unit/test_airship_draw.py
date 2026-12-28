@@ -21,6 +21,7 @@ class Pal:
 
     def __init__(self, slot):
         self.slot = slot
+        self.words = tuple(self.word(i) for i in range(256))
 
     def word(self, i):
         return (self.slot or 0) * 1000 + i
@@ -133,11 +134,12 @@ def test_the_hole_opens_60_ticks_after_the_hit_and_stays_through_the_next_forms(
     a.rng, a.timer, a.hit_pending = Stub(0), 700, True
 
     def holed() -> bool:
+        angle, a.angle = a.angle, 0
         a.x16, a.y16, a.distance = 0, 0, 1000
         smoke, blasts, pieces = a.smoke, a.blasts, a.pieces
         a.smoke, a.blasts, a.pieces = [], [], []
         got = draw(state, BELOW)
-        a.smoke, a.blasts, a.pieces = smoke, blasts, pieces
+        a.smoke, a.blasts, a.pieces, a.angle = smoke, blasts, pieces, angle
         assert got in (BODY, {**BODY, **HOLE_1})
         return got != BODY
 
@@ -196,9 +198,8 @@ def test_a_bomb_draws_pose_0_through_its_slot_mirrored_by_its_keyframe(level) ->
     a.bombs.append(Bomb(0, 0, 0, 0, size=1000))
     assert draw(state, FRONT) == {(-1, -3): 6016, (0, -3): 6015, (-1, -2): 6018, (0, -2): 6017}
     assert draw(state, BELOW) == {}  # size 1000 and more: layer 2, in front of the hero
-    a.bombs[0].size = 500  # layer 18: below the tiles, half scale
-    assert draw(state, FRONT) == {} and set(draw(state, BELOW).values()) <= {6015, 6016, 6017, 6018}
-    assert draw(state, BELOW)
+    a.bombs[0].size, a.bombs[0].branch = 500, 1  # layer 18: below the tiles, half scale (the back)
+    assert draw(state, FRONT) == {} and draw(state, BELOW) == {(0, -2): 7019}
 
 
 BOMB_FACE = {(-1, -3): 6016, (0, -3): 6015, (-1, -2): 6018, (0, -2): 6017}
@@ -213,10 +214,10 @@ def test_the_bomb_rider_faces_the_player_until_his_bomb_strikes_a_rock(level) ->
     a.bombs, a.children = [b], [rock]
 
     def shown() -> dict:
-        x, y, size = b.x, b.y, b.size
-        b.x, b.y, b.size = 0, 0, 1000
+        x, y, size, angle = b.x, b.y, b.size, b.angle
+        b.x, b.y, b.size, b.angle = 0, 0, 1000, 0
         got = draw(state, FRONT)
-        b.x, b.y, b.size = x, y, size
+        b.x, b.y, b.size, b.angle = x, y, size, angle
         return got
 
     assert ak.update_bomb(state, a, b) and not b.branch and shown() == BOMB_FACE
@@ -275,10 +276,12 @@ def test_the_hull_is_five_tiles_behind_the_hero(level) -> None:
 def test_the_blast_and_its_debris_are_in_front(level) -> None:
     state, a = started(level)
     a.explosions.append(ak.Explosion(0, 0, 0, 0, pos=2 << 8))  # EINS pose 2
+    assert draw(state, FRONT) == {}  # made in this tick: first drawn in the next
+    a.explosions[0].age = 1
     got = draw(state, FRONT)
     assert got == {(-3, -2): 8081, (-2, -2): 8082, (-1, -2): 8083}
     a.explosions.clear()
-    a.blast_debris.append(ak.Debris(0, 10 << 16, 10 << 16, 0, 0))
+    a.blast_debris.append(ak.Debris(0, 10 << 16, 10 << 16, 0, 0, age=1))
     assert draw(state, FRONT) == {(10, 10): 9091}  # DEB1 through its own slot
 
 
@@ -368,6 +371,7 @@ def test_the_airship_round_trips_through_a_snapshot_and_json(level) -> None:
     a.explosions.append(ak.Explosion(1, 2, 3, 4, 5))
     a.blast_debris.append(ak.Debris(1, 2, 3, 4, 5, 6, 7))
     a.slam.append(ak.Slam(1, 2, 3, 4, 5, 6))
+    a.rubble.append(ak.Rubble(700, 216, [[1, 2, 3, 4], [5, 6, 7, 8]]))
     a.hit_pending = True
     snap = capture(state)
     assert snap.airship

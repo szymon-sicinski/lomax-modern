@@ -815,6 +815,15 @@ is frame *S − 1*, confirming §2.6.1's 1-based step **[V]**), then:
   its head, blitting in list order (`0x404DC4`–`0x404E09`). The keyframes are
   stored overlay first, body last (the `0x80` keyframe), so the **body is
   painted first and the overlay on top** — §2.6.1's order, now by mechanism.
+  The rule is **reverse keyframe order, whatever the sizes**: the first keyframe
+  is on top.  The rotated path inserts at the head too (`0x40CD2E`–`0x40CD32`).
+  The engine applies it through `anim_clip.paint_order` (FIX t_a7cadf2a); before
+  that it sorted most poses biggest-first and drew others first-keyframe-at-the-
+  back, which put the `Barrel`'s hands behind the barrel (`WAIT`, 2.0).  `WAIT`
+  pose 15 lists one arm *after* the barrel, and that arm does stay behind [M].
+  Because later keyframes are painted first, a layer the mask `+0x70` hides must
+  be hidden, not merely covered: the `Airship` `BOSS`'s three holes (slots 1–3,
+  §2.63.c) sit on top of the balloon.
 * **Step-0 keyframes are attachment points, not sprites [V].** A keyframe with
   sprite ≠ 0 and `step` = 0 is not blitted: the loop calls the actor's callback
   slot `actor+0x1C + 4·(flags & 7)` with `origin + (dx, dy)`, mirrored with the
@@ -9017,7 +9026,7 @@ The draw **recomputes the ring** (same formulas, no state change except the clip
 | `FUNF` | 68 | 4 | 16 | 70: steps 1…4 |
 | `SECH` | 64 | 19 | 76 | 71: steps 1,1,1,1,1,2,3,…,12 (poses 0–15); 72: step 1 ×3 (poses 16–18) |
 
-**The hero clip while open: `WAHL`** (record `Hero`, 30 poses, 70 keyframes, rate 47 ⇒ 164 ticks per loop, box (−6, −39, 6, −1); selector row 2, §2.6.2 a). **Each pose is a run of layers closed by the `0x80` body layer; all layers use palette slot 0:** body = type 47 (flags `0x80`), the helmet overlay = type 48 (flags `0x01`: hidden when no helmet is worn, §2.28.c), and in poses 9, 10, 11, 14, 15, 16, 17, 20, 21, 22 a third layer = type 49 (flags `0x00`, always drawn). Per pose (steps, offsets, sizes): poses 0–4 and 26–29: body step 3 at (−18, −46) 40×47 + overlay step 3 at (−6, −59) 16×24; poses 5 and 25: step 2: body (−17, −47) 38×48 + overlay (−5, −60) 14×25; poses 6–24: step 1: body (−16, −48) 38×49 + overlay (−5, −61) 14×25; the type-49 layer: step 1 at (−4, −42) 18×24 (poses 9, 11, 14, 17, 20, 22) or step 2 at (−4, −40) 18×23 (poses 10, 15, 16, 21). Paint order = keyframe order within a pose (type 49 first, then overlay, then body, as listed in the clip). **The engine flattens `WAHL` per `step` today (level.py: "stay on the per-step table [H]"); it has 30 poses on 3 body steps + the extra layer, so S0-18 must read it per `0x80`-closed run** (§2.46.e) and draw all layers.
+**The hero clip while open: `WAHL`** (record `Hero`, 30 poses, 70 keyframes, rate 47 ⇒ 164 ticks per loop, box (−6, −39, 6, −1); selector row 2, §2.6.2 a). **Each pose is a run of layers closed by the `0x80` body layer; all layers use palette slot 0:** body = type 47 (flags `0x80`), the helmet overlay = type 48 (flags `0x01`: hidden when no helmet is worn, §2.28.c), and in poses 9, 10, 11, 14, 15, 16, 17, 20, 21, 22 a third layer = type 49 (flags `0x00`, always drawn). Per pose (steps, offsets, sizes): poses 0–4 and 26–29: body step 3 at (−18, −46) 40×47 + overlay step 3 at (−6, −59) 16×24; poses 5 and 25: step 2: body (−17, −47) 38×48 + overlay (−5, −60) 14×25; poses 6–24: step 1: body (−16, −48) 38×49 + overlay (−5, −61) 14×25; the type-49 layer: step 1 at (−4, −42) 18×24 (poses 9, 11, 14, 17, 20, 22) or step 2 at (−4, −40) 18×23 (poses 10, 15, 16, 21). Keyframes are listed type 49 first, then overlay, then body, so they are painted body first and type 49 on top (§2.6.2 d; corrected by FIX t_a7cadf2a, which had the reverse). **The engine flattens `WAHL` per `step` today (level.py: "stay on the per-step table [H]"); it has 30 poses on 3 body steps + the extra layer, so S0-18 must read it per `0x80`-closed run** (§2.46.e) and draw all layers.
 
 #### §2.43.f The input: what is read, what is swallowed, and why held keys do not re-trigger [V by reading; M for the poll]
 
@@ -10131,7 +10140,7 @@ bubble drawn on 28 of 61 ticks; gaps of 3, 2, 2, 2, 2, 3, 2, … ticks (period 4
 | 33 … 39 | 1 | both |
 | 40 … 45, 46 … 52, 53 … 59, 60 … | 2, 3, 0, 1 | both |
 
-**The bubble is drawn on 100 % of the ticks 0 … 60** (engine today: 28 / 61). Pose changes at n = 7, 14, 20, 27, 33, 40, 46, 53, 60 [derived]. The layer order is the keyframe order (the tail piece first, the bubble over it); the engine sorts big-first, which only matters on the 1–2 overlapping rows [H, not measured]. The `HELM` item is not affected (its rate is also 122, 15 one-keyframe poses).
+**The bubble is drawn on 100 % of the ticks 0 … 60** (engine today: 28 / 61). Pose changes at n = 7, 14, 20, 27, 33, 40, 46, 53, 60 [derived]. The tail piece is listed first, so it is painted over the bubble (§2.6.2 d; corrected by FIX t_a7cadf2a); it only matters on the 1–2 overlapping rows. The `HELM` item is not affected (its rate is also 122, 15 one-keyframe poses).
 
 #### §2.52.d Corrections to earlier sections
 
@@ -11164,7 +11173,7 @@ The planes the hero is not in live on since §2.69.f, but have no hero (`docs/ar
 | Order | `hits.step_attack_hits` (hit test) → `step_barrels` (spawn, update, release) → the hero | [V]; against the other entities [H] |
 | Defeat | `hits.kill_enemy` (freed lemming, coin on an odd x, `PLOP` at y − 10, sounds `0x43` / `0x39`) | [V] |
 | Contact | two more sources of `contact.hurt_sources`: the barrel (`SPIN` / `TUMB` exempt, bounce) and its explosion (not exempt, no bounce), between the `Henchlemming`s and the `Spikes` | [V]; the order [H] |
-| Draw | depth index 1 behind the hero, every layer of a pose in keyframe order; explosion, debris, pieces at index 2 in front of him | [V]; the order inside index 2 [H] |
+| Draw | depth index 1 behind the hero, every layer of a pose, last keyframe first (§2.6.2 d); explosion, debris, pieces at index 2 in front of him | [V]; the order inside index 2 [H] |
 | Not modelled | the zoom-flag planes' own spawn branch (Q110 c: the plain windows are used), the effect of a reused slot on a group's release | [H] |
 
 What `WAIT` shows [M, drawn by the engine from the user's files]: the barrel swings its arms up during the hop, then holds up its hands while its fingers fold one after the other: the countdown to the explosion.
@@ -12218,7 +12227,50 @@ The mask changes **60 ticks after the hit** (`+0xA0` reads 60) [M: hit at tick 8
 
 The original paints a pose's **last keyframe first** (§2.6.2 d), so the holes lie on the balloon and the top stones of a rock on the lower ones; the engine painted in stored order. Fixed for the Airship's clips.
 
-**Still not like the original:** a struck rock flies apart in its six stones (`0x430690`, layer 2) [M], the engine shows only the explosion; the `BOSS`'s tilt and the struck bomb's spin (`+0x94`) are not drawn. Other users of `keep_order` (`Barrel`, `Boulders`, `Parallax`, the map) also paint in stored order; whether any of them has overlapping layers was not measured [H].
+~~Still not like the original: the rock's six stones, the `BOSS`'s tilt and the struck bomb's spin~~ (built, §2.63.r). Other users of `keep_order` (`Barrel`, `Boulders`, `Parallax`, the map) also paint in stored order; whether any of them has overlapping layers was not measured [H].
+
+#### §2.63.r The turned pictures and the rock that breaks (2026-12-28)
+
+The three differences §2.63.q left open, now built. Read: the actor blit `0x40C270`–`0x40CE77`, the texture set-up `0x408E80`, `0x430690`–`0x4309E9`, `0x41ABD0`. Run: the original's tick and draw code on the real 5.1 (as §2.63.q) with the hero held at screen x 60, 100, 140, 200 and 250 for 1,300 ticks each, seven rocks struck.
+
+**1. The turned blit (answers Q93 b, Q116 a).** `0x40C270(E, size, angle, alpha)` with `angle & 0x3FF` ≠ 0 [V; M]:
+
+- The layer's four edges `dx`, `dy`, `dx + w`, `dy + h` are scaled first: `trunc(v · size / 1000)`.
+- Each corner is then turned: `X = trunc(x · cos / 16384) + trunc(y · sin / 16384)`, `Y = trunc(y · cos / 16384) − trunc(x · sin / 16384)`, plus the entity's screen place. So **the pivot is the entity's origin, the unit is 1/1024 turn, and a positive angle is counter-clockwise on screen**. The sine table `0x4639C0` is not a rounded sine (up to 28 of 16,384 off); the cosine is the same table + 256.
+- The corners go into a Direct3D quad (type 1, no depth test) with texels 0 … W − 1 across it (`0x408F82`: `(W − 1) / texture size`), nearest filter (§2.65). An upright sprite is a plain stretch of all W texels.
+- **Bucket: one below the layer's** (`0x40CD27` indexes from the list head without the + 4 of `0x40C2A6`). A struck bomb is therefore behind its own puffs, and in front of the tiles behind the stones and the blast.
+- An event keyframe's offset is scaled and turned the same way (`0x40CD79`–`0x40CE39`), so the vents move with the tilt: slot 1 at tilt 13, size 1015 is (−8, 0) [M].
+
+**2. The balloon's tilt** is `+0x9C` of §2.63.e step 8, drawn as it is: 0, 1, 2 … in the first ticks, then −14 … 15 (−4.9° … 5.3°) with a period of 80 ticks, in both states and in the defeated fall [V; M for the hover]. The body and the holes turn together.
+
+**3. The struck bomb** turns by 16 per tick from the tick after the strike: 64 ticks a turn, counter-clockwise [V; M]. Its puffs go through the bomb's draw and so read the angle word too, but nobody sets it: the pool slot's old value shows (0, 128 …) [M]. The engine draws them upright.
+
+**4. The rock** (`0x41ABD0`) [V; M]. On its own update after the mark: `0x430690(self, 0x1400)`, then a child with the blast `0x42FD40(child, 0)`. It is the law of the pot's shatter (§2.29.a) on the rock's `BOOM` clip: six stones, each from its place in the stack, `vx = −2.0 + (r & 31) / 8`, `vy = −(50 + (r & 31)) · 5120 / 65536`, two draws per stone in stored keyframe order; per tick vx → 0 by 1/256, vy += 0.1875. `+0x54` of a rock is 0. No turning, no collision, no sound of their own (the only sound is the blast's `0x0A`).
+
+| What | Original [M] | Engine |
+|---|---|---|
+| strike → break | the next tick in 6 of 7 strikes (the rock is older, so it has the lower pool slot and is updated before the bomb); the same tick once | always the next tick (**was the same tick: the blast and its ten hurt ticks now start one tick later**) |
+| tick of the break | the six stones, unmoved; no blast picture yet (a new entity is first drawn in the next tick) | same |
+| life | until no stone's corner is inside x −32 … 352, y −32 … 272 of the screen: 73 to 84 ticks | same; 79 for the velocities of the measured run. A wide view uses its own right edge |
+| draw order | layer 2 (in front of the hero and the tiles): blast, then stones 6 … 1, then the blast's debris (layer 3) | same |
+
+**What changed in the simulation:** only the one tick above. The stones and the smoke touch nothing, and the stones draw from the debris stream, so the Airship's own random draws are unchanged.
+
+**Checked against the original's own draw nodes** (each sprite alone on a blank frame, the original's words given to our draw, 320 px, hero at 100): the stones agree in every pixel. Of the balloon 10.9 % of the pixels differ and of the turned bomb 12.9 %, almost all by the neighbouring texel. The largest known cause is Direct3D's view matrix, which draws every quad 0.25 % shorter about the screen's middle (at most 0.3 px); with that factor taken out of the comparison 4.7 % and 6.0 % remain. The engine does not copy that factor, because the picture would then depend on its place on the screen.
+
+**Cost.** `engine/turnsprite.py` keeps the turned pictures (`TILTED` 128, `SPUN` 320) and puts a slightly tilted sprite together from row slices. At most one picture is built per shown layer and frame; a balloon that hovers at one size builds nothing once it has swayed through its 80 ticks, and the second bomb of a form none. Time in the Airship's draw over the first 1,000 ticks (sandbox, before → after):
+
+| View, `--sprite-scale` | Mean ms | Max ms |
+|---|---|---|
+| 320, 1 | 2.4 → 1.2 | 19 → 4 |
+| 426, 1 | 3.3 → 1.6 | 30 → 4 |
+| 320, 2 | 7.2 → 2.2 | 49 → 14 |
+| 320, 4 | 23.8 → 5.8 | 173 → 53 |
+| 426, 4 | 31.4 → 6.6 | 224 → 21 |
+
+It is faster than the untilted drawing was because that one rebuilt and smoothed the scaled sprite for every new size. The exception is the start of the hover (ticks 185–360 at 320 px, scale 1), where the tilts are new: 0.7 → 1.4 ms. The remaining maxima at scale 2 and 4 are the first frame of the `BIG` hull. At scale 2 and 4 the art is smoothed once and sampled at the fine resolution.
+
+**Still [H]:** the texel phase of an upright stretched sprite; whether the retail machine showed the quads at all without a 3-D device (not checked); the random velocities (own stream).
 
 ### 2.64 The `Airship`, part 2: how it is hurt, how it is defeated, what ends 5.1 and what the original does after it (2026-12-23, LV-29)
 
@@ -12343,7 +12395,7 @@ Module: `engine/airship.py` (LV-31's) gains the hit/defeat state; `engine/sequen
 | feedback | even tick: a smoke puff (`tick & 15` ≠ 0) or an explosion (`EINS`, sound `0x4D`, four `DEB1`/`DEB2` pieces); sizes, jitters, velocities as §2.64.b; the **rate word of `0x4D` is kept in `Airship.blast_rate`** (a sound event carries no rate) |
 | defeat | `Airship.defeated`, `GameState.airship_defeated`: the hero is immune (`hurt_immune`: contact, pit and drowning checks all skip, so **no death and no life lost** — the original's pit still kills without a life, Q117 f), `ForceScrolling` stops (`force_stopped`), the fall (`chase` 100 px left, 50 below) replaces the hover and leave states, `+0x98` = 1000, the bombs go on |
 | end | banner kind 6 (`SECH` of `Inserts`, drawn at (view_w / 2, 80) like kind 4, no sway) and the `WORLDEND` jingle at hit + 60; its 180 ticks; the 64-tick dissolve; `complete` + `section_end` at **hit + 303** (the document's 304 ± 2); `level_over` is then true and the session shows the End-of-demo dialog |
-| not built [H] | ~~the three smoke vents on the `BOSS`~~ (built 2026-12-28 with the holes, §2.63.q); the `BOSS` tilt; the pieces' life (60 ticks) and clips (`TAI1`/`TAI2` are not drawn, only `DEB1`/`DEB2`); the order of the random draws; the banner entity's order against the Airship; the pit between the defeat and the dissolve |
+| not built [H] | ~~the three smoke vents on the `BOSS`~~ (built 2026-12-28 with the holes, §2.63.q); ~~the `BOSS` tilt~~ (§2.63.r); the pieces' life (60 ticks) and clips (`TAI1`/`TAI2` are not drawn, only `DEB1`/`DEB2`); the order of the random draws; the banner entity's order against the Airship; the pit between the defeat and the dissolve |
 | world kinds 2 and 3 | `DEFEAT_HITS` holds 3 and 4 as data; no HAUNTED/WEST code |
 | `SECH` palette slot | slot 6 like `FUNF` and `BANNER` [H] (the clip's own slot was not measured) |
 
@@ -12941,7 +12993,7 @@ Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at 
 |---|---|---|---:|
 | 1 | each placement draws its own record: 11 records | **fixed (O7a):** the record the placement names by index (before: the first record named `Parallax`) | was 20 of 21 wrong |
 | 2 | six records are animated: 6 poses, rate 64 = 4 ticks a pose, 24 a cycle, all in step | **done (O7b):** the pose is `(ticks · rate >> 8) mod poses` (before: first keyframe only) | 16 |
-| 3 | five clips with one pose, up to 5 layers | **done (O7b):** every layer in keyframe order, each through its own palette slot, keyframe mirror flags applied (before: first keyframe only) | 5 (2 have more than one layer) |
+| 3 | five clips with one pose, up to 5 layers | **done (O7b):** every layer (painted last keyframe first, §2.6.2 d), each through its own palette slot, keyframe mirror flags applied (before: first keyframe only) | 5 (2 have more than one layer) |
 | 4 | order by depth index: 7 (+2), then 0 (+3), 1 (+4), 2 (+8) | **done (O7b):** by the depth table `0x464B48` within each plane; equal depth keeps placement order [H] (before: placement order) | 4 with index 7 |
 | 5 | flag bit 1: drawn 16 px higher; p7 is added to y | **done (O7b)** (before: ignored) | 5 |
 | 6 | flag bit 0: rotates to and fro (§2.42.g; the swing's size is corrected below) | **done (O7b):** the original's `+0xA8` step; sense and pivot chosen [H] (before: ignored) | 2 |

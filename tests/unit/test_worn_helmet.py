@@ -44,18 +44,18 @@ def _sprites(helmet_slot: int = HELMET_SLOT) -> tuple[bytes, bytes]:
 
 
 def _body_kf(step: int) -> tuple[int, int, int, int, int]:
-    return (1, step, *BODY_AT, 0)
+    return (1, step, *BODY_AT, 0x80)  # the body closes its pose
 
 
 def _helmet_kf(step: int, at=HELMET_AT) -> tuple[int, int, int, int, int]:
-    return (2, step, *at, 0x81)
+    return (2, step, *at, 0x01)
 
 
 #: ``STA1`` starts on step 2, so the clip table is rotated; ``OUCH`` is body only.
 CLIPS = (
     (
         "STA1",
-        (_body_kf(2), _helmet_kf(2, HELMET_AT_2), _body_kf(1), _helmet_kf(1)),
+        (_helmet_kf(2, HELMET_AT_2), _body_kf(2), _helmet_kf(1), _body_kf(1)),  # as retail
     ),
     ("OUCH", (_body_kf(1), _body_kf(2))),
 )
@@ -101,12 +101,12 @@ def test_overlay_layers_are_the_slot_one_keyframes(tmp_path: Path) -> None:
 
 def test_overlay_skips_other_slots_step_zero_and_unresolved(tmp_path: Path) -> None:
     keyframes = (
-        _body_kf(1),
         (2, 1, 0, 0, 0x02),  # slot 2: always drawn by the original, not the helmet
         (2, 0, 0, 0, 0x01),  # step 0 draws nothing
         (99, 2, 0, 0, 0x01),  # no such ANIM chunk (drops body step 2, not step 1)
         (2, 1, *HELMET_AT, 0x01),
         _helmet_kf(1),  # an identical repeat in the run is listed once
+        _body_kf(1),
     )
     world = wld.parse_file(_main(tmp_path, (("STA1", keyframes),)))
 
@@ -144,7 +144,7 @@ def test_level_overlays_are_parallel_to_the_rotated_clips(tmp_path: Path) -> Non
 def test_29_of_47_clips_carry_an_overlay(tmp_path: Path) -> None:
     tags = [f"C{n:03d}" for n in range(47)]
     clips = tuple(
-        (tag, (_body_kf(1), _helmet_kf(1)) if n < 29 else (_body_kf(1),))
+        (tag, (_helmet_kf(1), _body_kf(1)) if n < 29 else (_body_kf(1),))
         for n, tag in enumerate(tags)
     )
     main = _main(tmp_path, clips)
@@ -247,10 +247,10 @@ def _at(layers) -> list[tuple[int, int]]:
 
 def test_overlay_comes_from_the_body_keyframes_run(tmp_path: Path) -> None:
     keyframes = (
-        _body_kf(1),
-        _helmet_kf(1, HELMET_AT),  # run 1
-        _body_kf(1),
-        _helmet_kf(1, HELMET_AT_2),  # run 2, same step
+        _helmet_kf(1, HELMET_AT),
+        _body_kf(1),  # run 1
+        _helmet_kf(1, HELMET_AT_2),
+        _body_kf(1),  # run 2, same step
     )
 
     layers = _clip_layers(tmp_path, keyframes)
@@ -261,8 +261,8 @@ def test_overlay_comes_from_the_body_keyframes_run(tmp_path: Path) -> None:
 def test_overlay_step_may_differ_from_the_body_step(tmp_path: Path) -> None:
     keyframes = (
         (1, 1, *BODY_AT, 0x80),  # step 1's own body, a run with no overlay
-        _body_kf(2),
         _helmet_kf(1),  # step 1 overlay in step 2's run
+        _body_kf(2),
     )
 
     layers = _clip_layers(tmp_path, keyframes)
@@ -275,10 +275,10 @@ def test_overlay_step_may_differ_from_the_body_step(tmp_path: Path) -> None:
 
 def test_each_pose_gets_its_own_run_and_no_mirrored_variant(tmp_path: Path) -> None:
     keyframes = (
-        _body_kf(1),
         _helmet_kf(1, HELMET_AT),
-        _body_kf(2),
+        _body_kf(1),
         _helmet_kf(2, HELMET_AT_2),
+        _body_kf(2),
         (2, 1, -26, -5, 0x09),  # mirrored variant of step 1, later in the file
         (1, 1, *BODY_AT, 0x88),
     )
@@ -340,11 +340,11 @@ def _slice(tmp_path: Path, clips):
 
 
 def test_report_line_counts_clips_and_doubled_poses(tmp_path: Path) -> None:
-    doubled = (_body_kf(1), _helmet_kf(1), _body_kf(1), _helmet_kf(1, HELMET_AT_2))
+    doubled = (_helmet_kf(1), _body_kf(1), _helmet_kf(1, HELMET_AT_2), _body_kf(1))
     clips = (
         ("STA1", doubled),
         ("OUCH", (_body_kf(1),)),
-        ("ZZZZ", (_body_kf(1), _helmet_kf(1))),  # not an engine clip: still counted
+        ("ZZZZ", (_helmet_kf(1), _body_kf(1))),  # not an engine clip: still counted
     )
 
     level, report = _slice(tmp_path, clips)

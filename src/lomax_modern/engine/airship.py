@@ -26,6 +26,10 @@ come 60 ticks later, the dissolve follows and the level ends about 304 ticks aft
 1-3.  :attr:`Airship.vent_mask` (the original's ``+0x70``) hides them; 60 ticks after the first counted
 hit slot 1 opens: a torn hole with a stream of smoke, for the rest of the fight.
 
+**The turned pictures and the broken rock (§2.63.r):** the balloon is drawn tilted by
+:attr:`Airship.angle`, a struck bomb by :attr:`Bomb.angle` (:mod:`turnsprite`); a struck ``Obstacle``
+falls apart into its own six stones (:class:`Rubble`, the law of :mod:`boom`).
+
 Grades as §2.10: [V] an instruction carries it, [M] also run, [H] a guess, named in :data:`RULES_LINE`.
 All motion is 16.16 integers; nothing here reads the game.
 """
@@ -45,7 +49,7 @@ from .ballon import (
     make_debris,
     scaled_layer,
 )
-from .boom import trunc_div
+from .boom import spawn_pieces, trunc_div, update_pieces
 from .confetti import MsvcRand
 from .contact import (
     HURT_BY_AIRSHIP_BLAST,
@@ -73,6 +77,7 @@ from .sound import (
     SND_JINGLE_WORLDEND,
     SND_TREEFALL,
 )
+from .turnsprite import TILTED, draw_turned, turn
 
 if TYPE_CHECKING:
     from .level import AirshipArt, Level
@@ -118,7 +123,7 @@ BOMB_SIZE_BASE, BOMB_SIZE_SPAN = 333, 667  # [V] x := anchor + aim * (size - 333
 BOMB_HURT_BAND = 50  # [V] |size - 1000| < 50: ``+0x58 |= 0x20``
 BOMB_MIN_SIZE, BOMB_MAX_SIZE = 200, 2000  # [V] removed at size < 200 or >= 2000
 STRUCK_FLAG_BELOW = 380  # [V] a struck bomb flags the Airship once the previous size is < 380
-STRUCK_ANGLE_STEP = 16  # [V] +0x94 += 16 (the angle word, not drawn: Q116 a)
+STRUCK_ANGLE_STEP = 16  # [V] +0x94 += 16: a turn in 64 ticks, counter-clockwise
 PUFF_PERIOD_MASK = 7  # [V] a struck bomb leaves a smoke puff on every 8th tick
 BOMB_FRONT, BOMB_BACK = 0, 1  # [V, M] pose 0 until an Obstacle is struck, then +0x6A := 0x100
 PUFF_EXTRA = 50  # [V] +0x84 := the bomb's size + 50
@@ -193,6 +198,7 @@ POT_TIMER_BASE, POT_TIMER_MASK = 1200, 0xFF  # [V] +0x94 := 1200 + (rnd & 0xFF)
 OBSTACLE, ENDSPIKES = "Obstacle", "EndSpikes"
 OBSTACLE_DEPTH, SPIKES_DEPTH = 7, 0  # [V] layers 7 and 0
 CLASS_0_PHASE = 0  # [H] the despawn phase of a tag-0 entity
+STONE_MARGIN = 32  # [V] 0x40AD53: a stone is off the frame beyond 32 px (the top-left corner)
 
 AIRSHIP_SEED = 0x3B71  # [H] any deterministic seed; ``0x43AAD0`` is not ported (§2.63.o f)
 
@@ -214,8 +220,10 @@ RULES_LINE = (
     "a bomb rider faces the player, and away once his bomb struck an Obstacle; 60 ticks after the "
     "first counted hit the hole layer of slot 1 shows and smokes; "
     "[H]: the spawn phase, the order of children against the Airship, the random streams (own), the "
-    "Obstacle's removal and blast (the blast is Explosions EINS), the debris order and delay, whether "
-    "the hull's clip advances, the BOSS tilt (not drawn), the draw buckets, wide-view offsets; "
+    "debris order and delay, whether the hull's clip advances, the draw buckets, wide-view offsets; "
+    "[V, M §2.63.r]: a struck Obstacle breaks on the tick after the strike into its six stones (vx "
+    "-2 ... 1.875, vy -3.9 ... -6.3, gravity 0.1875) with the blast EINS; the BOSS is drawn tilted by "
+    "its sway, a struck bomb turned by 16/1024 of a turn per tick, both counter-clockwise if > 0; "
     "hit (§2.64, code read, not run): only a returning bomb marks it, counted when no window runs, "
     "the timer is > 30 and the hero is not dying; window 120; the 2nd counted hit defeats (kind 0): "
     "it falls (chase 100 px left, 50 below), the bombs go on, smoke (even ticks, tick & 15 != 0) "
@@ -455,6 +463,16 @@ class Child:
 
 
 @dataclass
+class Rubble:
+    """A broken ``Obstacle`` (``0x430690``): one ``[x, y, vx, vy]`` in 16.16 per stone, in keyframe
+    order; ``x``, ``y`` is the rock's own place, which the despawn window tests."""
+
+    x: int
+    y: int
+    stones: list[list[int]] = field(default_factory=list)
+
+
+@dataclass
 class Slam:
     """One of the 16 debris of the slam (``0x41C150``): hidden for ``delay`` ticks, then moves."""
 
@@ -510,7 +528,7 @@ class Airship:
     near: int = 0  # +0x90
     pot_timer: int = POT_TIMER_START  # +0x94
     distance: int = START_DISTANCE  # +0x98
-    angle: int = 0  # +0x9C (the BOSS tilt, not drawn)
+    angle: int = 0  # +0x9C: the BOSS tilt, -14 ... 15 of 1024
     hit_countdown: int = 0  # +0xA0 (§2.64): the window, 120 after a hit, 600 after the defeat
     bombs_left: int = BOMBS_PER_BOSS  # +0xA4
     sway: int = 0  # +0xA8
@@ -540,6 +558,7 @@ class Airship:
     bombs: list[Bomb] = field(default_factory=list)
     smoke: list[Smoke] = field(default_factory=list)
     children: list[Child] = field(default_factory=list)
+    rubble: list[Rubble] = field(default_factory=list)
     explosions: list[Explosion] = field(default_factory=list)
     blast_debris: list[Debris] = field(default_factory=list)
     slam: list[Slam] = field(default_factory=list)
@@ -612,6 +631,10 @@ def rebase(state: GameState, a: Airship) -> int:
         sm.x16 -= s << 16
     for ch in a.children:
         ch.x -= s
+    for rb in a.rubble:
+        rb.x -= s
+        for stone in rb.stones:
+            stone[0] -= s << 16
     for ex in a.explosions:
         ex.x -= s
     for d in a.blast_debris:
@@ -778,15 +801,17 @@ def update_boss(state: GameState, a: Airship, x_test: int) -> None:
 
 def _vent_smoke(state: GameState, a: Airship) -> None:
     """``0x41A510`` / ``5D0`` / ``690``, called by the ``BOSS`` draw at its three event keyframes: each
-    open vent makes a puff of the BOSS's own size every 8th tick.  The offset is scaled like a layer;
-    the tilt is not applied, as in the draw [H]."""
+    open vent makes a puff of the BOSS's own size every 8th tick.  The offset is scaled and turned
+    with the picture (``0x40CD79``)."""
     if state.tick_count & VENT_TICK_MASK != VENT_TICK or state.transition != 0:
         return
     for slot, dx, dy in state.level.airship_art.vents:
         if a.vent_mask >> slot & 1 or slot not in VENT_VELOCITY:
             continue
-        x = a.x + trunc_div(dx * a.distance, 1000)
-        y = a.y + trunc_div(dy * a.distance, 1000)
+        dx, dy = turn(
+            trunc_div(dx * a.distance, 1000), trunc_div(dy * a.distance, 1000), a.angle, _sine(state)
+        )
+        x, y = a.x + dx, a.y + dy
         vx, vy = VENT_VELOCITY[slot]
         a.smoke.append(Smoke(x << 16, y << 16, a.distance, vx16=vx, vy16=vy))
         a.puffs_made += 1
@@ -1036,10 +1061,20 @@ def _advance_clip(pos: int, clip) -> tuple[int, bool]:
     return pos, pos < len(clip.poses) * 256
 
 
+def _sine(state: GameState):
+    """The EXE's sine table, or ``None`` when it was not read."""
+    return state.level.wheel_sine or state.level.sine_table
+
+
 def _blow_up(state: GameState, a: Airship, art: AirshipArt, ch: Child) -> None:
-    """The ``Obstacle``'s own update on a hit: it is gone and its child explodes (``0x42FD40(child, 0)``:
-    ``EINS``, sound ``0x0A``, hurts for 10 hero ticks, marks the ``0x10000`` entities in its box once,
-    eight debris) [H: that the Obstacle itself is removed; ``0x430690(entity, 0x1400)`` is unread]."""
+    """``0x41ABD0``: a flagged ``Obstacle`` turns into its stones (``0x430690(self, 0x1400)``) and its
+    child explodes (``0x42FD40(child, 0)``: ``EINS``, sound ``0x0A``, hurts for 10 hero ticks, marks the
+    ``0x10000`` entities in its box once, eight debris).  The stones touch nothing.  They draw from the
+    debris stream ``boom_rand``, so the Airship's own draws do not move."""
+    if art.obstacle is not None:
+        kept = [(sp.dx, sp.dy) for sp in reversed(art.obstacle.poses[0])]  # as stored
+        # +0x54 of a rock is 0: nothing but a hero's attack writes it
+        a.rubble.append(Rubble(ch.x, ch.y, spawn_pieces(ch.x, ch.y, 0, state.boom_rand, tuple(kept))))
     ex = Explosion(ch.x, ch.y)
     a.explosions.append(ex)
     state.emit_sound(SND_EXPLOS1, (ch.x, ch.y))
@@ -1050,6 +1085,21 @@ def _blow_up(state: GameState, a: Airship, art: AirshipArt, ch: Child) -> None:
     a.blast_debris.extend(make_debris(state, ch.x, ch.y))
 
 
+def _update_rubble(state: GameState, rb: Rubble) -> bool:
+    """``0x430840`` / ``0x4308F0``: one tick; ``False`` once no stone is on the frame (the wide view's
+    own right edge) or the rock's place left the class-0 window."""
+    update_pieces(rb.stones)
+    cam, m = state.camera, STONE_MARGIN
+    seen = any(
+        -m <= (x >> 16) - cam.cam_x <= state.view_w + m and -m <= (y >> 16) - cam.cam_y <= 240 + m
+        for x, y, _vx, _vy in rb.stones
+    )
+    return seen and not (
+        state.tick_count % DESPAWN_PERIOD == CLASS_0_PHASE
+        and not _inside(state, rb.x, rb.y, MEGA_MARGINS[0])
+    )
+
+
 def update_children(state: GameState, a: Airship) -> None:
     """Everything the Airship made, after the Airship's own update [H order]."""
     art = state.level.airship_art
@@ -1057,6 +1107,12 @@ def update_children(state: GameState, a: Airship) -> None:
     # a blast made this tick first advances on the next one (its 10 hurt ticks start now)
     a.explosions = [ex for ex in a.explosions if advance_explosion(ex, art.eins)]
     a.blast_debris = [d for d in a.blast_debris if advance_debris(d)]
+    a.rubble = [rb for rb in a.rubble if _update_rubble(state, rb)]
+    # Before the bombs: a rock is older than the bomb that strikes it, so it has the lower pool slot
+    # and sees the mark on the next tick [M, §2.63.r].
+    for ch in [ch for ch in a.children if ch.hit and ch.kind == OBSTACLE]:
+        a.children.remove(ch)
+        _blow_up(state, a, art, ch)
     a.bombs = [b for b in a.bombs if update_bomb(state, a, b)]
     keep_smoke: list[Smoke] = []
     for sm in a.smoke:
@@ -1068,9 +1124,6 @@ def update_children(state: GameState, a: Airship) -> None:
     a.smoke = keep_smoke
     keep: list[Child] = []
     for ch in a.children:
-        if ch.hit and ch.kind == OBSTACLE:
-            _blow_up(state, a, art, ch)
-            continue
         if ch.kind == ENDSPIKES and art.spikes is not None:
             ch.pos = _advance_clip(ch.pos, art.spikes)[0] % (len(art.spikes.poses) * 256)
         gone = tick % DESPAWN_PERIOD == CLASS_0_PHASE and not _inside(
@@ -1222,27 +1275,57 @@ def _blit_scaled(
         fb.blit_sprite(indices, w, h, palettes(slot), x + dx, y + dy)
 
 
+def _blit_turned(
+    fb, clip, pose: int, palettes, x: int, y: int, size: int, angle: int, sine,
+    hidden: int = 0, **how,
+) -> None:  # fmt: skip
+    """:func:`_blit_scaled` with the angle word: :func:`turnsprite.draw_turned` per layer."""
+    for layer in clip.poses[min(max(pose, 0), len(clip.poses) - 1)]:
+        if hidden >> (layer.flags & 7) & 1:
+            continue
+        slot = clip.palette_slot if layer.palette_slot is None else layer.palette_slot
+        draw_turned(fb, palettes(slot), layer, x, y, size, angle, sine, **how)
+
+
+def _draw_puff(fb, art: AirshipArt, sm: Smoke, palettes, cam_x: int, cam_y: int) -> None:
+    at = _screen(sm.x, sm.y, cam_x, cam_y)
+    _blit_scaled(fb, art.tail, sm.pos >> 8, palettes, *at, sm.size)
+
+
+def _draw_bombs(fb, state: GameState, a: Airship, palettes, cam_x: int, cam_y: int, *, front) -> None:
+    """The bombs and a struck bomb's puffs on this side of the tiles, far ones first.  A turned sprite
+    goes one bucket below its layer (``0x40CD27``), so a struck bomb is behind its own puffs."""
+    art = state.level.airship_art
+    queue = [(-2 * bomb_layer(b.size) - (b.angle & 1023 != 0), b) for b in a.bombs]
+    queue += [(-2 * bomb_layer(sm.size), sm) for sm in a.smoke if sm.bomb_layer]
+    for _depth, e in sorted(queue, key=lambda item: item[0]):
+        if (bomb_layer(e.size) < 8) != front:
+            continue
+        if isinstance(e, Smoke):
+            _draw_puff(fb, art, e, palettes, cam_x, cam_y)
+        else:
+            at = _screen(e.x, e.y, cam_x, cam_y)
+            _blit_turned(fb, art.bomb, e.pose, palettes, *at, e.size, e.angle, _sine(state))
+
+
 def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket: int) -> None:
     """One depth bucket: ``BELOW`` the tiles (BOSS 28, smoke 27, bombs below size 1000: layers 22...9),
     ``BEHIND`` the hero (Obstacle 7, EndSpikes 0, the hull 1), ``FRONT`` (bombs from size 1000: layer 2,
-    the debris, the blast).  The BOSS is scaled by ``+0x98`` per mille about its origin; its tilt
-    ``+0x9C`` is not drawn (Q116 a) [H]."""
+    the stones, the debris, the blast).  The BOSS is scaled by ``+0x98`` per mille and turned by
+    ``+0x9C`` about its origin, a bomb by its size and ``+0x94`` (§2.63.r)."""
     a = state.entities.airship
     art = state.level.airship_art
     if a is None or art is None or not a.spawned:
         return
     if bucket == BELOW:
         if a.form == BOSS:
-            _blit_scaled(
-                fb, art.boss, 0, palettes, *_screen(a.x, a.y, cam_x, cam_y), a.distance,
-                hidden=a.vent_mask,
+            _blit_turned(
+                fb, art.boss, 0, palettes, *_screen(a.x, a.y, cam_x, cam_y), a.distance, a.angle,
+                _sine(state), hidden=a.vent_mask, cache=TILTED, crop=True,
             )  # fmt: skip
         for sm in a.smoke:
-            if not sm.bomb_layer or bomb_layer(sm.size) >= 8:
-                _blit_scaled(
-                    fb, art.tail, sm.pos >> 8, palettes,
-                    *_screen(sm.x, sm.y, cam_x, cam_y), sm.size,
-                )  # fmt: skip
+            if not sm.bomb_layer:
+                _draw_puff(fb, art, sm, palettes, cam_x, cam_y)
         if art.eins is not None:  # the hit's explosions (layer 27), then its pieces (layer 8)
             for bl in a.blasts:
                 _blit_scaled(
@@ -1256,11 +1339,7 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
                     fb, clip, (pc.pos >> 8) % len(clip.poses), palettes,
                     (pc.x16 >> 16) - cam_x, (pc.y16 >> 16) - cam_y, 1000,
                 )  # fmt: skip
-        for b in sorted(a.bombs, key=lambda b: -bomb_layer(b.size)):
-            if bomb_layer(b.size) >= 8:
-                _blit_scaled(
-                    fb, art.bomb, b.pose, palettes, *_screen(b.x, b.y, cam_x, cam_y), b.size
-                )
+        _draw_bombs(fb, state, a, palettes, cam_x, cam_y, front=False)
         return
     if bucket == BEHIND:
         for ch in a.children:
@@ -1281,20 +1360,22 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
                     fb, art.big, 0, palettes, tile_origin_x(a.texture16, cam_x, i) - cam_x, y, 1000
                 )
         return
-    for b in a.bombs:
-        if bomb_layer(b.size) < 8:
-            _blit_scaled(fb, art.bomb, b.pose, palettes, *_screen(b.x, b.y, cam_x, cam_y), b.size)
-    for sm in a.smoke:
-        if sm.bomb_layer and bomb_layer(sm.size) < 8:
-            _blit_scaled(
-                fb, art.tail, sm.pos >> 8, palettes, *_screen(sm.x, sm.y, cam_x, cam_y), sm.size
-            )
+    _draw_bombs(fb, state, a, palettes, cam_x, cam_y, front=True)
     if art.eins is not None:
         for ex in a.explosions:
-            _blit_scaled(
-                fb, art.eins, ex.pos >> 8, palettes, *_screen(ex.x, ex.y, cam_x, cam_y), 1000
+            if ex.age:  # an entity made in a tick is first drawn in the next [M]
+                _blit_scaled(
+                    fb, art.eins, ex.pos >> 8, palettes, *_screen(ex.x, ex.y, cam_x, cam_y), 1000
+                )
+    for rb in a.rubble:  # layer 2, over the blast; the first stone on top (the queue is LIFO)
+        for sp, (x, y, _vx, _vy) in zip(art.obstacle.poses[0], reversed(rb.stones)):
+            slot = art.obstacle.palette_slot if sp.palette_slot is None else sp.palette_slot
+            fb.blit_sprite(
+                sp.indices, sp.width, sp.height, palettes(slot), (x >> 16) - cam_x, (y >> 16) - cam_y
             )
     for d in a.blast_debris:
+        if not d.age:
+            continue
         clip = art.deb[d.kind]
         if clip is not None and clip.poses:
             _blit_scaled(
@@ -1377,6 +1458,7 @@ def capture_airship(state: GameState) -> dict:
             tuple((p.kind, p.x16, p.y16, p.vx16, p.vy16, p.pos, p.age) for p in a.pieces),
             state.airship_hits,
             int(state.airship_defeated),
+            tuple((r.x, r.y, tuple(tuple(p) for p in r.stones)) for r in a.rubble),  # §2.63.r
         )
     }
 
@@ -1390,7 +1472,9 @@ def restore_airship(state: GameState, snapshot: Snapshot) -> None:
         return
     scalars, rng, bombs, smoke, children, explosions, debris, slam, *more = data
     if more:  # saves of LV-31 carry no part-2 state
-        blasts, pieces, hits, defeated = more
+        blasts, pieces, hits, defeated, *rubble = more
+        for x, y, stones in rubble[0] if rubble else ():  # older saves have none
+            a.rubble.append(Rubble(x, y, [[int(v) for v in stone] for stone in stones]))
         a.blasts = [Blast(*c) for c in blasts]
         a.pieces = [Piece(*c) for c in pieces]
         state.airship_hits, state.airship_defeated = hits, bool(defeated)
