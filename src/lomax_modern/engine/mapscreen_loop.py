@@ -78,8 +78,8 @@ def map_inputs(
     """:class:`MapInputs` from this tick's pressed keycodes, under ``keymap``'s layout."""
     keys = frozenset(pressed)
     return MapInputs(
-        left=bool(keymap.left & keys),
-        right=bool(keymap.right & keys),
+        left=bool(keymap.bound("left") & keys),
+        right=bool(keymap.bound("right") & keys),
         start=bool(START_KEYS & keys),
         esc=esc,
         close=close,

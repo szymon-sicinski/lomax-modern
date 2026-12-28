@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from lomax_modern import doctor, sdl_window
+from lomax_modern.pad import PAD_FLAG
 from lomax_modern.sdl_window import PadInfo, Window, probe_pads
 
 _REAL_PROBE = doctor._probe_pads  # captured before conftest's autouse stub
@@ -249,11 +250,12 @@ def test_poll_quit_does_not_lose_hot_plug(monkeypatch):
 # -- events --------------------------------------------------------------------
 
 
-def test_button_and_axis_events_do_not_change_the_key_result(monkeypatch):
+def test_button_and_axis_events_are_exposed_and_add_no_keys(monkeypatch):
     window, lib = _window(monkeypatch)
     lib.plug(_Device(5))
     lib.queue += [_button(5, 2), _button(5, 2, down=False), _axis(5, 1, -32768)]
-    assert window.poll_input() == (frozenset(), frozenset(), False)
+    held, pressed, quit_ = window.poll_input()
+    assert all(ident >= PAD_FLAG for ident in held | pressed) and not quit_
     assert window.pad_events == [("button", 5, 2, 1), ("button", 5, 2, 0), ("axis", 5, 1, -32768)]
     window.poll_input()
     assert window.pad_events == []

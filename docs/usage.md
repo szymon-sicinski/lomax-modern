@@ -263,7 +263,13 @@ duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run
 open after game over or level complete, printing `press Esc to quit`);
 `--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
 `window` stay scripted — they run the engine's built-in walk-right input and
-never read the keyboard. Gamepad support and rebinding remain M5.
+never read the keyboard. Rebinding does not exist.
+
+A game controller works in both layouts, next to the keyboard (not yet tried on
+real hardware): left stick or D-pad move, A jump, X throw, B use weapon, Y drop
+the spare helmet, L1 weapon wheel (press again to close), R1 or right trigger
+run, Back as Esc, right stick click pause the music. Start and A do not yet
+start a level on the map or answer yes in a dialog.
 
 If a key does nothing, run `play ... --debug-input` and send the lines it prints
 (key names, scancodes, `input:` and `throw:` lines).
@@ -509,7 +515,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 
 | Command | What it does |
 |---|---|
-| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. Also lists each game controller SDL sees (name, layout, rumble yes/no/unknown), or `no controller seen`. Pads do not control the game yet. |
+| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. Also lists each game controller SDL sees (name, layout, rumble yes/no/unknown), or `no controller seen`. |
 | `measure <dir>` | Chunk sequence per world, plane widths, audio formats; `--json` for a report. |
 | `wldscan <file.wld>` | List chunk tags and offsets; ranks header hypotheses. |
 | `wld roundtrip --check` | Prove the reader/writer reproduces every world file byte-for-byte. |
