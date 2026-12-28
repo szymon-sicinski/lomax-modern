@@ -314,7 +314,8 @@ game controllers and maps them to one Xbox-shaped layout. `present`, `slice` and
 `window` do not read a controller. **None of this has been tried on a real pad or
 receiver**; it is covered by tests with scripted and virtual SDL events
 ([`development.md`](development.md#testing-controllers)). The layout is a modern
-addition, not the original's joystick handling.
+addition, not the original's joystick handling. The hand-play checklist for a
+real pad is [`controller-playtest.md`](controller-playtest.md).
 
 #### Layout
 
