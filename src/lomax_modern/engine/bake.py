@@ -173,7 +173,7 @@ class TileBake:
         self.plane = section.plane
         self.tiles = section.tiles
         self.cells = level.cells
-        self.palette = cached_head_palette565(section.head, DEFAULT_PALETTE_SLOT)
+        self.palette = cached_head_palette565(level.palette_head, DEFAULT_PALETTE_SLOT)
         self.bands: OrderedDict[int, _Band] = OrderedDict()
         self.builds = 0  # bands completed so far
         self._rows_by_tile: dict[int, tuple | None] = {}

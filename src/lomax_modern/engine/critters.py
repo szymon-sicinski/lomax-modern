@@ -523,9 +523,7 @@ def _pose_rect(clip, phase: int, mirrored: bool, x: int, y: int):
 def _palette(c: Critters, level: Level, slot: int):
     pal = c.palettes.get(slot)
     if pal is None:
-        pal = c.palettes[slot] = head_palette565(
-            level.sections[level.playfield].head, slot
-        )
+        pal = c.palettes[slot] = head_palette565(level.palette_head, slot)
     return pal
 
 

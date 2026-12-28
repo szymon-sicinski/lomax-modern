@@ -384,7 +384,7 @@ def test_slice_report_backdrop_block(tmp_path: Path, ratio_level) -> None:
     assert lines[0] == "backdrop plane 2: tiles, fixed at (0, 0) [H], tile slot 2 [V]"
     assert lines[1] == "backdrop plane 1: tiles, scroll 25%/5% +0/+24, tile slot 3 [V]"
     assert any("playfield Parallax is drawn in front of the hero" in line for line in lines)
-    assert any("palette set = playfield HEAD" in ln and ln.endswith("[H]") for ln in lines)
+    assert any("palette set = the HEAD of the plane" in ln and ln.endswith("§2.11.e]") for ln in lines)
     assert any("without ScrollMap" in ln for ln in lines)
 
     plain, _ = run_slice(tmp_path, world_path=path, max_ticks=3)

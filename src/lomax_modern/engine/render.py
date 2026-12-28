@@ -861,7 +861,7 @@ class BackdropCache:
     """
 
     def __init__(self, level: Level) -> None:
-        head = level.sections[level.playfield].head
+        head = level.palette_head
         palettes: dict[int, object] = {}
 
         def palette(slot: int):
@@ -980,7 +980,7 @@ def _sky_offsets(sprite, plane_x: int, plane_y: int, ticks: int) -> tuple[int, i
 def _backdrop_key(level: Level) -> tuple:
     """All that a zoom section's :class:`BackdropCache` is made from: the colours and the planes
     that are not drawn at a distance."""
-    head = level.sections[level.playfield].head
+    head = level.palette_head
     return (
         tuple(cached_head_palette565(head, slot).words for slot in range(PALETTE_SLOT_COUNT)),
         tuple(id(plane) for plane in level.backdrops if plane.plane not in level.zoom_planes),
@@ -1114,8 +1114,8 @@ def backdrop_report(level: Level) -> str:
             f"{', '.join(str(n) for n in sorted(removed_planes))} [V, §2.58.b]"
         )
     lines.append(
-        "backdrop: palette set = playfield HEAD (original's mask A not threaded "
-        "through; equals it in L1) [H]"
+        "backdrop: palette set = the HEAD of the plane the level is loaded for, in every "
+        "plane the hero enters [V, §2.11.e]"
     )
     lines.append(
         "backdrop: playfield Parallax is drawn in front of the hero (S0-13, §2.42.g) "
@@ -1137,7 +1137,7 @@ def _draw_tile_plane(fb, level: Level, state: GameState, palettes, sprite_palett
     plane = section.plane
     tiles = section.tiles
     cells = level.cells
-    tile_palette = cached_head_palette565(section.head, DEFAULT_PALETTE_SLOT)
+    tile_palette = cached_head_palette565(level.palette_head, DEFAULT_PALETTE_SLOT)
     if fb.scale > 1 and bake.ENABLED:
         # UPS-7: the tile plane never changes in a level, so at k > 1 it is baked once (in
         # bands) and only the camera window is copied; every moving thing is drawn below.
@@ -1451,13 +1451,12 @@ def render_tiles(
     """
     vw, vh = viewport if viewport is not None else (state.view_w, VIEWPORT_HEIGHT)
     cam_x, cam_y = shaken_camera(level, state, vw, vh)
-    section = level.sections[level.playfield]
     # Tiles and sprites resolve their palette indices through *different* slots:
     # tiles through the tile slot (1), ANIM sprites through the sprite slot (0).
     # See ``art.SPRITE_PALETTE_SLOT`` — the hero's true colours live in slot 0.
-    sprite_palette = cached_head_palette565(section.head, SPRITE_PALETTE_SLOT)
+    sprite_palette = cached_head_palette565(level.palette_head, SPRITE_PALETTE_SLOT)
     # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
-    palettes = slot_palettes(section.head, sprite_palette)
+    palettes = slot_palettes(level.palette_head, sprite_palette)
 
     fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale)
     if level.backdrops:

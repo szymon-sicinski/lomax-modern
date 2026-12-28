@@ -1851,7 +1851,9 @@ different type.)
   ten slots. This settles the meaning of plan 47's field `A` (section `+0x04`):
   it is the palette-source plane mask [V]. Section 0 has A = `0x7` and
   sub-level 0 does not load planes 1 and 2, so **L1's palette set is HEAD 0's
-  ten slots** [V rule, M A].
+  ten slots** [V rule, M A]. In every sub-level of all 24 sections exactly one
+  loaded plane is in `A`, the lowest one [M, section table]: the plane the engine
+  loads the level for. The set never follows the hero to another plane (§2.69.h).
 - **A clip's layers may use different slots** [V]: `Classic` `CLA6` has 24 keyframes = 12 poses of two layers, umbrella slot 8 and body slot 7; `CLA1`-`CLA5` and `Lemming` `PLOP` are slot 7, `EINS`/`ZWEI`/`DREI` slot 9 (all single-slot). Each layer is drawn through its own keyframe's slot.
 - **Colour conversion** [V]: red and blue fields are swapped in place
   (`0x414F24`–`0x414F51`), then each entry is stored as an RGBQUAD whose
@@ -13008,6 +13010,17 @@ The engine steps the live planes with the same object code (`planelife.step_othe
 #### §2.69.g What stays open
 
 - `Turm`, `Tumble`, the `Clock` and the handlers `Hang`, `Flue`, `Bret` do not use `engine/quad.py` yet.
+- Wide view only: the camera's x is held inside the hero's plane, and the rooms of 2.1 differ in width. At 426 px the first bridge of 2.1 moves the camera from x 534 to 561 on the first tick, and the 960 px room he leaves then shows its left edge again at the right of the screen [M]. At 320 px the camera stays at 614. Not fixed.
+
+#### §2.69.h One palette set for all planes
+
+Found from a playtest recording (2026-12-28): the sky turned black on the first bridge of 2.1 and came back on the way home.
+
+- **The original** [V §2.11.e]: the ten palettes are global and are filled only while a section loads, from the `HEAD`s in its mask `A`. For 2.1 that is plane 2 alone. [M, the original's loader and crossing under Unicorn]: after the load of 2.1 the set is `HEAD` 2's (at most two entries per slot differ, the reader's special cases of §2.11.e), and it is the same on each of 200 ticks after an Up on bridge (774, 272).
+- **The data** [M]: the sky of `VILLAGE` (plane 14) is drawn through slot 3. Slot 3 is filled in the `HEAD`s of planes 0, 1, 2, 4 and 11 to 14 and empty in those of planes 3 and 5 to 10.
+- **The fault**: the engine took the palettes from the `HEAD` of the plane the hero was in, so the sky was black for as long as he was in plane 3 or 5 to 10 of 2.1, crossing or not. 2.0 and 4.0 have a full slot 3 in both of their planes and never showed it; 5.1 has one hero plane.
+- **The same fault in 4.0** [M]: the scenery behind the towers (plane 13) was drawn with its own `HEAD`, whose slot 1 differs from `HEAD` 11's in 105 entries: green and grey instead of the towers' olive and brown. After a load of 4.0 the original's slot 1 is `HEAD` 11's (2 entries differ; 106 from `HEAD` 13's).
+- **The engine now**: `Level.palette_head` is the `HEAD` of the plane the level was loaded for, and everything drawn takes its colours from it.
 
 ### 2.70 The original title screen: a level played by a recording, with no menu — any of six keys starts the game, 28 seconds of idling start a demo (2026-12-27, TTL-R1)
 

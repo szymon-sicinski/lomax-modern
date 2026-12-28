@@ -804,7 +804,7 @@ def draw_lorocks(
                 star_pal = slot_palettes.get(star.palette_slot)
                 if star_pal is None:
                     star_pal = slot_palettes[star.palette_slot] = cached_head_palette565(
-                        level.sections[level.playfield].head, star.palette_slot
+                        level.palette_head, star.palette_slot
                     )
             draw_particles(fb, star, star_pal, lor.parts, cam_x, cam_y)
 
