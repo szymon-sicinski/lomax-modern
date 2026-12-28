@@ -9,8 +9,8 @@ Each line ends with what a script already showed, so you know where to look hard
 
 - **[unit]** `python3 -m pytest tests -m "not realgame"` (synthetic data).
 - **[real]** `LOMAX_GAME_DIR=<game folder> python3 -m pytest tests/integration/test_map_milestone_real.py`
-  (the shipped `play`, map, levels and save; injected keys, the hero *teleported* to each end: glue,
-  not play).
+  (the shipped `play --no-title`, map, levels and save; injected keys, the hero *teleported* to each
+  end: glue, not play).
 - **[shot]** seen by the builder on 2026-12-24 in screen grabs of the real `play` under a virtual X
   server, some with real X key events. Not a real screen, keyboard or sound card.
 - **[hand]** only you can show it.
@@ -31,9 +31,66 @@ LEVEL 6** (14 levels, Q27). The levels themselves have their own sheets:
 - To reach the far end of the map without playing five sections, finish one section so the file
   exists, then set `"furthest_section": 5` in it.
 
+## The title screen
+
+The design is [`roadmap/59-title-screen.md`](roadmap/59-title-screen.md). This block is part of the
+maintainer's hand-play before the release (card T7, his); no box is ticked and nothing here has been
+seen or heard on a real screen. **[unit]** here means `tests/unit/test_titlescreen.py`,
+`test_cli_play_title.py`, `test_title_pad.py` or `test_launcher_title.py`, on synthetic art; `play`
+with real art is not proven beyond what `tests/integration/test_title_screen_real.py` reaches.
+
+Not built, so do not report: the two credit lines and their comet, the star bursts at the crate, the
+scene's sounds, the hero's recorded play after landing, a restart of the scene, attract demos.
+
+### Scene
+
+- [ ] Plain `play` shows the title first: black, a fade in, a camera pan, lemmings on umbrellas, the
+  logo flying in at about 4 s, the crate, the hero landing at about 12 s. Positions, drawing order
+  and speed look like the original [H: your eye]. [unit: the tick formulas, `test_titlescene.py`]
+- [ ] The prompt blinks; the copyright line and the project line are shown. [unit]
+- [ ] Left alone, the menu opens by itself when the hero has landed (tick 745) and the final picture
+  holds. [unit]
+- [ ] Any key skips to the final picture and opens the menu; that press chooses nothing. [unit]
+- [ ] A key already held at the start (hold one while the game loads) does not open the menu until it
+  is released and pressed again. [unit] [hand: from a real launcher click and a real keyboard]
+- [ ] With a disc image: about 4 s of silence, then the title track; skipping the scene does not
+  bring it earlier; it stops when you leave. [unit: cue and tick] [hand: sound]
+- [ ] Without a disc image the title is silent and nothing fails. [unit]
+
+### Menu
+
+- [ ] No save: **New game** and **Quit**, cursor on New game. New game asks nothing, fades out and
+  opens the map on LEVEL 1. [unit]
+- [ ] With a save: **Continue**, **New game**, **Quit**, cursor on Continue, the hand beside it. Up
+  and Down move and stop at the ends; Enter chooses. [unit]
+- [ ] **Continue** fades out to the map on the saved progress. [unit]
+- [ ] **New game** asks "ERASE YOUR PROGRESS?". `N` or Esc returns to the menu and the save is
+  unchanged. [unit]
+- [ ] `Y` or Enter at that question resets the save and opens the map on LEVEL 1. [unit]
+- [ ] **Quit** leaves at once; the save is unchanged. [unit]
+- [ ] Esc on the scene and in the menu asks "QUIT THE GAME?"; no goes back to where you were, yes
+  leaves. [unit]
+- [ ] The window's close button quits at once. [unit: injected event] [hand: a real window button]
+- [ ] With a controller: any button opens the menu, D-pad or stick moves, A or Start chooses, Back
+  asks to quit (B too, in the menu); the prompt names a button. [unit] [hand: real pad]
+
+### Flow and picture
+
+- [ ] After the end-of-demo dialog the title comes back; Continue opens the map on LEVEL 6. [unit]
+- [ ] A game over and Esc on the map never show the title. [unit]
+- [ ] `--no-title`, `--unlock-map`, `--section` and the debug options show no title. [unit]
+- [ ] `--new-game` opens the title without Continue. [unit]
+- [ ] With `TITLE.WLD` missing (try it on a **copy** of the install): one note, then the map. [unit]
+- [ ] `--widescreen` (16:9 and 16:10): the picture is centred, not stretched, and the border colour
+  looks right. [unit: size and centring] [H: your eye]
+- [ ] `--sprite-scale 2` and `4`, and `--authentic`: the title looks right and keeps its speed.
+  [unit: frame size] [hand]
+- [ ] The launcher's **Play** opens the title; with **Skip the title** ticked it opens the map.
+  [unit: the command line] [hand: the window]
+
 ## The map (new save)
 
-- [ ] `play` opens on the map with no title screen and nothing to press first. [real] [shot]
+- [ ] The map opens after **Continue** or **New game** on the title. [unit]
 - [ ] The wait before the picture appears is acceptable. The builder's sandbox took about 4 s to load
   the map (black window) on a loaded machine. [hand]
 - [ ] The miniature stands on the first place and hops between its two poses. [unit] [shot: position only]
@@ -81,8 +138,10 @@ LEVEL 6** (14 levels, Q27). The levels themselves have their own sheets:
 - [ ] Lose all lives: the map opens on the same section; nothing was saved. [unit] [real: game over set by hand]
 - [ ] Start it again: you have your saved equipment and at least 3 lives. [unit] [real]
   (The top-up lasts for this session only: after a restart you have the saved number of lives.)
-- [ ] Finish LEVEL 6: the End-of-demo dialog, then the map on LEVEL 6. [unit] [real]
-- [ ] `play --new-game` starts again at LEVEL 1 with 3 lives, without asking. [unit] [real]
+- [ ] Finish LEVEL 6: the End-of-demo dialog, then the title; Continue opens the map on LEVEL 6.
+  [unit]
+- [ ] `play --new-game` resets without asking; after **New game** on its title the map is at LEVEL 1
+  with 3 lives. [unit] [real: the reset]
 - [ ] Damage the save (type rubbish into it): one notice line, a new game, and the old file kept as
   `save.json.bad-1`. [unit] [real]
 - [ ] A direct start never changes the save: `--section`, `--sublevel`, `--modelled-through`,
@@ -91,7 +150,7 @@ LEVEL 6** (14 levels, Q27). The levels themselves have their own sheets:
 
 ## The launcher
 
-- [ ] **Play** opens the map. [unit: the command line it builds] [hand: the window]
+- [ ] **Play** opens the title, then the map. [unit: the command line it builds] [hand: the window]
 - [ ] **Debug: start at a level** starts that level and leaves the save alone. [unit] [hand]
 - [ ] **Start over** asks first (default No); Yes resets the save. [unit] [hand]
 

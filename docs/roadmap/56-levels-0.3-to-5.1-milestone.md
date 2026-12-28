@@ -79,8 +79,8 @@ finished levels byte-identical unless the original differs. The sprite-upscaling
 | `WEST.WLD` | 13-17 (8) | out | later group |
 | `ED.WLD` | 18-20 (5) | out | last group (`SHOWDOWN`) |
 | `BONUS.WLD` | 21 (5) | out | reached only from the map when the 50-lemming flag is set (§2.10.a (2)); see decision Q-L4 |
-| `MAP.WLD` | 22 (1) | **out, skipped** | the level-selection map: skipped by instruction |
-| `TITLE.WLD` | 23 (2) | out | title screen: skipped by instruction |
+| `MAP.WLD` | 22 (1) | **out, skipped** | the level-selection map: not part of this milestone (added later, [`57`](57-map-and-autosave-milestone.md)) |
+| `TITLE.WLD` | 23 (2) | out | title screen: not part of this milestone (added later, [`59`](59-title-screen.md)) |
 | `MAIN.WLD` | (not in the section table) | out | continue/password screen and attract overlays (§2.34.e) |
 
 ## 2. The level map
@@ -413,6 +413,10 @@ save/continue/password, the attract demos, the bonus section 21 (and the 50-lemm
 `HAUNTED`, `WEST`, `ED` and sections 6-20; `MAIN.WLD`; new art, upscaling (roadmap 55) and filters;
 composing or fixing music tracks beyond the cue per level; a release, tag or version bump (the
 maintainer decides); any change to the default look that is not "the original differs".
+
+*Later:* the map and auto-save ([`57`](57-map-and-autosave-milestone.md)), the bonus levels
+([`58`](58-bonus-levels-milestone.md)) and the title screen ([`59`](59-title-screen.md)) were added by
+their own plans.
 
 ## 13. Maintainer decisions and their defaults
 
