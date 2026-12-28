@@ -13,6 +13,11 @@ is ~1.18 ms against a 16.67 ms budget (measured, ``44-presenter-options.md``
 §2).  Only ``scaler.fit_scale`` is imported, for the *geometry* (integer
 factor + offsets), and only once at open time — it never runs per frame.
 
+Game controllers (``docs/roadmap/60-controller-and-rumble.md``) are opened and
+closed here as SDL reports them, so plugging in, unplugging, sleeping and waking
+need no restart.  Their input is only *exposed* (:attr:`Window.pad_events`); it
+does not yet change what :meth:`Window.poll_input` returns.
+
 SDL2 is a *system* library located with ``ctypes.util.find_library("SDL2")``,
 so ``pyproject.toml`` keeps ``dependencies = []``.  When it is absent the entry
 point prints one line and exits 1 instead of raising a traceback.
@@ -20,6 +25,7 @@ point prints one line and exits 1 instead of raising a traceback.
 
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import ctypes.util
 import math
@@ -28,13 +34,14 @@ import sys
 import time
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Callable, Iterable, Iterator
+from typing import Callable, Iterable, Iterator, Sequence
 
 from . import _sdl_lib, scaler
 from .input import scancode_key
 
 __all__ = [
     "MISSING_SDL2_MESSAGE",
+    "PadInfo",
     "SDL2Error",
     "SDL2MissingError",
     "Window",
@@ -44,6 +51,7 @@ __all__ = [
     "open_window",
     "plan_layout",
     "plan_resize_layout",
+    "probe_pads",
 ]
 
 #: The one line printed (and exit 1) when SDL2 is not installed.
@@ -59,6 +67,7 @@ DEFAULT_MAX_FRAMES = 60
 # --- SDL2 constants (``SDL_video.h`` / ``SDL_render.h`` / ``SDL_events.h``) --
 
 SDL_INIT_VIDEO = 0x00000020
+SDL_INIT_GAMECONTROLLER = 0x00002000
 SDL_WINDOW_SHOWN = 0x00000004
 SDL_WINDOW_RESIZABLE = 0x00000020
 SDL_WINDOW_FULLSCREEN_DESKTOP = 0x00001001
@@ -90,6 +99,25 @@ _FOCUS_EVENTS = {12: True, 13: False}
 #: ``data2`` (``int32`` at 16 / 20) are the new width / height.
 SDL_WINDOWEVENT_SIZE_CHANGED = 6
 _WINDOW_DATA_OFFSET = 16
+#: ``SDL_CONTROLLER*`` event types.  ``which`` (``int32`` at 8) is the device
+#: index for ``ADDED`` and the joystick instance id for all the others.
+SDL_CONTROLLERAXISMOTION = 0x650
+SDL_CONTROLLERBUTTONDOWN = 0x651
+SDL_CONTROLLERBUTTONUP = 0x652
+SDL_CONTROLLERDEVICEADDED = 0x653
+SDL_CONTROLLERDEVICEREMOVED = 0x654
+_PAD_WHICH_OFFSET = 8
+#: ``button`` / ``axis`` (``Uint8``) and the axis ``value`` (``Sint16``).
+_PAD_CODE_OFFSET = 12
+_PAD_VALUE_OFFSET = 16
+#: ``SDL_GameControllerType`` -> the layout name we report.
+_PAD_LAYOUTS = {
+    1: "xbox", 2: "xbox",
+    3: "ps", 4: "ps", 7: "ps",
+    5: "switch", 11: "switch", 12: "switch", 13: "switch",
+}
+#: Axis travel that counts as "the player is using this pad" (40 %, roadmap 60 §4).
+_PAD_ACTIVE_AXIS = 13107
 SDLK_ESCAPE = 0x1B
 SDLK_F11 = 0x40000044
 
@@ -199,6 +227,26 @@ class _SDL2:
         if hasattr(lib, "SDL_GetKeyName"):
             lib.SDL_GetKeyName.argtypes = [ctypes.c_int32]
             lib.SDL_GetKeyName.restype = ctypes.c_char_p
+        # Guarded: an SDL without one of these only loses that controller feature.
+        for name, argtypes, restype in (
+            ("SDL_InitSubSystem", [ctypes.c_uint32], ctypes.c_int),
+            ("SDL_GameControllerOpen", [ctypes.c_int], ctypes.c_void_p),
+            ("SDL_GameControllerClose", [ctypes.c_void_p], None),
+            ("SDL_GameControllerGetJoystick", [ctypes.c_void_p], ctypes.c_void_p),
+            ("SDL_JoystickInstanceID", [ctypes.c_void_p], ctypes.c_int32),
+            ("SDL_GameControllerName", [ctypes.c_void_p], ctypes.c_char_p),
+            ("SDL_GameControllerGetType", [ctypes.c_void_p], ctypes.c_int),
+            ("SDL_GameControllerHasRumble", [ctypes.c_void_p], ctypes.c_int),
+            (
+                "SDL_GameControllerRumble",
+                [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32],
+                ctypes.c_int,
+            ),
+        ):
+            function = getattr(lib, name, None)
+            if function is not None:
+                function.argtypes = argtypes
+                function.restype = restype
 
     # -- error / lifecycle ---------------------------------------------------
 
@@ -219,6 +267,41 @@ class _SDL2:
 
     def quit(self) -> None:
         self._lib.SDL_Quit()
+
+    # -- game controllers ----------------------------------------------------
+
+    def init_gamecontroller(self) -> None:
+        self._check("SDL_InitSubSystem", self._lib.SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER))
+
+    def pad_open(self, device_index: int) -> int:
+        handle = self._lib.SDL_GameControllerOpen(device_index)
+        if not handle:
+            raise SDL2Error(f"SDL_GameControllerOpen: {self.error()}")
+        return handle
+
+    def pad_close(self, pad: int) -> None:
+        self._lib.SDL_GameControllerClose(pad)
+
+    def pad_instance_id(self, pad: int) -> int:
+        joystick = self._lib.SDL_GameControllerGetJoystick(pad)
+        return int(self._lib.SDL_JoystickInstanceID(joystick))
+
+    def pad_name(self, pad: int) -> str:
+        name = self._lib.SDL_GameControllerName(pad)
+        return name.decode("utf-8", "replace") if name else ""
+
+    def pad_layout(self, pad: int) -> str:
+        """``xbox`` / ``ps`` / ``switch`` / ``unknown``."""
+        get_type = getattr(self._lib, "SDL_GameControllerGetType", None)
+        return "unknown" if get_type is None else _PAD_LAYOUTS.get(get_type(pad), "unknown")
+
+    def pad_has_rumble(self, pad: int) -> bool | None:
+        """``None`` when this SDL (< 2.0.18) cannot say."""
+        has_rumble = getattr(self._lib, "SDL_GameControllerHasRumble", None)
+        return None if has_rumble is None else bool(has_rumble(pad))
+
+    def pad_rumble(self, pad: int, low: int, high: int, ms: int) -> bool:
+        return self._lib.SDL_GameControllerRumble(pad, low, high, ms) == 0
 
     # -- creation ------------------------------------------------------------
 
@@ -595,6 +678,195 @@ def fold_key_events(
     return frozenset(current), frozenset(pressed)
 
 
+@dataclass(frozen=True)
+class PadInfo:
+    """One open controller, as plain data."""
+
+    instance: int
+    name: str
+    layout: str  # "xbox" | "ps" | "switch" | "unknown"
+    rumble: str  # "yes" | "no" | "unknown"
+
+
+def _clamped(value: int, top: int) -> int:
+    return max(0, min(top, int(value)))
+
+
+class _PadSet:
+    """The open controllers and what happened to them since the last :meth:`take`.
+
+    Nothing here raises on a failing device: a pad that cannot be opened or
+    asked is skipped, never an error.
+    """
+
+    def __init__(self, sdl: _SDL2) -> None:
+        self._sdl = sdl
+        #: instance id -> ``(handle, info)``, in the order they were added.
+        self._pads: dict[int, tuple[int, PadInfo]] = {}
+        self._last_used: int | None = None
+        self._reset()
+
+    def _reset(self) -> None:
+        self._events: list[tuple[str, int, int, int]] = []
+        self._removed: list[int] = []
+        self._changed = False
+        self._release_all = False
+
+    def take(self) -> tuple[list[tuple[str, int, int, int]], list[int], bool, bool]:
+        """``(events, removed ids, changed, release_all)``, then start afresh."""
+        result = (self._events, self._removed, self._changed, self._release_all)
+        self._reset()
+        return result
+
+    def handle(self, event_type: int, raw: bytes, *, keep_input: bool = True) -> None:
+        """One ``SDL_CONTROLLER*`` event.
+
+        ``keep_input=False`` is for a drain that has no use for input: the input
+        is dropped and "release all" is raised, so a lost release cannot stick.
+        """
+        which = struct.unpack_from("<i", raw, _PAD_WHICH_OFFSET)[0]
+        if event_type == SDL_CONTROLLERDEVICEADDED:
+            self._add(which)
+        elif event_type == SDL_CONTROLLERDEVICEREMOVED:
+            self._remove(which)
+        elif which in self._pads:
+            code = raw[_PAD_CODE_OFFSET]
+            if event_type == SDL_CONTROLLERAXISMOTION:
+                kind = "axis"
+                value = struct.unpack_from("<h", raw, _PAD_VALUE_OFFSET)[0]
+                active = abs(value) >= _PAD_ACTIVE_AXIS
+            elif event_type in (SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP):
+                kind = "button"
+                value = int(event_type == SDL_CONTROLLERBUTTONDOWN)
+                active = bool(value)
+            else:
+                return
+            if active:
+                self._last_used = which
+            if keep_input:
+                self._events.append((kind, which, code, value))
+            else:
+                self.release_all()
+
+    def release_all(self) -> None:
+        """Everything held is void, including input not yet taken."""
+        self._events = []
+        self._release_all = True
+
+    def _add(self, device_index: int) -> None:
+        try:
+            handle = self._sdl.pad_open(device_index)
+        except Exception:  # noqa: BLE001 - a broken pad must not stop the game
+            return
+        try:
+            instance = self._sdl.pad_instance_id(handle)
+            if instance < 0 or instance in self._pads:
+                # SDL reference-counts opens: give a second one straight back.
+                self._sdl.pad_close(handle)
+                return
+            info = PadInfo(
+                instance,
+                self._ask(self._sdl.pad_name, handle, "") or "unnamed controller",
+                self._ask(self._sdl.pad_layout, handle, "unknown"),
+                {True: "yes", False: "no", None: "unknown"}[
+                    self._ask(self._sdl.pad_has_rumble, handle, None)
+                ],
+            )
+        except Exception:  # noqa: BLE001
+            self._close(handle)
+            return
+        self._pads[instance] = (handle, info)
+        self._last_used = instance
+        self._changed = True
+
+    @staticmethod
+    def _ask(question: Callable, handle: int, otherwise):
+        try:
+            return question(handle)
+        except Exception:  # noqa: BLE001
+            return otherwise
+
+    def _remove(self, instance: int) -> None:
+        entry = self._pads.pop(instance, None)
+        if entry is None:
+            return
+        self._close(entry[0])
+        if self._last_used == instance:
+            self._last_used = next(reversed(self._pads), None)
+        # Its queued input goes; other pads' input of this poll stays.
+        self._events = [event for event in self._events if event[1] != instance]
+        self._removed.append(instance)
+        self._changed = True
+        self._release_all = True
+
+    def _close(self, handle: int) -> None:
+        with contextlib.suppress(Exception):
+            self._sdl.pad_close(handle)
+
+    def infos(self) -> list[PadInfo]:
+        return [info for _handle, info in self._pads.values()]
+
+    def rumble(self, low: int, high: int, ms: int) -> bool:
+        """Rumble the pad used last; False without one or without known motors."""
+        entry = self._pads.get(self._last_used)
+        if entry is None or entry[1].rumble != "yes":
+            return False
+        try:
+            return self._sdl.pad_rumble(
+                entry[0], _clamped(low, 0xFFFF), _clamped(high, 0xFFFF), _clamped(ms, 0xFFFFFFFF)
+            )
+        except Exception:  # noqa: BLE001
+            return False
+
+    def stop_rumble(self) -> bool:
+        """Stop every pad with motors (the one used last may have changed)."""
+        stopped = False
+        for handle, info in self._pads.values():
+            if info.rumble == "yes":
+                with contextlib.suppress(Exception):
+                    stopped = self._sdl.pad_rumble(handle, 0, 0, 0) or stopped
+        return stopped
+
+    def close(self) -> None:
+        for handle, _info in self._pads.values():
+            self._close(handle)
+        self._pads = {}
+        self._last_used = None
+
+
+def probe_pads(
+    finder: Callable[[], str | None] = _find_sdl2,
+) -> tuple[list[PadInfo], str | None]:
+    """The controllers SDL sees right now, without a window: ``(pads, problem)``.
+
+    ``problem`` says why SDL could not be asked (``None`` when it could).  It
+    calls ``SDL_Quit`` when done, so never use it while a :class:`Window` is open.
+    """
+    try:
+        sdl = load_sdl2(finder)
+    except SDL2MissingError:
+        return [], "SDL2 not installed"
+    except Exception as exc:  # noqa: BLE001 - e.g. a library that will not load
+        return [], f"SDL2 unusable: {exc}"
+    try:
+        sdl.init_gamecontroller()
+        pads = _PadSet(sdl)
+        buf = ctypes.create_string_buffer(_SDL_EVENT_SIZE)
+        # Pads already connected are queued as ADDED events by the init.
+        while sdl.poll_event(ctypes.byref(buf)) != 0:
+            event_type = _decode_key_event(buf.raw)[0]
+            if event_type in (SDL_CONTROLLERDEVICEADDED, SDL_CONTROLLERDEVICEREMOVED):
+                pads.handle(event_type, buf.raw)
+        found = pads.infos()
+        pads.close()
+        return found, None
+    except Exception as exc:  # noqa: BLE001
+        return [], f"SDL2 controller support failed: {exc}"
+    finally:
+        with contextlib.suppress(Exception):
+            sdl.quit()
+
+
 def _sleep_to(tick_start: float, interval: float) -> None:
     """Sleep until ``interval`` has elapsed since ``tick_start``.
 
@@ -682,6 +954,18 @@ class Window:
     _overlay: int | None = None
     _overlay_size: tuple[int, int] | None = None
     _scan_refusal: str | None = None
+    #: ``None`` when controllers are unavailable.
+    _pads: _PadSet | None = None
+    #: Controller input of the last :meth:`poll_input`: ``(kind, instance id,
+    #: button or axis, value)``; kind is ``"button"`` (value 1/0) or ``"axis"``.
+    #: Apply :attr:`pad_release_all` / :attr:`pads_removed` first, then these.
+    pad_events: Sequence[tuple[str, int, int, int]] = ()
+    #: Instance ids unplugged (or asleep) since the previous :meth:`poll_input`.
+    pads_removed: Sequence[int] = ()
+    #: A pad came or went since the previous :meth:`poll_input`.
+    pads_changed = False
+    #: Release everything held on pads: one was removed or focus was lost.
+    pad_release_all = False
 
     def __init__(
         self,
@@ -737,6 +1021,11 @@ class Window:
     def _open(self) -> None:
         sdl = self._sdl
         sdl.init_video()
+        try:
+            sdl.init_gamecontroller()
+            self._pads = _PadSet(sdl)
+        except Exception:  # noqa: BLE001 - only disables pads
+            self._pads = None
         sdl.set_scale_quality_nearest()
         display = sdl.display_size()
         if self.fullscreen and display:
@@ -939,7 +1228,38 @@ class Window:
                 self._toggle_fullscreen()
             if event_type == SDL_WINDOWEVENT:
                 self._on_window_event(self._event_buf.raw)
+            # An ADDED is delivered once: it must not be lost to this drain.
+            self._on_pad_event(event_type, self._event_buf.raw, keep_input=False)
         return False
+
+    def _on_pad_event(self, event_type: int, raw: bytes, *, keep_input: bool = True) -> None:
+        if self._pads is None:
+            return
+        if SDL_CONTROLLERAXISMOTION <= event_type <= SDL_CONTROLLERDEVICEREMOVED:
+            self._pads.handle(event_type, raw, keep_input=keep_input)
+        elif event_type == SDL_WINDOWEVENT and _FOCUS_EVENTS.get(raw[12]) is False:
+            self._pads.release_all()
+
+    def pads(self) -> list[PadInfo]:
+        """The controllers open now."""
+        return [] if self._pads is None else self._pads.infos()
+
+    def rumble(self, low: int, high: int, ms: int) -> bool:
+        """Rumble the pad used last (``low``/``high`` motor, 0..65535); never raises.
+
+        ``False`` when there is no pad, it has no known motors, or SDL refuses.
+        """
+        try:
+            return self._pads is not None and self._pads.rumble(low, high, ms)
+        except Exception:  # noqa: BLE001
+            return False
+
+    def stop_rumble(self) -> bool:
+        """Stop any rumble; never raises.  ``True`` when a pad accepted the stop."""
+        try:
+            return self._pads is not None and self._pads.stop_rumble()
+        except Exception:  # noqa: BLE001
+            return False
 
     def poll_input(self) -> tuple[frozenset[int], frozenset[int], bool]:
         """Drain SDL events for one tick; return ``(held, pressed, quit)``.
@@ -972,6 +1292,7 @@ class Window:
                 focused = _FOCUS_EVENTS.get(self._event_buf.raw[12])
                 if focused is not None:
                     self.focus_events.append(focused)
+            self._on_pad_event(event_type, self._event_buf.raw)
             if event_type in (SDL_KEYDOWN, SDL_KEYUP):
                 scancode = _decode_key_scancode(self._event_buf.raw)
                 events.append((event_type, key_sym, repeat))
@@ -979,6 +1300,13 @@ class Window:
                 self.last_key_events.append((event_type, key_sym, scancode, repeat))
         held, pressed = fold_key_events(events, self._held)
         self._held = set(held)
+        if self._pads is not None:
+            (
+                self.pad_events,
+                self.pads_removed,
+                self.pads_changed,
+                self.pad_release_all,
+            ) = self._pads.take()
         return held, pressed, quit_
 
     def key_name(self, key_sym: int) -> str:
@@ -1006,6 +1334,9 @@ class Window:
         if self._window is not None:
             sdl.destroy_window(self._window)
             self._window = None
+        if self._pads is not None:
+            self._pads.close()
+            self._pads = None
         sdl.quit()
 
     def __enter__(self) -> "Window":
