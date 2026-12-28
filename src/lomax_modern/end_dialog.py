@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from . import __version__
 from .engine.render import Frame, pack_rgb565, unpack_rgb565
+from .pad import last_device
 
 #: 2 s at 60 Hz: the level-end jingle plays before the dialog appears.
 END_HOLD_TICKS = 120
@@ -22,6 +23,8 @@ END_HOLD_TICKS = 120
 TITLE = "End of the demo"
 BODY = "Thank you for playing this demo of the fan recreation of Lomax."
 PROMPT = "Press any key to close."
+#: When a pad was used last.  Any pad press closes the dialog, so it names no button.
+PAD_PROMPT = "Press any button to close."
 VERSION_LINE = f"Version {__version__}"
 
 #: Lines in order; "" is a blank spacer line.
@@ -243,8 +246,15 @@ def _draw_text(
         _fill(frame, ox, oy, scale, scale, ink)
 
 
-def draw_end_dialog(frame: Frame, lines=DIALOG_LINES) -> Frame:
-    """Return a copy of ``frame`` with the end-of-demo panel drawn over it."""
+def draw_end_dialog(frame: Frame, lines=None) -> Frame:
+    """Return a copy of ``frame`` with the end-of-demo panel drawn over it.
+
+    ``lines=None`` is :data:`DIALOG_LINES`, with :data:`PAD_PROMPT` when a pad was used last.
+    """
+    if lines is None:
+        lines = DIALOG_LINES
+        if last_device.pad:
+            lines = tuple(PAD_PROMPT if line == PROMPT else line for line in lines)
     out = Frame(frame.width, frame.height)
     out.pixels = list(frame.pixels)
     out.scale = getattr(frame, "scale", 1)

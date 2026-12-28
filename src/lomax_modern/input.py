@@ -52,6 +52,7 @@ from .pad import (
     PAD_UP,
     PAD_X,
     PAD_Y,
+    last_device,
 )
 
 #: SDL keysym values for the keys the mappings bind.  These are
@@ -228,6 +229,7 @@ class Keymap:
         """
         held_keys = frozenset(held)
         pressed_keys = frozenset(pressed)
+        last_device.note(pressed_keys)
         left_held = bool(self.bound("left") & held_keys)
         right_held = bool(self.bound("right") & held_keys)
         return Input(
@@ -259,9 +261,23 @@ def keymap_for(name: str) -> Keymap:
     raise ValueError(f"unknown key layout: {name!r}")
 
 
-def controls_hint(keys: str) -> str:
-    """The one controls line ``play`` prints for the layout ``keys``."""
-    if keymap_for(keys) is ORIGINAL_KEYMAP:
+def controls_hint(keys: str, pad: str | None = None) -> str:
+    """The one controls line ``play`` prints for the layout ``keys``.
+
+    ``pad`` is the layout (``PadInfo.layout``) of the pad used last, ``None`` for the keyboard.
+    """
+    layout = keymap_for(keys)  # also refuses an unknown name when a pad is in use
+    if pad is not None:
+        if pad == "ps":
+            a, b, x, y, l1, r1, r2 = "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "L1", "R1", "R2"
+        else:  # an unknown pad gets the Xbox names
+            a, b, x, y, l1, r1, r2 = "A", "B", "X", "Y", "LB", "RB", "RT"
+        return (
+            f"controls (pad): stick/D-pad move, {a} jump (again in air = SPIN), {x} throw helmet, "
+            f"{y} drop spare helmet, {l1} weapon wheel, {b} use weapon, {r2}/{r1} run, "
+            "Down duck, Up climb rope, Back Esc"
+        )
+    if layout is ORIGINAL_KEYMAP:
         return (
             "controls (original layout): arrows move, W jump (again in air = SPIN), "
             "E throw helmet, S drop spare helmet, Tab weapon wheel, Q use weapon, Right Ctrl run, Down duck, Up climb rope, "
