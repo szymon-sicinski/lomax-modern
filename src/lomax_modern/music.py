@@ -35,7 +35,8 @@ JINGLE_DUCK_TICKS = {
 EXIT_FADE_TICKS = 64
 #: The restore at transition counter 60 of a start that counts down from 64.
 RESTORE_AFTER_TICKS = EXIT_FADE_TICKS - 60
-#: §2.34.d: silence on the title screen, then this cue.  ``play`` shows no title.
+#: §2.34.d: silence on the title screen, then this cue (``engine.titlescreen.run_title``;
+#: ``play`` does not call it yet).
 TITLE_MUSIC_DELAY_TICKS = 240
 TITLE_CUE = 20
 

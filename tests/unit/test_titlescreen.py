@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from lomax_modern import confirm, sdl_window
+from lomax_modern import confirm, music, sdl_window
 from lomax_modern.engine import titlescene as ts
 from lomax_modern.engine import titlescreen as title
 from lomax_modern.engine.hud import HudSprite
@@ -21,6 +21,7 @@ from lomax_modern.engine.level import SpriteClip
 from lomax_modern.engine.mapscreen import HeroClips
 from lomax_modern.input import scancode_key
 from lomax_modern.renderer import Framebuffer, Palette565, new_framebuffer
+from tests.unit.test_music_levels import DiscFake, _disc
 from tests.unit.test_titlescene import NAMES, _install, _title_world
 
 ENTER, ESC, UP, DOWN, F11 = 0x0D, sdl_window.SDLK_ESCAPE, 0x40000052, 0x40000051, 0x40000044
@@ -331,6 +332,152 @@ def test_frame_size(scene, view_w, scale, size) -> None:
 
     assert window.size == size
     assert {len(frame.pixels) for frame in window.frames} == {size[0] * size[1]}
+
+
+# -- music (TTL-T3) --------------------------------------------------------------
+
+TITLE_TRACK = 21  # cue 20; the fake disc's sectors hold their track number
+
+
+class _Sink(DiscFake):
+    """Also notes the frame count at every ``play`` and ``stop`` of the music channel."""
+
+    window: _Window
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.at: list[tuple[str, int]] = []
+
+    def play_raw(self, channel, pcm, *, loop, volume) -> bool:
+        self.at.append(("play", len(self.window.frames)))
+        return super().play_raw(channel, pcm, loop=loop, volume=volume)
+
+    def halt(self, channel: int) -> None:
+        self.at.append(("stop", len(self.window.frames)))
+        super().halt(channel)
+
+
+def _open(tmp_path, sink) -> music.MusicDirector:
+    return music.open_director(tmp_path, cd_image=_disc(tmp_path / "disc"), backend=sink)
+
+
+def _titled(scene, tmp_path, script, *, before: int | None = None):
+    """The real loop with a real director: ``(outcome, sink, window, director)``."""
+    sink = _Sink()
+    window = sink.window = _Window(script)
+    director = _open(tmp_path, sink)
+    if before is not None:
+        director.request(before)
+    outcome = _run(scene, window, music=director)
+    return outcome, sink, window, director
+
+
+@pytest.mark.parametrize(("polls", "played"), [(239, []), (240, [TITLE_TRACK])])
+def test_the_title_cue_comes_at_tick_240_not_before(scene, tmp_path, seen, polls, played) -> None:
+    _outcome, sink, _window, _director = _titled(scene, tmp_path, {polls: CLOSE})
+
+    assert sink.tracks == played
+    if played:  # requested in the 240th frame, before it is shown: scene tick 240
+        assert sink.at[0] == ("play", 239)
+        assert seen[239][:2] == ("scene", 240)
+
+
+def test_the_load_stops_what_was_playing(scene, tmp_path) -> None:
+    _outcome, sink, _window, director = _titled(scene, tmp_path, {10: CLOSE}, before=1)
+
+    assert sink.log == [("play", 2), ("stop",)]
+    assert sink.at[-1] == ("stop", 0)
+    assert director.cue is None
+
+
+@pytest.mark.parametrize(
+    ("presses", "expected"),
+    [
+        ((A, ENTER), title.TitleOutcome.CONTINUE),
+        ((A, DOWN, ENTER, Y), title.TitleOutcome.NEW_GAME),
+        ((A, DOWN, DOWN, ENTER), title.TitleOutcome.QUIT),
+        ((ESC, Y), title.TitleOutcome.QUIT),
+        ((A, ESC, ENTER), title.TitleOutcome.QUIT),
+    ],
+)
+def test_leaving_the_title_stops_the_cue(scene, tmp_path, presses, expected) -> None:
+    outcome, sink, window, director = _titled(scene, tmp_path, _keys(*presses, start=300))
+
+    assert outcome is expected
+    assert sink.log == [("play", TITLE_TRACK), ("stop",)]
+    assert sink.at[-1] == ("stop", len(window.frames))  # after the last frame, fade included
+    assert director.cue is None
+
+
+def test_the_close_button_stops_the_cue(scene, tmp_path) -> None:
+    _outcome, sink, _window, _director = _titled(scene, tmp_path, {300: CLOSE})
+
+    assert sink.log == [("play", TITLE_TRACK), ("stop",)]
+
+
+def test_no_to_quit_keeps_the_cue(scene, tmp_path) -> None:
+    script = {300: tap(ESC), 340: tap(N), 360: CLOSE}
+
+    _outcome, sink, _window, _director = _titled(scene, tmp_path, script)
+
+    assert sink.log == [("play", TITLE_TRACK), ("stop",)]
+    assert sink.at[-1] == ("stop", 360)  # only the close stopped it
+
+
+def test_the_silence_does_not_run_behind_a_question(scene, tmp_path, seen) -> None:
+    script = {100: tap(ESC), 400: tap(N), 700: CLOSE}
+
+    _outcome, sink, _window, _director = _titled(scene, tmp_path, script)
+
+    assert sink.at[0] == ("play", 539)  # 300 question frames later
+    assert seen[539][:2] == ("scene", 240)
+
+
+def test_skipping_the_scene_does_not_shorten_the_silence(scene, tmp_path) -> None:
+    _outcome, sink, _window, _director = _titled(scene, tmp_path, {20: tap(A), 300: CLOSE})
+
+    assert sink.at[0] == ("play", 239)
+
+
+@pytest.mark.parametrize("leave", [20, 200])  # 200: the fade-out runs past tick 240
+def test_left_before_the_cue_it_never_starts(scene, tmp_path, leave) -> None:
+    script = _keys(A, ENTER, start=leave)
+
+    outcome, sink, _window, director = _titled(scene, tmp_path, script)
+
+    assert outcome is title.TitleOutcome.CONTINUE
+    assert sink.log == []
+    assert director.last_cue is None
+
+
+def test_no_disc_is_silent(scene) -> None:
+    director = music.MusicDirector(None)
+
+    assert _run(scene, _Window({300: tap(A), 302: tap(ENTER)}), music=director) is (
+        title.TitleOutcome.CONTINUE
+    )
+    assert director.cue is None and director.last_cue == music.TITLE_CUE
+
+
+def test_losing_focus_pauses_the_title_music(scene, tmp_path) -> None:
+    paused = []
+    sink = _Sink()
+
+    class Focus(_Window):
+        def poll_input(self):
+            result = super().poll_input()
+            self.focus_events = {301: [False], 311: [True]}.get(self.polls, [])
+            return result
+
+        def present(self, frame) -> None:
+            paused.append(sink.is_paused)
+            super().present(frame)
+
+    window = sink.window = Focus({320: CLOSE})
+
+    _run(scene, window, music=_open(tmp_path, sink))
+
+    assert paused[299:311] == [False] + [True] * 10 + [False]
 
 
 # -- drawing --------------------------------------------------------------------

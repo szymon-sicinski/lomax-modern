@@ -31,9 +31,15 @@ Differences and gaps:
   the `Finish` lift's banner will play `LEVELEND` (S0-10). A level without a next
   sub-level keeps the old trigger (the level-complete flag).
 - `WORLDEND` is never requested.
-- Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
-  credits, the attract demo's cue 21, the continue screen, the pause while the
-  weapon wheel is open in a bonus level (`file-formats.md` §2.67.f),
+- Title screen (`run_title(music=...)`): it stops what plays, holds 240 ticks of
+  silence, requests cue 20 (`TITLES`) once and stops it on leaving. The ticks do
+  not run behind the quit / erase question, and a key that skips the scene does
+  not shorten them. The music does not restart (the scene is played once) and it
+  is not faded with the 64-tick exit dissolve, unlike the original: it stops when
+  the dissolve ends. Focus loss pauses it; `P` is just "any key" there. `play`
+  does not show the title yet, so no command plays this.
+- Not wired: credits, the attract demo's cue 21, the continue screen, the pause
+  while the weapon wheel is open in a bonus level (`file-formats.md` §2.67.f),
   ambience loops.
 - No caller in `play` or elsewhere in `src` (unit-tested only):
   `MusicDirector.load_section`, `MusicDirector.set_enabled`,
