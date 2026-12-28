@@ -159,7 +159,7 @@ scaled by the same distance rule as the sound (`sound_volume_pan`, §2.21.g.3), 
 | 3 | **Barrel explodes** | `EXPLOS1 0x0A` (`barrel.py`) | 0.80, 0.40 | 350 ms | **on** | |
 | 4 | **Balloon bomb / hit explosion** | `EXPLOS2 0x0B` | 0.70, 0.40 | 300 ms | **on** | |
 | 5 | **Boulders / rock bounce** | `ROCKHITX 0x61` (`boulders.py`) | 0.45, 0.00 | 120 ms, scaled by distance | **on** (low) | rhythm of the rolling rocks; silent when far |
-| 6 | **Landing from height** | `FALL1 0x0C` / `TUMBLE 0x33` (`state.py`) — the sound already encodes "high enough" | 0.40, 0.10 | 150 ms | **on** | |
+| 6 | **Landing from height** | `FALL1 0x0C` (`state.py`) plus the drop height the director measures (audit below) | 0.40, 0.10 | 150 ms | **on** | |
 | 7 | **Stomp bounce on an enemy** (harmless bounce, no kill, `contact.py`) | contact event / `BOUNCE` | 0.00, 0.30 | 60 ms | **on** (very light) | gives the bounce a "tick" |
 | 8 | **Magic box: the cannon shot** | `WOOAAH 0x35` + `TDOREXPL 0x2F` (`magicbox.py`) | 0.60, 0.80 | 400 ms, rising then falling | **on** | the launch is a big moment |
 | 9 | **Jump pad / spring** | `WOOAAH 0x35` (`jumppad.py`) | 0.35, 0.20 | 100 ms | **on** (low) | |
@@ -178,6 +178,33 @@ scaled by the same distance rule as the sound (`sound_volume_pan`, §2.21.g.3), 
 | 22 | Weapon pickup | `PICKUP4 0x40` | 0.00, 0.15 | 40 ms | **off** | |
 | 23 | Throw / helmet hit / spin | `THROW*`, `HELMHIT1`, `SPIN02` | — | — | **off** | every few seconds, adds nothing |
 | 24 | Coins, gems, footsteps, jump, splash, water ambience, helicopter loop | many | — | — | **off** | too frequent: constant buzzing is the failure mode of cheap rumble |
+
+### 5.1 Sound id and caller audit (slice C3, card t_7d867fa4)
+
+Read from the emit sites in `engine/*` at `c88f307`; the same text is the docstring of `rumble.py`.
+
+| Id | Emit callers | Rule in `rumble.py` |
+|---|---|---|
+| `OUCH`, `OHNO`, `EXPLOS2`, `ROCKHITX`, `BOUNCE3`, `GRAB1`, `AIRSHIP_BLAST`, `AIRSHIP_BOMB`, `WORLDEND`, `LEVELEND`, `GAMEOVER`, `1UP`, `FANFARE`, `HELP2`, `DROWN`, `PICKUP4` | one meaning each | keyed by id |
+| `EXPLOS1` | `barrel`; the Airship's blown-up `Obstacle` | both row 3 |
+| `TREEFALL` | `trees`; the Airship's slam | both row 12 |
+| `WOOAAH` | ledge teeter (`state`), `jumppad`, `magicbox` | teeter silent; rows 8 and 9 come from the box's and pad's launch counters, so the sound's retrigger lock cannot lose a launch |
+| `TDOREXPL` | entry puff, `finish` lift, `lorock`, `magicbox` | not used (row 8 uses the counter) |
+| `DIEXPLOS` | `lemming.spawn_freed` (with `YIPPEE` at the same spot); the hero's death burst (`contact`) | defeat = row 21 (**off**); death burst silent |
+| `FALL1` | **every** touchdown of the hero | rumbles only after a drop of at least 96 px; a full held jump on flat ground falls 81 px (measured on a synthetic level) |
+| `TUMBLE` | the start of a roll | not a landing: no rumble |
+
+Two things differ from what §5 assumed: `FALL1` does not say "from height", and `TUMBLE` is not a landing.
+The 96 px threshold is a judgement **[H]** for the maintainer to tune (one constant).
+Row 21 fires at **every** enemy or barrel defeat (helmet, spin, tumble). How often that is in real play was
+**not measured**, so it stays off; turning it on is `on=True` in one line.
+
+Other choices of the core, all **[H]** and constants in `rumble.py`: a cap of 4 effects in any second and 4 s of
+motor time in any 10 s, of which effects below power 0.75 (low + high) may use only 3 and 3 s, so the weakest
+are dropped first; envelopes are a few steps, one sink call per step. The bonus sign's flag rising is row 16.
+Card C4 must update the director **before** the sound mixer (which clears `state.sounds`), pass the mixer's
+plane depth as `depth_of`, and report dialog, map, title, focus loss and music pause with `set_blocked`.
+How any of this feels on a pad is **not proven**.
 
 **Where it must NOT vibrate.** The title screen, the map, the confirm and end-of-level dialogs and the **pause** (music
 pause `P` or focus lost): all rumble **stops at once** (`SDL_GameControllerRumble(pad, 0, 0, 0)`); nothing is queued across a
