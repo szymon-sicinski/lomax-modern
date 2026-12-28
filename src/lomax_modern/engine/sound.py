@@ -147,6 +147,25 @@ SND_TREEFALL = 0x4B  # alias of EXPLOS2 255/80: the Falling tree's landing (§2.
 SND_AIRSHIP_BOMB = 0x4C  # [V] §2.63.g: the Airship releases a bomb, positional (alias of EXPLOS1)
 SND_AIRSHIP_BLAST = 0x4D  # [V] §2.64.b: a hit explosion of the Airship (EXPLOS1; rate 164 + rnd & 31)
 
+#: The hero's actions and voice that are requested at another object's position (the thrown
+#: helmet, the touched item, the hook).  Requests for the hero himself need no entry (§2.21.h).
+HERO_SOUND_IDS = frozenset(
+    {
+        SND_THROW1,
+        SND_WOODSTP1,  # helmet caught
+        SND_COINS,
+        SND_1UP,
+        SND_FANFARE,
+        SND_PICKUP4,
+        0x2D,  # STRETCH1, the hook
+        0x2E,  # STRETCH2
+        0x0E,  # GRAB1
+        SND_LETSGO,
+        SND_OHNO,
+        SND_OK,
+    }
+)
+
 #: Retrigger locks (``0x40D570``) of the modelled emit sites, in ticks (§2.21.e).
 LOCK_SPIN = 30
 LOCK_TUMBLE = 30
@@ -186,13 +205,18 @@ def sound_volume_pan(
     fade: int = 0,
     master: int = 100,
     view_w: int = 320,
+    own: bool = False,
 ) -> tuple[int, int, int] | None:
     """§2.21.c steps 2-7 with integer truncation: ``(volume, pan, rate)`` or ``None``.
 
     ``entity_xy`` ``None`` is the unpositioned request (entity −1: steps 3-4 skipped).
     ``plane_depth`` is the entity's plane depth, ``scroll`` that plane's scroll,
     ``hero_x`` the hero's x (pan side), ``fade`` the transition counter ``0x52C5F4`` and
-    ``master`` the ``Effects-Volume`` 0..100, ``view_w`` the view width (centre ``view_w // 2``).  ``None`` = not played (back plane, or v < 10).
+    ``master`` the ``Effects-Volume`` 0..100, ``view_w`` the view width (centre ``view_w // 2``).
+    ``None`` = not played (back plane, or v < 10).
+
+    ``own`` marks the hero's own sounds.  They skip both distance falloffs and stay centred:
+    a deliberate deviation (§2.21.h), because the original fades them once the camera clamps.
     """
     rec = sound_record(sound_id)
     v, p = rec.volume, PAN_CENTRE
@@ -200,13 +224,13 @@ def sound_volume_pan(
         if not DEPTH_MIN <= plane_depth <= DEPTH_MAX:
             return None
         x, y = entity_xy
-        dx = abs(x - scroll[0] - view_w // 2) >> 3
+        dx = 0 if own else abs(x - scroll[0] - view_w // 2) >> 3
         if dx > FALLOFF_START:
             k = min(dx - FALLOFF_START, DX_SPAN)
             v = v * (DX_SPAN - k) // DX_SPAN
             p = PAN_CENTRE + k if hero_x < x else PAN_CENTRE - k
         v = v * min(plane_depth, DEPTH_FULL) // DEPTH_FULL
-        dy = abs(y - scroll[1] - SCREEN_CY) >> 3
+        dy = 0 if own else abs(y - scroll[1] - SCREEN_CY) >> 3
         if dy > FALLOFF_START:
             k = min(dy - FALLOFF_START, DY_SPAN)
             v = v * (DY_SPAN - k) // DY_SPAN
@@ -240,6 +264,7 @@ class SoundEvent:
     plane: int | None
     key: str | None = None
     action: str = PLAY
+    own: bool = False  # the hero's own sound: not attenuated by distance (§2.21.h)
 
     def line(self) -> str:
         """The ``slice`` line: ``sound: tick N id 0xNN FILE`` (+ loop marker)."""

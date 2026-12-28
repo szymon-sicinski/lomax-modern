@@ -5516,6 +5516,31 @@ states (`0x40DAF0`, §2.21.d) are not modelled.
    entry → `0x2F` at 120, `0x45` at 240, `0x1A` at the landing; an object on a depth-64 plane →
    no event played (filtered by the volume rule, still logged as dropped).
 
+#### §2.21.h Deviation: the hero's own sounds ignore distance (2026-12-28)
+
+Maintainer playtest: "Sound is quieter when I'm standing near the edge of the level."
+
+- **The original does this too [V, emulated].** The camera clamps at a level edge
+  (§2.11.f), the hero stands off centre, and step 4 of §2.21.c measures from the screen
+  centre. `0x40D5F0` run under Unicorn on the user's `LOMAX.EXE` gives, for his own `HUP`
+  (table volume 200): 200 at screen x 80–240; 160 at x 40 and 280; 106 at x 8 and 312;
+  180 at screen y 16 and 224. Because step 4 picks the pan side from the hero's own x, he
+  is panned **left** (15 − k) at *both* edges. 4,000 random calls of the routine and of
+  `sound_volume_pan` (320 view, without `own`) agreed on every case.
+- **Widescreen is worse [derived].** The centre is `view_w // 2`, so at 426 px the hero 16 px
+  from either edge got 40 of 200.
+- **The change.** A hero's own sound keeps the table volume and pan 15: both distance
+  falloffs (dx, dy) are skipped. The depth gate and depth factor, the transition fade and
+  the master volume still apply.
+- **Own** = requested with entity 0, the hero's water splash, and the ids of
+  `HERO_SOUND_IDS` that are requested at another object's position: helmet throw and catch,
+  coin / helmet / extra-life / weapon pickups, the hook (`0x0E`, `0x2D`, `0x2E`), `LETSGO`,
+  `OHNO`, `OK`. This grouping is our choice, not something read from the original [H].
+- **Every other positional sound follows the original:** full volume up to 103 px left or
+  right of the view centre, then falling to silence at 216 px; vertically from 104 px to
+  176 px. So an enemy or pot beside him at a level edge is still quieter. In widescreen the
+  same pixel distances apply around the wider view's centre.
+
 ### 2.32 The coin's sparkle trail: the `TAIL` emitter `0x42B910`/`0x42B9B0`/`0x42BAD0` (2026-12-07, FL51)
 
 Maintainer playtest 2026-12-07: "coins should have the particle trail … it is missing in our
