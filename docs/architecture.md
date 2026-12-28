@@ -305,6 +305,8 @@ offset and a draw bucket per plane, and `engine/zoomrender.py` draws two planes,
 Its tiles come from `engine/zoombake.py`: chunks of a plane as bitmaps, copied at the two rest
 scales and sampled during a slide, and built a few per frame before they are needed.
 `zoomplane.draw_zoom_tiles` is the plain path and the oracle of the tests.
+Colours come from `Level.palette_head`, one `HEAD` for all planes of a level (§2.69.h); a draw
+function must not take the `HEAD` of `level.playfield`, which changes with the hero's plane.
 
 **The garbage collector is off while a level is played** (`run._collect_now`): it runs at the load
 and at each level change. Play makes almost no cyclic garbage, and a full collection walks the

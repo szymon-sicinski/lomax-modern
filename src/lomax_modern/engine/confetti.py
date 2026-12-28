@@ -253,9 +253,7 @@ def draw_burst(fb: Framebuffer, state: GameState, sprite_palette, cam_x: int, ca
             return sprite_palette
         pal = palettes.get(slot)
         if pal is None:
-            pal = palettes[slot] = cached_head_palette565(
-                state.level.sections[state.level.playfield].head, slot
-            )
+            pal = palettes[slot] = cached_head_palette565(state.level.palette_head, slot)
         return pal
 
     plop = clips.get(PLOP_TAG)

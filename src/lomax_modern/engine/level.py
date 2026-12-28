@@ -2634,6 +2634,17 @@ class Level:
         return self.planes[self.home_plane] if self.home_plane is not None else self
 
     @property
+    def palette_head(self) -> wld.Chunk:
+        """The ``HEAD`` whose ten palettes colour everything drawn, whichever plane the hero is in.
+
+        [V] §2.11.e: the original keeps one palette set per level, filled by the ``HEAD`` of the
+        section's palette plane.  [M] In every sub-level that is the plane the level is loaded for.
+        The other planes' HEADs cannot stand in: seven of 2.1's have no sky palette.
+        """
+        plane = self.playfield if self.home_plane is None else self.home_plane
+        return self.sections[plane].head
+
+    @property
     def active_planes(self) -> tuple[int, ...]:
         """Hero planes plus every backdrop plane of the home view, ascending."""
         return tuple(sorted({*self.hero_planes, *(b.plane for b in self.home.backdrops)}))
@@ -3087,8 +3098,11 @@ def _plane_fields(
     plane: int,
     variant_key: int | None,
     shared: dict,
+    palette_head: wld.Chunk,
 ) -> dict:
-    """The :class:`Level` keyword arguments that depend on which plane is the playfield."""
+    """The :class:`Level` keyword arguments that depend on which plane is the playfield.
+
+    ``palette_head`` is :attr:`Level.palette_head`, the same for every plane."""
     gnmy = gnmy_planes[plane] if plane < len(gnmy_planes) else ()
     main = source.parent / "MAIN.WLD"
     placed, placement_report = resolve_placed_sprites(world, gnmy)
@@ -3111,7 +3125,7 @@ def _plane_fields(
     scroll_names = (e for e in gnmy if e.name in BACKDROP_SCROLL_NAMES)
     return dict(  # noqa: C408
         playfield=plane,
-        palette=art.head_palette(sections[plane].head, art.DEFAULT_PALETTE_SLOT),
+        palette=art.head_palette(palette_head, art.DEFAULT_PALETTE_SLOT),
         gnmy=gnmy,
         scroll=select_scroll_variants(scroll_names, variant_key),
         player_sprite=stand_poses[0].pixels if stand_poses else None,
@@ -3139,7 +3153,7 @@ def _plane_fields(
         vissekop_art=resolve_vissekop_art(world, gnmy),
         barrel_art=resolve_barrel_art(world, gnmy, main, shared),
         boulders_art=resolve_boulders_art(world, gnmy),
-        bridge_art=resolve_bridge_art(world, gnmy, sections[plane].head, source),
+        bridge_art=resolve_bridge_art(world, gnmy, palette_head, source),
         ballon_art=resolve_ballon_art(world, gnmy, main),
         airship_art=resolve_airship_art(world, gnmy, main, shared),
         parallax_layers=resolve_parallax_layers(world, gnmy),
@@ -3176,7 +3190,8 @@ def load_level(
     ``hero_planes`` names the planes the hero can be in besides the playfield (each must be
     the playfield or in ``backdrop_planes``); ``None`` applies :func:`bridge_planes`.  With
     more than one, ``Level.planes`` holds one view per plane, each equal to what
-    ``load_level(playfield=<that plane>)`` returns.
+    ``load_level(playfield=<that plane>)`` returns but for the colours, which stay those of
+    ``playfield`` (:attr:`Level.palette_head`).
     """
     source = Path(path)
     world = wld.parse_file(source)
@@ -3279,8 +3294,9 @@ def load_level(
     views: dict[int, Level] = {}
     for plane in heroes:
         fields = _plane_fields(
-            source, world, sections, gnmy_planes, plane, variant_key, shared
-        )
+            source, world, sections, gnmy_planes, plane, variant_key, shared,
+            sections[playfield].head,
+        )  # fmt: skip
         views[plane] = Level(
             **common,
             **fields,

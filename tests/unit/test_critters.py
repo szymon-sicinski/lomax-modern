@@ -650,8 +650,7 @@ def _draw_level():
         "Ufos": {"EINS": _clip(10), "ZWEI": _clip(20)},
         "Beestjes": {"EINS": _clip(30), "VIER": _clip(40)},
     }
-    section = SimpleNamespace(head=None)
-    return SimpleNamespace(critter_clips=clips, sections=[section], playfield=0)
+    return SimpleNamespace(critter_clips=clips, palette_head=None)
 
 
 def test_draw_order_behind_and_in_front_of_the_hero(monkeypatch) -> None:
@@ -719,7 +718,7 @@ def test_birds_drawer_blits_in_plane_coordinates(monkeypatch) -> None:
     level = SimpleNamespace(
         critter_clips={"Birds": {"EINS": _clip(50)}},
         backdrops=[SimpleNamespace(plane=12)],
-        sections=[SimpleNamespace(head=None)],
+        palette_head=None,
         playfield=0,
     )
     c = Critters()

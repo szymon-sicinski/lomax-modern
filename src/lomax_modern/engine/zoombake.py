@@ -254,6 +254,7 @@ class ZoomArt:
         self.k = k
         self.sections = level.sections
         self.cells = level.cells
+        self.palette_head = level.palette_head
         self.zoom_planes = level.zoom_planes
         self.hero_planes = level.hero_planes
         self.slot_of = slot_of
@@ -267,7 +268,7 @@ class ZoomArt:
 
     def tile(self, plane: int, record, cell: int) -> tuple | None:
         slot = DEFAULT_PALETTE_SLOT if plane in self.hero_planes else self.slot_of(record)
-        palette = cached_head_palette565(self.sections[plane].head, slot)
+        palette = cached_head_palette565(self.palette_head, slot)
         key = (record.slots, palette.words, cell)
         if key not in self._tiles:
             self._tiles[key] = self._make_tile(record, palette, cell)

@@ -300,7 +300,7 @@ def draw_zoom_tiles(fb: Framebuffer, level, plane_number: int, zoom: int, offset
             if not 0 < word < len(tiles):  # [V] 0x40D178: word 0 draws nothing
                 continue
             slot = DEFAULT_PALETTE_SLOT if slot_of is None else slot_of(tiles[word])
-            palette = cached_head_palette565(section.head, slot)
+            palette = cached_head_palette565(level.palette_head, slot)
             stamp = tile_stamp(tiles[word], cells, palette, "2x2")
             if stamp.runs:
                 _blit_physical(fb, stamp, x, y, w, h)
