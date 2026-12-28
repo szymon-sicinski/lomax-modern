@@ -128,8 +128,35 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 `--playfield N` picks which map plane is treated as the playable grid;
 `--ticks N` sets how long the headless engine runs (300 = 5 s at 60 Hz).
 
-**The level map and the save.** `lomax-modern play "<install>"` opens the level map (no title
-screen). LEFT/RIGHT (or `A`/`D`; arrows only with `--keys original`) choose a section, Enter or
+**The title screen.** `lomax-modern play "<install>"` with no level option opens the title screen
+first, with `--authentic` too. It is the original's scene, read from your install's `TITLE.WLD` and
+`MAIN.WLD`, plus a project line; it ends at tick 745 (about 12 s) and that picture then holds. The
+two credit lines and their comet, the star bursts at the crate, the scene's sounds and the recorded
+play that follows in the original are not there
+([roadmap 59 §12](roadmap/59-title-screen.md#12-new-questions-the-answers-raise)). The timing comes
+from `LOMAX.EXE` ([`file-formats.md`](file-formats.md) §2.70); by eye and ear it is not checked [H].
+
+- Any key except `Esc` and `F11` skips to the end of the scene and opens the menu; that press does
+  nothing else. Unpressed, the menu opens when the scene ends. A key held since before the title
+  does not count until it is released.
+- Menu: **Continue** (only with a save; the cursor starts on it), **New game**, **Quit**. Up/Down
+  arrows move (they stop at the ends), Enter or keypad Enter chooses. `W`/`S` and Space do not. The
+  menu makes no sound.
+- **Continue** opens the map on the saved progress. **New game** with a save asks *Erase your
+  progress?*; yes resets the save and opens the map on LEVEL 1, no returns to the menu. Without a
+  save it asks nothing and writes nothing. **Quit** leaves at once.
+- `Esc`, on the scene or in the menu, asks *Quit the game?* (`Enter`/`Y` yes, `Esc`/`N` no); the
+  scene stands still meanwhile. Closing the window quits at once.
+- The picture fades in from black and fades out over 64 ticks after **Continue** or **New game**.
+  With `--widescreen` it is centred between borders of its own sky colour, never stretched.
+- The title comes back after the end-of-demo dialog (also with `--no-end-dialog`); **Continue**
+  then opens the map on the last section. A game over or `Esc` on the map never returns to it.
+- No title: `--no-title` (the map opens at once), `--unlock-map`, and every direct level start (the
+  debug override below). An install whose title cannot be read prints one `note: no title screen`
+  line and opens the map.
+
+**The level map and the save.** After the title, `play` opens the level map.
+LEFT/RIGHT (or `A`/`D`; arrows only with `--keys original`) choose a section, Enter or
 Space starts it, Esc quits after a confirmation. A finished section is saved automatically and
 leads back to the map on the next one; after a game over the map is on the same section, which
 restarts with the saved equipment and the lives topped up. Nothing is saved in the middle of a
@@ -157,7 +184,7 @@ The save is one JSON file, never in the game folder: `%LOCALAPPDATA%\lomax-moder
 (Windows), `~/Library/Application Support/lomax-modern/save.json` (macOS),
 `$XDG_DATA_HOME/lomax-modern/save.json` or `~/.local/share/lomax-modern/save.json` (Linux). A
 damaged file is renamed aside and a new game starts. `play --new-game` resets the save before the
-map opens, without asking.
+title opens, without asking; that title has no **Continue**.
 
 **Save format version 2.** The file has a `version` number and these fields: `lives`, `coins`,
 `freed_lemmings`, `helmet`, `spare_helmet`, `weapon_select`, `weapon_counts`, `furthest_section` and
@@ -167,7 +194,8 @@ and the next save writes version 2. A release that only knows version 1 cannot r
 it renames it aside as written by a newer version and starts a new game.
 
 **Debug override.** `--bonus`, `--section`, `--sublevel`, `--modelled-through`, `--skip-entry`,
-`--world`, `--playfield` and every `--debug-*` option start a level directly, without the map:
+`--world`, `--playfield` and every `--debug-*` option start a level directly, without the title or
+the map:
 levels flow on by themselves as before and the save is neither read nor written. `--new-game` is
 refused with them. An install whose section table or `MAP.WLD` cannot be found also starts
 directly, with a note. The launcher's **Play** button uses the map; its **Debug: start at a level**
@@ -336,8 +364,9 @@ lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/
 - The music ducks under the jingles. `P` and losing window focus pause the **music
   only** (the game keeps running) and resume from the same position.
 - In a bonus level the music also pauses while the weapon wheel is open.
-- Not implemented: the title screen's music, the credits, the attract demo's cue,
-  the continue screen.
+- The title screen is silent for 240 ticks (about 4 s), then loops disc track 21 (cue 20) and stops
+  it when you leave the title ([`music.md`](music.md)).
+- Not implemented: the credits, the ending's music (cue 21), the attract demos, the continue screen.
 - Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
   folder, its parent or a sibling folder `Game files`.
 - The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once
