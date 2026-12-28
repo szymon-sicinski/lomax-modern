@@ -344,7 +344,15 @@ class SoundMixer:
             return None
         xy = None if event.x is None or event.y is None else (event.x, event.y)
         result = sound_volume_pan(
-            event.id, xy, plane_depth, scroll, hero_x, fade, self.master, view_w
+            event.id,
+            xy,
+            plane_depth,
+            scroll,
+            hero_x,
+            fade,
+            self.master,
+            view_w,
+            event.own,
         )
         if result is None:
             return None
