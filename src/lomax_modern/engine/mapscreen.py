@@ -611,7 +611,8 @@ def _hero_clip(main_world: wld.World, sprites, tag: str) -> SpriteClip:
             if layer is not None:
                 dx, dy, px = _flagged_layer(layer, kf)
                 layers.append(HudSprite(dx, dy, px.width, px.height, tuple(px.indices)))
-        poses.append(tuple(_required(layers or None, f"the art of clip Hero.{tag}")))
+        layers = _required(layers or None, f"the art of clip Hero.{tag}")
+        poses.append(tuple(anim_clip.paint_order(layers)))
     return SpriteClip(anim.rate, tuple(poses))
 
 
@@ -666,7 +667,7 @@ def load_map_art(game_dir: str | Path) -> MapArt:
             strip.append((entry.x, entry.y, entry.params[0], layers))
         elif tag == "ATEM":
             scenery["wizard"] = tuple(
-                whole_clip(map_sprites, record, t, per_keyframe=False, keep_order=True)
+                whole_clip(map_sprites, record, t, per_keyframe=False)
                 for t in ("ATEM", "RAUG")
             )
         else:

@@ -2486,7 +2486,7 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
         f"{len(poses)} composited poses)",
         anchor_line,
         f"poses: {len(poses)} frames, each a base sprite (the whole character) "
-        f"with its smaller overlay painted on top at (dx, dy), y down",
+        f"and its smaller overlay at (dx, dy), y down, painted last keyframe first",
     ]
     if unresolved:
         lines.append(

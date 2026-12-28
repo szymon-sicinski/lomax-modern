@@ -620,8 +620,13 @@ def draw_helmet(fb: Framebuffer, level, projectile, palette, cam_x: int, cam_y: 
     left = projectile.facing < 0
     pixels = clip.mirrored[i] if left else pose.pixels
     dx = 1 - pixels.width - pose.dx if left else pose.dx
-    layers = [(pixels, dx, pose.dy, palette(clip.palette_slot) if callable(palette) else palette)]
-    for layer in clip.extras[i] if i < len(clip.extras) else ():
+    body = (pixels, dx, pose.dy, palette(clip.palette_slot) if callable(palette) else palette)
+    layers = []
+    extras = clip.extras[i] if i < len(clip.extras) else ()
+    for layer in anim_clip.paint_hero_order(pose, extras):
+        if layer is pose:
+            layers.append(body)
+            continue
         lpix = anim_clip.mirrored(layer.pixels) if left else layer.pixels
         ldx = 1 - lpix.width - layer.dx if left else layer.dx
         pal = palette(layer.palette_slot) if callable(palette) else palette
@@ -1327,8 +1332,8 @@ def _draw_hero(fb, level: Level, state: GameState, palettes, sprite_palette, cam
         # facing -x, dy applied as-is on top of the physics y
         # (docs/file-formats.md 2.6.2 c [V]).  The origin itself is this
         # engine's chosen mapping -- see pose_origin.
-        # S0-18 (§2.43.e) WAHL and S0-20 (§2.45.d) BUI1: keyframe order, body last, every layer
-        # through its own chunk's palette slot (the overlay only while the helmet is worn).
+        # S0-18 (§2.43.e) WAHL and S0-20 (§2.45.d) BUI1: every layer through its own chunk's
+        # palette slot (the overlay only while the helmet is worn).
         wheel_open = tag in (PLAYER_WHEEL_ANIM, PLAYER_BUI1_ANIM, *PLAYER_HOOK_ANIMS)
 
         def draw_body() -> None:
@@ -1346,14 +1351,15 @@ def _draw_hero(fb, level: Level, state: GameState, palettes, sprite_palette, cam
                 sprite_palette if slot is None else palettes(slot),
             )
 
-        if not wheel_open:
-            draw_body()
         # FL94 (§2.46.e): the pose's other slot-0 layers (CLI3's blink), always drawn, each
-        # through its own chunk's palette slot, on top of the body.  Draw order is [H].
-        # §2.28.c: the worn helmet is the pose's slot-1 layer, on top of the body.
+        # through its own chunk's palette slot.  §2.28.c: the worn helmet is the pose's slot-1
+        # layer.  All are painted with the body in the original's order (§2.6.2 d [V]).
         extra = level.clip_extras(tag, pose_index)
         worn = level.clip_overlay(tag, pose_index) if state.helmet else ()
-        for layer in (*extra, *worn):
+        for layer in anim_clip.paint_hero_order(pose, (*extra, *worn)):
+            if layer is pose:
+                draw_body()
+                continue
             pixels = layer.pixels
             if state.player.facing < 0:
                 pixels = anim_clip.mirrored(pixels)
@@ -1366,8 +1372,6 @@ def _draw_hero(fb, level: Level, state: GameState, palettes, sprite_palette, cam
                 sy - cam_y,
                 palettes(layer.palette_slot),
             )
-        if wheel_open:
-            draw_body()
     elif (sprite := level.player_sprite) is not None:
         # The clip table has no pose for the chosen tag (a world whose MAIN.WLD
         # lacks the clip): reuse the standing sprite rather than inventing art.

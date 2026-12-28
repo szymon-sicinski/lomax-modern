@@ -83,12 +83,12 @@ def test_six_poses_at_rate_64_change_every_4_ticks_and_repeat_after_24(tmp_path:
     assert seen == [{(8, 8): c, (20, 8): c} for c in want]  # both placements in step
 
 
-def test_five_layers_of_one_pose_are_drawn_later_keyframes_on_top(tmp_path: Path) -> None:
+def test_five_layers_of_one_pose_are_drawn_earlier_keyframes_on_top(tmp_path: Path) -> None:
     keyframes = [(1, 0, 0, 0), (2, 3, 0, 0), (3, 6, -2, 0), (4, 0, 5, 0), (5, 0, 0, END)]
     level = make_level(tmp_path, [record(keyframes)], [place()])
     x, y = SPOT
     assert painted(frame(level)) == {
-        (x, y): colour(5),  # over layer 1
+        (x, y): colour(1),  # over layer 5
         (x + 3, y): colour(2),
         (x + 6, y - 2): colour(3),
         (x, y + 5): colour(4),
@@ -242,10 +242,11 @@ def test_a_turned_sprite_is_blocks_of_its_pixels_at_scale_4(tmp_path, monkeypatc
     ]
 
 
-def test_a_bigger_later_keyframe_covers_a_smaller_earlier_one(tmp_path: Path) -> None:
+def test_a_smaller_earlier_keyframe_stays_on_top_of_a_bigger_later_one(tmp_path: Path) -> None:
     sprites = [dot(1), dot(2, width=3, height=3)]
     level = make_level(tmp_path, [record([(1, 1, 1, 0), (2, 0, 0, END)])], [place()], sprites)
-    assert set(painted(frame(level)).values()) == {colour(2)}
+    x, y = SPOT
+    assert painted(frame(level))[(x + 1, y + 1)] == colour(1)
 
 
 def test_prepared_art_is_not_built_again_while_drawing(tmp_path, monkeypatch) -> None:
