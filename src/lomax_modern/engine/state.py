@@ -1409,7 +1409,7 @@ def step_player(
         if support is not None:
             tile_floor = int(player.y + player.height) if player.on_ground else None
             on_platform_now = resolve_hero_floor(
-                support, player, tile_floor, start_feet[1]
+                support, player, tile_floor, start_feet[1], airborne=not was_grounded
             )
         if player.on_ground:
             # [V] no touchdown reset of the counter: the original has none (§2.17.e).
