@@ -132,6 +132,30 @@ def test_a_real_bubble_is_drawn(level) -> None:
     assert any(fb.pixels)  # something was blitted
 
 
+def test_a_real_popped_bubble_bursts_in_pixels_and_vanishes(level) -> None:
+    state, _ = _state_at(level, 0)
+    step_rising_bubbles(state, IDLE)
+    (b,) = [b for b in state.entities.rising_bubbles if b.spawner == 0]
+    cam_x, cam_y = state.camera.cam_x, state.camera.cam_y
+    b.y16 = (cam_y + 120) << 16
+    b.carried, state.player.in_bubble = True, True
+    state.hurt_timer = 5  # pops
+    state.tick_count += 1
+    step_rising_bubbles(state, IDLE)
+    assert not state.entities.rising_bubbles
+    drawn = []
+    while state.entities.bubble_puffs:
+        fb = Framebuffer(320, 240)
+        draw_rising_bubbles(fb, state, _Pal, cam_x, cam_y)
+        drawn.append(sum(1 for v in fb.pixels if v))
+        state.tick_count += 1
+        step_rising_bubbles(state, IDLE)
+    assert len(drawn) == 14 and all(drawn) and len(set(drawn)) >= 3
+    fb = Framebuffer(320, 240)
+    draw_rising_bubbles(fb, state, _Pal, cam_x, cam_y)
+    assert not any(fb.pixels)
+
+
 class _Pal:
     def __init__(self, slot):
         self.slot = slot
