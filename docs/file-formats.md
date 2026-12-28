@@ -815,6 +815,15 @@ is frame *S − 1*, confirming §2.6.1's 1-based step **[V]**), then:
   its head, blitting in list order (`0x404DC4`–`0x404E09`). The keyframes are
   stored overlay first, body last (the `0x80` keyframe), so the **body is
   painted first and the overlay on top** — §2.6.1's order, now by mechanism.
+  The rule is **reverse keyframe order, whatever the sizes**: the first keyframe
+  is on top.  The rotated path inserts at the head too (`0x40CD2E`–`0x40CD32`).
+  The engine applies it through `anim_clip.paint_order` (FIX t_a7cadf2a); before
+  that it sorted most poses biggest-first and drew others first-keyframe-at-the-
+  back, which put the `Barrel`'s hands behind the barrel (`WAIT`, 2.0).  `WAIT`
+  pose 15 lists one arm *after* the barrel, and that arm does stay behind [M].
+  Because later keyframes are painted first, a layer the mask `+0x70` hides must
+  be hidden, not merely covered: the `Airship` `BOSS`'s three holes (slots 1–3,
+  §2.63.c) sit on top of the balloon.
 * **Step-0 keyframes are attachment points, not sprites [V].** A keyframe with
   sprite ≠ 0 and `step` = 0 is not blitted: the loop calls the actor's callback
   slot `actor+0x1C + 4·(flags & 7)` with `origin + (dx, dy)`, mirrored with the
@@ -9017,7 +9026,7 @@ The draw **recomputes the ring** (same formulas, no state change except the clip
 | `FUNF` | 68 | 4 | 16 | 70: steps 1…4 |
 | `SECH` | 64 | 19 | 76 | 71: steps 1,1,1,1,1,2,3,…,12 (poses 0–15); 72: step 1 ×3 (poses 16–18) |
 
-**The hero clip while open: `WAHL`** (record `Hero`, 30 poses, 70 keyframes, rate 47 ⇒ 164 ticks per loop, box (−6, −39, 6, −1); selector row 2, §2.6.2 a). **Each pose is a run of layers closed by the `0x80` body layer; all layers use palette slot 0:** body = type 47 (flags `0x80`), the helmet overlay = type 48 (flags `0x01`: hidden when no helmet is worn, §2.28.c), and in poses 9, 10, 11, 14, 15, 16, 17, 20, 21, 22 a third layer = type 49 (flags `0x00`, always drawn). Per pose (steps, offsets, sizes): poses 0–4 and 26–29: body step 3 at (−18, −46) 40×47 + overlay step 3 at (−6, −59) 16×24; poses 5 and 25: step 2: body (−17, −47) 38×48 + overlay (−5, −60) 14×25; poses 6–24: step 1: body (−16, −48) 38×49 + overlay (−5, −61) 14×25; the type-49 layer: step 1 at (−4, −42) 18×24 (poses 9, 11, 14, 17, 20, 22) or step 2 at (−4, −40) 18×23 (poses 10, 15, 16, 21). Paint order = keyframe order within a pose (type 49 first, then overlay, then body, as listed in the clip). **The engine flattens `WAHL` per `step` today (level.py: "stay on the per-step table [H]"); it has 30 poses on 3 body steps + the extra layer, so S0-18 must read it per `0x80`-closed run** (§2.46.e) and draw all layers.
+**The hero clip while open: `WAHL`** (record `Hero`, 30 poses, 70 keyframes, rate 47 ⇒ 164 ticks per loop, box (−6, −39, 6, −1); selector row 2, §2.6.2 a). **Each pose is a run of layers closed by the `0x80` body layer; all layers use palette slot 0:** body = type 47 (flags `0x80`), the helmet overlay = type 48 (flags `0x01`: hidden when no helmet is worn, §2.28.c), and in poses 9, 10, 11, 14, 15, 16, 17, 20, 21, 22 a third layer = type 49 (flags `0x00`, always drawn). Per pose (steps, offsets, sizes): poses 0–4 and 26–29: body step 3 at (−18, −46) 40×47 + overlay step 3 at (−6, −59) 16×24; poses 5 and 25: step 2: body (−17, −47) 38×48 + overlay (−5, −60) 14×25; poses 6–24: step 1: body (−16, −48) 38×49 + overlay (−5, −61) 14×25; the type-49 layer: step 1 at (−4, −42) 18×24 (poses 9, 11, 14, 17, 20, 22) or step 2 at (−4, −40) 18×23 (poses 10, 15, 16, 21). Keyframes are listed type 49 first, then overlay, then body, so they are painted body first and type 49 on top (§2.6.2 d; corrected by FIX t_a7cadf2a, which had the reverse). **The engine flattens `WAHL` per `step` today (level.py: "stay on the per-step table [H]"); it has 30 poses on 3 body steps + the extra layer, so S0-18 must read it per `0x80`-closed run** (§2.46.e) and draw all layers.
 
 #### §2.43.f The input: what is read, what is swallowed, and why held keys do not re-trigger [V by reading; M for the poll]
 
@@ -10131,7 +10140,7 @@ bubble drawn on 28 of 61 ticks; gaps of 3, 2, 2, 2, 2, 3, 2, … ticks (period 4
 | 33 … 39 | 1 | both |
 | 40 … 45, 46 … 52, 53 … 59, 60 … | 2, 3, 0, 1 | both |
 
-**The bubble is drawn on 100 % of the ticks 0 … 60** (engine today: 28 / 61). Pose changes at n = 7, 14, 20, 27, 33, 40, 46, 53, 60 [derived]. The layer order is the keyframe order (the tail piece first, the bubble over it); the engine sorts big-first, which only matters on the 1–2 overlapping rows [H, not measured]. The `HELM` item is not affected (its rate is also 122, 15 one-keyframe poses).
+**The bubble is drawn on 100 % of the ticks 0 … 60** (engine today: 28 / 61). Pose changes at n = 7, 14, 20, 27, 33, 40, 46, 53, 60 [derived]. The tail piece is listed first, so it is painted over the bubble (§2.6.2 d; corrected by FIX t_a7cadf2a); it only matters on the 1–2 overlapping rows. The `HELM` item is not affected (its rate is also 122, 15 one-keyframe poses).
 
 #### §2.52.d Corrections to earlier sections
 
@@ -11164,7 +11173,7 @@ The planes the hero is not in live on since §2.69.f, but have no hero (`docs/ar
 | Order | `hits.step_attack_hits` (hit test) → `step_barrels` (spawn, update, release) → the hero | [V]; against the other entities [H] |
 | Defeat | `hits.kill_enemy` (freed lemming, coin on an odd x, `PLOP` at y − 10, sounds `0x43` / `0x39`) | [V] |
 | Contact | two more sources of `contact.hurt_sources`: the barrel (`SPIN` / `TUMB` exempt, bounce) and its explosion (not exempt, no bounce), between the `Henchlemming`s and the `Spikes` | [V]; the order [H] |
-| Draw | depth index 1 behind the hero, every layer of a pose in keyframe order; explosion, debris, pieces at index 2 in front of him | [V]; the order inside index 2 [H] |
+| Draw | depth index 1 behind the hero, every layer of a pose, last keyframe first (§2.6.2 d); explosion, debris, pieces at index 2 in front of him | [V]; the order inside index 2 [H] |
 | Not modelled | the zoom-flag planes' own spawn branch (Q110 c: the plain windows are used), the effect of a reused slot on a group's release | [H] |
 
 What `WAIT` shows [M, drawn by the engine from the user's files]: the barrel swings its arms up during the hop, then holds up its hands while its fingers fold one after the other: the countdown to the explosion.
@@ -12984,7 +12993,7 @@ Measured on three pads (21.0 (242, 672) and (48, 784), 21.3 (52, 256)): rest at 
 |---|---|---|---:|
 | 1 | each placement draws its own record: 11 records | **fixed (O7a):** the record the placement names by index (before: the first record named `Parallax`) | was 20 of 21 wrong |
 | 2 | six records are animated: 6 poses, rate 64 = 4 ticks a pose, 24 a cycle, all in step | **done (O7b):** the pose is `(ticks · rate >> 8) mod poses` (before: first keyframe only) | 16 |
-| 3 | five clips with one pose, up to 5 layers | **done (O7b):** every layer in keyframe order, each through its own palette slot, keyframe mirror flags applied (before: first keyframe only) | 5 (2 have more than one layer) |
+| 3 | five clips with one pose, up to 5 layers | **done (O7b):** every layer (painted last keyframe first, §2.6.2 d), each through its own palette slot, keyframe mirror flags applied (before: first keyframe only) | 5 (2 have more than one layer) |
 | 4 | order by depth index: 7 (+2), then 0 (+3), 1 (+4), 2 (+8) | **done (O7b):** by the depth table `0x464B48` within each plane; equal depth keeps placement order [H] (before: placement order) | 4 with index 7 |
 | 5 | flag bit 1: drawn 16 px higher; p7 is added to y | **done (O7b)** (before: ignored) | 5 |
 | 6 | flag bit 0: rotates to and fro (§2.42.g; the swing's size is corrected below) | **done (O7b):** the original's `+0xA8` step; sense and pivot chosen [H] (before: ignored) | 2 |

@@ -118,17 +118,17 @@ def test_mega_art_resolves_box_slots_and_all_layers(tmp_path: Path) -> None:
     assert [
         (lay.dx, lay.dy, lay.width, lay.height, lay.palette_slot) for lay in art.main
     ] == [
-        (-20, -30, 4, 2, 3),
         (6, -25, 2, 2, 7),
+        (-20, -30, 4, 2, 3),
     ]
     assert [(lay.dx, lay.dy, lay.palette_slot) for lay in art.part] == [
-        (-10, 5, 5),
         (3, 8, 4),
+        (-10, 5, 5),
     ]
     assert level.placement_report.drawn == 1  # Start is hidden; the Mega is drawn
     assert [(s.x, s.y, s.palette_slot) for s in level.placed_sprites] == [
-        (MX - 20, MY - 30, 3),
         (MX + 6, MY - 25, 7),
+        (MX - 20, MY - 30, 3),
     ]
 
 
@@ -184,15 +184,15 @@ def test_every_layer_is_drawn_at_its_offset_through_its_own_slot(
     state, m = _live(tmp_path, 0)
     sprites = _sprites(state, 300)
     assert [(s.x, s.y, s.width, s.height, s.palette_slot) for s in sprites] == [
-        (MX - 20, MY - 30, 4, 2, 3),
         (MX + 6, MY - 25, 2, 2, 7),
+        (MX - 20, MY - 30, 4, 2, 3),
     ]
     m.x16 += 5 << 16
     m.y16 -= 7 << 16
     moved = _sprites(state, 300)
     assert [(s.x, s.y) for s in moved] == [
-        (MX + 5 - 20, MY - 7 - 30),
         (MX + 5 + 6, MY - 7 - 25),
+        (MX + 5 - 20, MY - 7 - 30),
     ]
 
 

@@ -618,7 +618,7 @@ def _resolve_clip(records, sprites, key: str, keyframe_layer) -> HudClip | None:
             layers.append(
                 HudSprite(dx, dy, pixels.width, pixels.height, tuple(pixels.indices))
             )
-        poses.append(tuple(layers))
+        poses.append(tuple(anim_clip.paint_order(layers)))
     return HudClip(record_name, tag, tuple(poses))
 
 

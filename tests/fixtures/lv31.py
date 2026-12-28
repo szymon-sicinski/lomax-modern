@@ -46,7 +46,7 @@ BOMB_POSES = (
     ((6, 0, -4, 2, 2, 7, bytes([19, 20, 21, 0]), 0),),
 )
 BIG_LAYERS = (
-    # the small layer first (behind) and overlapping the big one: keyframe order, not size order
+    # the small layer first (painted on top) and overlapping the big one: not size order
     (8, -3, -3, 2, 2, 9, bytes([28, 29, 30, 31]), 0x10),
     (7, -4, -2, 3, 2, 8, bytes([22, 23, 24, 25, 26, 27]), 0),
 )
