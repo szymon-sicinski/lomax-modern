@@ -4,8 +4,6 @@ asymmetric, every layer has its own palette slot."""
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 import json
 
 import pytest
@@ -62,10 +60,13 @@ def layer(pose, i):
 def test_boss_layers_are_in_paint_order_with_slot_and_mirror_and_drop_the_events(level) -> None:
     (pose,) = level.airship_art.boss.poses
     assert len(pose) == 4  # the three step-0 events are not layers
-    assert layer(pose, 3) == (-6, -8, 3, 2, 2, (3, 2, 1, 6, 5, 4))  # 0x08: columns reversed
-    assert layer(pose, 2) == (2, -9, 2, 2, 3, (9, 10, 7, 8))  # 0x10: rows reversed
-    assert layer(pose, 1) == (-3, 1, 2, 1, 4, (12, 11))  # 0x18: both
-    assert layer(pose, 0) == (4, 0, 1, 2, 5, (13, 14))  # none
+    assert level.airship_art.vents == ((3, 23, -7), (2, -1, -26), (1, -9, 0))  # they are vents
+    assert [sp.flags & 7 for sp in pose] == [0, 1, 2, 3]  # the last keyframe is painted first
+    pose = pose[::-1]  # below: as stored
+    assert layer(pose, 0) == (-6, -8, 3, 2, 2, (3, 2, 1, 6, 5, 4))  # 0x08: columns reversed
+    assert layer(pose, 1) == (2, -9, 2, 2, 3, (9, 10, 7, 8))  # 0x10: rows reversed
+    assert layer(pose, 2) == (-3, 1, 2, 1, 4, (12, 11))  # 0x18: both
+    assert layer(pose, 3) == (4, 0, 1, 2, 5, (13, 14))  # none
 
 
 def test_bomb_poses(level) -> None:
@@ -77,7 +78,7 @@ def test_bomb_poses(level) -> None:
 def test_big_obstacle_spikes_and_tail_poses(level) -> None:
     art = level.airship_art
     (big,) = art.big.poses
-    assert layer(big, 1) == (-3, -3, 2, 2, 9, (30, 31, 28, 29))  # the first keyframe: on top
+    assert layer(big, 1) == (-3, -3, 2, 2, 9, (30, 31, 28, 29))  # the first keyframe is painted last
     assert layer(big, 0) == (-4, -2, 3, 2, 8, (22, 23, 24, 25, 26, 27))
     (boom,) = art.obstacle.poses
     assert layer(boom, 1) == (-5, -9, 2, 2, 4, (61, 60, 63, 62)) and layer(boom, 0)[4] == 5
@@ -99,39 +100,80 @@ def test_the_by_name_records_and_main_are_optional(tmp_path) -> None:
 
 # --- the draw: every layer, its slot, its mirror --------------------------------------------------
 
-BOSS_PIXELS = {
-    (-6, -8): 2003, (-5, -8): 2002, (-4, -8): 2001, (-6, -7): 2006, (-5, -7): 2005, (-4, -7): 2004,
-    (2, -9): 3009, (3, -9): 3010, (2, -8): 3007, (3, -8): 3008,
-    (-3, 1): 4012, (-2, 1): 4011,
-    (4, 0): 5013, (4, 1): 5014,
-}  # fmt: skip
+HOLE_3 = {(-6, -8): 2003, (-5, -8): 2002, (-4, -8): 2001, (-6, -7): 2006, (-5, -7): 2005, (-4, -7): 2004}
+HOLE_2 = {(2, -9): 3009, (3, -9): 3010, (2, -8): 3007, (3, -8): 3008}
+HOLE_1 = {(-3, 1): 4012, (-2, 1): 4011}
+BODY = {(4, 0): 5013, (4, 1): 5014}
+BOSS_PIXELS = {**BODY, **HOLE_1, **HOLE_2, **HOLE_3}
 
 
 def test_the_boss_is_drawn_below_the_tiles_layer_by_layer(level) -> None:
     state, a = started(level)
     a.x16, a.y16, a.distance = 0, 0, 1000
+    a.vent_mask = 0  # three hits
     assert draw(state, BELOW) == BOSS_PIXELS  # no event keyframe drew anything
     assert draw(state, BEHIND) == {} and draw(state, FRONT) == {}
 
 
-def test_a_boss_layer_in_the_vent_mask_is_not_drawn(level) -> None:
-    """[V §2.6.2 d] the blit skips a keyframe whose bit ``flags & 7`` is set in ``+0x70``: the
-    ``BOSS``'s holes, painted over the balloon, show only once a hit has cleared their bit."""
-    art = level.airship_art
-    (pose,) = art.boss.poses
-    hole = replace(pose[-1], flags=pose[-1].flags | 1)  # slot 1: keyframe 0 of the fixture
-    boss = replace(art.boss, poses=((*pose[:-1], hole),))
-    state, a = started(level)
-    state.level = replace(level, airship_art=replace(art, boss=boss))
+@pytest.mark.parametrize(
+    "hits, holes", [(0, {}), (1, HOLE_1), (2, {**HOLE_1, **HOLE_2}), (3, {**HOLE_1, **HOLE_2, **HOLE_3})]
+)
+def test_the_balloon_shows_one_hole_per_counted_hit(level, hits: int, holes: dict) -> None:
+    """A respawned Airship (a plain death keeps the count) is drawn with its holes at once."""
+    state = airship_state(level)
+    state.airship_hits = hits
+    a = state.entities.airship
+    ak.init_airship(state, a)
     a.x16, a.y16, a.distance = 0, 0, 1000
-    a.vent_mask = 0x0E  # no hit yet
-    assert draw(state, BELOW) == {k: v for k, v in BOSS_PIXELS.items() if v // 1000 != 2}
-    a.vent_mask = 0x0C  # one hit: slot 1 is open
-    assert draw(state, BELOW) == BOSS_PIXELS
+    assert draw(state, BELOW) == {**BODY, **holes}
+
+
+def test_the_hole_opens_60_ticks_after_the_hit_and_stays_through_the_next_forms(level) -> None:
+    state, a = started(level)
+    a.rng, a.timer, a.hit_pending = Stub(0), 700, True
+
+    def holed() -> bool:
+        a.x16, a.y16, a.distance = 0, 0, 1000
+        smoke, blasts, pieces = a.smoke, a.blasts, a.pieces
+        a.smoke, a.blasts, a.pieces = [], [], []
+        got = draw(state, BELOW)
+        a.smoke, a.blasts, a.pieces = smoke, blasts, pieces
+        assert got in (BODY, {**BODY, **HOLE_1})
+        return got != BODY
+
+    seen = []
+    for _ in range(70):
+        state.tick_count += 1
+        ak.update_boss(state, a, 0)
+        seen.append(holed())
+    assert a.hits_counted == 1 and seen.index(True) == 60 and all(seen[60:])  # +0xA0 reads 60
+    assert any(s.vy16 for s in a.smoke)  # and the hole smokes
+    ak.start_form(state, a)  # BIG
+    ak.start_form(state, a)  # BOSS again
+    assert a.form == BOSS and holed()
+
+
+def test_an_open_vent_smokes_every_8th_tick_from_its_event_point(level) -> None:
+    state, a = started(level)
+    a.vent_mask = 0x0C  # slot 1 open
+    a.x16, a.y16, a.distance = 500 << 16, 100 << 16, 2000
+    for tick in range(16):
+        state.tick_count = tick
+        ak._vent_smoke(state, a)
+    assert [(s.x, s.y, s.vx16, s.vy16, s.size) for s in a.smoke] == [(500 - 18, 100, 0, 0x10000, 2000)] * 2
+    a.children, a.bombs = [], []
+    ak.update_children(state, a)
+    assert (a.smoke[0].x, a.smoke[0].y) == (482, 101)  # it sinks 1 px per tick
+    a.smoke = []
+    a.vent_mask = 0x0E  # no hit: no smoke
+    state.tick_count = 3
+    ak._vent_smoke(state, a)
+    assert a.smoke == []
 
 
 def test_the_boss_is_scaled_about_its_origin_by_the_distance_word(level) -> None:
     state, a = started(level)
+    a.vent_mask = 0
     a.x16, a.y16, a.distance = 0, 0, 2000
     got = draw(state, BELOW)
     assert got[(8, 0)] == got[(9, 1)] == 5013 and got[(8, 2)] == got[(9, 3)] == 5014
@@ -157,6 +199,33 @@ def test_a_bomb_draws_pose_0_through_its_slot_mirrored_by_its_keyframe(level) ->
     a.bombs[0].size = 500  # layer 18: below the tiles, half scale
     assert draw(state, FRONT) == {} and set(draw(state, BELOW).values()) <= {6015, 6016, 6017, 6018}
     assert draw(state, BELOW)
+
+
+BOMB_FACE = {(-1, -3): 6016, (0, -3): 6015, (-1, -2): 6018, (0, -2): 6017}
+BOMB_BACK = {(0, -4): 7019, (1, -4): 7020, (0, -3): 7021}
+
+
+def test_the_bomb_rider_faces_the_player_until_his_bomb_strikes_a_rock(level) -> None:
+    """The two poses share no layer: pose 0 is closed by an event keyframe, not by its sprite."""
+    state, a = started(level)
+    b = Bomb(100, 216, 100, 0, c=40)
+    rock = Child(ak.OBSTACLE, 100, 216)
+    a.bombs, a.children = [b], [rock]
+
+    def shown() -> dict:
+        x, y, size = b.x, b.y, b.size
+        b.x, b.y, b.size = 0, 0, 1000
+        got = draw(state, FRONT)
+        b.x, b.y, b.size = x, y, size
+        return got
+
+    assert ak.update_bomb(state, a, b) and not b.branch and shown() == BOMB_FACE
+    while not b.branch:
+        assert ak.update_bomb(state, a, b)
+    assert rock.hit and shown() == BOMB_BACK
+    for _ in range(50):  # he flies back to the ship like that
+        assert ak.update_bomb(state, a, b)
+    assert shown() == BOMB_BACK
 
 
 def test_the_smoke_advances_its_poses_through_their_own_slots(level) -> None:
@@ -199,7 +268,7 @@ def test_the_hull_is_five_tiles_behind_the_hero(level) -> None:
         if -4 + x >= 0 and x + 2 < 320:
             assert drawn[(x - 3, y - 3)] == 9030  # keyframe 0 (small, mirrored in y, slot 9): its top row
             assert drawn[(x - 4, y - 2)] == 8022  # keyframe 1 (slot 8) ...
-            assert drawn[(x - 3, y - 2)] == 9028  # ... under the first one where they overlap
+            assert drawn[(x - 3, y - 2)] == 9028  # ... is covered by the small one where they overlap
     assert draw(state, FRONT) == {} and draw(state, BELOW) == {}
 
 
@@ -238,6 +307,43 @@ def test_the_default_view_is_the_originals_and_a_wide_one_only_moves_its_offsets
     assert ak.distance_word(b.x, wide.camera.cam_x, 160 + 80) == b.distance
 
 
+PITS = ((448, 543), (736, 831))  # §2.63.h: the two stretches of 5.1 without a deck
+PLANTED = {"Obstacle": {590, 700, 64, 304}, "EndSpikes": {64, 224, 370, 640}, "pot": {14, 264, 680}}
+
+
+@pytest.mark.parametrize("view_w", [320, 426, 480, 560])
+def test_rocks_spikes_and_pots_stand_on_the_same_spots_in_every_view(level, view_w: int) -> None:
+    """Never over a pit: the camera test belongs to the edge the child is made at."""
+    state, a = started(level, cam_x=150, view_w=view_w)
+    a.rng = Stub(0)
+    seen: dict[str, set[int]] = {k: set() for k in PLANTED}
+
+    def watch(_n: int) -> None:
+        a.pot_timer = 0  # a pot at each of its values
+        for ch in a.children:
+            seen[ch.kind].add(ch.x % 896)
+            assert ch.x + 20 < state.camera.cam_x + view_w or ch.x <= state.camera.cam_x + view_w + 30
+        for pot in state.entities.pots:
+            if pot.gnmy_index < 0:
+                seen["pot"].add(pot.x % 896)
+        state.hurt_timer = 5
+
+    run(state, 5000, hero_x=250, each=watch)
+    assert a.forms >= 6 and seen == PLANTED
+    assert not any(lo - 20 <= x <= hi + 20 for xs in seen.values() for x in xs for lo, hi in PITS)
+
+
+def test_the_hold_window_of_the_hull_does_not_move_with_the_view(level) -> None:
+    for view_w in (320, 480):
+        state, a = started(level, cam_x=150, view_w=view_w)
+        ak.start_form(state, a)
+        a.rng, a.state, a.y16 = Stub(0), ak.S_HOLD, 60 << 16
+        state.camera.cam_x = 200  # X = 550: inside (530, 590)
+        state.hurt_timer = 5
+        ak.step_airship(state)
+        assert a.state == ak.S_SLAM
+
+
 def test_a_wide_slam_scatters_over_the_wide_view(level) -> None:
     wide, a = started(level, cam_x=300, view_w=480)
     ak.start_form(wide, a)
@@ -258,7 +364,7 @@ def test_the_airship_round_trips_through_a_snapshot_and_json(level) -> None:
     run(state, 400, hero_x=250)
     a.bombs.append(Bomb(600, 200, 600, -9, size=500, hurting=True))
     a.children += [Child(ak.OBSTACLE, 700, 216, hit=True), Child(ak.ENDSPIKES, 720, 224, pos=256)]
-    a.smoke.append(ak.Smoke(1, 2, 3, pos=4, bomb_layer=True))
+    a.smoke.append(ak.Smoke(1, 2, 3, pos=4, bomb_layer=True, vy16=5))
     a.explosions.append(ak.Explosion(1, 2, 3, 4, 5))
     a.blast_debris.append(ak.Debris(1, 2, 3, 4, 5, 6, 7))
     a.slam.append(ak.Slam(1, 2, 3, 4, 5, 6))

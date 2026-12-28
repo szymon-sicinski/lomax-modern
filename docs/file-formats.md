@@ -5525,6 +5525,31 @@ states (`0x40DAF0`, §2.21.d) are not modelled.
    entry → `0x2F` at 120, `0x45` at 240, `0x1A` at the landing; an object on a depth-64 plane →
    no event played (filtered by the volume rule, still logged as dropped).
 
+#### §2.21.h Deviation: the hero's own sounds ignore distance (2026-12-28)
+
+Maintainer playtest: "Sound is quieter when I'm standing near the edge of the level."
+
+- **The original does this too [V, emulated].** The camera clamps at a level edge
+  (§2.11.f), the hero stands off centre, and step 4 of §2.21.c measures from the screen
+  centre. `0x40D5F0` run under Unicorn on the user's `LOMAX.EXE` gives, for his own `HUP`
+  (table volume 200): 200 at screen x 80–240; 160 at x 40 and 280; 106 at x 8 and 312;
+  180 at screen y 16 and 224. Because step 4 picks the pan side from the hero's own x, he
+  is panned **left** (15 − k) at *both* edges. 4,000 random calls of the routine and of
+  `sound_volume_pan` (320 view, without `own`) agreed on every case.
+- **Widescreen is worse [derived].** The centre is `view_w // 2`, so at 426 px the hero 16 px
+  from either edge got 40 of 200.
+- **The change.** A hero's own sound keeps the table volume and pan 15: both distance
+  falloffs (dx, dy) are skipped. The depth gate and depth factor, the transition fade and
+  the master volume still apply.
+- **Own** = requested with entity 0, the hero's water splash, and the ids of
+  `HERO_SOUND_IDS` that are requested at another object's position: helmet throw and catch,
+  coin / helmet / extra-life / weapon pickups, the hook (`0x0E`, `0x2D`, `0x2E`), `LETSGO`,
+  `OHNO`, `OK`. This grouping is our choice, not something read from the original [H].
+- **Every other positional sound follows the original:** full volume up to 103 px left or
+  right of the view centre, then falling to silence at 216 px; vertically from 104 px to
+  176 px. So an enemy or pot beside him at a level edge is still quieter. In widescreen the
+  same pixel distances apply around the wider view's centre.
+
 ### 2.32 The coin's sparkle trail: the `TAIL` emitter `0x42B910`/`0x42B9B0`/`0x42BAD0` (2026-12-07, FL51)
 
 Maintainer playtest 2026-12-07: "coins should have the particle trail … it is missing in our
@@ -12169,15 +12194,40 @@ The handler is **two cards, not more**: `0x41A450`–`0x41B374` and the forms (t
 | hurt boxes | bomb: `BOMB` pose-0 box, closed test, spin-exempt (flag `0x20` only); `EndSpikes` and the blast: closed test, **not** spin-exempt (`0x200000`); none can be landed on |
 | hero reads | `0x59E938` ≤ 0 is `hurt_timer` ≤ 0, `0x59E944` is `helmet_flying`, hero state `0x20000` has no engine counterpart (never set); the crush also runs while the helmet is worn and drops it |
 | draw | `BOSS` layer 28 and its smoke 27 below the tiles, bombs below size 1000 on layers 22…9 below the tiles and from 1000 up on layer 2 in front of the hero, `Obstacle` 7 / `EndSpikes` 0 / hull 1 behind the hero, the blast and the slam debris in front; scaled about the entity's origin by the per-mille words, nearest neighbour; a wide view draws more hull tiles |
-| the `BIG` clip | not advanced (one pose); each of the five hull tiles is painted last keyframe first (§2.6.2 d) |
+| the `BIG` clip | not advanced (one pose) |
 | debris | the slam's four draws per piece in the order delay, x, vx, vy; a piece's clip waits during its delay; slam debris is drawn with `TAIL`, in front |
 | the made pot | a `Pot` (`p1` = 0) appended to `entities.pots` with `gnmy_index` −1, hopping from y 224 at vy −4.0 by the existing code; released with the class-1 window (160, 110) at `tick % 3 == 1`; `Obstacle`/`EndSpikes` with the class-0 window (80, 80) at `tick % 3 == 0`; none of them survive a level rebuild or a snapshot restore |
 | random streams | the Airship's own `MsvcRand` (seed `0x3B71`): the S2 draw (only inside a hold window), the pot timer, the slam debris |
-| **wide view** (`state.view_w` > 320; identical at 320 and in `--authentic`) | `BOSS` start x = cam.x + 450 + (view_w − 320); hover target and the distance word's centre moved right by half the extra width; children made at cam.x + 350 + (view_w − 320) (30 px beyond the wide edge, nothing pops in); the slam's debris spans view_w + 20 px |
+| **wide view** (`state.view_w` > 320; identical at 320 and in `--authentic`) | `BOSS` start x = cam.x + 450 + (view_w − 320); hover target and the distance word's centre moved right by half the extra width; children made at cam.x + 350 + (view_w − 320) (30 px beyond the wide edge, nothing pops in), the camera test taken at that same edge since 2026-12-28 (§2.63.q); the slam's debris spans view_w + 20 px |
 
 **Measured on a real install** [M, numbers only; the hero walks right until `ForceScrolling` wakes (tick 33, cam.x 8), then stands or is re-placed on the floor]: the Airship is created at **tick 133, cam.x 138** (inside the derived window [137, 176]); with that `C` = 138 the engine reproduces §2.63.e's table at every sampled tick (dx 448, 436, 416, 367, 317, 274, 242, 196, 175, 161 …; the steady 157 / 100; 158 / 99 at t = 780; 144 / 85, 16 / −6, −81 / −57, −130 / −83), the form change at t = 959, the bombs at t = 248, 312, 376, 440, 504, the `Obstacle`s at t = 102, 212, 472, 712 (cam.x 240, 350, 610, 850), the first helmet pot at t = 422 (cam.x 560), the hull's S0 = 120 ticks (t = 959 → 1079), S1 y −59 at t = 1079, the hold from t = 1198 (y 60); in a run where the hero is held at cam.x + 100 the bomb of t = 376 struck the `Obstacle` made at t = 212 and flew back, flagging the Airship at **t = 460** (the first and only flag of the first form: nothing reads it). A hero who **stands still** is held by the scroll at the left edge and is crushed against the first wall at about tick 515 (cam.x 520): that is `ForceScrolling` (§2.62.c), not the Airship; the level rebuilds and the Airship is created again at the next window.
 
 **Corrections and loose ends found while building:** (1) §2.63.g's K5 says the struck bomb is flagged at "k = 221" and was "struck at c = 30": counting by the rule as read, `k = 221` needs the strike at `c = 29` *after* that tick's decrement (c = 30 before it); built so, and the flag comes at the tick `c` reaches 129 (previous size 379). (2) §2.63.h says the `rnd = 0` run's S3 ends at y = 182 and S4 starts at y = 176: the rules as read give one value (S3's +1 and S4's −1 share the tick); the 6 px are not explained (Q116 o). (3) §2.63.e's table is reproduced **at the real run's camera**, whatever `C` is (the doc's first form used `C` = 150): the obstacle ticks above are `X − 350 − C`. (4) `Krug` made by the Airship needs the hero to have **no helmet in hand or in flight**; the spare helmet is not tested (the standing choice "S spare helmet" is a hero-side input).
+
+#### §2.63.q The rocks' places, the bomb riders' two faces and the holes in the balloon (2026-12-28, playtest fix)
+
+The maintainer's playtest of 5.1 named three faults. For each, the original's loader, tick and **draw code** were run under Unicorn on the real 5.1 (hero held at screen x 100, 1,300 ticks, one hit; stubbed: files, textures, sound, random), and the engine was driven through the same fight. [M] below is that run, at 320 px.
+
+**1. "Rocks or spikes over the gap": the `Obstacle` (a stack of six stones, `BOOM`) and the `EndSpikes`.** The original has no clip and no floor test: it makes them only at camera values that put them on the deck. Places in the 896-px plane (`x mod W`): rocks **64, 304, 590, 700**, spikes 64, 224, 370, 640, helmet pots 14, 264, 680 [V tables; M for the rocks and the first pot]; the pits are 448–543 and 736–831 (§2.63.h). At 320 px the engine agreed. **In a wide view it did not**: it kept the original's camera test but made the child at its own, further right edge, so everything stood `view_w − 320` px too far right (426 px: rocks at 696 and **806**, spikes at **746**; both numbers in bold are over a pit). Now the test is taken at the edge the child is made at (`spawn_test_x`), so every view plants the same places, the wide one earlier. A form's rocks are still 4 or 5, but a wide view meets them in another order: in the first form at 426 px it starts with 700, not 590 [H: the original has no wide view]. The hull's hold window (step 6) keeps the original's `X`. Layer 7 over the ship's 28 is the original's: a rock may stand in front of the balloon.
+
+Other levels: no other object is put on the ground at a camera-relative place; every placed object has the same position at 320 and 426 px in all levels of the census, and no `Pots`, `Jumppad`, `Barrel` or `Henchlemming` lacks a floor [M, engine].
+
+**2. "Bombers back to front": the lemmings who ride the bombs (`BOMB`).** The clip has **two poses of one sprite each**: pose 0 shows the face, pose 1 the back. The rider keeps pose 0 from the release until his bomb strikes an `Obstacle`; there `0x41B955` writes `+0x6A := 0x100` and `0x416210` selects pose 1, which he keeps until he reaches the balloon [V; M: keyframe 0 → 2 in the tick of the strike, never back]. The engine drew both poses on top of each other, the back uppermost: pose 0 is closed by a **step-0 event keyframe** that carries the `0x80`, and dropping the events before the split merged the poses. A scan of all worlds finds the same trap in `Water` `SPL2`, `Hero` `WALK`/`RUN`/`PUSH`, `Explosions` `DEB1`/`DEB2` and `Cset` `SEL`; none of those goes through this code.
+
+**3. "No visible damage": three hole layers in the `BOSS` clip.** Its four sprite keyframes are the balloon with its ship (slot 0) and one torn hole each on slots 1, 2 and 3; the mask `+0x70` hides a slot whose bit is set (§2.6.2 d). So one hole per counted hit, at the slot's own place, with the smoke of the same slot's vent:
+
+| Counted hits | Mask | Shown |
+|---|---|---|
+| 0 | `0x0E` | whole |
+| 1 | `0x0C` | the lower left hole, smoke from (−9, 0) |
+| 2 | `0x08` | and the upper one, smoke from (−1, −26) |
+| 3 | `0` | and the right one, smoke from (23, −7) |
+
+The mask changes **60 ticks after the hit** (`+0xA0` reads 60) [M: hit at tick 860, mask `0x0C` at 920] and stays through the later forms; a respawned Airship has its holes at once (§2.63.c). **In 5.1 only the first hole is ever seen**: the second hit is the defeat, whose window reads 60 after the level has ended [derived]; the other two belong to HAUNTED and WEST. The vent puffs on the ticks with `0x52C564 & 7` = 3: at the BOSS's own size, 1 px per tick down for slot 1 [M: (−8, 0) at tilt 13, (0, +1.0), size 1015].
+
+The original paints a pose's **last keyframe first** (§2.6.2 d), so the holes lie on the balloon and the top stones of a rock on the lower ones; the engine painted in stored order. Fixed for the Airship's clips.
+
+**Still not like the original:** a struck rock flies apart in its six stones (`0x430690`, layer 2) [M], the engine shows only the explosion; the `BOSS`'s tilt and the struck bomb's spin (`+0x94`) are not drawn. Other users of `keep_order` (`Barrel`, `Boulders`, `Parallax`, the map) also paint in stored order; whether any of them has overlapping layers was not measured [H].
 
 ### 2.64 The `Airship`, part 2: how it is hurt, how it is defeated, what ends 5.1 and what the original does after it (2026-12-23, LV-29)
 
@@ -12302,7 +12352,7 @@ Module: `engine/airship.py` (LV-31's) gains the hit/defeat state; `engine/sequen
 | feedback | even tick: a smoke puff (`tick & 15` ≠ 0) or an explosion (`EINS`, sound `0x4D`, four `DEB1`/`DEB2` pieces); sizes, jitters, velocities as §2.64.b; the **rate word of `0x4D` is kept in `Airship.blast_rate`** (a sound event carries no rate) |
 | defeat | `Airship.defeated`, `GameState.airship_defeated`: the hero is immune (`hurt_immune`: contact, pit and drowning checks all skip, so **no death and no life lost** — the original's pit still kills without a life, Q117 f), `ForceScrolling` stops (`force_stopped`), the fall (`chase` 100 px left, 50 below) replaces the hover and leave states, `+0x98` = 1000, the bombs go on |
 | end | banner kind 6 (`SECH` of `Inserts`, drawn at (view_w / 2, 80) like kind 4, no sway) and the `WORLDEND` jingle at hit + 60; its 180 ticks; the 64-tick dissolve; `complete` + `section_end` at **hit + 303** (the document's 304 ± 2); `level_over` is then true and the session shows the End-of-demo dialog |
-| not built [H] | the three smoke vents on the `BOSS` (`vent_mask` is tracked and reported, not drawn: the blit's event offsets are unread, Q116 a); the `BOSS` tilt; the pieces' life (60 ticks) and clips (`TAI1`/`TAI2` are not drawn, only `DEB1`/`DEB2`); the order of the random draws; the banner entity's order against the Airship; the pit between the defeat and the dissolve |
+| not built [H] | ~~the three smoke vents on the `BOSS`~~ (built 2026-12-28 with the holes, §2.63.q); the `BOSS` tilt; the pieces' life (60 ticks) and clips (`TAI1`/`TAI2` are not drawn, only `DEB1`/`DEB2`); the order of the random draws; the banner entity's order against the Airship; the pit between the defeat and the dissolve |
 | world kinds 2 and 3 | `DEFEAT_HITS` holds 3 and 4 as data; no HAUNTED/WEST code |
 | `SECH` palette slot | slot 6 like `FUNF` and `BANNER` [H] (the clip's own slot was not measured) |
 
