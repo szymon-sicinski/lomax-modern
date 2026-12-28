@@ -147,8 +147,13 @@ from `LOMAX.EXE` ([`file-formats.md`](file-formats.md) §2.70); by eye and ear i
   save it asks nothing and writes nothing. **Quit** leaves at once.
 - `Esc`, on the scene or in the menu, asks *Quit the game?* (`Enter`/`Y` yes, `Esc`/`N` no); the
   scene stands still meanwhile. Closing the window quits at once.
+- The current choice is in yellow text, the others in white; there is no hand cursor. In the two
+  questions the yellow line is *yes*, what `Enter` (or the pad's `A`) picks.
 - The picture fades in from black and fades out over 64 ticks after **Continue** or **New game**.
-  With `--widescreen` it is centred between borders of its own sky colour, never stretched.
+- With `--widescreen` the view is wider, as in a level: more of the title's own world shows on
+  both sides, never stretched or cropped. The logo, the copyright line, the prompt, the menu and
+  the project line stay in the middle. Lemmings come in and leave further out, so none appears
+  or vanishes on screen [H].
 - The title comes back after the end-of-demo dialog (also with `--no-end-dialog`); **Continue**
   then opens the map on the last section. A game over or `Esc` on the map never returns to it.
 - No title: `--no-title` (the map opens at once), `--unlock-map`, and every direct level start (the

@@ -190,7 +190,9 @@ def test_star_record_follows_the_odd_even_draw() -> None:
 NAMES = ("TitleControl", "Logo", "TitTrapdoor", "Water")
 
 
-def _title_world(names: tuple[str, ...] = NAMES, planes: int = 4) -> bytes:
+def _title_world(
+    names: tuple[str, ...] = NAMES, planes: int = 4, cells: tuple[int, int] = (4, 4)
+) -> bytes:
     chunks: list[tuple[str, bytes]] = [
         ("WRLD", b"PS-X" + b"\0" * 4),
         ("NMY", synth.nmy_payload([(n, 0) for n in names], trailer=2)),
@@ -203,9 +205,9 @@ def _title_world(names: tuple[str, ...] = NAMES, planes: int = 4) -> bytes:
             else []
         )
         chunks += [
-            ("HEAD", synth.head_payload(4, 4, endian=">")),
+            ("HEAD", synth.head_payload(*cells, endian=">")),
             ("TTAB", synth.ttab_payload([[0] * 8])),
-            ("MAP", synth.map_payload(4, 4)),
+            ("MAP", synth.map_payload(*cells)),
             ("GNMY", synth.gnmy_entries_payload(entries)),
         ]
     chunks += [

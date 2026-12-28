@@ -41,9 +41,9 @@ def seen(monkeypatch) -> list[tuple[str, int, str]]:
     out: list[tuple[str, int, str]] = []
     real = title.draw_title
 
-    def spy(renderer, state, tick):
+    def spy(renderer, state):
         out.append((state.mode, state.cursor, renderer.prompt))
-        return real(renderer, state, tick)
+        return real(renderer, state)
 
     monkeypatch.setattr(title, "draw_title", spy)
     return out
@@ -55,9 +55,9 @@ def questions(monkeypatch) -> list[tuple[str, tuple[str, str]]]:
     out: list[tuple[str, tuple[str, str]]] = []
     real = title.draw_confirm
 
-    def spy(frame, question, font, palettes, keys=confirm.KEY_LINES):
+    def spy(frame, question, font, palettes, keys=confirm.KEY_LINES, **current):
         out.append((question, keys))
-        return real(frame, question, font, palettes, keys)
+        return real(frame, question, font, palettes, keys, **current)
 
     monkeypatch.setattr(title, "draw_confirm", spy)
     return out

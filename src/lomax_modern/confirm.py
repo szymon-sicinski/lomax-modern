@@ -89,11 +89,21 @@ def _pad_layout(device, previous: str) -> str:
     return kinds.pop() if len(kinds) == 1 else previous
 
 
-def draw_confirm(frame, question: str, font, palettes, keys=KEY_LINES) -> Frame:
+def draw_confirm(
+    frame,
+    question: str,
+    font,
+    palettes,
+    keys=KEY_LINES,
+    *,
+    current: int | None = None,
+    current_palettes=None,
+) -> Frame:
     """A copy of ``frame`` with the boxed ``question`` in the middle.
 
     ``frame`` is a :class:`~lomax_modern.engine.render.Frame` or a framebuffer, at sprite
     scale k; ``font`` and ``palettes`` are :class:`~lomax_modern.engine.mapscreen.MapArt`'s.
+    ``current`` is the index in ``keys`` of a line drawn in ``current_palettes`` instead.
     """
     k = getattr(frame, "scale", 1)
     pw = getattr(frame, "pw", frame.width)  # a scaled framebuffer's width is logical
@@ -117,12 +127,13 @@ def draw_confirm(frame, question: str, font, palettes, keys=KEY_LINES) -> Frame:
     for i, line in enumerate(lines):
         x = (view_w - len(line) * GLYPH_ADVANCE) // 2
         y = top + PAD + i * LINE_PITCH + GLYPH_DY
+        inks = current_palettes if current is not None and i == 2 + current else palettes
         for j, ch in enumerate(line):
             index = glyph_index(ord(ch))
             if index is None:  # a space only advances
                 continue
             for layer in font[index]:
-                words = palettes[layer.palette_slot or SPRITE_PALETTE_SLOT].words
+                words = inks[layer.palette_slot or SPRITE_PALETTE_SLOT].words
                 gx, gy = x + j * GLYPH_ADVANCE + layer.dx, y + layer.dy
                 for p, value in enumerate(layer.indices):
                     if value:

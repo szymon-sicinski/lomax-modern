@@ -4,6 +4,10 @@
 scene model is :mod:`~lomax_modern.engine.titlescene`; here its frames are drawn from the
 user's install and :func:`run_title` returns what the player chose.  Nothing is written.
 
+A view wider than 320 shows more of the level (:func:`~.titlescene.view_camera`), as
+levels and the map do; the logo, its stars, the copyright line and this project's words
+stay in the middle.  The current choice of the menu and of both questions is in yellow.
+
 Flow: the scene plays alone, any key (not Esc, not the window's F11) jumps to its final
 picture and opens the menu; unpressed, the menu opens when the scene has played once and the
 final picture holds.  Esc asks "quit the game?".  The loop reads only :class:`TitleAction`
@@ -29,7 +33,6 @@ guess.  The prompt, menu and project line are this project's words in its own gl
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -116,7 +119,7 @@ from .titlescene import (
     TitleFrame,
     TitleScene,
     TitleSceneError,
-    camera_at,
+    view_camera,
 )
 from .water import draw_water_back, draw_water_front, new_water
 
@@ -150,7 +153,8 @@ ERASE_PROGRESS = "ERASE YOUR PROGRESS?"
 PROMPT_Y = 198
 PROJECT_Y = 231
 MENU_Y, MENU_PITCH = 170, 14
-HAND_GAP = 16
+#: The ink of the current choice; every other word is in ``TEXT_RGB``.
+CURRENT_RGB = (255, 220, 0)
 
 _CRATE_PUFF_TICK, _CRATE_SHOWN_TICK, _CRATE_OPEN_TICK, _HERO_LANDS_TICK = 600, 616, 721, 744
 #: [H] the original's ``rand()`` state at the title is not known.
@@ -318,7 +322,6 @@ class TitleArt:
     stars: dict[str, SpriteClip]  # "Flash", "Flash2"
     copyright: SpriteClip
     lemming: SpriteClip
-    hand: SpriteClip
     crate: tuple[SpriteClip, SpriteClip]  # EINS, ZWEI
     puff: SpriteClip
     hero: HeroClips
@@ -372,7 +375,6 @@ def load_title_art(scene: TitleScene) -> TitleArt:
             },
             copyright=clip(title_records, title_sprites, "Copyright", "COPY"),
             lemming=clip(main_records, main_sprites, "Classic", "CLA6"),
-            hand=clip(main_records, main_sprites, "Cset", "HAND"),
             crate=tuple(clip(main_records, main_sprites, "Trapdoor", t) for t in ("EINS", "ZWEI")),
             puff=clip(main_records, main_sprites, "Trapdoor", "PUFF"),
             hero=HeroClips(*(_hero_clip(main, main_sprites, tag) for tag in HERO_TAGS)),
@@ -437,7 +439,9 @@ def blit_scaled(
             v += dv
 
 
-def draw_text(fb: Framebuffer, text: str, x: int, y: int) -> None:
+def draw_text(
+    fb: Framebuffer, text: str, x: int, y: int, rgb: tuple[int, int, int] = TEXT_RGB
+) -> None:
     """``text`` in this project's 5x7 glyphs with an outline, top-left ``(x, y)``."""
     on = [
         (x + i * ADVANCE + col, y + row)
@@ -446,15 +450,15 @@ def draw_text(fb: Framebuffer, text: str, x: int, y: int) -> None:
         for col in range(GLYPH_W)
         if bits >> (GLYPH_W - 1 - col) & 1
     ]
-    outline, ink = pack_rgb565(*OUTLINE_RGB), pack_rgb565(*TEXT_RGB)
+    outline, ink = pack_rgb565(*OUTLINE_RGB), pack_rgb565(*rgb)
     for px, py in on:  # outline first so neighbours never overpaint ink
         fb.fill_rect(px - 1, py - 1, 3, 3, outline)
     for px, py in on:
         fb.fill_rect(px, py, 1, 1, ink)
 
 
-def centred_x(text: str) -> int:
-    return (VIEW_W - len(text) * ADVANCE) // 2
+def centred_x(text: str, view_w: int = VIEW_W) -> int:
+    return (view_w - len(text) * ADVANCE) // 2
 
 
 def _dialog_font() -> tuple[tuple[HudSprite, ...], ...]:
@@ -470,24 +474,37 @@ def _dialog_font() -> tuple[tuple[HudSprite, ...], ...]:
 
 DIALOG_FONT = _dialog_font()
 DIALOG_PALETTES = {SPRITE_PALETTE_SLOT: SimpleNamespace(words=(0, pack_rgb565(*TEXT_RGB)))}
+CURRENT_PALETTES = {
+    SPRITE_PALETTE_SLOT: SimpleNamespace(words=(0, pack_rgb565(*CURRENT_RGB)))
+}
+#: A question has no cursor: its current choice is what Enter or A picks, the "yes" line.
+ASK_CURRENT_LINE = 0
 
 
 class TitleRenderer:
     """The scene tick by tick (:meth:`advance`) and its picture (:meth:`picture`)."""
 
     def __init__(
-        self, scene: TitleScene, art: TitleArt, rand: Rand | None = None, sprite_scale: int = 1
+        self,
+        scene: TitleScene,
+        art: TitleArt,
+        rand: Rand | None = None,
+        sprite_scale: int = 1,
+        view_w: int = VIEW_W,
     ) -> None:
         level = scene.level
         self.scene, self.art, self.sprite_scale = scene, art, sprite_scale
-        self.model = scene.model(rand or MsvcRand(_TITLE_SEED))
+        self.view_w = view_w
+        #: Screen pixels between the view's left edge and the original 320's.
+        self.offset = (view_w - VIEW_W) // 2
+        self.model = scene.model(rand or MsvcRand(_TITLE_SEED), self.offset)
         head = level.sections[level.playfield].head
         self.sprite_palette = cached_head_palette565(head, SPRITE_PALETTE_SLOT)
         self.palettes = slot_palettes(head, self.sprite_palette)
         #: What the engine's ambient updates and draws read of a ``GameState``.
         self._world = SimpleNamespace(
             level=level,
-            view_w=VIEW_W,
+            view_w=view_w,
             entities=SimpleNamespace(water=new_water(level)),
             critters=new_critters(level),
             camera=None,
@@ -496,24 +513,15 @@ class TitleRenderer:
             game_over=False,
         )
         self.frame: TitleFrame
+        #: This tick's view camera (world pixels), ``view_w`` wide.
+        self.camera: tuple[int, int]
         #: The words under the scene; the loop sets them from the last-used device.
         self.prompt = PROMPT
         #: Live stars: ``[born tick, record, keyframe]``.
         self._stars: list[tuple[int, str, int]] = []
         self._born: dict[int, int] = {}  # lemming number -> first tick
         self._picture: tuple[int, Framebuffer] | None = None
-        #: The widescreen border: the commonest colour of the backdrop at the scene's end, so
-        #: it does not change as things cross the picture.
-        self.border = self._sky_colour()
         self.advance()
-
-    def _sky_colour(self) -> int:
-        level = self.scene.level
-        fb = new_framebuffer(VIEW_W, VIEW_H, 0, self.sprite_scale)
-        if level.backdrops:
-            cam_x, cam_y = camera_at(TITLE_SCENE_END_TICK)
-            backdrop_cache(level).draw(fb, cam_x, cam_y, TITLE_SCENE_END_TICK)
-        return Counter(fb.pixels).most_common(1)[0][0]
 
     @property
     def tick(self) -> int:
@@ -526,7 +534,8 @@ class TitleRenderer:
         frame = self.frame = self.model.advance()
         world = self._world
         world.tick_count = frame.tick
-        world.camera = SimpleNamespace(cam_x=frame.camera[0], cam_y=frame.camera[1])
+        self.camera = view_camera(frame.camera, self.view_w, self.scene.level.width_px)
+        world.camera = SimpleNamespace(cam_x=self.camera[0], cam_y=self.camera[1])
         if world.entities.water is not None:
             world.entities.water.ticks = frame.tick
         step_critters(world)
@@ -553,9 +562,10 @@ class TitleRenderer:
         self._layers(fb, clip.poses[pose], x, y, clip.palette_slot)
 
     def picture(self) -> Framebuffer:
-        """The 320x240 scene of this tick, without prompt or menu.  Cached; do not paint."""
+        """The ``view_w`` x 240 scene of this tick, without prompt or menu.  Cached; do not
+        paint."""
         if self._picture is None or self._picture[0] != self.tick:
-            fb = new_framebuffer(VIEW_W, VIEW_H, 0, self.sprite_scale)
+            fb = new_framebuffer(self.view_w, VIEW_H, 0, self.sprite_scale)
             self._draw_world(fb)
             self._draw_screen(fb)
             self._picture = (self.tick, fb)
@@ -563,7 +573,7 @@ class TitleRenderer:
 
     def _draw_world(self, fb: Framebuffer) -> None:
         level, frame, world = self.scene.level, self.frame, self._world
-        cam_x, cam_y = frame.camera
+        cam_x, cam_y = self.camera
         critters = world.critters
         if level.backdrops:
             birds = birds_drawer(level, critters, fb, cam_x, cam_y)
@@ -587,7 +597,7 @@ class TitleRenderer:
         self._draw_lemmings(fb, 2)
 
     def _draw_lemmings(self, fb: Framebuffer, layer: int) -> None:
-        cam_x, cam_y = self.frame.camera
+        cam_x, cam_y = self.camera
         clip = self.art.lemming
         for lemming in self.frame.lemmings:
             if lemming.layer != layer:
@@ -605,7 +615,7 @@ class TitleRenderer:
 
     def _draw_crate_and_hero(self, fb: Framebuffer) -> None:
         tick, art = self.tick, self.art
-        cam_x, cam_y = self.frame.camera
+        cam_x, cam_y = self.camera
         crate_x, crate_y = self.scene.crate
         if tick >= _CRATE_SHOWN_TICK:
             # The map's crate rule, counted from this scene's opening tick.
@@ -637,53 +647,41 @@ class TitleRenderer:
 
     def _draw_screen(self, fb: Framebuffer) -> None:
         """What sits at fixed screen places: the logo, its stars and the copyright."""
-        art, pose = self.art, self.frame.logo
+        art, pose, left = self.art, self.frame.logo, self.offset
         if pose is not None:
-            self._layers(fb, (art.logo,), pose.x, pose.y, scale=pose.scale, angle=pose.angle)
+            x = left + pose.x
+            self._layers(fb, (art.logo,), x, pose.y, scale=pose.scale, angle=pose.angle)
         for born, record, keyframe in self._stars:
             clip = art.stars[record]
             dx, dy = art.logo_points[keyframe]
             self._clip(
-                fb, clip, _clip_pose(clip, self.tick - born, loop=False), pose.x + dx, pose.y + dy
+                fb,
+                clip,
+                _clip_pose(clip, self.tick - born, loop=False),
+                left + pose.x + dx,
+                pose.y + dy,
             )
         for entry in self.scene.level.gnmy:
             if entry.name == "Copyright":
-                self._clip(fb, art.copyright, 0, entry.x, entry.y)
+                self._clip(fb, art.copyright, 0, left + entry.x, entry.y)
 
 
-def draw_title(renderer: TitleRenderer, state: TitleState, frame_tick: int) -> Framebuffer:
-    """The 320x240 frame: the scene, then the prompt or the menu, and the project line."""
-    base = renderer.picture()
-    fb = new_framebuffer(VIEW_W, VIEW_H, 0, renderer.sprite_scale)
+def draw_title(renderer: TitleRenderer, state: TitleState) -> Framebuffer:
+    """The ``view_w`` x 240 frame: the scene, then the prompt or the menu (the cursor's
+    entry in yellow), and the project line."""
+    base, view_w = renderer.picture(), renderer.view_w
+    fb = new_framebuffer(view_w, VIEW_H, 0, renderer.sprite_scale)
     fb.pixels[:] = base.pixels
     in_menu = state.mode in (MENU, ASK_NEW) or (state.mode == ASK_QUIT and state.back == MENU)
     if in_menu:
-        hand = renderer.art.hand
         for i, entry in enumerate(state.entries):
             label = ENTRY_LABELS[entry]
-            x, y = centred_x(label), MENU_Y + i * MENU_PITCH
-            draw_text(fb, label, x, y)
-            if i == state.cursor:
-                pose = _clip_pose(hand, frame_tick, loop=True)
-                renderer._clip(fb, hand, pose, x - HAND_GAP, y + 4)
+            rgb = CURRENT_RGB if i == state.cursor else TEXT_RGB
+            draw_text(fb, label, centred_x(label, view_w), MENU_Y + i * MENU_PITCH, rgb)
     elif renderer.tick >= PAN_START_TICK and renderer.frame.prompt_lit:
-        draw_text(fb, renderer.prompt, centred_x(renderer.prompt), PROMPT_Y)
-    draw_text(fb, PROJECT_LINE, centred_x(PROJECT_LINE), PROJECT_Y)
+        draw_text(fb, renderer.prompt, centred_x(renderer.prompt, view_w), PROMPT_Y)
+    draw_text(fb, PROJECT_LINE, centred_x(PROJECT_LINE, view_w), PROJECT_Y)
     return fb
-
-
-def centre(picture: Framebuffer, view_w: int, border: int) -> Framebuffer:
-    """``picture`` in the middle of a ``view_w`` wide frame of ``border``, never stretched."""
-    if view_w == picture.width:
-        return picture
-    k = getattr(picture, "scale", 1)
-    pw = picture.width * k
-    out = new_framebuffer(view_w, picture.height, border, k)
-    left, out_pw = (view_w - picture.width) // 2 * k, view_w * k
-    for row in range(picture.height * k):
-        at = row * out_pw + left
-        out.pixels[at : at + pw] = picture.pixels[row * pw : (row + 1) * pw]
-    return out
 
 
 # -- the loop -------------------------------------------------------------------
@@ -715,7 +713,8 @@ def run_title(
     240 ticks do not run behind a question, and a key that skips the scene does not shorten
     them.  It gets the window's focus events; it is not closed here.
     """
-    renderer = TitleRenderer(scene, art or load_title_art(scene), rand, sprite_scale)
+    art = art or load_title_art(scene)
+    renderer = TitleRenderer(scene, art, rand, sprite_scale, view_w)
     source = title_input or KeyboardTitleInput(window)
     pacer = pacer or FramePacer()
     state = TitleState(save_exists)
@@ -752,12 +751,20 @@ def run_title(
                 brightness = brightness * (FADE_TICKS - leaving) // FADE_TICKS
             pad = getattr(source, "pad_layout", None)
             renderer.prompt = PROMPT if pad is None else PAD_PROMPT
-            shown = centre(draw_title(renderer, state, tick), view_w, renderer.border)
+            shown = draw_title(renderer, state)
             _apply_fade(shown, brightness)
             if state.asking:
                 question = ERASE_PROGRESS if state.mode == ASK_NEW else QUIT_GAME
                 lines = key_lines(pad)
-                shown = draw_confirm(shown, question, DIALOG_FONT, DIALOG_PALETTES, lines)
+                shown = draw_confirm(
+                    shown,
+                    question,
+                    DIALOG_FONT,
+                    DIALOG_PALETTES,
+                    lines,
+                    current=ASK_CURRENT_LINE,
+                    current_palettes=CURRENT_PALETTES,
+                )
             window.present(shown)
             pacer.wait()
             if state.outcome is not None:
