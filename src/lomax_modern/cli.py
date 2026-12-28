@@ -64,6 +64,8 @@ from .engine.run import (
 from .engine.savesession import SaveSession, SectionResult
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .engine.sequence import MODELLED_LIMIT, LevelCursor, parse_modelled_through
+from .engine.titlescene import TitleSceneError, load_title_scene
+from .engine.titlescreen import TitleOutcome, load_title_art, run_title
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
@@ -1550,7 +1552,8 @@ def _catch_up_for(sprite_scale: int, pacer: FramePacer, keymap, poll_cell: dict,
 def _cmd_play(args: argparse.Namespace) -> int:
     """Play live: the keyboard drives the engine's 60 Hz tick (P4).
 
-    With no level option (MAP-09) the level map comes first and alternates with the chosen section
+    With no level option the title screen comes first (TTL-T4; not with ``--no-title`` or
+    ``--unlock-map``), then the level map alternates with the chosen section
     (:func:`lomax_modern.engine.mapflow.run_map_flow`), with one automatic save.  A level option
     (:func:`_level_options`), or an install without a map, starts a level directly as before and
     never touches the save.
@@ -2026,6 +2029,45 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 started = time.monotonic()
             map_frames += 1
 
+        # TTL-T4: the title is loaded once; ``hide_continue`` is for the one after --new-game.
+        title: dict = {"art": None, "missing": False, "hide_continue": new_game}
+
+        def show_title() -> bool:
+            """The title screen; ``False`` leaves the game.  An install without one: the map."""
+            if title["missing"]:
+                return True
+            if title["art"] is None:
+                try:
+                    scene = load_title_scene(manifest.root)
+                    title["art"] = (scene, load_title_art(scene))
+                except TitleSceneError as exc:
+                    title["missing"] = True
+                    print(f"note: no title screen ({exc}); opening the map")
+                    return True
+            scene, art = title["art"]
+            window.perf = None
+            window.set_title(DEFAULT_TITLE + suffix)
+            save_exists = session.data is not None and not title["hide_continue"]
+            title["hide_continue"] = False
+            print("title: open")
+            outcome = run_title(
+                _MapWindow(window, ticks_left, map_presented),
+                scene,
+                save_exists,
+                art=art,
+                view_w=view_w,
+                sprite_scale=sprite_scale,
+                pacer=_pacer_for(sprite_scale),
+                music=director,
+            )
+            # Without a save there is nothing to erase, and "New game" writes nothing.
+            if outcome is TitleOutcome.NEW_GAME and session.data is not None:
+                notice = session.new_game()
+                if notice:
+                    print(f"save: {notice}", file=sys.stderr)
+                print("new game: the save was reset")
+            return outcome is not TitleOutcome.QUIT
+
         def show_map(progress, event) -> int | None:
             window.perf = None
             window.set_title(DEFAULT_TITLE + suffix)
@@ -2183,14 +2225,20 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 clock.wait()
             return True
 
-        run_map_flow(
-            session,
-            show_map,
-            play_section,
-            play_bonus=play_bonus_level,
-            show_end=show_end,
-            save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
-        )
+        no_title = unlock_map or getattr(args, "no_title", False)
+        try:
+            run_map_flow(
+                session,
+                show_map,
+                play_section,
+                play_bonus=play_bonus_level,
+                show_end=show_end,
+                save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
+                show_title=None if no_title else show_title,
+            )
+        except SaveError as exc:  # "New game" could not reset the save: nothing is overwritten
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         return 0
 
     try:
@@ -2881,15 +2929,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_play = sub.add_parser(
         "play",
-        help="play the game: the level map, then the chosen section (SDL2 window)",
+        help="play the game: the title, the level map, then the chosen section (SDL2 window)",
         description=(
+            "A title screen comes first (Continue, New game, Quit; --no-title skips it). "
             "Opens the level map: LEFT/RIGHT choose a section, Enter or Space starts it, Esc "
             "quits after a confirmation (in a level it returns to the map after one; closing the "
             "window quits at once).  A finished section is saved automatically in your per-user "
             "data folder (never in the game folder) and leads back to the map.  "
             "Debug override: --bonus, --section, --sublevel, --modelled-through, --skip-entry, "
             "--world, --playfield or any --debug-* option starts a level directly, without "
-            "the map; such a run never reads or writes the save.  --unlock-map (debug) keeps "
+            "the title or the map; such a run never reads or writes the save.  --unlock-map "
+            "(debug) skips the title, keeps "
             "the map with every modelled section open and never writes the save; the --debug-* "
             "options then apply inside its levels."
         ),
@@ -2938,9 +2988,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--new-game",
         action="store_true",
         help=(
-            "reset the save to a new game before the map opens (no confirmation; not with "
-            "the debug override)"
+            "reset the save to a new game before the title opens, without Continue (no "
+            "confirmation; not with the debug override)"
         ),
+    )
+    p_play.add_argument(
+        "--no-title",
+        action="store_true",
+        help="skip the title screen and open the level map at once",
     )
     p_play.add_argument(
         "--unlock-map",

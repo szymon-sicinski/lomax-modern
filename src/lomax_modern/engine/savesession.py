@@ -22,7 +22,7 @@ from dataclasses import asdict, replace
 from enum import Enum
 from pathlib import Path
 
-from ..save import SaveData, SaveError, load_save, write_save
+from ..save import SaveData, SaveError, load_save, reset_save, write_save
 from .bonus import BonusState, take
 from .progress import CarriedState
 from .savestate import capture, restore, restore_after_game_over
@@ -80,6 +80,16 @@ class SaveSession:
         """A session over the file at ``path``, and the loader's one-line notice if any."""
         data, notice = load_save(path, game_dir, move_bad=not unlock_map)
         return cls(path, game_dir, data, unlock_map=unlock_map), notice
+
+    def new_game(self) -> str | None:
+        """The title's "New game": the ``--new-game`` reset, and its notice if any.
+
+        Raises :class:`~lomax_modern.save.SaveError`; the session is then unchanged.
+        """
+        notice = reset_save(self.path, self.game_dir)
+        self.data = SaveData()
+        self._lost = False
+        return notice
 
     def enter(self, state: GameState) -> None:
         """Start a section run: give the fresh ``state`` the saved carried state (Q6, Q18)."""
