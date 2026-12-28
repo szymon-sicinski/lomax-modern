@@ -33,11 +33,12 @@ TAIL_POSES, TAIL_RATE = 3, 128  # six updates end it
 EINS_POSES = 4
 
 #: ``(sprite, dx, dy, width, height, palette slot, pixels, keyframe flags)``: asymmetric pixels, a
-#: slot per layer; the flags carry the mirror bits ``0x08`` (x) and ``0x10`` (y).
+#: slot per layer; the flags carry the mirror bits ``0x08`` (x) and ``0x10`` (y) and, in ``BOSS``, the
+#: damage slot (``& 7``): stored as 5.1's, the three holes first, the body (slot 0) last.
 BOSS_LAYERS = (
-    (1, -6, -8, 3, 2, 2, bytes([1, 2, 3, 4, 5, 6]), 0x08),
-    (2, 2, -9, 2, 2, 3, bytes([7, 8, 9, 10]), 0x10),
-    (3, -3, 1, 2, 1, 4, bytes([11, 12]), 0x18),
+    (1, -6, -8, 3, 2, 2, bytes([1, 2, 3, 4, 5, 6]), 0x08 | 3),
+    (2, 2, -9, 2, 2, 3, bytes([7, 8, 9, 10]), 0x10 | 2),
+    (3, -3, 1, 2, 1, 4, bytes([11, 12]), 0x18 | 1),
     (4, 4, 0, 1, 2, 5, bytes([13, 14]), 0),
 )
 BOMB_POSES = (
@@ -84,9 +85,10 @@ def _poses(*poses):
     return tuple(kf for pose in poses for kf in _kfs(pose))
 
 
-def _event(slot: int, dx: int, dy: int):
-    """A step-0 keyframe: an event point (``BOSS``'s callback slots), never a layer."""
-    return (1, 0, dx, dy, slot)
+def _event(slot: int, dx: int, dy: int, end: int = 0):
+    """A step-0 keyframe: an event point (``BOSS``'s callback slots), never a layer; ``end`` closes
+    the pose, as the event of ``BOMB``'s first pose does in the real clip."""
+    return (1, 0, dx, dy, slot | end)
 
 
 def _anims(*layers):
@@ -122,10 +124,9 @@ def airship_level(tmp_path, *, main: bool = True, boss_events: bool = True, extr
     ``Obstacle`` and ``EndSpikes`` records (``extras``) and ``MAIN``'s ``Explosions`` (``main``)."""
     boss = _kfs(BOSS_LAYERS)
     if boss_events:
-        boss += (_event(3, 23, -7), _event(2, -1, -26), _event(1, -9, 0))
-    bomb = ()
-    for pose in BOMB_POSES:
-        bomb += _kfs(pose) + (_event(1, 0, -1),)
+        boss = (_event(3, 23, -7), _event(2, -1, -26), _event(1, -9, 0), *boss)
+    front, back = BOMB_POSES
+    bomb = (*_kfs(front, close=False), _event(1, 0, -1, END), _event(1, 0, -1), *_kfs(back))
     airship = [
         ("BOSS", boss, BOSS_BOX, 64),
         ("BOMB", bomb, BOMB_BOX, 64),

@@ -20,8 +20,11 @@ the other worlds and are not built (§2.63.i).
 (:func:`hit_counts`), keeps a 120-tick window with smoke and explosions, and the second counted hit
 defeats the Airship (:func:`count_hit`): it falls away, the banner of kind 6 and the ``WORLDEND`` jingle
 come 60 ticks later, the dissolve follows and the level ends about 304 ticks after the hit
-(:func:`step_airship_end`).  The vent smoke on the ``BOSS`` (callback slots 1-3) is not drawn: the
-blit's event offsets are unread (Q116 a, §2.64.h).
+(:func:`step_airship_end`).
+
+**The damage picture (§2.63.q):** the ``BOSS`` clip holds three hole layers and three vents, slots
+1-3.  :attr:`Airship.vent_mask` (the original's ``+0x70``) hides them; 60 ticks after the first counted
+hit slot 1 opens: a torn hole with a stream of smoke, for the rest of the fight.
 
 Grades as §2.10: [V] an instruction carries it, [M] also run, [H] a guess, named in :data:`RULES_LINE`.
 All motion is 16.16 integers; nothing here reads the game.
@@ -117,6 +120,7 @@ BOMB_MIN_SIZE, BOMB_MAX_SIZE = 200, 2000  # [V] removed at size < 200 or >= 2000
 STRUCK_FLAG_BELOW = 380  # [V] a struck bomb flags the Airship once the previous size is < 380
 STRUCK_ANGLE_STEP = 16  # [V] +0x94 += 16 (the angle word, not drawn: Q116 a)
 PUFF_PERIOD_MASK = 7  # [V] a struck bomb leaves a smoke puff on every 8th tick
+BOMB_FRONT, BOMB_BACK = 0, 1  # [V, M] pose 0 until an Obstacle is struck, then +0x6A := 0x100
 PUFF_EXTRA = 50  # [V] +0x84 := the bomb's size + 50
 SMOKE_SIZE = 600  # [V] +0x84 of the release smoke (per mille)
 SMOKE_VX16 = 0x10000  # [V] vx = +1.0
@@ -136,6 +140,9 @@ DEFEAT_FALL_DX, DEFEAT_FALL_DY = -100, 50  # [V] chase target: 100 px left, 50 p
 DEFEAT_FALL_VMAX, DEFEAT_FALL_ACC = 0x10000, 0x800  # [V]
 DEFEATED_DISTANCE = 1000  # [V] +0x98 := 1000 (step 9)
 VENT_AT = 60  # [V] the vent mask is rebuilt where +0xA0 reads 60
+VENT_TICK_MASK, VENT_TICK = 7, 3  # [V] a puff on the ticks with (0x52C564 & 7) == 3
+#: [V] (vx, vy) of a vent's smoke in 16.16, by callback slot (``0x41A510``, ``0x41A5D0``, ``0x41A690``).
+VENT_VELOCITY = {1: (0, 0x10000), 2: (0x18000, -0x10000), 3: (0x20000, 0x8000)}
 BANNER_AT = 0x21C  # [V] 540: the banner of kind 6 where +0xA0 reads it (60 ticks after a 600)
 BANNER_LIFETIME = 180  # [V] +0x88
 BANNER_Y_DIVISOR = 3  # [V] view height / 3 = 80 (kind 4 uses / 2)
@@ -204,6 +211,8 @@ RULES_LINE = (
     "(helmet or not) and pushes an airborne one down; Obstacle at X 960 / 1200 / 590 / 700 in BOSS, "
     "EndSpikes at X 960 / 1120 / 370 / 640 in BIG, the helmet pot at X 910 / 1160 / 680 every "
     "1200 + (rnd & 255) ticks while the hero has no helmet; "
+    "a bomb rider faces the player, and away once his bomb struck an Obstacle; 60 ticks after the "
+    "first counted hit the hole layer of slot 1 shows and smokes; "
     "[H]: the spawn phase, the order of children against the Airship, the random streams (own), the "
     "Obstacle's removal and blast (the blast is Explosions EINS), the debris order and delay, whether "
     "the hull's clip advances, the BOSS tilt (not drawn), the draw buckets, wide-view offsets; "
@@ -212,7 +221,7 @@ RULES_LINE = (
     "it falls (chase 100 px left, 50 below), the bombs go on, smoke (even ticks, tick & 15 != 0) "
     "and explosions (tick & 15 == 0, 4 pieces, sound 0x4D), the banner of kind 6 + WORLDEND 60 "
     "ticks after the hit, 180 ticks of banner, a 64-tick dissolve, the end at hit + 303; the hero is "
-    "immune from the defeat; [H]: the three vents (not drawn), the pieces' life and clips, the order "
+    "immune from the defeat; [H]: the pieces' life and clips, the order "
     "of the random draws, the banner's order against the Airship and its sway, the pit after the "
     "defeat (here: no death)"
 )
@@ -407,6 +416,11 @@ class Bomb:
     hurting: bool = False
     age: int = 0
 
+    @property
+    def pose(self) -> int:
+        """The lemming on the bomb faces the player; once it struck a rock he shows his back."""
+        return BOMB_BACK if self.branch else BOMB_FRONT
+
 
 @dataclass
 class Smoke:
@@ -418,6 +432,7 @@ class Smoke:
     pos: int = 0
     vx16: int = SMOKE_VX16
     bomb_layer: bool = False  # a struck bomb's puffs use the bomb's draw (layer by size)
+    vy16: int = 0  # only a vent's smoke has one
 
     @property
     def x(self) -> int:
@@ -666,6 +681,14 @@ def child_dx(state: GameState) -> int:
     return CHILD_SPAWN_DX + _wide(state)
 
 
+def spawn_test_x(state: GameState) -> int:
+    """The camera-test value of the by-name children: the original's ``X`` taken at the edge they are
+    made at.  At 320 px it is ``cam.x mod W + 350``.  A wide view makes them earlier by its extra
+    width, so they stand on the same spots of the plane; with the original's ``X`` they would stand
+    that much further right, over the pits (x 448-543 and 736-831 of 5.1)."""
+    return camera_test_x(state.camera.cam_x + _wide(state), state.level.width_px)
+
+
 def make_child(state: GameState, a: Airship, kind: str) -> Child:
     x = state.camera.cam_x + child_dx(state)
     child = Child(kind, x, CHILD_SPAWN_Y[kind])
@@ -715,7 +738,8 @@ def _release_bomb(state: GameState, a: Airship) -> None:
 
 
 def update_boss(state: GameState, a: Airship, x_test: int) -> None:
-    """One ``BOSS`` update after the spawner, steps 2-11 of §2.63.e (step 11 is :func:`hit_step`)."""
+    """One ``BOSS`` update after the spawner, steps 2-11 of §2.63.e (step 11 is :func:`hit_step`);
+    ``x_test`` is :func:`spawn_test_x`."""
     cam_x = state.camera.cam_x
     wide = _wide(state)
     if a.hit_countdown != 0:  # 2: pinned while the countdown runs
@@ -749,6 +773,23 @@ def update_boss(state: GameState, a: Airship, x_test: int) -> None:
         if a.near & BOMB_PERIOD_MASK == 0 and a.bombs_left != 0:
             _release_bomb(state, a)
     hit_step(state, a)  # 11
+    _vent_smoke(state, a)
+
+
+def _vent_smoke(state: GameState, a: Airship) -> None:
+    """``0x41A510`` / ``5D0`` / ``690``, called by the ``BOSS`` draw at its three event keyframes: each
+    open vent makes a puff of the BOSS's own size every 8th tick.  The offset is scaled like a layer;
+    the tilt is not applied, as in the draw [H]."""
+    if state.tick_count & VENT_TICK_MASK != VENT_TICK or state.transition != 0:
+        return
+    for slot, dx, dy in state.level.airship_art.vents:
+        if a.vent_mask >> slot & 1 or slot not in VENT_VELOCITY:
+            continue
+        x = a.x + trunc_div(dx * a.distance, 1000)
+        y = a.y + trunc_div(dy * a.distance, 1000)
+        vx, vy = VENT_VELOCITY[slot]
+        a.smoke.append(Smoke(x << 16, y << 16, a.distance, vx16=vx, vy16=vy))
+        a.puffs_made += 1
 
 
 # --- the hit, the defeat and the end (§2.64) ------------------------------------------------------
@@ -913,13 +954,16 @@ def _crush(state: GameState, a: Airship) -> None:
         state.contacts.append(f"contact at tick {state.tick_count}: airship hull, effect death")
 
 
-def update_big(state: GameState, a: Airship, x_test: int, sine) -> None:
-    """One ``BIG`` (form 0) update: steps 1-9 of §2.63.h."""
+def update_big(
+    state: GameState, a: Airship, x_test: int, sine, spawn_x: int | None = None
+) -> None:
+    """One ``BIG`` (form 0) update: steps 1-9 of §2.63.h.  ``x_test`` is the original's ``X`` (the
+    hold window), ``spawn_x`` :func:`spawn_test_x`, the same value at 320 px."""
     a.texture16 += BIG_TEXTURE_STEP  # 2
     a.phase += BIG_PHASE_STEP
     a.bob_px = bob(sine, a.phase)
     a.deck = deck_y(a.y, a.bob_px)
-    if x_test in END_SPIKES_TEST_5_1:  # 3: in any state of this form
+    if (x_test if spawn_x is None else spawn_x) in END_SPIKES_TEST_5_1:  # 3: in any state of this form
         make_child(state, a, ENDSPIKES)
     if a.state == S_WAIT:  # 4
         a.timer -= 1
@@ -1017,6 +1061,7 @@ def update_children(state: GameState, a: Airship) -> None:
     keep_smoke: list[Smoke] = []
     for sm in a.smoke:
         sm.x16 += sm.vx16
+        sm.y16 += sm.vy16
         sm.pos += art.tail.rate
         if sm.pos < len(art.tail.poses) * 256:
             keep_smoke.append(sm)
@@ -1102,12 +1147,14 @@ def step_airship(state: GameState) -> None:
         ):
             init_airship(state, a)
         return
-    x_test = camera_test_x(state.camera.cam_x, state.level.width_px)
-    _spawner(state, a, x_test)
+    spawn_x = spawn_test_x(state)
+    _spawner(state, a, spawn_x)
     if a.form == BOSS:
-        update_boss(state, a, x_test)
+        update_boss(state, a, spawn_x)
     else:
-        update_big(state, a, x_test, state.level.wheel_sine or state.level.sine_table)
+        x_test = camera_test_x(state.camera.cam_x, state.level.width_px)
+        sine = state.level.wheel_sine or state.level.sine_table
+        update_big(state, a, x_test, sine, spawn_x)
     update_children(state, a)
     step_banner(state, a)  # the banner entity, after the Airship that made it [H order]
 
@@ -1150,15 +1197,20 @@ def _screen(x: int, y: int, cam_x: int, cam_y: int) -> tuple[int, int]:
     return x - cam_x, y - cam_y
 
 
-def _blit_scaled(fb, clip, pose: int, palettes, x: int, y: int, per_mille: int) -> None:
+def _blit_scaled(
+    fb, clip, pose: int, palettes, x: int, y: int, per_mille: int, hidden: int = 0
+) -> None:
     """:func:`ballon._blit_scaled` for the Airship, minus every layer that lies wholly off the frame:
     a ``BOSS`` at 2.4 times its size (and a bomb at 2.0) is expensive to scale and is off screen
     for its first 30 ticks.  The geometry is :func:`ballon.scaled_layer`'s, so what is drawn is the
-    same pixels; only the work that no pixel can show is skipped."""
+    same pixels; only the work that no pixel can show is skipped.  A layer whose slot (``flags & 7``)
+    has its bit in ``hidden`` is not drawn (``0x40C72A``: the actor's ``+0x70``)."""
     if clip is None or not clip.poses or per_mille <= 0:
         return
     width, height = fb.width, fb.height
     for layer in clip.poses[min(max(pose, 0), len(clip.poses) - 1)]:
+        if hidden >> (layer.flags & 7) & 1:
+            continue
         w = max(1, layer.width * per_mille // 1000) if per_mille != 1000 else layer.width
         h = max(1, layer.height * per_mille // 1000) if per_mille != 1000 else layer.height
         lx = x + (layer.dx * per_mille // 1000 if per_mille != 1000 else layer.dx)
@@ -1182,8 +1234,9 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
     if bucket == BELOW:
         if a.form == BOSS:
             _blit_scaled(
-                fb, art.boss, 0, palettes, *_screen(a.x, a.y, cam_x, cam_y), a.distance
-            )
+                fb, art.boss, 0, palettes, *_screen(a.x, a.y, cam_x, cam_y), a.distance,
+                hidden=a.vent_mask,
+            )  # fmt: skip
         for sm in a.smoke:
             if not sm.bomb_layer or bomb_layer(sm.size) >= 8:
                 _blit_scaled(
@@ -1206,7 +1259,7 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
         for b in sorted(a.bombs, key=lambda b: -bomb_layer(b.size)):
             if bomb_layer(b.size) >= 8:
                 _blit_scaled(
-                    fb, art.bomb, 0, palettes, *_screen(b.x, b.y, cam_x, cam_y), b.size
+                    fb, art.bomb, b.pose, palettes, *_screen(b.x, b.y, cam_x, cam_y), b.size
                 )
         return
     if bucket == BEHIND:
@@ -1230,7 +1283,7 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
         return
     for b in a.bombs:
         if bomb_layer(b.size) < 8:
-            _blit_scaled(fb, art.bomb, 0, palettes, *_screen(b.x, b.y, cam_x, cam_y), b.size)
+            _blit_scaled(fb, art.bomb, b.pose, palettes, *_screen(b.x, b.y, cam_x, cam_y), b.size)
     for sm in a.smoke:
         if sm.bomb_layer and bomb_layer(sm.size) < 8:
             _blit_scaled(
@@ -1314,7 +1367,7 @@ def capture_airship(state: GameState) -> dict:
             tuple(int(getattr(a, f)) for f in _SCALARS),
             a.rng.state,
             tuple((b.x, b.y, b.anchor, b.aim, b.c, b.size, b.branch, b.angle, int(b.hurting), b.age) for b in a.bombs),
-            tuple((s.x16, s.y16, s.size, s.pos, s.vx16, int(s.bomb_layer)) for s in a.smoke),
+            tuple((s.x16, s.y16, s.size, s.pos, s.vx16, int(s.bomb_layer), s.vy16) for s in a.smoke),
             tuple((c.kind == OBSTACLE, c.x, c.y, int(c.hit), c.pos) for c in a.children),
             tuple((e.x, e.y, e.vx16, e.age, e.pos) for e in a.explosions),
             tuple((d.kind, d.x16, d.y16, d.vx16, d.vy16, d.pos, d.age) for d in a.blast_debris),
@@ -1346,7 +1399,7 @@ def restore_airship(state: GameState, snapshot: Snapshot) -> None:
         setattr(a, name, bool(value) if isinstance(current, bool) else value)
     a.rng = MsvcRand(rng)
     a.bombs = [Bomb(*c[:8], hurting=bool(c[8]), age=c[9]) for c in bombs]
-    a.smoke = [Smoke(c[0], c[1], c[2], c[3], c[4], bool(c[5])) for c in smoke]
+    a.smoke = [Smoke(*c[:5], bool(c[5]), *c[6:7]) for c in smoke]  # older saves have no vy16
     a.children = [Child(OBSTACLE if c[0] else ENDSPIKES, c[1], c[2], bool(c[3]), c[4]) for c in children]
     a.explosions = [Explosion(*c) for c in explosions]
     a.blast_debris = [Debris(*c) for c in debris]
