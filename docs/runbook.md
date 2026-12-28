@@ -173,8 +173,8 @@ the interactive form (see §5).
 
 `lomax-modern play "<install>"` is the interactive form of the engine: it opens
 the same SDL2 window as `window` but reads the keyboard every tick, so you move
-and jump live at the engine's 60 Hz. With no level option it opens the level map first and saves
-finished sections ([usage.md](usage.md)). `present`, `slice` and `window` remain
+and jump live at the engine's 60 Hz. With no level option it opens the title screen, then the level
+map, and saves finished sections ([usage.md](usage.md); `--no-title` skips the title). `present`, `slice` and `window` remain
 scripted (walk right, jump periodically) — they never read the keyboard.
 
 The default mapping (arrow keys and WASD; `play` prints it at start):

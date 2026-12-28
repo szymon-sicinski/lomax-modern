@@ -1,0 +1,1 @@
+**The docs describe the title screen.** `README.md`, `docs/usage.md` and `docs/music.md` say what `play` shows first, how its menu and keys work, when it is skipped and what of the original's title is not built; `docs/map-playtest.md` gains a title block for the maintainer's hand-play (not yet done), and `docs/roadmap/59-title-screen.md` records the answers to Q25-Q27.

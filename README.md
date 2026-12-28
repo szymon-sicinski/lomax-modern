@@ -8,12 +8,13 @@ not affiliated with or endorsed by the rights holders.
 **A demo.** Levels **0.0** to **5.1** play, one after the other, in the worlds MEDIEVAL and VILLAGE:
 section 0 (0.0, 0.1, 0.2), section 1 (1.0, 1.1, 1.2), section 2 in the VILLAGE world (2.0, 2.1),
 section 3 (3.0, 3.1, 3.2), section 4 (4.0) and section 5 (5.0, 5.1), 14 levels in all. The game opens
-on the level map and saves each finished section automatically (see "The level map and the save"). An
+on the title screen (see "The title screen"), goes on to the level map and saves each finished section
+automatically (see "The level map and the save"). An
 "End of demo" screen follows once the Airship of level 5.1 is beaten (it is hurt only by its own bombs
 coming back off a barrier; whether it can be won by hand is not yet verified). The other levels of the
-original are not part of the game yet. The released 0.6.0 archive still ends after 0.2 and has no map
-or save: those and levels 1.0 to 5.1 are in the source only, and the maintainer has not played them
-through yet.
+original are not part of the game yet. The released 0.6.0 archive still ends after 0.2 and has no
+title screen, map or save: those and levels 1.0 to 5.1 are in the source only, and the maintainer has
+not played them through yet.
 
 ## What you can do in the demo
 
@@ -62,8 +63,9 @@ through yet.
   End of demo works when the hero is moved to each end and the Airship is set
   to its last hit point; nobody has played the levels through yet, and
   whether the Airship can be beaten by hand is not verified.
-- **Left out:** the original's title screen and passwords, and every level after
-  5.1 except the five bonus levels.
+- **Left out:** the original's passwords, its attract demos, the two credit lines
+  and the recorded play of its title screen, and every level after 5.1 except the
+  five bonus levels.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels
@@ -72,9 +74,38 @@ yet; on the one test machine measured (not your machine) levels 1.0 and 1.1
 ran slower than 60 frames a second, and levels 2.1 and 3.2 had slow single
 frames. If you see a difference, please report it (see "Reporting bugs" below).
 
+## The title screen
+
+From the source, `play` with no level option (and the launcher's **Play**) shows
+the title screen first: the original's scene, drawn from your own install, with
+the copyright line and a line saying this is a fan project. It fades in from
+black, the logo flies in after about 4 seconds (with the title music, if you have
+a disc image) and the scene ends after about 12 seconds.
+
+- **Any key** skips the rest of the scene and opens the menu. If you press
+  nothing, the menu opens when the scene ends. A key already held when the title
+  appears does not count until you release it.
+- **The menu:** **Continue** (only when there is a save), **New game** and
+  **Quit**. Up and Down arrows move, Enter chooses. **Continue** opens the level
+  map on your saved progress. **New game** asks "ERASE YOUR PROGRESS?" when
+  there is a save (`Enter`/`Y` yes, `Esc`/`N` no), then opens the map on
+  LEVEL 1. **Quit** leaves at once and leaves the save alone.
+- **Esc** asks "QUIT THE GAME?". Closing the window quits at once.
+- A game controller works too (not yet tried on real hardware; see
+  [docs/usage.md](docs/usage.md)).
+- The title comes back after the last section of the demo. Esc on the map does
+  not return to it.
+- `--no-title` (or the launcher's **Skip the title** box) opens the map at once.
+  A direct level start (`--section`, the debug options) and `--unlock-map` never
+  show the title.
+
+The scene is not complete and its timing has not been checked by hand; the
+design and what differs from the original are in
+[docs/roadmap/59-title-screen.md](docs/roadmap/59-title-screen.md).
+
 ## The level map and the save
 
-`play` (and the launcher's **Play**) opens on the level map. LEFT and RIGHT (or
+`play` (and the launcher's **Play**) opens the level map after the title. LEFT and RIGHT (or
 `A` and `D`) choose a section, LEVEL 1 to LEVEL 6, up to the furthest you have
 reached; Enter or Space starts it. A panel shows your lives, lemmings and coins.
 
@@ -86,8 +117,9 @@ reached; Enter or Space starts it. A panel shows your lives, lemmings and coins.
 - One file, `save.json`, in your per-user data folder, never in the game folder
   (paths in [docs/usage.md](docs/usage.md)).
 - Start over with `play <game folder> --new-game` or the launcher's **Start
-  over**. A direct level start (`--section` and the debug options) never reads
-  or writes the save.
+  over**: both reset the save and then show the title without **Continue**. A
+  direct level start (`--section` and the debug options) never reads or writes
+  the save.
 
 The maintainer's hand-play sheet for this is
 [docs/map-playtest.md](docs/map-playtest.md); it has not been done yet.
@@ -127,7 +159,8 @@ In the launcher:
    image if you want music.
 2. Check the status lines under the folders. They say what was found: the
    install, the sound effects, the music and the SDL2 libraries.
-3. Press **Play**. The game opens on the level map and saves your progress.
+3. Press **Play**. The game opens on the title screen, then the level map, and
+   saves your progress (the 0.6.0 archive has no title screen or map yet).
    **Start over** resets the save after asking.
 
 ### Run from source
@@ -164,6 +197,7 @@ needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 | Pause the music | `P` |
 | Fullscreen | `F11` (or `play --fullscreen`) |
 | Back to the map / quit | `Esc`, then `Enter` or `Y` to confirm (`Esc` or `N` cancels); closing the window quits at once, without asking |
+| Title screen | any key opens the menu; Up / Down arrows move, `Enter` chooses, `Esc` asks to quit |
 
 ### Window and picture
 
@@ -195,8 +229,8 @@ Message boxes use the `shadow` look by default (the original look with
 ## Settings
 
 The launcher keeps its settings (game folder, disc image, key layout, sound,
-music and its volume, picture profile, widescreen, fullscreen and filter, and
-the level picked for "Debug: start at a level")
+music and its volume, picture profile, widescreen, fullscreen and filter, "Skip
+the title", and the level picked for "Debug: start at a level")
 in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
