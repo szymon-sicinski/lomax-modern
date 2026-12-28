@@ -13080,6 +13080,8 @@ Palettes: plane 0 uses slots 0 and 1, plane 1 slot 2, plane 2 slots 0, 2, 3. **N
 
 **Fixed things.** Prompt: 21 characters centred on x 160, y 202; copyright sprite at (160, 224); both on the front layer −2. No HUD: the `Start` that would make it is never spawned (flags `0x2000`). One `Water` fills the bottom from x 943 on; three `Birds` on plane 2; 14 `Beestjes` (insects) sit on the ground.
 
+**Read for TTL-T1 (a static read of `0x41CC80`, `0x41D010`–`0x41D547`) [V].** Lemmings: the scaled "one in four" is not random, it is spawns 0, 4, 8 … 20; each tick the speeds change first (with the old y), then the position. Stars: the 12 keyframes share one countdown, first loaded when the logo is built; once it has run out it waits at 0 for the full-size logo, so the first star comes in tick 299, and none after tick 507. Credit lines: line 1 has 9 − (420 − t)/2 characters and line 2 26 − (470 − t)/2 (integer halves), so the first characters show in ticks 403 and 419.
+
 #### §2.70.d Music, sound and the recorded play
 
 - **Music [V; M].** `Logo` holds the CD at volume 0 for 240 ticks (`0x41D1FF`–`0x41D212`), then forgets the current cue and requests cue 20 (`0x41D1BA`–`0x41D1D0`). The silence therefore ends exactly **when the logo flies in**: 4.0 s after the build, 3.4 s after the picture appears. The request is repeated in every pass of the title, so `TITLES` restarts from its beginning each time.
