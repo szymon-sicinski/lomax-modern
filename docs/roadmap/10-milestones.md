@@ -204,6 +204,15 @@ abandoned).
 
 ## M5 — Controller & input
 
+> **Status (card CTL-C6).** Built: keyboard play, and a game controller with
+> hot-plug on the title, the map, the dialogs, levels and bonus levels, through
+> SDL2 (not our own evdev/XInput layer), with one fixed layout. Vibration, listed
+> below as out of scope, was added on the maintainer's instruction
+> ([`60`](60-controller-and-rumble.md)). Not built: rebinding, per-controller
+> presets (SDL maps pads to one layout) and save states. No real pad has been
+> tried, so the DualSense **and** Xbox exit criterion is **not met**. The text
+> below is the original plan.
+
 - **Goal.** Keyboard first, then a modern gamepad: analogue movement + buttons,
   d-pad menu navigation, hot-plug, per-controller presets (Xbox, DualSense,
   generic), generous input handling (rebinding) — via our own input layer
