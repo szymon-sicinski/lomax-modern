@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import itertools
 import os
@@ -84,6 +85,7 @@ from .probe_anim_nmy import format_report as format_probe_report
 from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
+from .rumble import DEFAULT_INTENSITY, INTENSITY, PlayRumble
 from .save import SaveError, default_save_path, reset_save
 from .scaler import Filter
 from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
@@ -1604,6 +1606,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and widescreen is not None:
         print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
         return 2
+    vibration = getattr(args, "rumble", None)
+    if args.modern is False and vibration not in (None, "off"):
+        print("error: --authentic cannot be combined with --rumble", file=sys.stderr)
+        return 2
+    if vibration is None:
+        vibration = "off" if args.modern is False else DEFAULT_INTENSITY
     qa = _debug_options(args)
     if args.modern is False and qa.any():
         print(
@@ -1796,6 +1804,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     debug: InputDebugger | None = None
 
     director = None
+    rumble: PlayRumble | None = None  # stays None with --rumble off: no vibration call at all
 
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
@@ -1804,6 +1813,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 director.set_focus(focused)
             if SDLK_p in pressed:
                 director.toggle_pause()
+        if rumble is not None:
+            rumble.polled()
         poll_cell["quit"] = quit_
         poll_cell["close"] = getattr(window, "close_requested", False)
         poll_cell["esc"] = getattr(window, "esc_pressed", False)
@@ -1844,6 +1855,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if verdict == "dismiss":
                 raise _WindowQuit()
             if verdict == "show":
+                if rumble is not None:
+                    rumble.set_dialog(True)
                 if end_cell[0] is None:
                     end_cell[0] = draw_end_dialog(frame)
                 frame = end_cell[0]
@@ -1942,62 +1955,80 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
     sound, director, close_audio = _open_play_audio(args, manifest.root)
+    if vibration != "off":
+        rumble = PlayRumble(
+            window, vibration, sound=sound, music=director, depth_of=audio._plane_depth
+        )
     budget = None if args.seconds is None else args.seconds * 60
     map_frames = 0
 
     def ticks_left() -> int | None:
         return None if budget is None else budget - map_frames - frame_count - extra_counter[0]
 
+    @contextlib.contextmanager
+    def vibrating():
+        """Around a level or bonus level: nothing keeps vibrating after it, however it ends."""
+        if rumble is None:
+            yield sound
+            return
+        rumble.resume()
+        try:
+            yield rumble  # the engine's sound sink: rumble first, then the mixer
+        finally:
+            rumble.stop()
+
     def run_level(path: Path, plane: int, backdrops: tuple[int, ...], level_cursor, **kwargs):
         window.perf = perf
-        return run_slice(
-            manifest.root,
-            worlds=(path.stem,),
-            world_path=path,
-            max_ticks=ticks_left(),
-            stop_on_end=False,
-            playfield=plane,
-            backdrop_planes=backdrops,
-            script=keyboard_script,
-            on_frame=on_frame,
-            entry=True,
-            skip_entry=bool(getattr(args, "skip_entry", False)),
-            sound=sound,
-            music=director,
-            perf=perf,
-            warm_up=True,
-            text_box=resolve_text_box_style(args.modern, args.textbox),
-            view_w=view_w,
-            debug=qa,
-            cursor=level_cursor,
-            sprite_scale=sprite_scale,
-            catch_up=catch_up,
-            **kwargs,
-        )
+        with vibrating() as sink:
+            return run_slice(
+                manifest.root,
+                worlds=(path.stem,),
+                world_path=path,
+                max_ticks=ticks_left(),
+                stop_on_end=False,
+                playfield=plane,
+                backdrop_planes=backdrops,
+                script=keyboard_script,
+                on_frame=on_frame,
+                entry=True,
+                skip_entry=bool(getattr(args, "skip_entry", False)),
+                sound=sink,
+                music=director,
+                perf=perf,
+                warm_up=True,
+                text_box=resolve_text_box_style(args.modern, args.textbox),
+                view_w=view_w,
+                debug=qa,
+                cursor=level_cursor,
+                sprite_scale=sprite_scale,
+                catch_up=catch_up,
+                **kwargs,
+            )
 
     def run_bonus(sections: SectionTable, sublevel: int, carried, world_of):
         window.perf = perf
-        return play_bonus(
-            manifest.root,
-            sections,
-            sublevel,
-            carried,
-            world_of,
-            max_ticks=ticks_left(),
-            stop_on_end=False,
-            script=keyboard_script,
-            on_frame=on_frame,
-            skip_entry=bool(getattr(args, "skip_entry", False)),
-            sound=sound,
-            music=director,
-            perf=perf,
-            warm_up=True,
-            text_box=resolve_text_box_style(args.modern, args.textbox),
-            view_w=view_w,
-            debug=qa,
-            sprite_scale=sprite_scale,
-            catch_up=catch_up,
-        )
+        with vibrating() as sink:
+            return play_bonus(
+                manifest.root,
+                sections,
+                sublevel,
+                carried,
+                world_of,
+                max_ticks=ticks_left(),
+                stop_on_end=False,
+                script=keyboard_script,
+                on_frame=on_frame,
+                skip_entry=bool(getattr(args, "skip_entry", False)),
+                sound=sink,
+                music=director,
+                perf=perf,
+                warm_up=True,
+                text_box=resolve_text_box_style(args.modern, args.textbox),
+                view_w=view_w,
+                debug=qa,
+                sprite_scale=sprite_scale,
+                catch_up=catch_up,
+            )
 
     def pause_music_keys(pressed: frozenset[int]) -> None:
         if director is not None:  # as in a level: focus and P act on the music only
@@ -2103,6 +2134,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             """
             nonlocal last_hud
             window.perf = None
+            if rumble is not None:
+                rumble.stop()
             reply = ask(
                 _MapWindow(window, ticks_left, map_presented),
                 frame,
@@ -2111,6 +2144,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 pacer,
                 on_poll=pause_music_keys,
             )
+            if rumble is not None:
+                rumble.resume()
             window.perf = perf
             if perf is not None:
                 perf.start()  # the pause is not part of a frame
@@ -3086,6 +3121,15 @@ def build_parser() -> argparse.ArgumentParser:
             "widen the view: 16:9 (426 px, default when bare), 16:10 (384) or a width "
             "320..512 in steps of 16. A wider window pillarboxes, it never shows more "
             "world; off by default; not with --authentic"
+        ),
+    )
+    p_play.add_argument(
+        "--rumble",
+        choices=tuple(INTENSITY),
+        default=None,
+        help=(
+            "controller vibration strength (default: medium); a controller that reports no "
+            "vibration plays without it; --authentic has it off"
         ),
     )
     p_play.add_argument(

@@ -1,10 +1,11 @@
 """Controller vibration core: patterns, mixer, sinks and the director (roadmap 60 §5, §6).
 
-Pure and presentation only.  It imports no SDL and takes from ``engine`` only the sound ids
+Presentation only.  It imports no SDL and takes from ``engine`` only the sound ids
 and the distance rule.  :class:`RumbleDirector` observes a ``GameState`` once per tick: it
-never writes it and never draws from the engine's random generator.  The SDL sink is not here
-(card CTL-C4).  Wiring note for C4: call :meth:`RumbleDirector.update` **before** the sound
-mixer's ``update``, because the mixer clears ``state.sounds``.
+never writes it and never draws from the engine's random generator.  :class:`SdlRumbleSink`
+reaches SDL through the rumble methods of :mod:`lomax_modern.sdl_window`, and
+:class:`PlayRumble` is what ``play`` hands the engine as its ``sound`` sink: it updates the
+director **before** the sound mixer, which clears ``state.sounds``.
 
 Sound id audit: emit callers of every id used by roadmap 60 §5
 ----------------------------------------------------------------
@@ -170,6 +171,43 @@ class RecordingSink:
 
     def stop(self) -> None:
         self.calls.append((self.clock(), 0.0, 0.0, 0))
+
+
+class SdlRumbleSink:
+    """A :class:`RumbleSink` over ``device.rumble``/``device.stop_rumble`` (0..65535).
+
+    ``device`` is :class:`~lomax_modern.sdl_window.Window` or its open pad set: both send to
+    the pad used last and answer ``False`` when it has no motors.
+    """
+
+    def __init__(self, device: object) -> None:
+        self.device = device
+
+    def rumble(self, low: float, high: float, ms: int) -> bool:
+        try:
+            return bool(self.device.rumble(round(low * 0xFFFF), round(high * 0xFFFF), ms))
+        except Exception:  # noqa: BLE001 - vibration must never end a game
+            return False
+
+    def stop(self) -> None:
+        try:
+            self.device.stop_rumble()
+        except Exception:  # noqa: BLE001, S110
+            pass
+
+
+def play_test(sink: RumbleSink, intensity: str, sleep: Callable[[float], None]) -> bool:
+    """The Magic-box pattern once, in real time; ``False`` = the sink has no rumble."""
+    pattern, scale = PATTERNS["magic_box"], INTENSITY[intensity]
+    try:
+        for step in envelope_steps(pattern):
+            low, high = (power * scale * step.level for power in (pattern.low, pattern.high))
+            if not sink.rumble(low, high, step.ms):
+                return False
+            sleep(step.ms / 1000)
+        return True
+    finally:
+        sink.stop()
 
 
 # -- mixer -----------------------------------------------------------------
@@ -435,3 +473,66 @@ class RumbleDirector:
         self._pads, self._boxes, self._seconds = pads, boxes, seconds
         self._bonus_flag, self._bonus_end = state.bonus_flag, state.bonus_end
         return rows
+
+
+# -- play ------------------------------------------------------------------
+
+NO_RUMBLE_LINE = "rumble: this controller reports no vibration; playing without it"
+
+
+class PlayRumble:
+    """``play``'s wiring: the director beside the sound mixer, and what the loop tells it.
+
+    ``update(state)`` is the engine's once-per-tick sound call; ``sound`` is the real mixer or
+    ``None``.  :meth:`polled` runs after every level tick's ``poll_input``.  Levels are the
+    only callers of either, so the title, the map and their dialogs never vibrate.
+    """
+
+    def __init__(
+        self,
+        window: object,
+        intensity: str,
+        *,
+        sound: object = None,
+        music: object = None,
+        depth_of: Callable[[object, int | None], int] = _full_depth,
+        info: Callable[[str], None] = print,
+    ) -> None:
+        self.window = window
+        self.sound = sound
+        self.music = music
+        self.info = info
+        self.director = RumbleDirector(SdlRumbleSink(window), intensity, depth_of=depth_of)
+        self._told = False
+
+    def update(self, state) -> None:
+        self.director.update(state)  # first: the mixer consumes state.sounds
+        if self.sound is not None:
+            self.sound.update(state)
+
+    def polled(self) -> None:
+        """Take over what the last poll saw: hot-plug, focus and the music pause."""
+        window, director = self.window, self.director
+        if getattr(window, "pads_removed", ()):
+            director.pad_removed()  # silence first; another pad is asked afresh below
+        # A button or stick can make another pad the one used last, motors or not.
+        if getattr(window, "pads_changed", False) or getattr(window, "pad_events", ()):
+            director.pad_changed()
+        director.set_blocked("focus", not getattr(window, "focused", True))
+        director.set_blocked("pause", getattr(self.music, "paused", False))
+        if not self._told:
+            pads = getattr(window, "pads", list)()
+            if pads and all(pad.rumble != "yes" for pad in pads):
+                self._told = True
+                self.info(NO_RUMBLE_LINE)
+
+    def set_dialog(self, open_: bool) -> None:
+        self.director.set_blocked("dialog", open_)
+
+    def resume(self) -> None:
+        """A level starts or a question closed: other screens' polls may have moved the pads."""
+        self.set_dialog(False)
+        self.director.pad_changed()
+
+    def stop(self) -> None:
+        self.director.stop()
