@@ -509,7 +509,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 
 | Command | What it does |
 |---|---|
-| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. |
+| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. Also lists each game controller SDL sees (name, layout, rumble yes/no/unknown), or `no controller seen`. Pads do not control the game yet. |
 | `measure <dir>` | Chunk sequence per world, plane widths, audio formats; `--json` for a report. |
 | `wldscan <file.wld>` | List chunk tags and offsets; ranks header hypotheses. |
 | `wld roundtrip --check` | Prove the reader/writer reproduces every world file byte-for-byte. |

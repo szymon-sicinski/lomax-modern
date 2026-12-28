@@ -1,7 +1,8 @@
 """Read-only inventory of a Lomax installation.
 
 Reports presence, sizes and hashes only -- never file contents.  Game bytes
-must never leave the user's machine, and never enter this repository.
+must never leave the user's machine, and never enter this repository.  The
+report also lists the game controllers SDL sees.
 """
 
 from __future__ import annotations
@@ -125,6 +126,33 @@ def find_world_files(game_dir: str | Path) -> list[Path]:
     return unique
 
 
+#: One line, shown under a pad whose rumble is not ``yes``.
+RUMBLE_HINT = (
+    "  hint: rumble not available (pad input does not need it); on Linux check udev "
+    "rules / the steam-devices package, or the pad may have no motors "
+    "(docs/roadmap/60-controller-and-rumble.md, Q22)"
+)
+
+
+def _probe_pads():
+    from .sdl_window import probe_pads  # late: the inventory itself needs no SDL
+
+    return probe_pads()
+
+
+def controller_lines() -> list[str]:
+    """One line per controller SDL sees, or ``no controller seen``."""
+    pads, problem = _probe_pads()
+    if not pads:
+        return ["no controller seen" + (f" ({problem})" if problem else "")]
+    lines: list[str] = []
+    for pad in pads:
+        lines.append(f"controller: {pad.name}  type: {pad.layout}  rumble: {pad.rumble}")
+        if pad.rumble != "yes":
+            lines.append(RUMBLE_HINT)
+    return lines
+
+
 def format_report(reports: list[EntryReport], worlds: list[Path]) -> str:
     lines = [
         f"{'entry':<14}{'kind':<7}{'state':<10}{'files':>7}{'bytes':>12}  sha256",
@@ -150,6 +178,9 @@ def format_report(reports: list[EntryReport], worlds: list[Path]) -> str:
     else:
         lines.append("world files: none found (no *.WLD in the tree)")
         missing_core.append("WORLDS/*.WLD")
+
+    lines.append("")
+    lines.extend(controller_lines())
 
     lines.append("")
     if missing_core:
