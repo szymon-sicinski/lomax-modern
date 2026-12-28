@@ -1,8 +1,8 @@
 """A rotated sprite blit: nearest neighbour, integer arithmetic, deterministic (S0-07).
 
 Used by the two trees, whose draw is ``0x40C270(E, 1000, rot, 0)`` (docs/file-formats.md
-§2.40.d-e).  What the original's blit does is not read (Q93 b), so every rotation rule
-lives in the ONE constant block below.
+§2.40.d-e).  The original's blit is read in §2.63.r: unit, sign and pivot below are its own; its
+integer corners and texel span are only in :mod:`turnsprite`.
 """
 
 from __future__ import annotations
@@ -15,11 +15,11 @@ from itertools import repeat
 from ..renderer import Framebuffer, Palette565, ScaledFramebuffer, Stamp, StampCache
 
 #: Rotation block.  ``ROT_UNITS_PER_TURN`` [V §2.18 / §2.19: ``and ax, 0x3FF``]; the others
-#: are [H] (Q93 b): the pivot is the placement point (the caller passes it), and a positive
+#: are [V §2.63.r]: the pivot is the placement point (the caller passes it), and a positive
 #: argument turns the sprite counter-clockwise on screen (``ROT_SIGN`` = +1; -1 flips it).
 ROT_UNITS_PER_TURN = 1024
-ROT_SIGN = 1  # [H]
-ROT_PIVOT = "placement point"  # [H]
+ROT_SIGN = 1  # [V]
+ROT_PIVOT = "placement point"  # [V]
 _FIX = 16  # sin / cos fixed point: 1.0 == 65536
 
 #: ``round(sin(2 pi k / 1024) * 65536)``; quarter-turn multiples are exact.
