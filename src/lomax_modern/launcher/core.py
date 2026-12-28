@@ -33,6 +33,7 @@ __all__ = [
     "START_FLAGS",
     "START_FLAG_AVAILABLE",
     "START_OVER_QUESTION",
+    "START_OVER_QUESTION_NO_TITLE",
     "START_OVER_TITLE",
     "VIA_CHOSEN",
     "VIA_ENV",
@@ -94,8 +95,12 @@ BONUS_FLAG = "--bonus"
 START_OVER_TITLE = "Start over"
 START_OVER_QUESTION = (
     "Start a new game?\n\nThe saved progress will be reset and the game will open "
-    "on the level map. This cannot be undone."
+    "on the title screen. This cannot be undone."
 )
+#: TTL-T5: the same question when "Skip the title" is on.
+START_OVER_QUESTION_NO_TITLE = START_OVER_QUESTION.replace("the title screen", "the level map")
+#: TTL-T5: "Skip the title" (Play and Start over); a level start never shows the title.
+NO_TITLE_FLAG = "--no-title"
 
 # DBG-1: `play`'s QA options.  Off by default, written to the config only when on, never passed
 # in the authentic profile.  Every flag exists in `play`, so all four are on.
@@ -209,6 +214,7 @@ class LauncherSettings:
     debug_spare: bool = False
     debug_weapons: bool = False
     unlock_map: bool = False
+    skip_title: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -225,6 +231,7 @@ class LauncherSettings:
             "fullscreen",
             *(key for key, _label, _flag in DEBUG_OPTIONS),
             "unlock_map",
+            "skip_title",
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -269,6 +276,7 @@ class LauncherSettings:
             "sprite_scale",
             *(key for key, _label, _flag in DEBUG_OPTIONS),
             "unlock_map",
+            "skip_title",
         ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
@@ -754,6 +762,7 @@ class Report:
     text_box: str = ""
     debug: str = "none"
     found_via: str = ""
+    title: str = ""
 
     def format(self) -> str:
         """Names and numbers only: no file contents, no digests."""
@@ -789,6 +798,8 @@ class Report:
         lines.append(f"Keys: {self.keys} ({_KEY_SUMMARY[self.keys]})")
         if self.start:
             lines.append(f"Start: {self.start}")
+        if self.title:
+            lines.append(f"Title: {self.title}")
         if self.output:
             lines.append(f"Output: {self.output}")
         if self.text_box:
@@ -809,6 +820,14 @@ def _start_summary(settings: LauncherSettings) -> str:
     elif settings.modern and _active_debug(settings):
         play = "Play skips the map and the save (debug options on)"
     return f"{play}; debug start level {text}"
+
+
+def _title_summary(settings: LauncherSettings) -> str:
+    """Whether Play shows the title: the box, or a debug option (modern profile), skips it."""
+    debug = settings.unlock_map or _active_debug(settings)
+    if settings.skip_title or (settings.modern and debug):
+        return "skipped"
+    return "shown before the level map"
 
 
 def _output_summary(settings: LauncherSettings) -> str:
@@ -885,6 +904,7 @@ def build_report(
         keys=settings.keys,
         level=settings.level,
         start=_start_summary(settings),
+        title=_title_summary(settings),
         output=_output_summary(settings),
         text_box=settings.textbox if settings.modern else "original (authentic)",
         debug=_debug_summary(settings),
@@ -926,12 +946,13 @@ def play_argv(
     """The ``play`` subprocess command line.
 
     With neither keyword (the Play button) no level option is passed, so ``play`` opens
-    the level map with the save. ``start_at_level`` ("Debug: start at a level") passes
-    ``settings.level`` (a bonus level as ``--bonus N``); ``play`` then neither reads nor
-    writes the save. ``new_game``
+    the title screen and then the level map with the save. ``start_at_level``
+    ("Debug: start at a level") passes ``settings.level`` (a bonus level as
+    ``--bonus N``); ``play`` then neither reads nor writes the save. ``new_game``
     ("Start over") passes ``--new-game`` and drops the debug options, which ``play``
     refuses with it. The other debug options make ``play`` skip the map and the save, unless
     ``unlock_map`` is on: that passes ``--unlock-map`` (Play only; modern profile).
+    ``skip_title`` passes ``--no-title``, except for a level start, which has no title.
 
     A frozen (PyInstaller) build re-executes itself without ``-m lomax_modern``: its own
     entry point dispatches to the CLI.
@@ -1002,6 +1023,8 @@ def play_argv(
     # MAP-11b: only Play has a map to unlock.
     if settings.modern and settings.unlock_map and not (new_game or start_at_level):
         argv.append(UNLOCK_MAP_FLAG)
+    if settings.skip_title and not start_at_level:
+        argv.append(NO_TITLE_FLAG)
     return argv
 
 
@@ -1013,7 +1036,8 @@ def start_over_argv(
     executable: str | None = None,
 ) -> list[str] | None:
     """The "Start over" command line, or ``None`` unless ``confirm(title, question)``."""
-    if not confirm(START_OVER_TITLE, START_OVER_QUESTION):
+    question = START_OVER_QUESTION_NO_TITLE if settings.skip_title else START_OVER_QUESTION
+    if not confirm(START_OVER_TITLE, question):
         return None
     return play_argv(settings, new_game=True, frozen=frozen, executable=executable)
 

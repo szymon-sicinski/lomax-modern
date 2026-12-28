@@ -426,10 +426,10 @@ lomax-modern launcher --report   # no window: what was found; exit 1 if the inst
 ```
 
 It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`.
-**Play** passes no level option, so the game opens on the level map and uses the save.
+**Play** passes no level option, so the game opens on the title screen, then the level map, and uses the save.
 **Start over** asks for a confirmation (the default answer is No) and then runs `play --new-game`,
-which resets the save and opens the map; the debug options are left out of that run, because
-`play` refuses them with `--new-game`. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
+which resets the save and opens the title screen without Continue; the debug options are left out of that run, because
+`play` refuses them with `--new-game`. The **Skip the title** check box (under **Advanced**, off by default, saved as `skip_title`, written only when on) adds `play --no-title` to **Play** and **Start over** in both profiles, so they open the level map at once. **Start level** and the debug options skip the title anyway. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
 they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--sprite-scale`. Widescreen,
 filter and sprite scaling are not passed with the authentic profile (the Sprite scaling control is greyed out there, with the reason shown). `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,

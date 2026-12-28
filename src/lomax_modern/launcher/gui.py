@@ -86,6 +86,7 @@ class Launcher:
             for key, _label, _flag in core.DEBUG_OPTIONS
         }
         self.unlock_map = tk.BooleanVar(value=s.unlock_map)
+        self.skip_title = tk.BooleanVar(value=s.skip_title)
         self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
@@ -219,6 +220,12 @@ class Launcher:
         self.update_example()
         self.sprite_scale.trace_add("write", lambda *_args: self.update_example())
 
+        # TTL-T5: both profiles; Play and Start over only (a level start has no title).
+        _, box = labelled("Advanced")
+        ttk.Checkbutton(box, text="Skip the title", variable=self.skip_title).pack(
+            side="left", padx=4
+        )
+
         # DBG-1: developer options, set apart in their own frame; off by default.
         debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
         full(debug_frame)
@@ -284,6 +291,7 @@ class Launcher:
             self.sprite_scale,
             *self.debug_vars.values(),
             self.unlock_map,
+            self.skip_title,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -312,6 +320,7 @@ class Launcher:
             sprite_scale=self.sprite_scale.get(),
             **{key: var.get() for key, var in self.debug_vars.items()},
             unlock_map=self.unlock_map.get(),
+            skip_title=self.skip_title.get(),
         )
 
     def schedule(self) -> None:
@@ -421,7 +430,7 @@ class Launcher:
     # -- play --------------------------------------------------------------
 
     def play(self) -> None:
-        """Play: no level option, so the game opens on the level map."""
+        """Play: no level option, so the game opens on the title (or the map if skipped)."""
         if self._ready():
             self._launch(core.play_argv(self.settings))
 
@@ -431,7 +440,7 @@ class Launcher:
             self._launch(core.play_argv(self.settings, start_at_level=True))
 
     def start_over(self) -> None:
-        """Ask first; then `play --new-game` resets the save and opens the map."""
+        """Ask first; then `play --new-game` resets the save and opens the title."""
         if not self._ready():
             return
         argv = core.start_over_argv(self.settings, self._confirm)
