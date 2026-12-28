@@ -73,7 +73,7 @@ def test_pad_and_revive_poses_use_their_type_index_record(tmp_path: Path) -> Non
 
 # --- 2. pose runs and per-layer palette slots -------------------------------------------
 
-# Three layers of decreasing area (base-layer-first sort keeps this order), three slots.
+# Three layers, three slots; they are stored in paint order: the last keyframe first.
 L1 = anim_payload(1, width=3, height=1, type_index=0, flags=3, pixels=bytes([1]) * 3)
 L2 = anim_payload(1, width=2, height=1, type_index=1, flags=7, pixels=bytes([2]) * 2)
 L3 = anim_payload(1, width=1, height=1, type_index=2, flags=5, pixels=bytes([3]))
@@ -90,13 +90,13 @@ def test_pose_is_the_first_0x80_run_not_every_keyframe_of_the_first_step(tmp_pat
     clip = ((1, 1, 0, 0, 0), (2, 1, 0, 0, END), (3, 1, 0, 0, END))
     records = (("Henchlemming", 0x10, (("STAY", clip),)),)
     level = _level(tmp_path, records, [(0, 10, 10, 0, (0,), None)], (L1, L2, L3))
-    assert [s.indices[0] for s in level.placed_sprites] == [1, 2]
+    assert [s.indices[0] for s in level.placed_sprites] == [2, 1]
 
 
 def test_placed_sprite_layers_keep_their_own_palette_slots(tmp_path: Path) -> None:
     records = (("Henchlemming", 0x10, (("STAY", POSE),)),)
     level = _level(tmp_path, records, [(0, 10, 10, 0, (0,), None)], (L1, L2, L3))
-    assert [s.indices[0] for s in level.placed_sprites] == [1, 2, 3]
+    assert [s.indices[0] for s in level.placed_sprites] == [3, 2, 1]
     assert _slots_by_pixel(level.placed_sprites) == SLOTS
 
 
@@ -104,7 +104,7 @@ def test_pad_pose_layers_keep_their_own_palette_slots(tmp_path: Path) -> None:
     records = (("Jumppad", 0x10, (_pad_clip(POSE),)),)
     level = _level(tmp_path, records, [(0, 10, 10, 0, (0,), None)], (L1, L2, L3))
     pose0 = level.pad_poses[0][0]
-    assert [s.indices[0] for s in pose0] == [1, 2, 3]
+    assert [s.indices[0] for s in pose0] == [3, 2, 1]
     assert _slots_by_pixel(pose0) == SLOTS
 
 

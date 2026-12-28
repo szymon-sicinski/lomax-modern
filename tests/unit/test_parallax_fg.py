@@ -224,16 +224,16 @@ def test_depth_order_shafts_before_beanstalk_and_spawn_window(tmp_path: Path) ->
     )
     assert [c[4] for c in fb.calls] == [
         ("slot", 9),
-        ("slot", 3),
-        ("slot", 7),
         ("slot", 5),
+        ("slot", 7),
+        ("slot", 3),
     ]
     # the flagless one is not created while the camera is more than view_w + 80 away
     fb2 = RecordingFB()
     fb2.width, fb2.height = 320, 240
     far = SimpleNamespace(level=level, tick_count=0)
     draw_parallax_layers(fb2, far, slot_palette, -1000, 0)
-    assert [c[4] for c in fb2.calls] == [("slot", 3), ("slot", 7), ("slot", 5)]
+    assert [c[4] for c in fb2.calls] == [("slot", 5), ("slot", 7), ("slot", 3)]
 
 
 def test_placement_report_counts_parallax_as_hidden_by_design(tmp_path: Path) -> None:
@@ -293,7 +293,7 @@ def test_behind_layers_are_alpha_blended_with_p6_and_zero_is_opaque(tmp_path: Pa
         fb = _drawn(level)
         assert fb.alphas == [alpha] * 3
         # the art is not stippled: the blend is the alpha path
-        assert fb.calls[0][5] == (1, 0, 1, 1, 1, 0)
+        assert fb.calls[-1][5] == (1, 0, 1, 1, 1, 0)
 
 
 def test_each_pass_draws_only_its_own_depth_indices(tmp_path: Path) -> None:
@@ -307,7 +307,7 @@ def test_each_pass_draws_only_its_own_depth_indices(tmp_path: Path) -> None:
 def test_index_0_is_drawn_before_index_1(tmp_path: Path) -> None:
     gnmy = [(1, 100, 100, 0x400, (*FLAT, 80), None), (0, 120, 100, 0x0, (*FLAT, 80), None)]
     fb = _drawn(_level(tmp_path, gnmy))
-    assert [c[4] for c in fb.calls] == [("slot", 9), ("slot", 3), ("slot", 7), ("slot", 5)]
+    assert [c[4] for c in fb.calls] == [("slot", 9), ("slot", 5), ("slot", 7), ("slot", 3)]
 
 
 def test_a_behind_layer_is_never_released(tmp_path: Path) -> None:

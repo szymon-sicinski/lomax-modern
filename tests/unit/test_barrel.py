@@ -481,13 +481,13 @@ def test_walk_poses_facing_left_are_mirrored_about_the_origin(tmp_path) -> None:
     assert _drawn(state) == {(-2, -7): 5007, (-3, -6): 5009, (-2, -6): 5008}
 
 
-def test_wait_layers_keep_the_keyframe_order_and_their_slots(tmp_path) -> None:
+def test_wait_layers_paint_the_first_keyframe_on_top_with_their_slots(tmp_path) -> None:
     state, b = _one(tmp_path)
     b.state = HOP
-    # the later keyframe (slot 3) covers the second pixel of the first (slot 7)
-    assert _drawn(state) == {(0, -6): 7011, (1, -6): 3021, (2, -6): 3022, (3, -6): 3023}
+    # the first keyframe (slot 7) covers the first pixel of the later one (slot 3)
+    assert _drawn(state) == {(0, -6): 7011, (1, -6): 7012, (2, -6): 3022, (3, -6): 3023}
     b.facing_left = True
-    assert _drawn(state) == {(0, -6): 7011, (-1, -6): 3021, (-2, -6): 3022, (-3, -6): 3023}
+    assert _drawn(state) == {(0, -6): 7011, (-1, -6): 7012, (-2, -6): 3022, (-3, -6): 3023}
 
 
 @pytest.mark.parametrize(

@@ -1150,7 +1150,9 @@ def _screen(x: int, y: int, cam_x: int, cam_y: int) -> tuple[int, int]:
     return x - cam_x, y - cam_y
 
 
-def _blit_scaled(fb, clip, pose: int, palettes, x: int, y: int, per_mille: int) -> None:
+def _blit_scaled(
+    fb, clip, pose: int, palettes, x: int, y: int, per_mille: int, mask: int = 0
+) -> None:
     """:func:`ballon._blit_scaled` for the Airship, minus every layer that lies wholly off the frame:
     a ``BOSS`` at 2.4 times its size (and a bomb at 2.0) is expensive to scale and is off screen
     for its first 30 ticks.  The geometry is :func:`ballon.scaled_layer`'s, so what is drawn is the
@@ -1159,6 +1161,8 @@ def _blit_scaled(fb, clip, pose: int, palettes, x: int, y: int, per_mille: int) 
         return
     width, height = fb.width, fb.height
     for layer in clip.poses[min(max(pose, 0), len(clip.poses) - 1)]:
+        if mask & (1 << (layer.flags & 7)):  # [V] §2.6.2 d: the actor's mask ``+0x70``
+            continue
         w = max(1, layer.width * per_mille // 1000) if per_mille != 1000 else layer.width
         h = max(1, layer.height * per_mille // 1000) if per_mille != 1000 else layer.height
         lx = x + (layer.dx * per_mille // 1000 if per_mille != 1000 else layer.dx)
@@ -1182,7 +1186,8 @@ def draw_airship(fb, state: GameState, palettes, cam_x: int, cam_y: int, bucket:
     if bucket == BELOW:
         if a.form == BOSS:
             _blit_scaled(
-                fb, art.boss, 0, palettes, *_screen(a.x, a.y, cam_x, cam_y), a.distance
+                fb, art.boss, 0, palettes, *_screen(a.x, a.y, cam_x, cam_y), a.distance,
+                a.vent_mask,  # the holes of the hits not yet taken
             )
         for sm in a.smoke:
             if not sm.bomb_layer or bomb_layer(sm.size) >= 8:

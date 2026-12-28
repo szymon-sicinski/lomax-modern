@@ -4,6 +4,8 @@ asymmetric, every layer has its own palette slot."""
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import json
 
 import pytest
@@ -57,13 +59,13 @@ def layer(pose, i):
     return (sp.dx, sp.dy, sp.width, sp.height, sp.palette_slot, tuple(sp.indices))
 
 
-def test_boss_layers_keep_keyframe_order_slot_and_mirror_and_drop_the_events(level) -> None:
+def test_boss_layers_are_in_paint_order_with_slot_and_mirror_and_drop_the_events(level) -> None:
     (pose,) = level.airship_art.boss.poses
     assert len(pose) == 4  # the three step-0 events are not layers
-    assert layer(pose, 0) == (-6, -8, 3, 2, 2, (3, 2, 1, 6, 5, 4))  # 0x08: columns reversed
-    assert layer(pose, 1) == (2, -9, 2, 2, 3, (9, 10, 7, 8))  # 0x10: rows reversed
-    assert layer(pose, 2) == (-3, 1, 2, 1, 4, (12, 11))  # 0x18: both
-    assert layer(pose, 3) == (4, 0, 1, 2, 5, (13, 14))  # none
+    assert layer(pose, 3) == (-6, -8, 3, 2, 2, (3, 2, 1, 6, 5, 4))  # 0x08: columns reversed
+    assert layer(pose, 2) == (2, -9, 2, 2, 3, (9, 10, 7, 8))  # 0x10: rows reversed
+    assert layer(pose, 1) == (-3, 1, 2, 1, 4, (12, 11))  # 0x18: both
+    assert layer(pose, 0) == (4, 0, 1, 2, 5, (13, 14))  # none
 
 
 def test_bomb_poses(level) -> None:
@@ -75,10 +77,10 @@ def test_bomb_poses(level) -> None:
 def test_big_obstacle_spikes_and_tail_poses(level) -> None:
     art = level.airship_art
     (big,) = art.big.poses
-    assert layer(big, 0) == (-3, -3, 2, 2, 9, (30, 31, 28, 29))  # keyframe order, not size order
-    assert layer(big, 1) == (-4, -2, 3, 2, 8, (22, 23, 24, 25, 26, 27))
+    assert layer(big, 1) == (-3, -3, 2, 2, 9, (30, 31, 28, 29))  # the first keyframe: on top
+    assert layer(big, 0) == (-4, -2, 3, 2, 8, (22, 23, 24, 25, 26, 27))
     (boom,) = art.obstacle.poses
-    assert layer(boom, 0) == (-5, -9, 2, 2, 4, (61, 60, 63, 62)) and layer(boom, 1)[4] == 5
+    assert layer(boom, 1) == (-5, -9, 2, 2, 4, (61, 60, 63, 62)) and layer(boom, 0)[4] == 5
     o0, o1 = art.spikes.poses
     assert layer(o0, 0) == (-4, -3, 3, 1, 6, (72, 71, 70))
     assert layer(o1, 0) == (-4, -3, 3, 1, 7, (73, 74, 75))
@@ -110,6 +112,22 @@ def test_the_boss_is_drawn_below_the_tiles_layer_by_layer(level) -> None:
     a.x16, a.y16, a.distance = 0, 0, 1000
     assert draw(state, BELOW) == BOSS_PIXELS  # no event keyframe drew anything
     assert draw(state, BEHIND) == {} and draw(state, FRONT) == {}
+
+
+def test_a_boss_layer_in_the_vent_mask_is_not_drawn(level) -> None:
+    """[V §2.6.2 d] the blit skips a keyframe whose bit ``flags & 7`` is set in ``+0x70``: the
+    ``BOSS``'s holes, painted over the balloon, show only once a hit has cleared their bit."""
+    art = level.airship_art
+    (pose,) = art.boss.poses
+    hole = replace(pose[-1], flags=pose[-1].flags | 1)  # slot 1: keyframe 0 of the fixture
+    boss = replace(art.boss, poses=((*pose[:-1], hole),))
+    state, a = started(level)
+    state.level = replace(level, airship_art=replace(art, boss=boss))
+    a.x16, a.y16, a.distance = 0, 0, 1000
+    a.vent_mask = 0x0E  # no hit yet
+    assert draw(state, BELOW) == {k: v for k, v in BOSS_PIXELS.items() if v // 1000 != 2}
+    a.vent_mask = 0x0C  # one hit: slot 1 is open
+    assert draw(state, BELOW) == BOSS_PIXELS
 
 
 def test_the_boss_is_scaled_about_its_origin_by_the_distance_word(level) -> None:
@@ -179,9 +197,9 @@ def test_the_hull_is_five_tiles_behind_the_hero(level) -> None:
     y = 100 - 20  # drawn at y + bob - 20
     for x in xs:
         if -4 + x >= 0 and x + 2 < 320:
-            assert drawn[(x - 3, y - 3)] == 9030  # layer 0 (small, mirrored in y, slot 9): its top row
-            assert drawn[(x - 4, y - 2)] == 8022  # layer 1 (slot 8) ...
-            assert drawn[(x - 3, y - 2)] == 8023  # ... covers the small one where they overlap
+            assert drawn[(x - 3, y - 3)] == 9030  # keyframe 0 (small, mirrored in y, slot 9): its top row
+            assert drawn[(x - 4, y - 2)] == 8022  # keyframe 1 (slot 8) ...
+            assert drawn[(x - 3, y - 2)] == 9028  # ... under the first one where they overlap
     assert draw(state, FRONT) == {} and draw(state, BELOW) == {}
 
 

@@ -159,8 +159,8 @@ def _wahl() -> tuple:
         # pose 1: helmet overlay, then the body (two layers)
         helmet(4, (-1, -5)),
         body(2, (-3, -4)),
-        # pose 2: type-49-like extra, helmet, body (three layers; paint order = keyframe order,
-        # so the body is on top where they overlap)
+        # pose 2: type-49-like extra, helmet, body (three layers; the body, last, is painted
+        # first, so the extra is on top where they overlap)
         extra(5, (1, -5)),
         helmet(4, (-1, -5)),
         body(3, (-3, -4)),
@@ -249,17 +249,17 @@ def test_wahl_is_a_per_pose_table_of_poses_with_one_to_three_layers(
 def _expected(level, state, pose: int, *, helmet: bool):
     body = level.clip_pose("WAHL", pose)
     layers = [
-        (o.dx, o.dy, o.pixels.width, o.pixels.indices, o.palette_slot)
-        for o in level.clip_extras("WAHL", pose)
+        (body.dx, body.dy, body.pixels.width, body.pixels.indices, body.palette_slot)
     ]
     if helmet:
         layers += [
             (o.dx, o.dy, o.pixels.width, o.pixels.indices, o.palette_slot)
             for o in level.clip_overlay("WAHL", pose)
         ]
-    layers.append(
-        (body.dx, body.dy, body.pixels.width, body.pixels.indices, body.palette_slot)
-    )
+    layers += [
+        (o.dx, o.dy, o.pixels.width, o.pixels.indices, o.palette_slot)
+        for o in level.clip_extras("WAHL", pose)
+    ]
     return layers
 
 
@@ -281,7 +281,7 @@ def test_every_layer_of_every_pose_is_drawn_through_its_own_slot(
             assert frame.pixels[y * width + x] == word, (pose, x, y)
 
 
-def test_paint_order_is_keyframe_order_body_last(tmp_path: Path) -> None:
+def test_the_body_is_painted_first_and_the_earliest_keyframe_on_top(tmp_path: Path) -> None:
     level, state = _wahl_scene(tmp_path, 2, helmet=True)
     frame = render_tiles(level, state)
     head = level.sections[level.playfield].head
@@ -290,16 +290,15 @@ def test_paint_order_is_keyframe_order_body_last(tmp_path: Path) -> None:
     cam_x, cam_y = camera(level, state.player, 320, 240, state.camera)
     ox, oy = pose_origin(state.player)
 
-    # extra (1, -5) 2x2 < helmet (-1, -5) 3x2 < body (-3, -4) 6x4, in keyframe order
+    # keyframes: extra (1, -5) 2x2, helmet (-1, -5) 3x2, body (-3, -4) 6x4
     px = lambda x, y: frame.pixels[(oy + y - cam_y) * frame.width + ox + x - cam_x]
     word = lambda slot, index: head_palette565(head, slot).word(index)
     body_at = lambda x, y: body.pixels.indices[(y - body.dy) * 6 + (x - body.dx)]
-    assert px(2, -5) == word(
-        EXTRA_SLOT, extra.pixels.indices[1]
-    )  # only the extra covers it
-    assert px(0, -5) == word(HELMET_SLOT, 91)  # helmet over extra
-    assert px(0, -4) == word(BODY2, body_at(0, -4))  # body over helmet and extra
-    assert px(2, -4) == word(BODY2, body_at(2, -4))  # body over the extra
+    assert px(2, -5) == word(EXTRA_SLOT, extra.pixels.indices[1])  # only the extra covers it
+    assert px(1, -5) == word(EXTRA_SLOT, extra.pixels.indices[0])  # extra over helmet
+    assert px(0, -4) == word(HELMET_SLOT, 94)  # helmet over body
+    assert px(2, -4) == word(EXTRA_SLOT, extra.pixels.indices[3])  # extra over body
+    assert px(-2, -4) == word(BODY2, body_at(-2, -4))  # only the body covers it
 
 
 def test_the_helmet_overlay_is_hidden_without_a_helmet(tmp_path: Path) -> None:

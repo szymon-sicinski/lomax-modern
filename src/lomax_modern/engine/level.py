@@ -762,9 +762,7 @@ def _placement_layers(entry: GnmyEntry, anim, sprites):
         if layer is None:
             return None
         layers.append((*_flagged_layer(layer, kf), 0, _keyframe_slot(sprites, kf)))
-    # Base layer first.
-    layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
-    return layers
+    return anim_clip.paint_order(layers)
 
 
 def resolve_placed_sprites(
@@ -890,10 +888,9 @@ def _mega_layers(anim, sprites) -> tuple[MegaLayer, ...] | None:
         if layer is None:
             return None
         layers.append((*_flagged_layer(layer, kf), _keyframe_slot(sprites, kf)))
-    layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
     return tuple(
         MegaLayer(dx, dy, px.width, px.height, tuple(px.indices), slot)
-        for dx, dy, px, slot in layers
+        for dx, dy, px, slot in anim_clip.paint_order(layers)
     )
 
 
@@ -1410,7 +1407,7 @@ def _explosion_clips(main_world_path: str | Path, tag: str) -> tuple:
 @dataclass(frozen=True)
 class BarrelArt:
     """What a ``Barrel`` draws and hurts with (§2.57.b, LV-14a).  ``walk`` / ``wait`` hold every
-    layer of a pose in keyframe order, each through its own chunk's slot with its mirror bits
+    layer of a pose in paint order, each through its own chunk's slot with its mirror bits
     baked in; pose i of ``boom`` is piece i.  ``eins`` and ``deb`` are ``MAIN``'s ``Explosions``."""
 
     walk: SpriteClip
@@ -1441,7 +1438,7 @@ def resolve_barrel_art(
         return None
     clips = [
         _sprite_clip(
-            anim, sprites, per_keyframe=pieces, slot=True, bake_mirror=True, keep_order=True
+            anim, sprites, per_keyframe=pieces, slot=True, bake_mirror=True
         )
         for anim, pieces in ((walk, False), (wait, False), (boom, True))
     ]
@@ -1524,7 +1521,7 @@ def resolve_boulders_art(
     clips = []
     for tag in ("WARN", "EINS", "ZWEI", "DREI"):
         anim = _clip_of(record, tag)
-        clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True, keep_order=True)
+        clip = _sprite_clip(anim, sprites, per_keyframe=False, slot=True)
         if clip is None or not clip.poses or not clip.poses[0]:
             return None
         clips.append(clip)
@@ -1601,7 +1598,7 @@ def resolve_airship_art(
         return None
     sprites = anim_clip.sprite_map(world)
 
-    def clip(rec, tag: str | None):
+    def clip(rec, tag: str | None, *, keep_flags: bool = False):
         if rec is None:
             return None, None
         anim = _clip_of(rec, tag) if tag is not None else next(iter(rec.anims), None)
@@ -1611,12 +1608,13 @@ def resolve_airship_art(
         art = replace(anim, frames=tuple(kf for kf in anim.frames if kf[1] != 0))
         return (
             _sprite_clip(
-                art, sprites, per_keyframe=False, slot=True, bake_mirror=True, keep_order=True
+                art, sprites, per_keyframe=False, slot=True, bake_mirror=True,
+                keep_flags=keep_flags,
             ),
             anim.box,
         )
 
-    boss, _ = clip(record, "BOSS")
+    boss, _ = clip(record, "BOSS", keep_flags=True)  # its layer mask
     big, _ = clip(record, "BIG")
     bomb, bomb_box = clip(record, "BOMB")
     tail, _ = clip(record, "TAIL")
@@ -1778,7 +1776,7 @@ def resolve_pad_poses(
             if any(layer is None for layer in layers):
                 break
             layers = [(*lay, _keyframe_slot(sprites, kf)) for lay, kf in zip(layers, kfs)]
-            layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+            layers = anim_clip.paint_order(layers)
             poses.append(
                 tuple(
                     PlacedSprite(
@@ -1827,7 +1825,7 @@ def resolve_revive_poses(
             if any(layer is None for layer in layers):
                 break
             layers = [(*lay, _keyframe_slot(sprites, kf)) for lay, kf in zip(layers, kfs)]
-            layers.sort(key=lambda lay: anim_clip._content_area(lay[2]), reverse=True)
+            layers = anim_clip.paint_order(layers)
             clips[tag] = tuple(
                 PlacedSprite(
                     entry,
@@ -1902,19 +1900,18 @@ def _sprite_clip(
     layer_flip: bool = False,
     bake_mirror: bool = False,
     keep_flags: bool = False,
-    keep_order: bool = False,
 ) -> SpriteClip | None:
     """One clip: a pose per keyframe, or per run ending at a ``0x80``-flagged keyframe.
 
     The pose count of a clip is its number of keyframes flagged ``0x80``; unflagged
     keyframes are extra layers of the pose closed by the next flagged one (trailing
-    unflagged ones form a final group).  Layers are sorted big first.  With ``slot``
+    unflagged ones form a final group).  A pose's layers are stored in paint order
+    (:func:`anim_clip.paint_order`).  With ``slot``
     the clip records its first keyframe's palette slot (§2.11.e [V]).  With ``layer_flip``
     each layer records its keyframe's horizontal mirror flag ``0x08`` (§2.6.2 [V]).  With
     ``bake_mirror`` a keyframe's ``0x08``/``0x10`` flags are applied to its pixels in place
     (columns / rows reversed, ``dx``/``dy`` unchanged): the ``PLOP`` star is two layers of one
-    half-star sprite whose first layer is flagged ``0x18`` (FIX-Q, §2.23.e).  ``keep_order``
-    leaves the layers in keyframe order, the original's own (first keyframe at the back).
+    half-star sprite whose first layer is flagged ``0x18`` (FIX-Q, §2.23.e).
     """
     if anim is None or not anim.frames:
         return None
@@ -1932,9 +1929,7 @@ def _sprite_clip(
         flips = [layer_flip and bool(kf[4] & 0x08) for kf in kfs]
         baked = [bake_mirror and kf[4] & 0x18 for kf in kfs]
         kflags = [kf[4] if keep_flags else 0 for kf in kfs]
-        paired = list(zip(layers, slots, flips, baked, kflags))
-        if not keep_order:
-            paired.sort(key=lambda ls: anim_clip._content_area(ls[0][2]), reverse=True)
+        paired = anim_clip.paint_order(list(zip(layers, slots, flips, baked, kflags)))
         poses.append(
             tuple(
                 HudSprite(
@@ -2256,7 +2251,7 @@ def load_star_item_clip(main_world_path: str | Path) -> SpriteClip | None:
                     sprite, horizontal=bool(kf[4] & 0x08), vertical=bool(kf[4] & 0x10)
                 )
             )
-        poses.append(tuple(layers))
+        poses.append(tuple(anim_clip.paint_order(layers)))
     return SpriteClip(anim.rate, tuple(poses), _keyframe_slot(sprites, anim.frames[0]))
 
 
@@ -3023,11 +3018,11 @@ def _resolve_parallax(
             (a for a in record.anims if anim_tag_name(a.tag).strip() == "PARA"), None
         ) if record else None
         clip = _sprite_clip(
-            anim, sprites, per_keyframe=False, slot=True, bake_mirror=True, keep_order=True
+            anim, sprites, per_keyframe=False, slot=True, bake_mirror=True
         )
         if clip is None or not clip.poses:
             continue
-        first = clip.poses[0][0]
+        first = clip.poses[0][-1]  # the first keyframe: paint order
         bits = record.flags & 0xF
         p = [_signed16(v) for v in entry.params] + [0] * 8
         lift = LIFT_PX if bits >= 2 and entry.flags & 2 else 0
