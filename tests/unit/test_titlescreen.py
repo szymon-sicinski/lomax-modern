@@ -19,6 +19,7 @@ from lomax_modern.engine import titlescreen as title
 from lomax_modern.engine.hud import HudSprite
 from lomax_modern.engine.level import SpriteClip
 from lomax_modern.engine.mapscreen import HeroClips
+from lomax_modern.engine.render import pack_rgb565
 from lomax_modern.input import scancode_key
 from lomax_modern.renderer import Framebuffer, Palette565, new_framebuffer
 from tests.unit.test_music_levels import DiscFake, _disc
@@ -40,7 +41,6 @@ ART = title.TitleArt(
     stars={"Flash": _clip(), "Flash2": _clip()},
     copyright=_clip(1),
     lemming=_clip(),
-    hand=_clip(),
     crate=(_clip(), _clip()),
     puff=_clip(),
     hero=HeroClips(_clip(), _clip(1), _clip(), _clip()),
@@ -51,6 +51,13 @@ ART = title.TitleArt(
 def scene(tmp_path_factory) -> ts.TitleScene:
     world = _title_world(names=(*NAMES, "Copyright"))
     return ts.load_title_scene(_install(tmp_path_factory.mktemp("title"), world))
+
+
+@pytest.fixture(scope="module")
+def wide_scene(tmp_path_factory) -> ts.TitleScene:
+    """A world as wide as the title's (2112 px)."""
+    world = _title_world(names=(*NAMES, "Copyright"), cells=(264, 72))
+    return ts.load_title_scene(_install(tmp_path_factory.mktemp("wide"), world))
 
 
 def down(sym: int, *, repeat: int = 0, scancode: int = 0) -> tuple:
@@ -117,9 +124,9 @@ def seen(monkeypatch) -> list[tuple[str, int, int]]:
     out = []
     real = title.draw_title
 
-    def spy(renderer, state, tick):
+    def spy(renderer, state):
         out.append((state.mode, renderer.tick, state.cursor))
-        return real(renderer, state, tick)
+        return real(renderer, state)
 
     monkeypatch.setattr(title, "draw_title", spy)
     return out
@@ -483,20 +490,12 @@ def test_losing_focus_pauses_the_title_music(scene, tmp_path) -> None:
 # -- drawing --------------------------------------------------------------------
 
 
-def test_the_picture_is_centred_not_stretched() -> None:
-    picture = new_framebuffer(4, 2, 0)
-    picture.fill_rect(0, 0, 2, 2, 7)
-
-    wide = title.centre(picture, 8, 9)
-
-    assert list(wide.pixels) == [9, 9, 7, 7, 0, 0, 9, 9] * 2
-    assert title.centre(picture, 4, 9) is picture
-
-
 @pytest.mark.parametrize("scale", [1, 2])
-def test_the_scene_draws_over_the_whole_run(scene, scale) -> None:
+def test_the_scene_draws_over_the_whole_run(wide_scene, scale) -> None:
     # The crate where the real one is, so the camera sees it.
-    renderer = title.TitleRenderer(replace(scene, crate=(984, 400)), ART, sprite_scale=scale)
+    renderer = title.TitleRenderer(
+        replace(wide_scene, crate=(984, 400)), ART, sprite_scale=scale
+    )
     white = Palette565(0, (0, *(0xFFFF,) * 255))
     renderer.palettes = lambda _slot: white  # the synthetic world's palette is black
     seen = {}
@@ -520,8 +519,8 @@ def test_prompt_menu_and_project_line(scene) -> None:
         return fb.pixels[(y - 1) * 320 : (y + 8) * 320]
 
     base = renderer.picture()
-    on_scene = title.draw_title(renderer, title.TitleState(True), 64)
-    menu = title.draw_title(renderer, title.TitleState(True, mode=title.MENU), 64)
+    on_scene = title.draw_title(renderer, title.TitleState(True))
+    menu = title.draw_title(renderer, title.TitleState(True, mode=title.MENU))
 
     assert band(on_scene, title.PROMPT_Y) != band(base, title.PROMPT_Y)
     assert band(menu, title.PROMPT_Y) != band(on_scene, title.PROMPT_Y)
@@ -539,6 +538,166 @@ def test_the_dialog_has_a_project_glyph_for_every_character(question) -> None:
     for line in (question, *confirm.KEY_LINES):
         for ch in line.replace(" ", ""):
             assert title.DIALOG_FONT[title.glyph_index(ord(ch))], ch
+
+
+# -- the current choice is yellow (no hand) --------------------------------------
+
+YELLOW = pack_rgb565(*title.CURRENT_RGB)
+WHITE = pack_rgb565(*title.TEXT_RGB)
+
+
+def _lit(renderer) -> None:
+    while renderer.tick < 64:
+        renderer.advance()
+
+
+def _inks(fb, y: int, rows: int = 7) -> set[int]:
+    """Which of the two inks are in the logical rows ``y .. y + rows - 1``."""
+    k = getattr(fb, "scale", 1)
+    pw = len(fb.pixels) // (240 * k)
+    return set(fb.pixels[y * k * pw : (y + rows) * k * pw]) & {YELLOW, WHITE}
+
+
+@pytest.mark.parametrize(("view_w", "scale"), [(320, 1), (426, 1), (512, 2)])
+@pytest.mark.parametrize("save", [True, False])
+def test_only_the_current_menu_entry_is_yellow(scene, view_w, scale, save) -> None:
+    renderer = title.TitleRenderer(scene, ART, sprite_scale=scale, view_w=view_w)
+    _lit(renderer)
+    entries = title.TitleState(save).entries
+    for cursor in range(len(entries)):
+        fb = title.draw_title(renderer, title.TitleState(save, mode=title.MENU, cursor=cursor))
+        rows = [_inks(fb, title.MENU_Y + i * title.MENU_PITCH) for i in range(len(entries))]
+
+        assert rows == [{YELLOW} if i == cursor else {WHITE} for i in range(len(entries))]
+
+
+@pytest.mark.parametrize("save", [True, False])
+def test_nothing_is_drawn_beside_the_menu_entries(scene, save) -> None:
+    """No hand: outside each word and its outline the row is the scene's own."""
+    renderer = title.TitleRenderer(scene, ART, view_w=426)
+    _lit(renderer)
+    base = renderer.picture()
+    fb = title.draw_title(renderer, title.TitleState(save, mode=title.MENU))
+    for i, entry in enumerate(title.TitleState(save).entries):
+        label = title.ENTRY_LABELS[entry]
+        x0 = title.centred_x(label, 426) - 1
+        x1 = x0 + len(label) * title.ADVANCE + 2
+        for y in range(title.MENU_Y + i * title.MENU_PITCH - 1, title.MENU_Y + i * 14 + 8):
+            for a, b in ((0, x0), (x1, 426)):
+                assert fb.pixels[y * 426 + a : y * 426 + b] == base.pixels[y * 426 + a : y * 426 + b]
+
+
+@pytest.mark.parametrize(
+    ("presses", "question"),
+    [((A, DOWN, ENTER), title.ERASE_PROGRESS), ((ESC,), confirm.QUIT_GAME)],
+)
+def test_in_a_question_the_yes_line_is_yellow(scene, presses, question) -> None:
+    script = _keys(*presses) | {120: CLOSE}
+    window = _Window(script)
+
+    _run(scene, window, view_w=426)
+
+    frame = window.frames[-1]
+    top = (240 - (4 * confirm.LINE_PITCH + 2 * confirm.PAD)) // 2 + confirm.PAD
+    # question, blank, yes, no; glyphs sit at the line's top + GLYPH_DY + 4
+    rows = [_inks(frame, top + i * confirm.LINE_PITCH) for i in (0, 2, 3)]
+    assert rows == [{WHITE}, {YELLOW}, {WHITE}]
+
+
+# -- widescreen ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("view_w", [320, 384, 426, 512])
+def test_the_wider_camera_keeps_the_centre_of_the_pan(view_w) -> None:
+    offset = (view_w - 320) // 2
+    for tick in (1, 30, 200, 412, ts.TITLE_SCENE_END_TICK):
+        x, y = ts.camera_at(tick)
+        assert ts.view_camera((x, y), view_w, 2112) == (x - offset, y)
+    assert ts.view_camera(ts.camera_at(745), view_w, 2112) == (824 - offset, 336)
+
+
+def test_the_wider_camera_stays_inside_the_world() -> None:
+    assert ts.view_camera((10, 16), 426, 2112) == (0, 16)
+    assert ts.view_camera((1790, 16), 426, 2112) == (2112 - 426, 16)
+    assert ts.view_camera((824, 336), 426, 400) == (0, 336)  # narrower than the view
+
+
+@pytest.mark.parametrize(("view_w", "scale"), [(384, 1), (426, 1), (426, 2), (512, 1)])
+def test_the_wider_view_shows_the_world_not_a_border(wide_scene, view_w, scale) -> None:
+    """A thing in the world just left of the 320 view is on the wider screen, at its world
+    place; the logo keeps its place from the middle."""
+    offset = (view_w - 320) // 2
+    crate = (824 - offset + 10, 400)  # 10 px inside the wide view, left of the narrow one
+    scene = replace(wide_scene, crate=crate)
+    white = Palette565(0, (0, *(0xFFFF,) * 255))
+    renderers = {}
+    for width in (320, view_w):
+        renderer = renderers[width] = title.TitleRenderer(
+            scene, ART, view_w=width, sprite_scale=scale
+        )
+        renderer.palettes = lambda _slot: white
+        renderer.skip_to_end()
+    wide, narrow = renderers[view_w], renderers[320]
+
+    assert wide.camera == (824 - offset, 336)
+    assert narrow.camera == (824, 336)
+    picture = wide.picture()
+    assert (picture.width, picture.height) == (view_w, 240)
+    at = (crate[1] - 336) * scale * view_w * scale + 10 * scale
+    assert picture.pixels[at] == 0xFFFF
+    x0, y0, x1, y1 = _logo_box(narrow)
+    assert _logo_box(wide) == (x0 + offset, y0, x1 + offset, y1)
+
+
+def _logo_box(renderer) -> tuple[int, int, int, int]:
+    """Logical bounds of the logo, as ``_draw_screen`` paints it without its neighbours."""
+    k = renderer.sprite_scale
+    fb = new_framebuffer(renderer.view_w, 240, 0, k)
+    stars, scene = renderer._stars, renderer.scene
+    renderer._stars = []
+    renderer.scene = SimpleNamespace(level=SimpleNamespace(gnmy=()))
+    renderer._draw_screen(fb)
+    renderer._stars, renderer.scene = stars, scene
+    on = [divmod(i, renderer.view_w * k) for i, value in enumerate(fb.pixels) if value]
+    ys, xs = [p[0] // k for p in on], [p[1] // k for p in on]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+@pytest.mark.parametrize("view_w", [320, 426, 512])
+def test_wide_lemmings_come_and_go_outside_the_view(view_w) -> None:
+    offset = (view_w - 320) // 2
+    model = ts.TitleModel(400, lambda: 0, offset)
+    born: dict[int, int] = {}
+    last: dict[int, int] = {}
+    for _ in range(ts.TITLE_SCENE_END_TICK):
+        frame = model.advance()
+        left = ts.view_camera(frame.camera, view_w, 2112)[0]
+        for lemming in frame.lemmings:
+            born.setdefault(lemming.number, lemming.x - left)
+            last[lemming.number] = lemming.x - left
+        gone = set(last) - {lemming.number for lemming in frame.lemmings}
+        for number in gone:
+            assert last.pop(number) < -ts.LEMMING_EXIT_PX + 8  # it walked out, far off screen
+    assert len(born) == ts.LEMMING_COUNT
+    assert min(born.values()) >= view_w + 80  # as far past the right edge as at 320
+
+
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_the_copyright_line_and_the_words_are_in_the_middle(scene, view_w) -> None:
+    renderer = title.TitleRenderer(scene, ART, view_w=view_w)
+    _lit(renderer)
+    drawn = []
+    renderer._clip = lambda _fb, clip, _pose, x, y: drawn.append((clip, x, y))
+    renderer._draw_screen(new_framebuffer(view_w, 240, 0))
+    entry = next(e for e in scene.level.gnmy if e.name == "Copyright")
+
+    assert (ART.copyright, entry.x + (view_w - 320) // 2, entry.y) in drawn
+
+    fb = title.draw_title(renderer, title.TitleState(True))
+    for text, y in ((title.PROMPT, title.PROMPT_Y), (title.PROJECT_LINE, title.PROJECT_Y)):
+        row = fb.pixels[y * view_w : (y + 7) * view_w]
+        xs = [i % view_w for i, value in enumerate(row) if value == WHITE]
+        assert abs((min(xs) + max(xs)) / 2 - view_w / 2) <= 3, text
 
 
 def _blit(**how) -> set[tuple[int, int]]:
