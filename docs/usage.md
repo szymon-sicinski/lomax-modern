@@ -276,6 +276,12 @@ Their yes/no lines name the pad's buttons while the pad was the last device used
 (CROSS and CIRCLE on a PlayStation pad). The end-of-demo dialog closes on any
 button. The controls line printed at start names the keys only.
 
+On the title screen any pad button (the stick and right trigger too) is "any
+key", D-pad or stick up/down moves in the menu, A or Start selects, Back is Esc
+and B is Esc in the menu only. The prompt and the yes/no lines follow the
+last-used device. A pad may be plugged or unplugged there; what it is already
+holding when it arrives counts only after it is released.
+
 If a key does nothing, run `play ... --debug-input` and send the lines it prints
 (key names, scancodes, `input:` and `throw:` lines).
 
