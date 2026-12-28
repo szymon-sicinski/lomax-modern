@@ -11,6 +11,10 @@ values from a :class:`TitleInput`; :class:`KeyboardTitleInput` is the one implem
 
 The menu is silent: it reuses the map cursor's sounds (Q10), and the map plays none.
 
+Music (§2.34.i items 4 and 7): with a director, :func:`run_title` stops what plays, holds
+240 ticks of silence, requests cue 20 once (the scene is built once and never restarts
+here) and stops it on leaving.
+
 [H] / not drawn: the two credit lines and their comet (the text is not read), the star
 bursts at the crate, and the scene's sounds.  The draw order of the moving things is a
 guess.  The prompt, menu and project line are this project's words in its own glyphs.
@@ -32,6 +36,7 @@ from ..confirm import CANCEL, CONFIRM, QUIT_GAME, answer, draw_confirm
 from ..end_dialog import ADVANCE, FONT, GLYPH_W, OUTLINE_RGB, TEXT_RGB
 from ..input import scancode_key
 from ..install import _child
+from ..music import TitleDelay
 from ..pacing import FramePacer
 from ..renderer import Framebuffer, cached_head_palette565, new_framebuffer
 from ..sdl_window import SDLK_F11
@@ -639,6 +644,7 @@ def run_title(
     sprite_scale: int = 1,
     pacer: FramePacer | None = None,
     rand: Rand | None = None,
+    music=None,
 ) -> TitleOutcome:
     """Show the title in ``window`` until the player chooses.
 
@@ -647,6 +653,11 @@ def run_title(
     come after a 64-tick fade to black; QUIT (the menu, a "yes", the close button) at once.
     ``art`` defaults to :func:`load_title_art`, which raises ``TitleSceneError``.  The
     window is not closed here and the save is not touched.
+
+    ``music`` is ``play``'s :class:`~lomax_modern.music.MusicDirector` or ``None``.  It is
+    stopped on entry and on every way out; cue 20 is requested in the tick 240 frame.  The
+    240 ticks do not run behind a question, and a key that skips the scene does not shorten
+    them.  It gets the window's focus events; it is not closed here.
     """
     renderer = TitleRenderer(scene, art or load_title_art(scene), rand, sprite_scale)
     source = title_input or KeyboardTitleInput(window)
@@ -656,31 +667,46 @@ def run_title(
     tick = 1  # frames shown outside a question
     fade_from = PAN_START_TICK - 1  # brightness = tick - fade_from: black, then 64 ticks in
     leaving = 0  # frames of the fade-out shown
-    while True:
-        actions = source.poll(state.asking)
-        if window.close_requested:
-            return TitleOutcome.QUIT
-        before = state
-        state = state.step(actions, renderer.tick)
-        if state.outcome is TitleOutcome.QUIT:
-            return TitleOutcome.QUIT
-        if before.mode == SCENE and state.mode == MENU and TitleAction.ANY in actions:
-            renderer.skip_to_end()
-            fade_from = min(fade_from, tick - 1)
-        brightness = max(0, min(tick - fade_from, FADE_TICKS))
-        if state.outcome is not None:
-            leaving += 1
-            brightness = brightness * (FADE_TICKS - leaving) // FADE_TICKS
-        shown = centre(draw_title(renderer, state, tick), view_w, renderer.border)
-        _apply_fade(shown, brightness)
-        if state.asking:
-            question = ERASE_PROGRESS if state.mode == ASK_NEW else QUIT_GAME
-            shown = draw_confirm(shown, question, DIALOG_FONT, DIALOG_PALETTES)
-        window.present(shown)
-        pacer.wait()
-        if state.outcome is not None:
-            if leaving >= FADE_TICKS:
-                return state.outcome
-        elif not state.asking:  # the scene stands still behind a question
-            tick += 1
-            renderer.advance()
+    delay = TitleDelay()
+    delay.tick()  # tick 0, the build: the call in the tick 240 frame returns the cue
+    if music is not None:
+        music.stop()
+    try:
+        while True:
+            actions = source.poll(state.asking)
+            if music is not None:
+                for focused in getattr(window, "focus_events", ()):
+                    music.set_focus(focused)
+            if window.close_requested:
+                return TitleOutcome.QUIT
+            before = state
+            state = state.step(actions, renderer.tick)
+            if state.outcome is TitleOutcome.QUIT:
+                return TitleOutcome.QUIT
+            if before.mode == SCENE and state.mode == MENU and TitleAction.ANY in actions:
+                renderer.skip_to_end()
+                fade_from = min(fade_from, tick - 1)
+            if music is not None and state.outcome is None and not state.asking:
+                cue = delay.tick()
+                if cue is not None:
+                    music.request(cue)
+            brightness = max(0, min(tick - fade_from, FADE_TICKS))
+            if state.outcome is not None:
+                leaving += 1
+                brightness = brightness * (FADE_TICKS - leaving) // FADE_TICKS
+            shown = centre(draw_title(renderer, state, tick), view_w, renderer.border)
+            _apply_fade(shown, brightness)
+            if state.asking:
+                question = ERASE_PROGRESS if state.mode == ASK_NEW else QUIT_GAME
+                shown = draw_confirm(shown, question, DIALOG_FONT, DIALOG_PALETTES)
+            window.present(shown)
+            pacer.wait()
+            if state.outcome is not None:
+                if leaving >= FADE_TICKS:
+                    return state.outcome
+            elif not state.asking:  # the scene stands still behind a question
+                tick += 1
+                renderer.advance()
+    finally:
+        if music is not None:
+            music.stop()
