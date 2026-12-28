@@ -68,7 +68,7 @@ from .engine.sequence import MODELLED_LIMIT, LevelCursor, parse_modelled_through
 from .engine.titlescene import TitleSceneError, load_title_scene
 from .engine.titlescreen import TitleOutcome, load_title_art, run_title
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
-from .input import SDLK_p, controls_hint, keymap_for
+from .input import PadWheelClose, SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
 from .measure import measure_install, summarise, to_json
@@ -1778,6 +1778,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if table is not None:
         print("Esc asks before leaving a level or the game; closing the window does not")
     keymap = keymap_for(args.keys)
+    wheel_close = PadWheelClose()
     # The per-tick poll result and live state reference, shared between the
     # pre-tick script and the post-tick sink without copying the window's key
     # state or the whole game state every frame.
@@ -1821,6 +1822,10 @@ def _cmd_play(args: argparse.Namespace) -> int:
         poll_cell["pressed"] = pressed
         poll_cell["held"] = held
         state_cell[0] = state
+        # Pad A / B close an open wheel.  The dialogs keep the raw ``pressed``; a catch-up
+        # tick repeats the filtered ``held``.
+        held, pressed = wheel_close.filter(keymap, state, held, pressed)
+        poll_cell["held"] = held
         inp = keymap.update(held, pressed)
         if debug is not None:
             debug.before_tick(window.last_key_events, inp, state)

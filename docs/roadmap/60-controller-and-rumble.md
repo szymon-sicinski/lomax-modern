@@ -127,7 +127,7 @@ stick is converted to left/right/up/down with hysteresis — no analogue speed.
 | Throw helmet (`throw`) | **X** (Square) | |
 | Use the selected weapon (`weapon`, Q) | **B** (Circle) | |
 | Drop the spare helmet (`spare`, S) | **Y** (Triangle) | |
-| Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | As Tab: a press opens it, stick/D-pad left/right turns it, a **second press** closes it. Releasing L1 does not close it (read from `engine/wheel.py` and `engine/state.py` in slice C1; the "hold" of §0 and Q17 is not how the engine works). |
+| Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | As Tab: a press opens it, stick/D-pad left/right turns it, a **second press** closes it. Releasing L1 does not close it (read from `engine/wheel.py` and `engine/state.py` in slice C1; the "hold" of §0 and Q17 is not how the engine works). While the wheel is open **A or B** close it too and keep the selection (maintainer, 2026-12-28); that press neither jumps nor uses the weapon until the button is released. |
 | Run (`run`, Right Ctrl, held) | **Right trigger** (R2) at ≥ 50 % travel, **or** right shoulder (R1) | Trigger as a digital button; R1 is the fallback for pads with a digital trigger. |
 | Esc: "Return to the map?" / "Quit the game?" | **Back** (View, Share, Select) | Sets the same `esc_pressed`. |
 | Start a level (map), accept a dialog, leave the title | **Start** (Options) **or A** | Enter/Space equivalent. |
@@ -277,7 +277,7 @@ and form **one serial chain** so each shared file has one writer at a time; each
 | **C5** | `t_c5fb184a` | **required** hot-plug tests: fake/virtual device events through title, map, level, bonus loops (+ opt-in virtual joystick) | `tests/…` | C2 |
 | **C4** | `t_1623c674` | wire: `play --rumble`, config key, launcher row + "Test vibration", `--authentic` rule, fan-out in the play loop | `cli.py`, `config.py`, `launcher/core.py`, `launcher/gui.py` | C3, C5, C2b |
 | **C6** | `t_ea3f2839` | docs: usage, development, runbook, mapping table, notices sentence | docs | C4 |
-| **C7** | `t_e1d387ff` | maintainer hardware checklist `docs/controller-playtest.md` incl. hot-plug rows; **only the maintainer can run it** | docs | C6 |
+| **C7** | `t_e1d387ff` | maintainer hardware checklist `docs/controller-playtest.md` incl. hot-plug rows and A / B closing the weapon wheel (no jump, no weapon use while held); **only the maintainer can run it** | docs | C6 |
 
 **File collisions with open cards (board read at this commit; diffs of the other cards were not inspected).**
 `cli.py` (C0/C4) — the title card's T4 flow, `t_96654b77` BON-B6 (`play --bonus`, launcher rows) and every `play`-flag card touch it:

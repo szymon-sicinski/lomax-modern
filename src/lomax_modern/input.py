@@ -37,9 +37,10 @@ with ``S`` (§2.28.b).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable
+from typing import TYPE_CHECKING, Iterable
 
 from .engine.entities import Input
+from .engine.wheel import CLOSING
 from .pad import (
     PAD_A,
     PAD_B,
@@ -54,6 +55,9 @@ from .pad import (
     PAD_Y,
     last_device,
 )
+
+if TYPE_CHECKING:
+    from .engine.state import GameState
 
 #: SDL keysym values for the keys the mappings bind.  These are
 #: SDL2's public ``SDL_keycode.h`` constants (a system library, not game
@@ -97,6 +101,7 @@ __all__ = [
     "DEFAULT_KEYMAP",
     "Keymap",
     "ORIGINAL_KEYMAP",
+    "PadWheelClose",
     "SCANCODE_FLAG",
     "SDLK_DOWN",
     "SDLK_LEFT",
@@ -244,6 +249,48 @@ class Keymap:
             select=bool(self.bound("select") & held_keys) or bool(self.bound("select") & pressed_keys),
             weapon=bool(self.bound("weapon") & held_keys) or bool(self.bound("weapon") & pressed_keys),
         )
+
+
+class PadWheelClose:
+    """While the weapon wheel is open, pad A or B closes it, as a second L1 press does.
+
+    :meth:`filter` rewrites one tick's id sets before :meth:`Keymap.update`, so the
+    simulation only ever sees ``select``.  A button that closed the wheel (or was
+    pressed while it was open) stays hidden until it is released, so it neither
+    jumps nor uses the weapon.  Keyboard ids are never touched by a tick without
+    such a press.
+    """
+
+    def __init__(self) -> None:
+        self._swallowed: frozenset[int] = frozenset()
+        self._due = False
+
+    def filter(
+        self, keymap: Keymap, state: GameState, held: Iterable[int], pressed: Iterable[int]
+    ) -> tuple[frozenset[int], frozenset[int]]:
+        """``(held, pressed)`` for this tick; ``state`` is the state about to be ticked."""
+        held, pressed = frozenset(held), frozenset(pressed)
+        wheel = None if state is None else state.wheel
+        # A new press edge means the button was let go in between.
+        self._swallowed = (self._swallowed & held) - pressed
+        fresh = pressed & {PAD_A, PAD_B} if wheel is not None else frozenset()
+        self._swallowed |= fresh & held
+        hidden = self._swallowed | fresh  # ``fresh`` also holds a tap, down and up in one poll
+        held, pressed = held - hidden, pressed - hidden
+        if wheel is None or wheel.turn == CLOSING:
+            # Never press Select on a closing ring: on its last tick that would reopen it.
+            self._due = False
+        elif self._due:
+            self._due = False
+            pressed |= {PAD_L1}
+        elif fresh:
+            if state.prev_select_raw:
+                # L1 (or Tab) is still down, so there is no edge: let go for one tick first.
+                self._due = True
+                held, pressed = held - keymap.bound("select"), pressed - keymap.bound("select")
+            else:
+                pressed |= {PAD_L1}
+        return held, pressed
 
 
 #: The arrow-keys-and-WASD layout, ``play``'s default (P4).

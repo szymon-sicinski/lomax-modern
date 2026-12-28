@@ -335,7 +335,7 @@ no rebinding.
 | Throw helmet | X (Square) |
 | Use the selected weapon | B (Circle) |
 | Drop the spare helmet | Y (Triangle) |
-| Weapon wheel | LB (L1): press to open, left/right to turn, press again to close |
+| Weapon wheel | LB (L1): press to open, left/right to turn, press again to close; A (Cross) or B (Circle) close it too |
 | Run | RT (R2) or RB (R1), held |
 | Esc (leave, with the question) | Back / View / Share |
 | Pause the music | right stick click (R3) |
