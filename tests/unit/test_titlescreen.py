@@ -1,0 +1,424 @@
+"""TTL-T2: the title loop, its menu, input and drawing.  Synthetic data only.
+
+The loop tests run the real :func:`run_title` over the real ``Window.poll_input``, fed with
+raw SDL key events; only SDL itself, the presentation and the art are fakes.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import struct
+from dataclasses import replace
+from types import SimpleNamespace
+
+import pytest
+
+from lomax_modern import confirm, sdl_window
+from lomax_modern.engine import titlescene as ts
+from lomax_modern.engine import titlescreen as title
+from lomax_modern.engine.hud import HudSprite
+from lomax_modern.engine.level import SpriteClip
+from lomax_modern.engine.mapscreen import HeroClips
+from lomax_modern.input import scancode_key
+from lomax_modern.renderer import Framebuffer, Palette565, new_framebuffer
+from tests.unit.test_titlescene import NAMES, _install, _title_world
+
+ENTER, ESC, UP, DOWN, F11 = 0x0D, sdl_window.SDLK_ESCAPE, 0x40000052, 0x40000051, 0x40000044
+Y, N, A = ord("y"), ord("n"), ord("a")
+PACER = SimpleNamespace(wait=lambda: None)
+
+
+def _clip(poses: int = 2, size: int = 4) -> SpriteClip:
+    pose = (HudSprite(-2, -2, size, size, (1,) * size * size),)
+    return SpriteClip(64, (pose,) * poses)
+
+
+ART = title.TitleArt(
+    logo=HudSprite(-8, -4, 16, 8, (1,) * 128),
+    logo_points=((0, 0),) * ts.STAR_KEYFRAMES,
+    stars={"Flash": _clip(), "Flash2": _clip()},
+    copyright=_clip(1),
+    lemming=_clip(),
+    hand=_clip(),
+    crate=(_clip(), _clip()),
+    puff=_clip(),
+    hero=HeroClips(_clip(), _clip(1), _clip(), _clip()),
+)
+
+
+@pytest.fixture(scope="module")
+def scene(tmp_path_factory) -> ts.TitleScene:
+    world = _title_world(names=(*NAMES, "Copyright"))
+    return ts.load_title_scene(_install(tmp_path_factory.mktemp("title"), world))
+
+
+def down(sym: int, *, repeat: int = 0, scancode: int = 0) -> tuple:
+    return (sdl_window.SDL_KEYDOWN, sym, repeat, scancode)
+
+
+def up(sym: int, *, scancode: int = 0) -> tuple:
+    return (sdl_window.SDL_KEYUP, sym, 0, scancode)
+
+
+def tap(sym: int) -> list[tuple]:
+    return [down(sym), up(sym)]
+
+
+CLOSE = [(sdl_window.SDL_QUIT, 0, 0, 0)]
+
+
+class _Window(sdl_window.Window):
+    """``script[n]``: the SDL events the ``n``-th poll (0-based) drains."""
+
+    def __init__(self, script: dict | None = None, limit: int = 1200) -> None:
+        self.script, self.limit = script or {}, limit
+        self.polls = 0
+        self.frames: list[tuple[int, ...]] = []
+        self.size = None
+        self.fullscreen_toggles = 0
+        self._queue: list[tuple] = []
+        self._sdl = SimpleNamespace(poll_event=self._poll_event)
+        self._event_buf = ctypes.create_string_buffer(sdl_window._SDL_EVENT_SIZE)
+        self._held = set()
+        self.close_requested = self.esc_pressed = False
+
+    def _poll_event(self, _buffer) -> int:
+        if not self._queue:
+            return 0
+        event_type, sym, repeat, scancode = self._queue.pop(0)
+        raw = bytearray(sdl_window._SDL_EVENT_SIZE)
+        struct.pack_into("<I", raw, 0, event_type)
+        struct.pack_into("<i", raw, sdl_window._KEY_SYM_OFFSET, sym)
+        struct.pack_into("<i", raw, sdl_window._KEY_SCANCODE_OFFSET, scancode)
+        raw[sdl_window._KEY_REPEAT_OFFSET] = repeat
+        ctypes.memmove(self._event_buf, bytes(raw), len(raw))
+        return 1
+
+    def poll_input(self):
+        assert self.polls < self.limit, "the title loop did not end"
+        self._queue = list(self.script.get(self.polls, ()))
+        self.polls += 1
+        return super().poll_input()
+
+    def _toggle_fullscreen(self) -> None:
+        self.fullscreen_toggles += 1
+
+    def set_source_size(self, size) -> None:
+        self.size = size
+
+    def present(self, frame) -> None:
+        self.frames.append(frame)
+
+
+@pytest.fixture
+def seen(monkeypatch) -> list[tuple[str, int, int]]:
+    """``(mode, scene tick, cursor)`` of every frame the loop drew."""
+    out = []
+    real = title.draw_title
+
+    def spy(renderer, state, tick):
+        out.append((state.mode, renderer.tick, state.cursor))
+        return real(renderer, state, tick)
+
+    monkeypatch.setattr(title, "draw_title", spy)
+    return out
+
+
+@pytest.fixture
+def levels(monkeypatch) -> list[int]:
+    """The brightness of every frame."""
+    out = []
+    monkeypatch.setattr(title, "_apply_fade", lambda fb, level: out.append(level))
+    return out
+
+
+def _run(scene, window, save_exists=True, **kwargs):
+    return title.run_title(window, scene, save_exists, art=ART, pacer=PACER, **kwargs)
+
+
+def _keys(*presses, start: int = 100, gap: int = 2) -> dict:
+    return {start + i * gap: tap(sym) for i, sym in enumerate(presses)}
+
+
+def test_scene_then_any_key_jumps_to_the_held_picture_and_the_menu(scene, seen) -> None:
+    window = _Window({100: tap(A), 130: CLOSE})
+
+    assert _run(scene, window) is title.TitleOutcome.QUIT
+    assert window.size == (320, 240)
+    assert seen[99] == ("scene", 100, 0)
+    assert seen[100] == ("menu", ts.TITLE_SCENE_END_TICK, 0)
+    assert seen[-1] == ("menu", ts.TITLE_SCENE_END_TICK, 0)
+
+
+@pytest.mark.parametrize(
+    ("save", "presses", "outcome"),
+    [
+        (True, (A, ENTER), title.TitleOutcome.CONTINUE),
+        (True, (A, UP, ENTER), title.TitleOutcome.CONTINUE),  # stops at the top
+        (True, (A, DOWN, ENTER, ENTER), title.TitleOutcome.NEW_GAME),
+        (True, (A, DOWN, ENTER, Y), title.TitleOutcome.NEW_GAME),
+        (True, (A, DOWN, DOWN, ENTER), title.TitleOutcome.QUIT),
+        (True, (A, DOWN, DOWN, DOWN, UP, ENTER, ENTER), title.TitleOutcome.NEW_GAME),
+        (False, (A, ENTER), title.TitleOutcome.NEW_GAME),  # no question
+        (False, (A, DOWN, ENTER), title.TitleOutcome.QUIT),
+        (True, (ENTER, ENTER), title.TitleOutcome.CONTINUE),  # the first only opens the menu
+    ],
+)
+def test_menu_outcomes(scene, save, presses, outcome) -> None:
+    assert _run(scene, _Window(_keys(*presses)), save) is outcome
+
+
+def test_entries_and_starting_cursor() -> None:
+    outcome = title.TitleOutcome
+    saved, fresh = title.TitleState(True), title.TitleState(False)
+
+    assert saved.entries == (outcome.CONTINUE, outcome.NEW_GAME, outcome.QUIT)
+    assert fresh.entries == (outcome.NEW_GAME, outcome.QUIT)
+    assert saved.cursor == fresh.cursor == 0
+
+
+@pytest.mark.parametrize("no", [ESC, N])
+def test_new_game_with_a_save_can_be_refused(scene, seen, no) -> None:
+    window = _Window(_keys(A, DOWN, ENTER, no, UP, ENTER))
+
+    assert _run(scene, window) is title.TitleOutcome.CONTINUE
+    modes = [mode for mode, _tick, _cursor in seen]
+    assert "ask-new" in modes
+    assert modes[-1] == "menu"
+
+
+@pytest.mark.parametrize("no", [ESC, N])
+def test_esc_on_the_scene_asks_and_no_goes_back_where_it_was(scene, seen, no) -> None:
+    window = _Window({100: tap(ESC), 140: tap(no), 160: CLOSE})
+
+    assert _run(scene, window) is title.TitleOutcome.QUIT
+    assert seen[100:140] == [("ask-quit", 101, 0)] * 40  # the scene stands still
+    assert seen[140] == ("scene", 101, 0)
+    assert seen[150] == ("scene", 111, 0)
+
+
+def test_esc_in_the_menu_returns_to_the_menu(scene, seen) -> None:
+    window = _Window(_keys(A, DOWN, ESC, N, ENTER, ENTER))
+
+    assert _run(scene, window) is title.TitleOutcome.NEW_GAME
+    assert ("ask-quit", ts.TITLE_SCENE_END_TICK, 1) in seen
+
+
+@pytest.mark.parametrize("yes", [ENTER, Y])
+@pytest.mark.parametrize("presses", [(ESC,), (A, ESC)])
+def test_esc_then_yes_quits_at_once(scene, presses, yes) -> None:
+    window = _Window(_keys(*presses, yes))
+
+    assert _run(scene, window) is title.TitleOutcome.QUIT
+    assert window.polls == 100 + 2 * len(presses) + 1
+
+
+@pytest.mark.parametrize(
+    "script", [{5: CLOSE}, {100: tap(ESC), 105: CLOSE}, {100: tap(A), 102: tap(ENTER), 110: CLOSE}]
+)
+def test_the_close_button_quits_at_once(scene, script) -> None:
+    window = _Window(script)
+
+    assert _run(scene, window) is title.TitleOutcome.QUIT
+    assert window.polls == max(script) + 1
+
+
+def test_the_menu_opens_by_itself_when_the_scene_has_played(scene, seen) -> None:
+    window = _Window({900: tap(ENTER)})
+
+    assert _run(scene, window) is title.TitleOutcome.CONTINUE
+    first = next(i for i, frame in enumerate(seen) if frame[0] == "menu")
+    assert seen[first][1] == ts.TITLE_AUTO_MENU_TICKS == 745
+    assert first == 744
+    assert seen[899][:2] == ("menu", 745)  # the picture holds
+
+
+def test_the_auto_menu_follows_the_constant(scene, seen, monkeypatch) -> None:
+    monkeypatch.setattr(title, "TITLE_AUTO_MENU_TICKS", 40)
+
+    assert _run(scene, _Window(_keys(ENTER, start=60))) is title.TitleOutcome.CONTINUE
+    assert [frame[0] for frame in seen[38:40]] == ["scene", "menu"]
+    assert seen[50][:2] == ("menu", 51)  # it opened; the scene was not skipped
+
+
+def test_fade_in_and_fade_out(scene, levels) -> None:
+    window = _Window(_keys(A, ENTER, start=200))
+
+    assert _run(scene, window) is title.TitleOutcome.CONTINUE
+    assert levels[: ts.PAN_START_TICK - 1] == [0] * 29  # black
+    assert levels[29:93] == list(range(1, 65))  # ticks 30-93
+    assert set(levels[93:202]) == {64}
+    assert levels[202:] == list(range(63, -1, -1))  # 64 frames to black
+    assert len(window.frames) == len(levels) == 202 + 64
+    assert window.polls == len(levels)
+
+
+def test_a_key_in_the_black_opens_the_menu_and_fades_in_from_there(scene, levels, seen) -> None:
+    window = _Window({4: tap(A), 100: CLOSE})
+
+    _run(scene, window)
+
+    assert seen[4][:2] == ("menu", 745)
+    assert levels[:70] == [0] * 4 + list(range(1, 65)) + [64, 64]
+
+
+def test_keys_during_the_fade_out_change_nothing(scene) -> None:
+    window = _Window(_keys(A, ENTER, DOWN, ENTER, ESC, Y))
+
+    assert _run(scene, window) is title.TitleOutcome.CONTINUE
+    assert window.polls == 102 + 64
+
+
+def test_a_key_held_since_the_start_counts_only_after_release(scene, seen) -> None:
+    window = _Window(
+        {0: [down(A)], 5: [down(A, repeat=1)], 10: [down(A)], 20: [up(A)], 30: tap(A), 40: CLOSE}
+    )
+
+    _run(scene, window)
+
+    assert [seen[i][0] for i in (5, 10, 29, 30)] == ["scene", "scene", "scene", "menu"]
+
+
+def test_the_held_key_rule_is_one_constant(scene, seen, monkeypatch) -> None:
+    monkeypatch.setattr(title, "TITLE_IGNORE_HELD_KEYS", False)
+
+    _run(scene, _Window({0: [down(A)], 10: CLOSE}))
+
+    assert seen[0][0] == "menu"
+
+
+def test_repeats_and_the_window_key_do_not_open_the_menu(scene, seen) -> None:
+    f11 = [down(F11, scancode=68), up(F11, scancode=68)]
+    window = _Window({5: f11, 8: [down(A, repeat=1)], 10: CLOSE})
+
+    _run(scene, window)
+
+    assert {frame[0] for frame in seen} == {"scene"}
+    assert window.fullscreen_toggles == 1
+    assert scancode_key(68) in title._WINDOW_KEYS
+
+
+def test_a_fake_input_drives_the_whole_loop(scene) -> None:
+    """The loop needs nothing but :class:`TitleAction` values: no key is ever read."""
+    act = title.TitleAction
+    script = {50: {act.ANY}, 52: {act.DOWN}, 54: {act.ACCEPT}, 56: {act.BACK}, 58: {act.DOWN}}
+    script |= {60: {act.ACCEPT}, 62: {act.ACCEPT}}
+    asked = []
+
+    class Pad:
+        def poll(self, asking):
+            asked.append(asking)
+            return frozenset(script.get(len(asked) - 1, ()))
+
+    frames = []
+    window = SimpleNamespace(
+        close_requested=False, set_source_size=lambda _s: None, present=frames.append
+    )
+
+    assert _run(scene, window, title_input=Pad()) is title.TitleOutcome.QUIT
+    # 54 asked "erase?", 56 said no, 58 moved to Quit, 60 chose it.
+    assert asked[54:58] == [False, True, True, False]
+    assert len(asked) == 61
+
+
+@pytest.mark.parametrize(
+    ("view_w", "scale", "size"), [(320, 1, (320, 240)), (426, 1, (426, 240)), (426, 2, (852, 480))]
+)
+def test_frame_size(scene, view_w, scale, size) -> None:
+    window = _Window({100: tap(ESC), 101: CLOSE})
+
+    _run(scene, window, view_w=view_w, sprite_scale=scale)
+
+    assert window.size == size
+    assert {len(frame.pixels) for frame in window.frames} == {size[0] * size[1]}
+
+
+# -- drawing --------------------------------------------------------------------
+
+
+def test_the_picture_is_centred_not_stretched() -> None:
+    picture = new_framebuffer(4, 2, 0)
+    picture.fill_rect(0, 0, 2, 2, 7)
+
+    wide = title.centre(picture, 8, 9)
+
+    assert list(wide.pixels) == [9, 9, 7, 7, 0, 0, 9, 9] * 2
+    assert title.centre(picture, 4, 9) is picture
+
+
+@pytest.mark.parametrize("scale", [1, 2])
+def test_the_scene_draws_over_the_whole_run(scene, scale) -> None:
+    # The crate where the real one is, so the camera sees it.
+    renderer = title.TitleRenderer(replace(scene, crate=(984, 400)), ART, sprite_scale=scale)
+    white = Palette565(0, (0, *(0xFFFF,) * 255))
+    renderer.palettes = lambda _slot: white  # the synthetic world's palette is black
+    seen = {}
+    while renderer.tick < ts.TITLE_SCENE_END_TICK:
+        renderer.advance()
+        if renderer.tick in (20, 300, 660, 730, 745):
+            seen[renderer.tick] = renderer.picture().to_bytes()
+
+    assert all(len(data) == 320 * 240 * 2 * scale * scale for data in seen.values())
+    assert len(set(seen.values())) == 5  # lemmings, logo, crate, the falling and standing hero
+    renderer.advance()
+    assert renderer.tick == ts.TITLE_SCENE_END_TICK
+
+
+def test_prompt_menu_and_project_line(scene) -> None:
+    renderer = title.TitleRenderer(scene, ART)
+    while renderer.tick < 64:  # the prompt is lit
+        renderer.advance()
+
+    def band(fb, y: int) -> list[int]:
+        return fb.pixels[(y - 1) * 320 : (y + 8) * 320]
+
+    base = renderer.picture()
+    on_scene = title.draw_title(renderer, title.TitleState(True), 64)
+    menu = title.draw_title(renderer, title.TitleState(True, mode=title.MENU), 64)
+
+    assert band(on_scene, title.PROMPT_Y) != band(base, title.PROMPT_Y)
+    assert band(menu, title.PROMPT_Y) != band(on_scene, title.PROMPT_Y)
+    for fb in (on_scene, menu):
+        assert band(fb, title.PROJECT_Y) != band(base, title.PROJECT_Y)
+    for row in range(3):
+        y = title.MENU_Y + row * title.MENU_PITCH
+        assert band(menu, y) != band(base, y)
+    assert renderer.picture() is base  # painted on a copy
+    assert title.centred_x(title.PROJECT_LINE) >= 0
+
+
+@pytest.mark.parametrize("question", [title.ERASE_PROGRESS, confirm.QUIT_GAME])
+def test_the_dialog_has_a_project_glyph_for_every_character(question) -> None:
+    for line in (question, *confirm.KEY_LINES):
+        for ch in line.replace(" ", ""):
+            assert title.DIALOG_FONT[title.glyph_index(ord(ch))], ch
+
+
+def _blit(**how) -> set[tuple[int, int]]:
+    fb = Framebuffer(32, 32)
+    layer = HudSprite(1, 0, 4, 2, (1,) * 8)
+    title.blit_scaled(fb, layer, Palette565(0, (0, 5) + (0,) * 254), 16, 16, **how)
+    return {(i % 32, i // 32) for i, value in enumerate(fb.pixels) if value}
+
+
+def _box(x0: int, y0: int, x1: int, y1: int) -> set[tuple[int, int]]:
+    return {(x, y) for x in range(x0, x1) for y in range(y0, y1)}
+
+
+@pytest.mark.parametrize(
+    ("how", "expected"),
+    [
+        ({}, _box(17, 16, 21, 18)),
+        ({"scale": 2000}, _box(18, 16, 26, 20)),
+        ({"scale": 500}, _box(16, 16, 18, 17)),
+        ({"mirrored": True}, _box(11, 16, 15, 18)),
+        ({"angle": 256}, _box(16, 11, 18, 15)),  # a quarter turn, counter-clockwise
+    ],
+)
+def test_blit_scaled(how, expected) -> None:
+    assert _blit(**how) == expected
+
+
+def test_art_needs_the_installs_files(scene) -> None:
+    with pytest.raises(ts.TitleSceneError):
+        title.load_title_art(scene)  # the synthetic install has no MAIN.WLD
