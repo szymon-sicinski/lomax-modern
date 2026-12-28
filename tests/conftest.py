@@ -23,3 +23,11 @@ def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     # Music is on by default: no test may reach the developer's real disc image.
     monkeypatch.delenv("LOMAX_CD_IMAGE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_controller_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ``doctor`` report asks SDL for controllers; tests never look at real ones."""
+    from lomax_modern import doctor
+
+    monkeypatch.setattr(doctor, "_probe_pads", lambda: ([], None))
