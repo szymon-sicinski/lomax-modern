@@ -16,9 +16,10 @@ Research + read-only tooling for **The Adventures of Lomax** (Psygnosis,
    repository, tests, issues or CI logs. That includes sprite sheets, tile
    sets, atlas dumps, isolated sprite exports, standalone backdrops, frame
    sequences, videos, the upscaled-art cache and per-asset packs. The
-   maintainer allowed (2026-12-22) a few ordinary gameplay screenshots (hero in
-   a level, HUD visible) in README, docs and the launcher, produced only by
-   `scripts/make_upscale_examples.py` under the budget in
+   maintainer allowed (2026-12-22) a few pre-generated screenshots in README, docs
+   and the launcher: ordinary gameplay views (hero in a level) and, for the
+   README, whole screens (title menu, level map, launcher window), produced only
+   by `scripts/make_upscale_examples.py` under the budget in
    `tests/unit/test_upscale_examples_budget.py`, and never used as test input.
    `.gitignore` covers the common cases; do not work around it.
 2. **No code from unlicensed projects.** `Lomax+` has no licence (all rights

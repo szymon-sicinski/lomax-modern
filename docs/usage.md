@@ -581,6 +581,15 @@ LOMAX_GAME_DIR=<folder> python scripts/make_upscale_examples.py
 
 It runs level 0.0 idle (no input, level entry kept) three times, at None, x2 and x4, and keeps the frame of tick 420 (0-based: the trapdoor entry holds the hero 240 ticks, then he drops and stands on the floor). From each frame it cuts the same window in source pixels (x 20, y 48, 160 × 120; the camera keeps the hero's feet at two thirds of the 240-pixel view) and enlarges it by a whole number to 640 × 480. It writes only the three PNGs into the package folder above and prints their names and sizes. It exits with 2 and writes nothing when there is no valid game folder, when `--out` is anything but that folder, or when `--out` is inside the game folder. The budget (at most those three files, each at most 400 KiB, 1 MiB in all, at most 1280 × 960) is checked by `tests/unit/test_upscale_examples_budget.py`, which reads only file names, sizes and the PNG header. No test reads the pixels or the game.
 
+**README pictures.** The same script makes the full-screen pictures of the README, in `docs/screenshots/` only:
+
+```sh
+LOMAX_GAME_DIR=<folder> python scripts/make_upscale_examples.py --readme
+LOMAX_GAME_DIR=<folder> xvfb-run -s "-screen 0 1400x1600x24" python scripts/make_upscale_examples.py --launcher
+```
+
+`--readme` writes `original-view.png` and `widescreen.png` (level 0.0, tick 420, 320 and 426 pixels wide), `title-menu.png` (426 wide) and `level-map.png` (a made-up save: three sections reached, the second chosen), each a whole frame enlarged twice. `--launcher` writes `launcher.png`, the launcher window with default settings and the game folder shown as `Lomax`; it needs tkinter, `ffmpeg` and an X display, and its fonts and theme are those of the machine. The same budget test covers these files (only those five names, each at most 400 KiB, 1 MiB in all, at most 1280 × 1600).
+
 #### Debug: start at a level
 
 For testing. The list, in the window's **Debug (for testing)** frame, shows every level of the chosen game folder, read from its

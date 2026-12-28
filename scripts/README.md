@@ -24,6 +24,8 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   scale None / x2 / x4 and writes the three example screenshots into
   `src/lomax_modern/assets/upscale-examples/` (the only folder it accepts). Takes
   the game folder from the argument or `$LOMAX_GAME_DIR`; never writes in it.
+  `--readme` / `--launcher` write the README's full-screen pictures into
+  `docs/screenshots/` instead.
   See [`docs/usage.md`](../docs/usage.md#sprite-scaling).
 
 Planned:
