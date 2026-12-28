@@ -73,7 +73,8 @@ Q14 crate kept as decoration (reversed in part 2026-12-27, see Q14); Q16 no mark
 mid-section saves nothing; Q21 lemming count stored, no bonus rooms; Q22 `--new-game` plus a launcher
 "Start over" with confirmation; Q23 one file in the per-user data folder; Q24 readable versioned JSON,
 damaged file renamed aside; Q25 debug and special runs never read or write the save; Q26 End-of-demo dialog
-then the map on the last section; Q27 as above; Q28 no title screen; Q29 launcher picker kept and relabelled
+then the map on the last section; Q27 as above; Q28 ~~no title screen~~ (reversed, the title shipped:
+[`59`](59-title-screen.md)); Q29 launcher picker kept and relabelled
 "Debug: start at a level"; Q30 release waits for the maintainer's hand-play.
 
 ---
@@ -178,7 +179,8 @@ chunks, none named; 17 NMY records. What they do was read by MAP-R1: `file-forma
 - **Save slots, a save menu, "continue" screens, the credits/continue counters of the original**, cloud or
   profile features; any user-facing save management (a `--new-game` switch is the only reset, Q22).
 - The `BONUS` rooms (the 50-lemming flag, §2.10.a (2)); the `TITLE` screen and attract demos; the `MAIN`
-  continue screen.
+  continue screen. *(Later: the bonus levels are [`58`](58-bonus-levels-milestone.md) and the title
+  screen is [`59`](59-title-screen.md); the attract demos and the continue screen are still out.)*
 - Sections 6 … 20 (HAUNTED, WEST, ED worlds); anything not modelled stays unreachable (Q26, Q27).
 - New music or sound design; nothing is composed.
 - Any change to the levels themselves; the current chain cards are untouched.
@@ -480,7 +482,7 @@ to all is enough; please just correct the ones you want different.
     at the cut-off, with the map and the save shipped either way.* *Other options:* ship now through the
     sections that are verified today (0 and 1) and add the rest in later releases; or hold the release
     until 0 … 5 are all done.
-28. **Is there a title screen or "press a key" before the map?** **[Reversed 2026-12-27: the maintainer put a title screen into the current release; see [`59`](59-title-screen.md).]** *Recommended: no — the game opens
+28. **Is there a title screen or "press a key" before the map?** **[Reversed 2026-12-27: the maintainer put a title screen into the current release, and it is built; see [`59`](59-title-screen.md).]** *Recommended: no — the game opens
     directly on the map* (as you asked). *Other options:* a one-second plain fade-in with no text;
     or a one-line "press a key" before the map.
 29. **What does the launcher's level picker become?** *Recommended: keep it, relabel it "Debug: start at a

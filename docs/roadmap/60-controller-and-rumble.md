@@ -1,6 +1,14 @@
 # 60. Plan — game controller support with vibration (current release)
 
 > **Status: DECIDED — build cards created (card CTL-B0, t_debc8bda).** Written by card t_1dfdb676 against `main` = `a0d0128`; the maintainer's answers of 2026-12-27 are folded in under [Decisions](#0-decisions-maintainer-2026-12-27) and the rejected options of §8 are struck through.
+> **Built (card CTL-C6):** slices C0–C5 are in `main`: pad input, hot-plug, the title, map and dialogs,
+> vibration in `play`, the launcher row and test button, and the automated hot-plug tests; C6 is the
+> documentation ([usage](../usage.md#game-controllers)). **Remains:** the maintainer's hardware checklist (C7);
+> nothing has been tried on a real pad or receiver. **Where the code differs from the text below:** the launcher
+> passes its saved choice as `play --rumble`, while `play` run by hand does not read it (default *medium*);
+> the music pause stops vibration only while music is playing; `--authentic` shows the pad's button names in the
+> questions (§6.4 expected the original wording). §1 describes the code before these slices.
+>
 > Maintainer, 2026-12-27: *"Also add controller support in this release, think where we can utilize controller
 > vibrations."* The current release is map + auto-save + bonus levels + title screen
 > ([`57`](57-map-and-autosave-milestone.md), [`58`](58-bonus-levels-milestone.md), title plan card t_18609137),
@@ -119,7 +127,7 @@ stick is converted to left/right/up/down with hysteresis — no analogue speed.
 | Throw helmet (`throw`) | **X** (Square) | |
 | Use the selected weapon (`weapon`, Q) | **B** (Circle) | |
 | Drop the spare helmet (`spare`, S) | **Y** (Triangle) | |
-| Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | Hold; the stick/D-pad picks while open, as the keyboard does (the wheel reads `left/right`; to be checked in slice C2). |
+| Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | As Tab: a press opens it, stick/D-pad left/right turns it, a **second press** closes it. Releasing L1 does not close it (read from `engine/wheel.py` and `engine/state.py` in slice C1; the "hold" of §0 and Q17 is not how the engine works). |
 | Run (`run`, Right Ctrl, held) | **Right trigger** (R2) at ≥ 50 % travel, **or** right shoulder (R1) | Trigger as a digital button; R1 is the fallback for pads with a digital trigger. |
 | Esc: "Return to the map?" / "Quit the game?" | **Back** (View, Share, Select) | Sets the same `esc_pressed`. |
 | Start a level (map), accept a dialog, leave the title | **Start** (Options) **or A** | Enter/Space equivalent. |
@@ -159,7 +167,7 @@ scaled by the same distance rule as the sound (`sound_volume_pan`, §2.21.g.3), 
 | 3 | **Barrel explodes** | `EXPLOS1 0x0A` (`barrel.py`) | 0.80, 0.40 | 350 ms | **on** | |
 | 4 | **Balloon bomb / hit explosion** | `EXPLOS2 0x0B` | 0.70, 0.40 | 300 ms | **on** | |
 | 5 | **Boulders / rock bounce** | `ROCKHITX 0x61` (`boulders.py`) | 0.45, 0.00 | 120 ms, scaled by distance | **on** (low) | rhythm of the rolling rocks; silent when far |
-| 6 | **Landing from height** | `FALL1 0x0C` / `TUMBLE 0x33` (`state.py`) — the sound already encodes "high enough" | 0.40, 0.10 | 150 ms | **on** | |
+| 6 | **Landing from height** | `FALL1 0x0C` (`state.py`) plus the drop height the director measures (audit below) | 0.40, 0.10 | 150 ms | **on** | |
 | 7 | **Stomp bounce on an enemy** (harmless bounce, no kill, `contact.py`) | contact event / `BOUNCE` | 0.00, 0.30 | 60 ms | **on** (very light) | gives the bounce a "tick" |
 | 8 | **Magic box: the cannon shot** | `WOOAAH 0x35` + `TDOREXPL 0x2F` (`magicbox.py`) | 0.60, 0.80 | 400 ms, rising then falling | **on** | the launch is a big moment |
 | 9 | **Jump pad / spring** | `WOOAAH 0x35` (`jumppad.py`) | 0.35, 0.20 | 100 ms | **on** (low) | |
@@ -178,6 +186,33 @@ scaled by the same distance rule as the sound (`sound_volume_pan`, §2.21.g.3), 
 | 22 | Weapon pickup | `PICKUP4 0x40` | 0.00, 0.15 | 40 ms | **off** | |
 | 23 | Throw / helmet hit / spin | `THROW*`, `HELMHIT1`, `SPIN02` | — | — | **off** | every few seconds, adds nothing |
 | 24 | Coins, gems, footsteps, jump, splash, water ambience, helicopter loop | many | — | — | **off** | too frequent: constant buzzing is the failure mode of cheap rumble |
+
+### 5.1 Sound id and caller audit (slice C3, card t_7d867fa4)
+
+Read from the emit sites in `engine/*` at `c88f307`; the same text is the docstring of `rumble.py`.
+
+| Id | Emit callers | Rule in `rumble.py` |
+|---|---|---|
+| `OUCH`, `OHNO`, `EXPLOS2`, `ROCKHITX`, `BOUNCE3`, `GRAB1`, `AIRSHIP_BLAST`, `AIRSHIP_BOMB`, `WORLDEND`, `LEVELEND`, `GAMEOVER`, `1UP`, `FANFARE`, `HELP2`, `DROWN`, `PICKUP4` | one meaning each | keyed by id |
+| `EXPLOS1` | `barrel`; the Airship's blown-up `Obstacle` | both row 3 |
+| `TREEFALL` | `trees`; the Airship's slam | both row 12 |
+| `WOOAAH` | ledge teeter (`state`), `jumppad`, `magicbox` | teeter silent; rows 8 and 9 come from the box's and pad's launch counters, so the sound's retrigger lock cannot lose a launch |
+| `TDOREXPL` | entry puff, `finish` lift, `lorock`, `magicbox` | not used (row 8 uses the counter) |
+| `DIEXPLOS` | `lemming.spawn_freed` (with `YIPPEE` at the same spot); the hero's death burst (`contact`) | defeat = row 21 (**off**); death burst silent |
+| `FALL1` | **every** touchdown of the hero | rumbles only after a drop of at least 96 px; a full held jump on flat ground falls 81 px (measured on a synthetic level) |
+| `TUMBLE` | the start of a roll | not a landing: no rumble |
+
+Two things differ from what §5 assumed: `FALL1` does not say "from height", and `TUMBLE` is not a landing.
+The 96 px threshold is a judgement **[H]** for the maintainer to tune (one constant).
+Row 21 fires at **every** enemy or barrel defeat (helmet, spin, tumble). How often that is in real play was
+**not measured**, so it stays off; turning it on is `on=True` in one line.
+
+Other choices of the core, all **[H]** and constants in `rumble.py`: a cap of 4 effects in any second and 4 s of
+motor time in any 10 s, of which effects below power 0.75 (low + high) may use only 3 and 3 s, so the weakest
+are dropped first; envelopes are a few steps, one sink call per step. The bonus sign's flag rising is row 16.
+Card C4 must update the director **before** the sound mixer (which clears `state.sounds`), pass the mixer's
+plane depth as `depth_of`, and report dialog, map, title, focus loss and music pause with `set_blocked`.
+How any of this feels on a pad is **not proven**.
 
 **Where it must NOT vibrate.** The title screen, the map, the confirm and end-of-level dialogs and the **pause** (music
 pause `P` or focus lost): all rumble **stops at once** (`SDL_GameControllerRumble(pad, 0, 0, 0)`); nothing is queued across a

@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterable
 from .end_dialog import FRAME_RGB, PANEL_RGB
 from .engine.lorock import GLYPH_ADVANCE, glyph_index
 from .engine.render import SPRITE_PALETTE_SLOT, Frame, pack_rgb565
+from .pad import PAD_A, PAD_B, PAD_BACK, PAD_START, STICK_ENGAGE, last_device
 
 __all__ = [
     "CANCEL",
@@ -38,9 +39,9 @@ CANCEL = "cancel"
 #: The window's close button: leave at once.
 CLOSE = "close"
 
-#: SDL2's public keysyms: Return, the keypad's Enter, ``y``; ``n``.
-CONFIRM_KEYS = frozenset({0x0D, 0x40000058, ord("y")})
-CANCEL_KEYS = frozenset({ord("n")})
+#: SDL2's public keysyms: Return, the keypad's Enter, ``y``; ``n``.  And the pad's ids.
+CONFIRM_KEYS = frozenset({0x0D, 0x40000058, ord("y"), PAD_A, PAD_START})
+CANCEL_KEYS = frozenset({ord("n"), PAD_B, PAD_BACK})
 
 LINE_PITCH = 12
 PAD = 10
@@ -52,8 +53,8 @@ def answer(pressed: Iterable[int], *, esc: bool = False, close: bool = False) ->
     """One tick of the open dialog: ``CLOSE``, ``CANCEL``, ``CONFIRM`` or ``None`` (stay open).
 
     ``pressed`` holds this tick's press edges; ``esc`` is a fresh Esc press, never a repeat.
-    Enter and Y confirm, Esc and N cancel, every other key is ignored.  Cancel wins over
-    confirm in the same tick.
+    Enter, Y, the pad's A and Start confirm; Esc, N, the pad's B and Back cancel; every
+    other key is ignored.  Cancel wins over confirm in the same tick.
     """
     if close:
         return CLOSE
@@ -65,7 +66,30 @@ def answer(pressed: Iterable[int], *, esc: bool = False, close: bool = False) ->
     return None
 
 
-def draw_confirm(frame, question: str, font, palettes) -> Frame:
+def key_lines(pad: str | None = None) -> tuple[str, str]:
+    """:data:`KEY_LINES`, or the pad's words for a pad of layout ``pad``.
+
+    ``ps`` pads say CROSS and CIRCLE; every other one, an unknown one too, A and B.
+    """
+    if pad is None:
+        return KEY_LINES
+    yes, no = ("CROSS", "CIRCLE") if pad == "ps" else ("A", "B")
+    return (f"START/{yes} - YES", f"BACK/{no} - NO")
+
+
+def _pad_layout(device, previous: str) -> str:
+    """The layout of the pad that moved in ``device``'s last poll, else of the only kind."""
+    pads = getattr(device, "pads", list)()
+    for kind, instance, _code, value in reversed(getattr(device, "pad_events", ())):
+        if (value if kind == "button" else abs(value) >= STICK_ENGAGE):
+            for info in pads:
+                if info.instance == instance:
+                    return info.layout
+    kinds = {info.layout for info in pads}
+    return kinds.pop() if len(kinds) == 1 else previous
+
+
+def draw_confirm(frame, question: str, font, palettes, keys=KEY_LINES) -> Frame:
     """A copy of ``frame`` with the boxed ``question`` in the middle.
 
     ``frame`` is a :class:`~lomax_modern.engine.render.Frame` or a framebuffer, at sprite
@@ -83,7 +107,7 @@ def draw_confirm(frame, question: str, font, palettes) -> Frame:
         for row in range(max(0, y * k), min(ph, (y + h) * k)):
             out.pixels[row * pw + x0 : row * pw + x1] = [value] * (x1 - x0)
 
-    lines = (question, "", *KEY_LINES)
+    lines = (question, "", *keys)
     view_w, view_h = pw // k, ph // k
     box_w = max(map(len, lines)) * GLYPH_ADVANCE + 2 * PAD
     box_h = len(lines) * LINE_PITCH + 2 * PAD
@@ -119,14 +143,39 @@ def ask(
 
     ``window`` has ``present``, ``poll_input``, ``esc_pressed`` and ``close_requested``.
     ``on_poll`` gets each poll's pressed keys (the music's ``P`` and focus keep working).
+
+    The key lines follow the last-used device.  Nothing held on a pad survives the dialog's
+    opening or closing (roadmap 60 §4), so the B that says no does not reach the level as
+    its weapon button.
     """
-    shown = draw_confirm(frame, question, art.font, art.palettes)
+    # ``play`` hands over a frame-counting wrapper with the real window in ``_window``.  A real
+    # window has a ``_window`` too (the SDL handle), so ask for ``pads`` first.
+    device = window if hasattr(window, "pads") else getattr(window, "_window", window)
+    # The keyboard's Esc is in no key set.  In a level only the real window still has it.
+    esc = window.esc_pressed or getattr(device, "esc_pressed", False)
+    back = any(
+        kind == "button" and code == PAD_BACK & 0xFF and value
+        for kind, _instance, code, value in getattr(device, "pad_events", ())
+    )
+    if esc and not back:
+        last_device.note((), esc=True)
+    release = getattr(device, "release_pads", lambda: None)
+    release()
+    layout = _pad_layout(device, "unknown")
+    lines = shown = None
     while True:
+        wanted = key_lines(layout if last_device.pad else None)
+        if wanted != lines:
+            lines = wanted
+            shown = draw_confirm(frame, question, art.font, art.palettes, lines)
         window.present(shown)
         pacer.wait()
         _held, pressed, _quit = window.poll_input()
         if on_poll is not None:
             on_poll(pressed)
+        last_device.note(pressed, esc=window.esc_pressed)  # the answering press counts too
         result = answer(pressed, esc=window.esc_pressed, close=window.close_requested)
         if result is not None:
+            release()
             return result
+        layout = _pad_layout(device, layout)

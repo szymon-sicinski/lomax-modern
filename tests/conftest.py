@@ -23,3 +23,19 @@ def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     # Music is on by default: no test may reach the developer's real disc image.
     monkeypatch.delenv("LOMAX_CD_IMAGE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _keyboard_is_the_last_device(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The prompts follow the last-used device: a pad in one test must not reach the next."""
+    from lomax_modern.pad import last_device
+
+    monkeypatch.setattr(last_device, "pad", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_controller_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ``doctor`` report asks SDL for controllers; tests never look at real ones."""
+    from lomax_modern import doctor
+
+    monkeypatch.setattr(doctor, "_probe_pads", lambda: ([], None))

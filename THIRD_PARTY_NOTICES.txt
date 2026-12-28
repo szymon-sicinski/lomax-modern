@@ -13,6 +13,8 @@ SDL2 2.32.10
     zlib licence, Copyright (C) Sam Lantinga and contributors.
     Source: https://github.com/libsdl-org/SDL
     Text: licenses/SDL2-LICENSE.txt
+    Game controller support and vibration use functions of this same library;
+    they add no new component.
 
 SDL2_mixer 2.8.2
     zlib licence, Copyright (C) Sam Lantinga and contributors.

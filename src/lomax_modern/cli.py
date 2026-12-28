@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import itertools
 import os
@@ -64,6 +65,8 @@ from .engine.run import (
 from .engine.savesession import SaveSession, SectionResult
 from .engine.sections import ResolvedLevel, find_level, resolve_level
 from .engine.sequence import MODELLED_LIMIT, LevelCursor, parse_modelled_through
+from .engine.titlescene import TitleSceneError, load_title_scene
+from .engine.titlescreen import TitleOutcome, load_title_art, run_title
 from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
@@ -82,6 +85,7 @@ from .probe_anim_nmy import format_report as format_probe_report
 from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
+from .rumble import DEFAULT_INTENSITY, INTENSITY, PlayRumble
 from .save import SaveError, default_save_path, reset_save
 from .scaler import Filter
 from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
@@ -1550,7 +1554,8 @@ def _catch_up_for(sprite_scale: int, pacer: FramePacer, keymap, poll_cell: dict,
 def _cmd_play(args: argparse.Namespace) -> int:
     """Play live: the keyboard drives the engine's 60 Hz tick (P4).
 
-    With no level option (MAP-09) the level map comes first and alternates with the chosen section
+    With no level option the title screen comes first (TTL-T4; not with ``--no-title`` or
+    ``--unlock-map``), then the level map alternates with the chosen section
     (:func:`lomax_modern.engine.mapflow.run_map_flow`), with one automatic save.  A level option
     (:func:`_level_options`), or an install without a map, starts a level directly as before and
     never touches the save.
@@ -1601,6 +1606,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and widescreen is not None:
         print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
         return 2
+    vibration = getattr(args, "rumble", None)
+    if args.modern is False and vibration not in (None, "off"):
+        print("error: --authentic cannot be combined with --rumble", file=sys.stderr)
+        return 2
+    if vibration is None:
+        vibration = "off" if args.modern is False else DEFAULT_INTENSITY
     qa = _debug_options(args)
     if args.modern is False and qa.any():
         print(
@@ -1793,6 +1804,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     debug: InputDebugger | None = None
 
     director = None
+    rumble: PlayRumble | None = None  # stays None with --rumble off: no vibration call at all
 
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
@@ -1801,6 +1813,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 director.set_focus(focused)
             if SDLK_p in pressed:
                 director.toggle_pause()
+        if rumble is not None:
+            rumble.polled()
         poll_cell["quit"] = quit_
         poll_cell["close"] = getattr(window, "close_requested", False)
         poll_cell["esc"] = getattr(window, "esc_pressed", False)
@@ -1841,6 +1855,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if verdict == "dismiss":
                 raise _WindowQuit()
             if verdict == "show":
+                if rumble is not None:
+                    rumble.set_dialog(True)
                 if end_cell[0] is None:
                     end_cell[0] = draw_end_dialog(frame)
                 frame = end_cell[0]
@@ -1939,62 +1955,80 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
     sound, director, close_audio = _open_play_audio(args, manifest.root)
+    if vibration != "off":
+        rumble = PlayRumble(
+            window, vibration, sound=sound, music=director, depth_of=audio._plane_depth
+        )
     budget = None if args.seconds is None else args.seconds * 60
     map_frames = 0
 
     def ticks_left() -> int | None:
         return None if budget is None else budget - map_frames - frame_count - extra_counter[0]
 
+    @contextlib.contextmanager
+    def vibrating():
+        """Around a level or bonus level: nothing keeps vibrating after it, however it ends."""
+        if rumble is None:
+            yield sound
+            return
+        rumble.resume()
+        try:
+            yield rumble  # the engine's sound sink: rumble first, then the mixer
+        finally:
+            rumble.stop()
+
     def run_level(path: Path, plane: int, backdrops: tuple[int, ...], level_cursor, **kwargs):
         window.perf = perf
-        return run_slice(
-            manifest.root,
-            worlds=(path.stem,),
-            world_path=path,
-            max_ticks=ticks_left(),
-            stop_on_end=False,
-            playfield=plane,
-            backdrop_planes=backdrops,
-            script=keyboard_script,
-            on_frame=on_frame,
-            entry=True,
-            skip_entry=bool(getattr(args, "skip_entry", False)),
-            sound=sound,
-            music=director,
-            perf=perf,
-            warm_up=True,
-            text_box=resolve_text_box_style(args.modern, args.textbox),
-            view_w=view_w,
-            debug=qa,
-            cursor=level_cursor,
-            sprite_scale=sprite_scale,
-            catch_up=catch_up,
-            **kwargs,
-        )
+        with vibrating() as sink:
+            return run_slice(
+                manifest.root,
+                worlds=(path.stem,),
+                world_path=path,
+                max_ticks=ticks_left(),
+                stop_on_end=False,
+                playfield=plane,
+                backdrop_planes=backdrops,
+                script=keyboard_script,
+                on_frame=on_frame,
+                entry=True,
+                skip_entry=bool(getattr(args, "skip_entry", False)),
+                sound=sink,
+                music=director,
+                perf=perf,
+                warm_up=True,
+                text_box=resolve_text_box_style(args.modern, args.textbox),
+                view_w=view_w,
+                debug=qa,
+                cursor=level_cursor,
+                sprite_scale=sprite_scale,
+                catch_up=catch_up,
+                **kwargs,
+            )
 
     def run_bonus(sections: SectionTable, sublevel: int, carried, world_of):
         window.perf = perf
-        return play_bonus(
-            manifest.root,
-            sections,
-            sublevel,
-            carried,
-            world_of,
-            max_ticks=ticks_left(),
-            stop_on_end=False,
-            script=keyboard_script,
-            on_frame=on_frame,
-            skip_entry=bool(getattr(args, "skip_entry", False)),
-            sound=sound,
-            music=director,
-            perf=perf,
-            warm_up=True,
-            text_box=resolve_text_box_style(args.modern, args.textbox),
-            view_w=view_w,
-            debug=qa,
-            sprite_scale=sprite_scale,
-            catch_up=catch_up,
-        )
+        with vibrating() as sink:
+            return play_bonus(
+                manifest.root,
+                sections,
+                sublevel,
+                carried,
+                world_of,
+                max_ticks=ticks_left(),
+                stop_on_end=False,
+                script=keyboard_script,
+                on_frame=on_frame,
+                skip_entry=bool(getattr(args, "skip_entry", False)),
+                sound=sink,
+                music=director,
+                perf=perf,
+                warm_up=True,
+                text_box=resolve_text_box_style(args.modern, args.textbox),
+                view_w=view_w,
+                debug=qa,
+                sprite_scale=sprite_scale,
+                catch_up=catch_up,
+            )
 
     def pause_music_keys(pressed: frozenset[int]) -> None:
         if director is not None:  # as in a level: focus and P act on the music only
@@ -2025,6 +2059,45 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if started is None:
                 started = time.monotonic()
             map_frames += 1
+
+        # TTL-T4: the title is loaded once; ``hide_continue`` is for the one after --new-game.
+        title: dict = {"art": None, "missing": False, "hide_continue": new_game}
+
+        def show_title() -> bool:
+            """The title screen; ``False`` leaves the game.  An install without one: the map."""
+            if title["missing"]:
+                return True
+            if title["art"] is None:
+                try:
+                    scene = load_title_scene(manifest.root)
+                    title["art"] = (scene, load_title_art(scene))
+                except TitleSceneError as exc:
+                    title["missing"] = True
+                    print(f"note: no title screen ({exc}); opening the map")
+                    return True
+            scene, art = title["art"]
+            window.perf = None
+            window.set_title(DEFAULT_TITLE + suffix)
+            save_exists = session.data is not None and not title["hide_continue"]
+            title["hide_continue"] = False
+            print("title: open")
+            outcome = run_title(
+                _MapWindow(window, ticks_left, map_presented),
+                scene,
+                save_exists,
+                art=art,
+                view_w=view_w,
+                sprite_scale=sprite_scale,
+                pacer=_pacer_for(sprite_scale),
+                music=director,
+            )
+            # Without a save there is nothing to erase, and "New game" writes nothing.
+            if outcome is TitleOutcome.NEW_GAME and session.data is not None:
+                notice = session.new_game()
+                if notice:
+                    print(f"save: {notice}", file=sys.stderr)
+                print("new game: the save was reset")
+            return outcome is not TitleOutcome.QUIT
 
         def show_map(progress, event) -> int | None:
             window.perf = None
@@ -2061,6 +2134,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             """
             nonlocal last_hud
             window.perf = None
+            if rumble is not None:
+                rumble.stop()
             reply = ask(
                 _MapWindow(window, ticks_left, map_presented),
                 frame,
@@ -2069,6 +2144,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 pacer,
                 on_poll=pause_music_keys,
             )
+            if rumble is not None:
+                rumble.resume()
             window.perf = perf
             if perf is not None:
                 perf.start()  # the pause is not part of a frame
@@ -2183,14 +2260,20 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 clock.wait()
             return True
 
-        run_map_flow(
-            session,
-            show_map,
-            play_section,
-            play_bonus=play_bonus_level,
-            show_end=show_end,
-            save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
-        )
+        no_title = unlock_map or getattr(args, "no_title", False)
+        try:
+            run_map_flow(
+                session,
+                show_map,
+                play_section,
+                play_bonus=play_bonus_level,
+                show_end=show_end,
+                save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
+                show_title=None if no_title else show_title,
+            )
+        except SaveError as exc:  # "New game" could not reset the save: nothing is overwritten
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
         return 0
 
     try:
@@ -2881,15 +2964,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_play = sub.add_parser(
         "play",
-        help="play the game: the level map, then the chosen section (SDL2 window)",
+        help="play the game: the title, the level map, then the chosen section (SDL2 window)",
         description=(
+            "A title screen comes first (Continue, New game, Quit; --no-title skips it). "
             "Opens the level map: LEFT/RIGHT choose a section, Enter or Space starts it, Esc "
             "quits after a confirmation (in a level it returns to the map after one; closing the "
             "window quits at once).  A finished section is saved automatically in your per-user "
             "data folder (never in the game folder) and leads back to the map.  "
             "Debug override: --bonus, --section, --sublevel, --modelled-through, --skip-entry, "
             "--world, --playfield or any --debug-* option starts a level directly, without "
-            "the map; such a run never reads or writes the save.  --unlock-map (debug) keeps "
+            "the title or the map; such a run never reads or writes the save.  --unlock-map "
+            "(debug) skips the title, keeps "
             "the map with every modelled section open and never writes the save; the --debug-* "
             "options then apply inside its levels."
         ),
@@ -2938,9 +3023,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--new-game",
         action="store_true",
         help=(
-            "reset the save to a new game before the map opens (no confirmation; not with "
-            "the debug override)"
+            "reset the save to a new game before the title opens, without Continue (no "
+            "confirmation; not with the debug override)"
         ),
+    )
+    p_play.add_argument(
+        "--no-title",
+        action="store_true",
+        help="skip the title screen and open the level map at once",
     )
     p_play.add_argument(
         "--unlock-map",
@@ -3031,6 +3121,15 @@ def build_parser() -> argparse.ArgumentParser:
             "widen the view: 16:9 (426 px, default when bare), 16:10 (384) or a width "
             "320..512 in steps of 16. A wider window pillarboxes, it never shows more "
             "world; off by default; not with --authentic"
+        ),
+    )
+    p_play.add_argument(
+        "--rumble",
+        choices=tuple(INTENSITY),
+        default=None,
+        help=(
+            "controller vibration strength (default: medium); a controller that reports no "
+            "vibration plays without it; --authentic has it off"
         ),
     )
     p_play.add_argument(

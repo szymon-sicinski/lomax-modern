@@ -1,0 +1,1 @@
+**The title screen's loop and menu exist.** `engine/titlescreen.py` draws the original's title scene from the user's own install, then a menu (Continue, New game, Quit) with fades, the erase-progress and quit questions and a keyboard input behind a small `TitleInput` interface. Not drawn: the two credit lines and their comet, the star bursts at the crate; no sound.

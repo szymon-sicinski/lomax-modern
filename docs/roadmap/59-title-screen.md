@@ -1,9 +1,10 @@
 # 59. Milestone — "A title screen in the current release"
 
-> **Status: DECIDED — build cards T1–T6 exist (§13); three new questions are open (§12).** Plan card
-> `t_18609137`; decisions folded in by `t_5fb4dab2` (TTL-B0). The maintainer answered Q1–Q23 **as recommended** and
-> Q24 **yes** on 2026-12-27 (§11). Written against `main` = `a0d0128`, updated against `011429b`. Docs only: no
-> code, no game bytes, frames, art, text or hashes are in this page.
+> **Status: shipped in PRs #356 (T1), #358 (T2), #360 (T3), #361 (T4) and #363 (T5), with the pad on the title in
+> #362 (roadmap 60 C2b); docs are T6. T7, the maintainer's hand-play before the release, is still his.** Plan card
+> `t_18609137`; decisions folded in by `t_5fb4dab2` (TTL-B0). The maintainer answered Q1–Q23 **as recommended**,
+> Q24 **yes** and Q25–Q27 **as recommended** on 2026-12-27 (§11, §12). §1–§10 are the plan as written before the
+> build. This page holds no game bytes, frames, art, text or hashes.
 > The maintainer said on 2026-12-27: *"prepare title screen, it goes into current release. Gather all
 > questions to me."* The current release is the one release of [`57`](57-map-and-autosave-milestone.md) (map +
 > auto-save) and [`58`](58-bonus-levels-milestone.md) (bonus levels), shipped **together** from `main`.
@@ -47,6 +48,7 @@ pages keep their history and point to this one):
 - The "No title screen" wording in `usage.md`/`music.md` ("`play` shows no title"; the 240-tick delay and cue 21
   "not wired") is true today and stays true until slice T3.
 - The maintainer answered §8 on 2026-12-27 (§11); the build chain is §13. The release is not delayed by this page.
+- **Since the build (T1–T6):** the pages named above say what ships. The bullets keep the wording of the plan.
 
 ## 1. What exists today
 
@@ -79,7 +81,8 @@ Only what the repository already records; everything else is TTL-R1's job (§6).
 3. **Idle → attract demo [V + H].** The handler sets the demo flag when "the hero" passes `plane+0x30 + 320`
    (`0x41D7BA`–`0x41D88B`); on the title the hero is driven by recorded input (`DEMOS`), so this acts as an
    idle time-out [H]. The selector then loads one of the **8** attract demos (table `0x466410`) and the demo
-   overlay (`0x41C870`) runs; a demo's own cue is 21 → `TRAINING` for entry 7. How long the title waits and how a
+   overlay (`0x41C870`) runs; a demo's own cue is 21 → `TRAINING` for entry 7 (*corrected by TTL-R1: entry 7 is the
+   game's ending, not an attract demo, §2.70.f*). How long the title waits and how a
    demo returns to the title is unread [H].
 4. **Music [V].** Silence for **240 ticks** after the title appears, then the `TITLES` track (cue 20 → disc track
    21); the title entity forces volume 0 and the mute flag meanwhile (`0x41D1A0`–`0x41D212`).
@@ -149,7 +152,7 @@ play (no option) ─► TITLE ─► [menu B] ─► MAP ─► section ─► [
   *unlock map* controls are unchanged and skip the title. A launcher option "Skip the title" is a question
   (18).
 - **Music.** Wiring `TITLE_CUE` / the 240-tick silence is new `MusicDirector` work: stop on load, start cue
-  21's track after 240 ticks, **stop when leaving** (`file-formats.md` §2.34.i items 4 and 7); the map's
+  20 (disc track 21) after 240 ticks, **stop when leaving** (`file-formats.md` §2.34.i items 4 and 7); the map's
   `MAPLEVEL` cue then starts as today.
 - **Widescreen/scaling.** The window already takes a view width; the title plane must either be centred in the
   wider frame or stretched (question 21). The map is painted 716 px of 960 [M]; a title plane's width is not yet
@@ -400,11 +403,24 @@ and no confirm sound; the original idles into a demo, here the title loops (Q12)
 **Controller (roadmap 60) is not decided.** No controller card is made here. The menu's input sits behind a small
 `TitleInput` abstraction (actions ANY / UP / DOWN / ACCEPT / BACK) that a pad adapter can feed later without changing
 the loop (T2). CTL-C2b (`t_4453ccde`) is the card that would connect a pad, and waits for T2 and T4.
+*Since:* CTL-C2b connected it ([usage](../usage.md#game-controllers)).
 
 ## 12. New questions the answers raise
 
-The recording and TTL-R1 contradict or do not settle three accepted answers; they are **not decided here**. Each has
-an interim value in one named constant, so the answer changes one line. Answer by number; "recommended" is valid.
+The recording and TTL-R1 contradict or did not settle three accepted answers. **Answered 2026-12-27: Q25, Q26 and
+Q27 as recommended.** The "interim" notes below record what the cards started with.
+
+| Q | Decision | On `main` |
+|---|---|---|
+| 25 | The menu opens by itself at tick 745 (12.4 s), never earlier than a key. | `TITLE_AUTO_MENU_TICKS = 745` |
+| 26 | Ticks 1–745; the recorded play is a later card. | `TITLE_SCENE_END_TICK = 745`; the final picture holds under the menu. **The recommendation's "the scene starts again from tick 1" is not built**: the menu opens at the same tick, and nothing restarts the scene. |
+| 27 | The original's rule: a held key counts only after its release. | `TITLE_IGNORE_HELD_KEYS = True` |
+
+**Other differences from §11 as shipped** (read from `engine/titlescreen.py` and `engine/mapflow.py`):
+*New game* opens the map with LEVEL 1 selected, and Enter starts section 0 (decision 19); the menu is silent, since
+the map plays no cursor sound (decision 10); the two credit lines and their comet, the star bursts at the crate and
+the scene's sounds are not drawn or played (decisions 1, 2); the music stops at the end of the fade-out and is not
+faded with it. Not proven: anything by eye or ear against the original.
 
 25. **When does the menu open by itself?** Accepted Q11 says ~8 s [H], "to be checked against the original's idle
     time-out". The original's is **28.4 s** (tick 1702, §2.70.a 5) and its scene is 745 ticks (12.4 s) to the

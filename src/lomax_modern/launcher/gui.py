@@ -86,6 +86,8 @@ class Launcher:
             for key, _label, _flag in core.DEBUG_OPTIONS
         }
         self.unlock_map = tk.BooleanVar(value=s.unlock_map)
+        self.skip_title = tk.BooleanVar(value=s.skip_title)
+        self.rumble = tk.StringVar(value=s.rumble)
         self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
@@ -156,6 +158,19 @@ class Launcher:
         self.volume_text = ttk.Label(box)
         self.volume_text.pack(side="left")
 
+        # CTL-C4: modern profile only (`play --authentic` has vibration off).
+        _, box = labelled("Vibration")
+        self.rumble_widgets = []
+        for value in core.RUMBLE_LEVELS:
+            radio = ttk.Radiobutton(box, text=value, value=value, variable=self.rumble)
+            radio.pack(side="left", padx=4)
+            self.rumble_widgets.append(radio)
+        self.rumble_button = ttk.Button(
+            box, text="Test vibration", command=self.test_vibration
+        )
+        self.rumble_button.pack(side="left", padx=4)
+        self.rumble_widgets.append(self.rumble_button)
+
         _, box = labelled("Text box style")
         ttk.Combobox(
             box,
@@ -218,6 +233,12 @@ class Launcher:
         ).pack()
         self.update_example()
         self.sprite_scale.trace_add("write", lambda *_args: self.update_example())
+
+        # TTL-T5: both profiles; Play and Start over only (a level start has no title).
+        _, box = labelled("Advanced")
+        ttk.Checkbutton(box, text="Skip the title", variable=self.skip_title).pack(
+            side="left", padx=4
+        )
 
         # DBG-1: developer options, set apart in their own frame; off by default.
         debug_frame = ttk.LabelFrame(frame, text="Debug (for testing)", padding=6)
@@ -284,6 +305,8 @@ class Launcher:
             self.sprite_scale,
             *self.debug_vars.values(),
             self.unlock_map,
+            self.skip_title,
+            self.rumble,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -312,6 +335,8 @@ class Launcher:
             sprite_scale=self.sprite_scale.get(),
             **{key: var.get() for key, var in self.debug_vars.items()},
             unlock_map=self.unlock_map.get(),
+            skip_title=self.skip_title.get(),
+            rumble=self.rumble.get(),
         )
 
     def schedule(self) -> None:
@@ -374,6 +399,10 @@ class Launcher:
         )
         for check in self.debug_checks:  # the authentic profile drops them all
             check.state(["!disabled" if self.settings.modern else "disabled"])
+        for widget in self.rumble_widgets:
+            widget.state(["!disabled" if self.settings.modern else "disabled"])
+        if self.process is not None:  # the game has the controller
+            self.rumble_button.state(["disabled"])
 
     def update_example(self) -> None:
         """Show the example image for the chosen sprite scaling; never raises."""
@@ -410,6 +439,10 @@ class Launcher:
         if chosen:
             self.cd_image.set(chosen)
 
+    def test_vibration(self) -> None:
+        """Blocks for the pattern's 0.4 s; SDL is used from the main thread only."""
+        self.message.set(core.test_vibration(self.rumble.get()))
+
     def copy_report(self) -> None:
         self.refresh()
         self.root.clipboard_clear()
@@ -421,7 +454,7 @@ class Launcher:
     # -- play --------------------------------------------------------------
 
     def play(self) -> None:
-        """Play: no level option, so the game opens on the level map."""
+        """Play: no level option, so the game opens on the title (or the map if skipped)."""
         if self._ready():
             self._launch(core.play_argv(self.settings))
 
@@ -431,7 +464,7 @@ class Launcher:
             self._launch(core.play_argv(self.settings, start_at_level=True))
 
     def start_over(self) -> None:
-        """Ask first; then `play --new-game` resets the save and opens the map."""
+        """Ask first; then `play --new-game` resets the save and opens the title."""
         if not self._ready():
             return
         argv = core.start_over_argv(self.settings, self._confirm)
@@ -490,6 +523,7 @@ class Launcher:
     def _set_launch_buttons(self, state: str) -> None:
         for button in (self.play_button, self.start_button, self.over_button):
             button.state([state])
+        self.rumble_button.state([state if self.settings.modern else "disabled"])
 
     def _read(self, process: subprocess.Popen) -> None:
         """Worker thread: no tkinter calls here, only the queue."""

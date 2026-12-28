@@ -128,8 +128,35 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 `--playfield N` picks which map plane is treated as the playable grid;
 `--ticks N` sets how long the headless engine runs (300 = 5 s at 60 Hz).
 
-**The level map and the save.** `lomax-modern play "<install>"` opens the level map (no title
-screen). LEFT/RIGHT (or `A`/`D`; arrows only with `--keys original`) choose a section, Enter or
+**The title screen.** `lomax-modern play "<install>"` with no level option opens the title screen
+first, with `--authentic` too. It is the original's scene, read from your install's `TITLE.WLD` and
+`MAIN.WLD`, plus a project line; it ends at tick 745 (about 12 s) and that picture then holds. The
+two credit lines and their comet, the star bursts at the crate, the scene's sounds and the recorded
+play that follows in the original are not there
+([roadmap 59 §12](roadmap/59-title-screen.md#12-new-questions-the-answers-raise)). The timing comes
+from `LOMAX.EXE` ([`file-formats.md`](file-formats.md) §2.70); by eye and ear it is not checked [H].
+
+- Any key except `Esc` and `F11` skips to the end of the scene and opens the menu; that press does
+  nothing else. Unpressed, the menu opens when the scene ends. A key held since before the title
+  does not count until it is released.
+- Menu: **Continue** (only with a save; the cursor starts on it), **New game**, **Quit**. Up/Down
+  arrows move (they stop at the ends), Enter or keypad Enter chooses. `W`/`S` and Space do not. The
+  menu makes no sound.
+- **Continue** opens the map on the saved progress. **New game** with a save asks *Erase your
+  progress?*; yes resets the save and opens the map on LEVEL 1, no returns to the menu. Without a
+  save it asks nothing and writes nothing. **Quit** leaves at once.
+- `Esc`, on the scene or in the menu, asks *Quit the game?* (`Enter`/`Y` yes, `Esc`/`N` no); the
+  scene stands still meanwhile. Closing the window quits at once.
+- The picture fades in from black and fades out over 64 ticks after **Continue** or **New game**.
+  With `--widescreen` it is centred between borders of its own sky colour, never stretched.
+- The title comes back after the end-of-demo dialog (also with `--no-end-dialog`); **Continue**
+  then opens the map on the last section. A game over or `Esc` on the map never returns to it.
+- No title: `--no-title` (the map opens at once), `--unlock-map`, and every direct level start (the
+  debug override below). An install whose title cannot be read prints one `note: no title screen`
+  line and opens the map.
+
+**The level map and the save.** After the title, `play` opens the level map.
+LEFT/RIGHT (or `A`/`D`; arrows only with `--keys original`) choose a section, Enter or
 Space starts it, Esc quits after a confirmation. A finished section is saved automatically and
 leads back to the map on the next one; after a game over the map is on the same section, which
 restarts with the saved equipment and the lives topped up. Nothing is saved in the middle of a
@@ -145,7 +172,8 @@ the last section without the end-of-demo dialog). Closing the window quits. A di
 (the debug override below) has no bonus levels.
 
 **Leaving (Esc).** Inside an unfinished section Esc asks *Return to the map?*; on the map it asks
-*Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored. The
+*Quit the game?*. `Enter` or `Y` confirms, `Esc` or `N` cancels, every other key is ignored (the
+pad's buttons are under [Game controllers](#game-controllers)). The
 level or the map stands still while the question is open (the music plays on; `P` still pauses it),
 and after a cancel it goes on exactly where it was. Returning to the map drops the unfinished
 section's progress and saves nothing. **Closing the window always quits at once, without a
@@ -156,7 +184,7 @@ The save is one JSON file, never in the game folder: `%LOCALAPPDATA%\lomax-moder
 (Windows), `~/Library/Application Support/lomax-modern/save.json` (macOS),
 `$XDG_DATA_HOME/lomax-modern/save.json` or `~/.local/share/lomax-modern/save.json` (Linux). A
 damaged file is renamed aside and a new game starts. `play --new-game` resets the save before the
-map opens, without asking.
+title opens, without asking; that title has no **Continue**.
 
 **Save format version 2.** The file has a `version` number and these fields: `lives`, `coins`,
 `freed_lemmings`, `helmet`, `spare_helmet`, `weapon_select`, `weapon_counts`, `furthest_section` and
@@ -166,7 +194,8 @@ and the next save writes version 2. A release that only knows version 1 cannot r
 it renames it aside as written by a newer version and starts a new game.
 
 **Debug override.** `--bonus`, `--section`, `--sublevel`, `--modelled-through`, `--skip-entry`,
-`--world`, `--playfield` and every `--debug-*` option start a level directly, without the map:
+`--world`, `--playfield` and every `--debug-*` option start a level directly, without the title or
+the map:
 levels flow on by themselves as before and the save is neither read nor written. `--new-game` is
 refused with them. An install whose section table or `MAP.WLD` cannot be found also starts
 directly, with a note. The launcher's **Play** button uses the map; its **Debug: start at a level**
@@ -263,7 +292,11 @@ duck, `W` to jump, `E` to throw, `S` to drop the spare helmet, Right Ctrl to run
 open after game over or level complete, printing `press Esc to quit`);
 `--seconds N` is an optional cap for headless runs (see the runbook, §5). `present`, `slice` and
 `window` stay scripted — they run the engine's built-in walk-right input and
-never read the keyboard. Gamepad support and rebinding remain M5.
+never read the keyboard. Rebinding does not exist.
+
+A game controller works in both layouts, next to the keyboard: see
+[Game controllers](#game-controllers). The controls line printed at start names
+the keys only.
 
 If a key does nothing, run `play ... --debug-input` and send the lines it prints
 (key names, scancodes, `input:` and `throw:` lines).
@@ -272,6 +305,110 @@ If a key does nothing, run `play ... --debug-input` and send the lines it prints
 Nothing is bundled, downloaded or extracted. `play` plays the sound effects (see
 **Sound** below) and, with your disc image, the level's CD track (see **Music**);
 every other command is silent.
+
+### Game controllers
+
+`play` takes a game controller next to the keyboard. It needs SDL2 only, the same
+library the window uses, and no setup in the game: SDL decides which devices are
+game controllers and maps them to one Xbox-shaped layout. `present`, `slice` and
+`window` do not read a controller. **None of this has been tried on a real pad or
+receiver**; it is covered by tests with scripted and virtual SDL events
+([`development.md`](development.md#testing-controllers)). The layout is a modern
+addition, not the original's joystick handling.
+
+#### Layout
+
+One fixed layout, the same with `--keys default` and `--keys original`. There is
+no rebinding.
+
+| Action | Xbox name (PlayStation) |
+|---|---|
+| Move left / right | Left stick or D-pad |
+| Climb a rope / duck | Left stick or D-pad up / down |
+| Jump, and SPIN in the air | A (Cross) |
+| Throw helmet | X (Square) |
+| Use the selected weapon | B (Circle) |
+| Drop the spare helmet | Y (Triangle) |
+| Weapon wheel | LB (L1): press to open, left/right to turn, press again to close |
+| Run | RT (R2) or RB (R1), held |
+| Esc (leave, with the question) | Back / View / Share |
+| Pause the music | right stick click (R3) |
+| Fullscreen | keyboard only (`F11`) |
+
+Start (Options) does nothing inside a level. The stick is digital, as the keys
+are: a direction starts at 40 % of its travel and ends below 30 %; the right
+trigger starts at 50 % and ends below 35 %. Holding left and right (or up and
+down) at once, for example on stick and D-pad, is neutral.
+
+#### Map, questions and title
+
+- **Map:** D-pad or stick moves one step per push; A or Start starts the level;
+  Back asks *Quit the game?*.
+- ***Return to the map?* / *Quit the game?*:** A or Start is yes, B or Back is no.
+  While a pad was the last device used, the two key lines name its buttons
+  (CROSS and CIRCLE on a PlayStation pad, A and B on every other one); a key press
+  brings the keyboard's words back.
+- **End-of-demo dialog:** any pad button closes it, like any key.
+- **Title screen:** any pad button (stick and right trigger too) is "any key",
+  D-pad or stick up/down moves in the menu, A or Start selects, Back is Esc, and B
+  is Esc in the menu only. What a pad already holds when it arrives counts only
+  after it is released.
+
+#### Plugging, unplugging, sleep
+
+A controller can come and go on the title, the map, in a level or in a bonus
+level; no restart is needed. Unplugging it, pulling a 2.4 GHz receiver or a pad
+going to sleep releases everything that pad held, when SDL reports the device as
+removed: Lomax stands still, the game does not pause, the keyboard keeps working
+and an open question stays open. When the pad comes back it starts clean. Several
+pads work at once (their inputs are merged); unplugging one releases only its own.
+Losing the window focus, or opening or closing a question, also releases what the
+pads hold.
+
+**Limit.** A pad that goes silent *without* SDL reporting it removed keeps its
+buttons held until the window loses focus or a question opens (Esc on the
+keyboard). Whether a real receiver or a sleeping pad can do this is not known.
+
+#### Vibration
+
+**Pad input works without vibration.** `play --rumble off|low|medium|high` sets
+the strength (default `medium`; `low`, `medium` and `high` are 40 %, 70 % and
+100 % of the built-in table). It vibrates the pad used last, only in levels and
+bonus levels: hurt, death, explosions, rolling rocks, falling trees, hard landings, stomps, the
+Magic box shot, jump pads, the hook, the Airship, level complete, game over, extra
+life and bonus, the last 10 seconds of a timer, low air and drowning. Which of
+these you can reach depends on the levels you play. The title, the map and the
+questions never vibrate, and vibration stops on focus loss, on a question, on
+unplug and on leaving the level. The music pause (`P` or R3) stops it too, but only
+while music is playing. `off` makes no vibration call at all.
+
+A pad that reports no vibration, or whose SDL cannot say (older than 2.0.18),
+plays without it. When no connected pad reports vibration, `play` prints once:
+`rumble: this controller reports no vibration; playing without it`.
+
+`--authentic` allows the controller but has vibration off; `--authentic --rumble`
+with any value other than `off` is refused. The questions name the pad's buttons
+under `--authentic` too. `play` run by hand does not read the launcher's saved
+choice: it uses `medium` unless you pass `--rumble`.
+
+In the launcher the **Vibration** row (off / low / medium / high) is saved as
+`rumble` under `launcher` (written only when not `medium`) and passed as
+`play --rumble`. **Test vibration** plays the Magic box pattern once at the chosen
+strength and says what happened. Both are greyed out in the authentic profile, and
+the button also while the game runs.
+
+#### If the controller is not seen or does not vibrate
+
+`lomax-modern doctor "<install>"` prints one line per controller SDL sees, for
+example `controller: <name>  type: xbox  rumble: yes` (type `xbox`, `ps`, `switch`
+or `unknown`; rumble `yes`, `no` or `unknown`), with a hint when rumble is not
+`yes`, or `no controller seen`.
+
+On Linux, a missing permission is a possible cause (untested here): check your
+distribution's udev rules or its `steam-devices` package. A pad may also have no
+motors. For a pad SDL does not recognise as a game controller, SDL's own
+`SDL_GAMECONTROLLERCONFIG` variable can supply a mapping (not tried with this
+project); no controller database is bundled.
 
 ### Sound
 
@@ -319,8 +456,9 @@ lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/
 - The music ducks under the jingles. `P` and losing window focus pause the **music
   only** (the game keeps running) and resume from the same position.
 - In a bonus level the music also pauses while the weapon wheel is open.
-- Not implemented: the title screen's music, the credits, the attract demo's cue,
-  the continue screen.
+- The title screen is silent for 240 ticks (about 4 s), then loops disc track 21 (cue 20) and stops
+  it when you leave the title ([`music.md`](music.md)).
+- Not implemented: the credits, the ending's music (cue 21), the attract demos, the continue screen.
 - Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
   folder, its parent or a sibling folder `Game files`.
 - The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once
@@ -409,16 +547,16 @@ lomax-modern launcher --report   # no window: what was found; exit 1 if the inst
 ```
 
 It finds the game folder (see below), checks sound effects, music and SDL2, and starts `play`.
-**Play** passes no level option, so the game opens on the level map and uses the save.
+**Play** passes no level option, so the game opens on the title screen, then the level map, and uses the save.
 **Start over** asks for a confirmation (the default answer is No) and then runs `play --new-game`,
-which resets the save and opens the map; the debug options are left out of that run, because
-`play` refuses them with `--new-game`. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
+which resets the save and opens the title screen without Continue; the debug options are left out of that run, because
+`play` refuses them with `--new-game`. The **Skip the title** check box (under **Advanced**, off by default, saved as `skip_title`, written only when on) adds `play --no-title` to **Play** and **Start over** in both profiles, so they open the level map at once. **Start level** and the debug options skip the title anyway. The window has Widescreen, Fullscreen, Filter and Sprite scaling controls;
 they become `play --widescreen`, `--fullscreen`, `--filter sharp` and `--sprite-scale`. Widescreen,
 filter and sprite scaling are not passed with the authentic profile (the Sprite scaling control is greyed out there, with the reason shown). `--game-dir`,
 `--cd-image` and `--config` override. It keeps `game_dir`, `modern`, `keys`,
 `sound`, `four_channels`, `music`, `music_volume`, `cd_image`, `level` and
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
-`filter` (`nearest` or `sharp`), `sprite_scale` (`none`, `2` or `4`; default `none`, written only when not `none`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
+`filter` (`nearest` or `sharp`), `rumble` (`off`, `low`, `medium` or `high`; see [Game controllers](#game-controllers)), `sprite_scale` (`none`, `2` or `4`; default `none`, written only when not `none`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
 `debug_weapons` and `unlock_map` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
 config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
 beside the config file — never inside the game folder. The launcher's `modern`
@@ -509,7 +647,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 
 | Command | What it does |
 |---|---|
-| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. |
+| `doctor <dir>` | Inventory an install: presence, counts, sizes, executable hash. Also lists each game controller SDL sees (name, layout, rumble yes/no/unknown), or `no controller seen`. |
 | `measure <dir>` | Chunk sequence per world, plane widths, audio formats; `--json` for a report. |
 | `wldscan <file.wld>` | List chunk tags and offsets; ranks header hypotheses. |
 | `wld roundtrip --check` | Prove the reader/writer reproduces every world file byte-for-byte. |
@@ -517,7 +655,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `slice <dir>` | Headless vertical slice: map, collision, 60 Hz tick, 16-bit frame. |
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
-| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet, `Tab` for the weapon wheel; `--keys original` for the retail layout; `--debug-input` reports keys). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet, `Tab` for the weapon wheel; `--keys original` for the retail layout; `--debug-input` reports keys; a [game controller](#game-controllers) works too, `--rumble` sets vibration). Runs until Esc or window close; `--seconds N` is an optional cap. |
 | `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |

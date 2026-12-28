@@ -31,10 +31,19 @@ Differences and gaps:
   the `Finish` lift's banner will play `LEVELEND` (S0-10). A level without a next
   sub-level keeps the old trigger (the level-complete flag).
 - `WORLDEND` is never requested.
-- Not wired: the title screen's 240-tick delay (`TitleDelay`, unit-tested only),
-  credits, the attract demo's cue 21, the continue screen, the pause while the
-  weapon wheel is open in a bonus level (`file-formats.md` §2.67.f),
-  ambience loops.
+- Title screen (`play`, before the map): it stops what plays, holds 240 ticks of
+  silence, then requests cue 20 (`TITLES`, disc track 21) once, which loops, and
+  stops it on leaving. The ticks do not run behind the quit / erase question, and
+  a key that skips the scene does not shorten them. It is not faded with the
+  64-tick exit dissolve, unlike the original: it stops when the dissolve ends.
+  When the title comes back after the last section, the silence and the cue start
+  again. Focus loss pauses it; `P` is just "any key" there. With no disc image the
+  title is silent. Tests: `tests/unit/test_titlescreen.py` (cue at tick 240, stop
+  on every way out, no disc), `tests/unit/test_cli_play_title.py` (`play` hands the
+  title its director). Not proven: nobody has listened to it on a real sound card.
+- Not wired: credits, the ending's music (cue 21, `file-formats.md` §2.70.f), the
+  attract demos, the continue screen, the pause while the weapon wheel is open in
+  a bonus level (`file-formats.md` §2.67.f), ambience loops.
 - No caller in `play` or elsewhere in `src` (unit-tested only):
   `MusicDirector.load_section`, `MusicDirector.set_enabled`,
   `MusicDirector.notify` and `open_music()` (`play` uses `open_director`).
