@@ -176,7 +176,7 @@ control passes `--section` (or `--bonus`), so it uses this path.
 game's equipment. The run ends when the level does (lift, time up, pit or game over); Esc or closing
 the window quits at once. It cannot be combined with `--section`, `--sublevel`, `--world`,
 `--playfield`, `--new-game` or `--unlock-map`. The launcher's level list has a **Bonus level N** row
-for each.
+for each. The hand-play checklist is [`bonus-playtest.md`](bonus-playtest.md).
 
 **Unlock the full map (debug).** `play --unlock-map` opens the map with every section the build
 models (up to 5.1, so all six) selectable; it starts on the last one. The save is read for the
@@ -318,9 +318,9 @@ lomax-modern play "/path/to/Lomax" --section 0 --sublevel 0 --cd-image /path/to/
   instead of the level's. `--music-volume 0..128` (default 128).
 - The music ducks under the jingles. `P` and losing window focus pause the **music
   only** (the game keeps running) and resume from the same position.
+- In a bonus level the music also pauses while the weapon wheel is open.
 - Not implemented: the title screen's music, the credits, the attract demo's cue,
-  the continue screen, the pause while the weapon wheel is open in a
-  bonus level.
+  the continue screen.
 - Without `--cd-image`, `$LOMAX_CD_IMAGE` is used, then `*.cue` in the game
   folder, its parent or a sibling folder `Game files`.
 - The mixer runs at 44,100 Hz stereo; the 22,050 Hz effects are resampled once
