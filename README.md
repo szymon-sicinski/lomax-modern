@@ -62,8 +62,8 @@ through yet.
   End of demo works when the hero is moved to each end and the Airship is set
   to its last hit point; nobody has played the levels through yet, and
   whether the Airship can be beaten by hand is not verified.
-- **Left out:** the original's title screen and passwords, the bonus rooms and
-  every level after 5.1.
+- **Left out:** the original's title screen and passwords, and every level after
+  5.1 except the five bonus levels.
 
 Many behaviours are read from the original's executable and have not been
 compared with a recording of the original, so differences may remain. Levels
@@ -91,6 +91,14 @@ reached; Enter or Space starts it. A panel shows your lives, lemmings and coins.
 
 The maintainer's hand-play sheet for this is
 [docs/map-playtest.md](docs/map-playtest.md); it has not been done yet.
+
+**Bonus levels** (from the source only, like the map). Every 50 lemmings you free
+earn one: a timed level of 54 seconds, with things to collect and nothing that
+hurts, played when the section ends and before the map. There are five and they
+come in turn. To try one alone, `play <game folder> --bonus N` (N from 1 to 5),
+which leaves your save alone. They are built but not yet played through by hand:
+[docs/bonus-playtest.md](docs/bonus-playtest.md) lists what to check and what is
+not proven.
 
 ## What you need
 
