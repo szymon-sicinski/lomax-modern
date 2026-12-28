@@ -61,7 +61,7 @@ scene's sounds, the hero's recorded play after landing, a restart of the scene, 
 
 - [ ] No save: **New game** and **Quit**, cursor on New game. New game asks nothing, fades out and
   opens the map on LEVEL 1. [unit]
-- [ ] With a save: **Continue**, **New game**, **Quit**, cursor on Continue, the hand beside it. Up
+- [ ] With a save: **Continue**, **New game**, **Quit**, cursor on Continue, **Continue** in yellow and no hand. Up
   and Down move and stop at the ends; Enter chooses. [unit]
 - [ ] **Continue** fades out to the map on the saved progress. [unit]
 - [ ] **New game** asks "ERASE YOUR PROGRESS?". `N` or Esc returns to the menu and the save is
@@ -81,8 +81,14 @@ scene's sounds, the hero's recorded play after landing, a restart of the scene, 
 - [ ] `--no-title`, `--unlock-map`, `--section` and the debug options show no title. [unit]
 - [ ] `--new-game` opens the title without Continue. [unit]
 - [ ] With `TITLE.WLD` missing (try it on a **copy** of the install): one note, then the map. [unit]
-- [ ] `--widescreen` (16:9 and 16:10): the picture is centred, not stretched, and the border colour
-  looks right. [unit: size and centring] [H: your eye]
+- [ ] `--widescreen` (16:9 and 16:10): the scene fills the whole width with more of the title's
+  world, through the pan and at its end; no border, nothing stretched; the logo, copyright line,
+  prompt, menu and project line are in the middle; no lemming appears or vanishes on screen.
+  [unit: camera, centring, lemming band] [shot: 426 and 512, windowed and resized] [H: your eye]
+- [ ] F11 and `--fullscreen` on the widescreen title show the whole picture, letterboxed. [hand:
+  the builder's virtual X server has no window manager]
+- [ ] The current choice is yellow, in the menu and in *Erase your progress?* and *Quit the
+  game?* (there: the *yes* line, what Enter picks); no hand anywhere. [unit] [shot] [H: the shade]
 - [ ] `--sprite-scale 2` and `4`, and `--authentic`: the title looks right and keeps its speed.
   [unit: frame size] [hand]
 - [ ] The launcher's **Play** opens the title; with **Skip the title** ticked it opens the map.

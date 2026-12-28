@@ -144,6 +144,13 @@ def camera_at(tick: int) -> tuple[int, int]:
     return 123 + (travelled >> 5), min(max((travelled // 2) >> 5, 16), 336)
 
 
+def view_camera(camera: tuple[int, int], view_w: int, world_w: int) -> tuple[int, int]:
+    """:func:`camera_at`'s 320 px camera for a ``view_w`` wide view: the same centre, kept
+    inside a world ``world_w`` wide."""
+    x = camera[0] - (view_w - 320) // 2
+    return max(0, min(x, world_w - view_w)), camera[1]
+
+
 def logo_at(tick: int) -> LogoPose | None:
     """The logo in screen space; ``None`` before it appears."""
     if tick < LOGO_FIRST_TICK:
@@ -200,10 +207,15 @@ class TitleModel:
 
     It goes on past :data:`TITLE_SCENE_END_TICK` without new events; what happens there
     (hold, loop, menu) is the caller's.  Start again by making a new model.
+
+    ``margin``: the pixels a wider view shows on each side of the original 320.  The
+    camera stays the original's; lemmings come in and leave that much further out, so none
+    appears or vanishes on screen [H].  0 is the original.
     """
 
-    def __init__(self, water_surface: int, rand: Rand) -> None:
+    def __init__(self, water_surface: int, rand: Rand, margin: int = 0) -> None:
         self.water_surface = water_surface
+        self.margin = margin
         self._rand = rand
         self.tick = 0
         self._star_countdown = self._star_interval()
@@ -256,7 +268,7 @@ class TitleModel:
         rand = self._rand
         number = self._spawned
         self._spawned += 1
-        x = camera[0] + 400 + (rand() & 255)
+        x = camera[0] + 400 + self.margin + (rand() & 255)
         y = camera[1] - 60 + (rand() & 127)
         vy = 0x18000 + ((rand() & 15) << 12)
         vx = -((rand() & 31) << 11)
@@ -277,7 +289,7 @@ class TitleModel:
             lemming.y += lemming.vy
             if lemming.grows:
                 lemming.scale += 3
-        left = camera[0] - LEMMING_EXIT_PX
+        left = camera[0] - LEMMING_EXIT_PX - self.margin
         self._lemmings = [lm for lm in self._lemmings if (lm.x >> 16) >= left]
 
 
@@ -290,8 +302,8 @@ class TitleScene:
     crate: tuple[int, int]
     water_surface: int
 
-    def model(self, rand: Rand) -> TitleModel:
-        return TitleModel(self.water_surface, rand)
+    def model(self, rand: Rand, margin: int = 0) -> TitleModel:
+        return TitleModel(self.water_surface, rand, margin)
 
 
 def load_title_scene(game_dir: str | Path) -> TitleScene:

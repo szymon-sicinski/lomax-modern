@@ -50,9 +50,9 @@ def test_the_title_renders_and_runs_to_an_outcome() -> None:
     )
 
     outcome = title.run_title(
-        window, scene, True, art=art, title_input=source, view_w=427,
+        window, scene, True, art=art, title_input=source, view_w=426,
         pacer=SimpleNamespace(wait=lambda: None),
     )  # fmt: skip
 
     assert outcome is title.TitleOutcome.CONTINUE
-    assert sizes == {(427, 240), 427 * 240}
+    assert sizes == {(426, 240), 426 * 240}
