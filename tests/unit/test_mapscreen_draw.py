@@ -241,7 +241,7 @@ def test_a_back_node_is_behind_the_island_strip_and_a_front_node_before_it() -> 
 
 @pytest.mark.parametrize("view_w", [320, 426])
 def test_the_island_strip_is_behind_the_stump_and_wizard_in_the_map_loop(view_w: int) -> None:
-    """§2.66.d: depths strip +3, tree +4, stump +8, wizard +10, horn +12."""
+    """§2.66.c: depths strip +3, tree +4, stump +8, wizard +10, horn +12."""
     right = view_w - 320
     piece = (_sprite(STRIP, 80 + right, 20, 0, -8),)
     map_art = m.MapArt(**{**_art().__dict__, "strip": ((260, 136, 110, piece),)})
@@ -276,7 +276,7 @@ def test_the_island_strip_is_behind_the_stump_and_wizard_in_the_map_loop(view_w:
 
 
 def test_a_front_node_is_behind_the_stump_and_before_the_tree() -> None:
-    """§2.66.d: the front node shares the tree's depth, below the stump's."""
+    """§2.66.c: the front node shares the tree's depth, below the stump's."""
     big_tree = m.MapArt(**{**_art().__dict__, "tree": (_sprite(TREE, 200, 100, -50, -80),)})
     assert _draw(map_art=big_tree, section=0, miniature=(88, 144)).pixel(88, 143) == MINI
     wide = (_sprite(STUMP, 200, 40, -150, -60),)

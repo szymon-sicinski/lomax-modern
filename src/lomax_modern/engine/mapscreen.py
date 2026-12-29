@@ -749,7 +749,7 @@ def _draw_scenery(
 ) -> None:
     """The island strip, the two trees, the wizard and the miniature, back to front.
 
-    §2.66.d's depths above the plane: a back node +2, the strip +3, the tree and a
+    §2.66.c's depths above the plane: a back node +2, the strip +3, the tree and a
     front node +4, the stump +8, the wizard +10, the stump's near horn +12.
     """
     right = anchor_offset("right", data.view_w)

@@ -133,7 +133,7 @@ def test_real_hero_stays_clear_of_the_arrows_label_and_panel(view_w: int) -> Non
 
 @pytest.mark.parametrize("view_w", [320, 426, 480, 560])
 def test_real_only_the_near_horn_is_over_the_wizard_and_his_stump(view_w: int) -> None:
-    """§2.66.d: the island strip (its ship masts) is behind the stump; the one thing in
+    """§2.66.c: the island strip (its ship masts) is behind the stump; the one thing in
     front of the wizard is the stump's near horn, as in the original."""
     data = load_map_data(GAME_DIR or "", view_w)
     art_ = load_map_art(GAME_DIR or "")
