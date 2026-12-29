@@ -97,7 +97,7 @@ from .parallax_fg import draw_parallax_behind, draw_parallax_layers
 from .pot_hop import draw_lids, pot_art
 from .pot_items import draw_pot_items
 from .rock import blit_layers_clipped, draw_rocks
-from .rotate import blit_rotated
+from .rotate import draw_rotated
 from .ballon import BEHIND, BELOW, FRONT, draw_ballons
 from .airship import BEHIND as AIR_BEHIND
 from .airship import BELOW as AIR_BELOW
@@ -491,60 +491,22 @@ def draw_placed_sprites(
     if not sprites:
         return
     vw, vh = fb.width, fb.height
-    big = fb.scale > 1
-    pix = fb.pixels
-    by_slot: dict = {}
     for sp in sprites:
+        slot = sp.palette_slot if palettes is not None else None
+        pal = palette if slot is None else palettes(slot)
+        if getattr(sp, "rot", 0):  # S0-07, LV-08: only the trees' and the swings' layers are turned
+            # rotate THEN upscale, nearest blocks (UPS-2 measured upscale-then-rotate at 4-5x this
+            # cost: see docs/roadmap/55 "UPS-2 as built"); the turned layer is kept.
+            pivot = sp.pivot
+            draw_rotated(
+                fb, pal, sp.indices, sp.width, sp.height, (pivot[0] - cam_x, pivot[1] - cam_y),
+                sp.x - pivot[0], sp.y - pivot[1], sp.rot,
+            )  # fmt: skip
+            continue
         sx = sp.x - cam_x
         sy = sp.y - cam_y
-        if getattr(sp, "rot", 0):  # S0-07: only the trees' layers are turned
-            slot = sp.palette_slot if palettes is not None else None
-            words = by_slot.get(slot)
-            if words is None:
-                pal = palette if slot is None else palettes(slot)
-                words = by_slot[slot] = [pal.word(i) for i in range(256)]
-            target = _Collect() if big else pix
-            blit_rotated(
-                target, vw, vh, words, sp.indices, sp.width, sp.height, sx, sy, sp.rot,
-                (sp.pivot[0] - cam_x, sp.pivot[1] - cam_y),
-            )  # fmt: skip
-            if big:
-                # rotate THEN upscale, nearest blocks (UPS-2 measured upscale-then-rotate at
-                # 4-5x this cost: see docs/roadmap/55 "UPS-2 as built"): the rotation runs at
-                # logical resolution (bit-identical to 1x) and each pixel becomes a k x k block.
-                for at, word in target.items.items():
-                    fb.set(at % vw, at // vw, word)
-            continue
-        if sx >= vw or sy >= vh or sx + sp.width <= 0 or sy + sp.height <= 0:
-            continue
-        slot = sp.palette_slot if palettes is not None else None
-        if big:
-            pal = palette if slot is None else palettes(slot)
+        if sx < vw and sy < vh and sx + sp.width > 0 and sy + sp.height > 0:
             fb.blit_sprite(sp.indices, sp.width, sp.height, pal, sx, sy)
-            continue
-        words = by_slot.get(slot)
-        if words is None:
-            pal = palette if slot is None else palettes(slot)
-            words = by_slot[slot] = [pal.word(i) for i in range(256)]
-        x0 = max(0, -sx)
-        x1 = min(sp.width, vw - sx)
-        for y in range(max(0, -sy), min(sp.height, vh - sy)):
-            src = y * sp.width
-            dst = (sy + y) * vw + sx
-            for x in range(x0, x1):
-                index = sp.indices[src + x]
-                if index:
-                    pix[dst + x] = words[index]
-
-
-class _Collect:
-    """Stands in for the pixel list of ``blit_rotated``: records ``index -> word`` writes."""
-
-    def __init__(self) -> None:
-        self.items: dict[int, int] = {}
-
-    def __setitem__(self, at: int, word: int) -> None:
-        self.items[at] = word
 
 
 def draw_enemies(
@@ -922,7 +884,7 @@ class BackdropCache:
             if layer[0] != "moving":
                 self._scaled(i, layer[-1], k)
                 continue
-            scratch = scratch or new_framebuffer(1, 1, scale=k)
+            scratch = scratch or new_framebuffer(1, 1, scale=k, words=True)
             parallax_bg.warm(scratch, layer[-1], self._palette)
 
     def draw(
@@ -937,8 +899,9 @@ class BackdropCache:
         k = fb.scale
         pix, vw, vh = fb.pixels, fb.width * k, fb.height * k
         layers = self.layers
-        # UPS-7: at k > 1 the window-indexed copy; the picture is the same as _composite's.
-        composite = bake.composite_window if k > 1 and bake.ENABLED else _composite
+        # UPS-7: into an array buffer the window-indexed copy; the picture is _composite's.
+        flat = isinstance(pix, array)
+        composite = bake.composite_window if flat and bake.ENABLED else _composite
         for i, layer in enumerate(layers):
             plane = layer[1]
             px, py = backdrop_plane_origin(plane, cam_x, cam_y, ticks)
@@ -946,7 +909,7 @@ class BackdropCache:
                 parallax_bg.draw(fb, layer[2], self._palette, px, py, ticks)
             else:
                 bm = layer[-1]
-                if k > 1:
+                if flat:
                     bm = self._scaled(i, bm, k)
                 if layer[0] == "tiles":
                     composite(pix, vw, vh, bm, px * k, py * k, True, True)
@@ -1031,7 +994,9 @@ def prepare_scaled_art(level: Level, k: int, warm: Callable[[], object] | None =
     if level.zoom_planes:  # the first crossing must not wait for the other plane's art
         zoom_art(level, k, lambda record: _tile_slot(record, level.cells)).prepare()
         for plane in level.hero_planes:
-            backdrop_cache(level.on_plane(plane))
+            backdrops = backdrop_cache(level.on_plane(plane))
+            if k == 1:
+                backdrops.prepare_scaled(1)
     if k <= 1:
         return
     print(f"sprite scale {k}: preparing art ...", file=sys.stderr, flush=True)
@@ -1462,7 +1427,9 @@ def render_tiles(
     # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
     palettes = slot_palettes(level.palette_head, sprite_palette)
 
-    fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale)
+    # A zoom section copies two whole tile planes and four backdrops a frame: block copies.
+    words = bool(level.zoom_planes) and bake.ENABLED
+    fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale, words=words)
     if level.backdrops:
         # Backdrop planes (and their sky) go under the playfield, back to front.
         birds = birds_drawer(level, state.critters, fb, cam_x, cam_y)
@@ -1492,10 +1459,7 @@ def render_tiles(
     apply_exit_fade(fb, state)  # [H] S0-02: the dissolve out of an Exit (§2.38.b)
     apply_fade(fb, state)  # [H] uniform fade from black at every (re)start (FL30)
 
-    if sprite_scale > 1:  # the frame is PHYSICAL (logical size * k)
-        frame = Frame(1, 1)
-        frame.width, frame.height, frame.scale = vw * sprite_scale, vh * sprite_scale, sprite_scale
-    else:
-        frame = Frame(vw, vh)
+    frame = Frame(1, 1)  # PHYSICAL: logical size * k
+    frame.width, frame.height, frame.scale = vw * sprite_scale, vh * sprite_scale, sprite_scale
     frame.pixels = fb.pixels
     return frame

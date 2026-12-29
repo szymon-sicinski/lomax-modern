@@ -11,9 +11,11 @@ floor of the interpolated coordinate, a transparent texel writes neither colour 
 
 from __future__ import annotations
 
+from array import array
 from dataclasses import dataclass
 from math import ceil
 
+from ..renderer import StampCache
 from .backdrop_geom import trunc_div
 
 DEPTH_MIN, DEPTH_MAX = 77, 200  # [V] 0x40C1B0: a quad is queued only strictly between them
@@ -24,7 +26,7 @@ Vertex = tuple[int, int, int]
 #: ``(pose, four vertices)``.
 Quad = tuple[int, tuple[Vertex, ...]]
 #: One horizontal piece of a drawn quad: ``(y, x, words)``.
-Run = tuple[int, int, list]
+Run = tuple[int, int, array]
 
 
 @dataclass(frozen=True)
@@ -58,8 +60,8 @@ def _angle(word: int) -> int:
     return -trunc_div(word, 4) & 1023
 
 
-def node_vertex(v: Vertex, rotation, base, w: int, sine, centre_x: int = 160) -> Vertex:
-    """One model vertex after the three turns and the translation (``0x40BACD``-``0x40C151``)."""
+def _turn_vertex(v: Vertex, rotation, sine) -> Vertex:
+    """One model vertex after the three turns (``0x40BACD``-``0x40C151``)."""
     x, y, z = v
     if a := _angle(rotation[2]):
         x, y = _turn(x, y, a, sine)
@@ -67,10 +69,18 @@ def node_vertex(v: Vertex, rotation, base, w: int, sine, centre_x: int = 160) ->
         y, z = _turn(y, z, a, sine)
     if a := _angle(rotation[1]):
         z, x = _turn(z, x, a, sine)
-    return (
-        x + centre_x + base[0],
-        y + base[1] + trunc_div(47 * w, -1000) + 120,
-        z + base[2] + trunc_div(53 * w, 100),
+    return x, y, z
+
+
+#: Model lists turned to one rotation: a bridge never turns, so only its translation changes.
+_TURNED = StampCache(64)
+
+
+def _turned_quads(quads, rotation, sine) -> list[tuple[int, list[Vertex]]]:
+    return _TURNED.get(
+        (id(quads), id(sine), rotation),
+        (quads, sine),
+        lambda: [(pose, [_turn_vertex(v, rotation, sine) for v in verts]) for pose, verts in quads],
     )
 
 
@@ -80,8 +90,11 @@ def queue_list(
     """The nodes of one model list; the bucket is the first quad's (the latch ``0x461CBC``)."""
     out: list[Node] = []
     bucket = None
-    for pose, verts in quads:
-        words = [node_vertex(v, rotation, base, w, sine, centre_x) for v in verts]
+    tx = centre_x + base[0]  # the translation of the same routine
+    ty = base[1] + trunc_div(47 * w, -1000) + 120
+    tz = base[2] + trunc_div(53 * w, 100)
+    for pose, verts in _turned_quads(quads, rotation, sine):
+        words = [(x + tx, y + ty, z + tz) for x, y, z in verts]
         if bucket is None:
             bucket = 8 - trunc_div(sum(v[2] for v in words) * 288, 4000) + bias + 144
         if DEPTH_MIN < bucket < DEPTH_MAX:
@@ -113,8 +126,11 @@ def raster(nodes, textures, view_w: int, view_h: int = 240) -> list[tuple[int, l
 
 
 def _raster_quad(node: Node, tex: Texture, vw: int, vh: int, depth: list, runs: list) -> None:
-    pts = [project(v, vw // 2) for v in node.verts]
     if any(v[2] <= 1 - EYE for v in node.verts):  # behind the near plane; no model comes there
+        return
+    pts = [project(v, vw // 2) for v in node.verts]
+    sides = [p[0] for p in pts]
+    if max(sides) < -1 or min(sides) > vw + 1:  # beside the view (a bridge that is not in it yet)
         return
     um, vm = tex.width - 3, tex.height - 3  # [V] 0x408E80: columns 0 ... W - 3
     uv = ((0, 0), (um, 0), (um, vm), (0, vm))
@@ -125,39 +141,53 @@ def _raster_quad(node: Node, tex: Texture, vw: int, vh: int, depth: list, runs: 
         area = e1x * e2y - e2x * e1y
         if area <= 0:  # the Direct3D default cull: a face that is counter-clockwise on screen
             continue
+        rows = range(max(0, ceil(min(ay, by, cy) - 0.5)), min(vh, ceil(max(ay, by, cy) - 0.5)))
+        if not rows:
+            continue
         grads = []
         for a, b, c in (*zip(*(uv[i] for i in tri)), (ad, bd, cd)):
             d1, d2 = b - a, c - a
             grads.append((a, (d1 * e2y - d2 * e1y) / area, (d2 * e1x - d1 * e2x) / area))
         (u0, ux, uy), (v0, vx, vy), (d0, dx, dy) = grads
-        edges = ((ax, ay, bx, by), (bx, by, cx, cy), (cx, cy, ax, ay))
-        for y in range(max(0, ceil(min(ay, by, cy) - 0.5)), min(vh, ceil(max(ay, by, cy) - 0.5))):
+        e3x, e3y, e4x, e4y = cx - bx, cy - by, ax - cx, ay - cy
+        for y in rows:
             py = y + 0.5
-            xs = [
-                x1 + (py - ya) * (x2 - x1) / (yb - ya)
-                for x1, ya, x2, yb in edges
-                if (ya <= py) != (yb <= py)
-            ]
-            if len(xs) < 2:
+            # a row crosses two of the three edges: where one end is above it and the other not
+            a_in, b_in, c_in = ay <= py, by <= py, cy <= py
+            if a_in == b_in:
+                if b_in == c_in:
+                    continue
+                x1, x2 = bx + (py - by) * e3x / e3y, cx + (py - cy) * e4x / e4y
+            elif b_in == c_in:
+                x1, x2 = ax + (py - ay) * e1x / e1y, cx + (py - cy) * e4x / e4y
+            else:
+                x1, x2 = ax + (py - ay) * e1x / e1y, bx + (py - by) * e3x / e3y
+            if x1 > x2:
+                x1, x2 = x2, x1
+            lo, hi = ceil(x1 - 0.5), ceil(x2 - 0.5)
+            if lo < 0:  # noqa: PLR1730 (hot loop)
+                lo = 0
+            if hi > vw:  # noqa: PLR1730
+                hi = vw
+            if lo >= hi:
                 continue
-            lo, hi = max(0, ceil(min(xs) - 0.5)), min(vw, ceil(max(xs) - 0.5))
             rx, ry = lo + 0.5 - ax, py - ay
             u, v, d = u0 + ux * rx + uy * ry, v0 + vx * rx + vy * ry, d0 + dx * rx + dy * ry
             at = y * vw
             run: list[int] = []
-            for x in range(lo, hi):
+            for i in range(at + lo, at + hi):
                 iu, iv = int(u), int(v)
                 iu = 0 if iu < 0 else um if iu > um else iu  # noqa: FURB136 (min() is a call per pixel)
                 iv = 0 if iv < 0 else vm if iv > vm else iv  # noqa: FURB136
                 word = words[iv * stride + iu]
-                if word >= 0 and d <= depth[at + x]:
-                    depth[at + x] = d
+                if word >= 0 and d <= depth[i]:
+                    depth[i] = d
                     run.append(word)
                 elif run:
-                    runs.append((y, x - len(run), run))
+                    runs.append((y, i - at - len(run), array("H", run)))
                     run = []
                 u += ux
                 v += vx
                 d += dx
             if run:
-                runs.append((y, hi - len(run), run))
+                runs.append((y, hi - len(run), array("H", run)))

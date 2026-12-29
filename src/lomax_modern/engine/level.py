@@ -225,7 +225,7 @@ def load_clip_table(
     if not source.is_file():
         return {}
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return {}
     table: dict[str, tuple[anim_clip.BodyPose, ...]] = {}
@@ -260,7 +260,7 @@ def load_overlay_table(
     if not source.is_file():
         return {}
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return {}
     table: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = {}
@@ -302,7 +302,7 @@ def load_extra_table(
     if not source.is_file():
         return {}
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return {}
     table: dict[str, tuple[tuple[anim_clip.OverlayLayer, ...], ...]] = {}
@@ -324,7 +324,7 @@ def load_overlay_counts(main_world_path: str | Path) -> tuple[int, int, int]:
     if not source.is_file():
         return (0, 0, 0)
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return (0, 0, 0)
     nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
@@ -716,7 +716,7 @@ def _pose_groups(frames) -> list[list]:
 def _records_for(world: wld.World) -> list:
     """The ``NMY`` record list, in file order (``GnmyEntry.type_index`` indexes it)."""
     nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
-    decoded = decode_nmy(nmy.payload) if nmy is not None else None
+    decoded = world.once("nmy", lambda: decode_nmy(nmy.payload)) if nmy is not None else None
     return list(decoded[0]) if decoded else []
 
 
@@ -1379,7 +1379,7 @@ def _explosion_clips(main_world_path: str | Path, tag: str) -> tuple:
     if not source.is_file():
         return nothing
     try:
-        main = wld.parse_file(source)
+        main = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return nothing
     record = _records_by_name(main).get("Explosions")
@@ -2053,7 +2053,7 @@ def load_text_box_clips(
     if not source.is_file():
         return None, None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None, None
     records = _records_by_name(world)
@@ -2076,7 +2076,7 @@ def load_entry_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     if not source.is_file():
         return {}
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return {}
     records = _records_by_name(world)
@@ -2123,7 +2123,7 @@ def load_pot_clip(main_world_path: str | Path) -> SpriteClip | None:
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2137,7 +2137,7 @@ def load_lid_clip(main_world_path: str | Path) -> SpriteClip | None:
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2152,7 +2152,7 @@ def _load_krug_item_clip(
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2169,7 +2169,7 @@ def _load_hero_clip(
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2202,7 +2202,7 @@ def load_coin_clip(main_world_path: str | Path) -> SpriteClip | None:
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2216,7 +2216,7 @@ def load_tail_clip(main_world_path: str | Path) -> SpriteClip | None:
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2249,7 +2249,7 @@ def load_star_item_clip(main_world_path: str | Path) -> SpriteClip | None:
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     sprites = anim_clip.sprite_map(world)
@@ -2288,7 +2288,7 @@ def load_lemming_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     if not source.is_file():
         return {}
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return {}
     records = _records_by_name(world)
@@ -2339,7 +2339,7 @@ def load_burst_clips(main_world_path: str | Path) -> dict[str, SpriteClip]:
     if not source.is_file():
         return {}
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return {}
     records = _records_by_name(world)
@@ -2392,7 +2392,7 @@ def load_helmet_clip(
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
         runs = anim_clip.resolve_run_poses(
             world, record_name=HELMET_NMY_NAME, clip_tag=tag
         )
@@ -2457,7 +2457,7 @@ def music_cue_of(gnmy: Sequence[GnmyEntry]) -> MusicCue | None:
 
 def plane_music_cues(path: str | Path) -> tuple[MusicCue | None, ...]:
     """The ``Music`` placement of every plane of a ``.WLD``, in plane order."""
-    world = wld.parse_file(Path(path))
+    world = wld.shared_file(Path(path))
     return tuple(music_cue_of(gnmy) for gnmy in _decode_gnmy_per_plane(world))
 
 
@@ -3208,7 +3208,7 @@ def load_level(
     ``playfield`` (:attr:`Level.palette_head`).
     """
     source = Path(path)
-    world = wld.parse_file(source)
+    world = wld.shared_file(source)
     sections = art.planes(world)
     if not sections:
         raise art.ArtError(f"{source.name} has no planes (HEAD/TTAB/MAP)")
