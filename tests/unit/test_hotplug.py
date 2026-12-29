@@ -52,7 +52,7 @@ from tests.unit.test_cli_play_map import game, save_path  # noqa: F401
 engine_run = importlib.import_module("lomax_modern.engine.run")
 
 # SDL_GameControllerButton
-A, B, BACK, LEFT, RIGHT = 0, 1, 4, 13, 14
+A, B, BACK, START, LEFT, RIGHT = 0, 1, 4, 6, 13, 14
 LEFT_X = 0
 
 QUIT = _ev(sdl_window.SDL_QUIT)
@@ -567,6 +567,108 @@ def test_level_and_bonus_with_a_pad_present_at_start(
     Play(monkeypatch, tmp_path, player)(bonus_game, *options, "--skip-entry")
 
 
+@pytest.mark.parametrize(
+    ("screen", "options"),
+    [("level", ("--section", "0")), ("bonus", ("--bonus", "3"))],
+    ids=["level", "bonus"],
+)
+def test_level_and_bonus_question_is_on_start_not_back(
+    bonus_game, save_path, monkeypatch, tmp_path, screen, options  # noqa: F811
+) -> None:
+    """A direct start has no map, so the Esc role quits at once: Back no longer has it."""
+    pressed = []
+
+    def player(play):
+        pads = play.pads
+        yield
+        pads.plug(7)
+        yield
+        pads.down(7, BACK)
+        yield from wait(10)
+        pads.up(7, BACK)
+        assert play.screen == screen
+        pressed.append("start")
+        pads.down(7, START)
+        yield
+        pressed.append("still running")
+
+    Play(monkeypatch, tmp_path, player)
+    args = ["play", str(bonus_game), "--no-sound", "--no-music", *options, "--skip-entry"]
+    assert main(args) == 0
+    assert pressed == ["start"]  # Start ended the game: no poll after it
+
+
+def test_start_opens_the_level_question_and_closes_it_again(
+    bonus_game, save_path, monkeypatch, tmp_path  # noqa: F811
+) -> None:
+    """The map flow: A starts the level, Start asks, Start again is no, A is yes."""
+    replies = []  # the map's question; the level's one shows as the "dialog" screen
+    real_ask = loop.ask
+
+    def map_ask(*args, **kwargs):
+        replies.append("open")
+        replies.append(real_ask(*args, **kwargs))
+        return replies[-1]
+
+    def player(play):
+        pads = play.pads
+        yield from wait(FADE_TICKS + 1)
+        pads.plug(7)
+        yield
+        pads.down(7, START)  # does not start the level: it asks to quit
+        yield
+        yield
+        assert replies == ["open"]
+        pads.up(7, START)
+        yield
+        pads.down(7, B)
+        yield
+        yield
+        assert replies == ["open", confirm.CANCEL]
+        pads.up(7, B)
+        pads.down(7, A)
+        while play.screen == "map":
+            yield
+        assert play.screen == "level"
+        pads.up(7, A)
+        yield from wait(30)
+
+        pads.down(7, BACK)
+        yield from wait(5)
+        assert play.screen == "level"
+        pads.up(7, BACK)
+
+        pads.down(7, START)  # ask, and keep it held
+        yield
+        yield
+        assert play.screen == "dialog"
+        yield from wait(30)
+        assert play.screen == "dialog"
+        pads.up(7, START)
+        yield
+        assert play.screen == "dialog"
+        pads.down(7, START)  # the second press: no
+        yield
+        yield
+        assert play.screen == "level"
+        pads.up(7, START)
+        yield from wait(5)
+
+        pads.down(7, START)
+        yield
+        yield
+        assert play.screen == "dialog"
+        pads.down(7, A)  # yes
+        while play.screen != "map":
+            yield
+        yield from play.close()
+
+    play = Play(monkeypatch, tmp_path, player)
+    monkeypatch.setattr(loop, "ask", map_ask)
+    play(bonus_game)
+    assert play.screens == ["map", "level", "dialog", "dialog", "map"]
+
+
 def _finish(play: Play) -> None:
     """The level's last Finish, with a bonus waiting and no section after it."""
     state = play.state
@@ -604,7 +706,7 @@ def test_hot_plug_across_the_screens_of_one_game(
         yield
         yield from walks(play, 8)
 
-        pads.down(8, BACK)  # "return to the map?"
+        pads.down(8, START)  # "return to the map?"
         yield
         yield
         assert play.screen == "dialog"

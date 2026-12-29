@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 from test_controller import _Device, _focus
-from test_hotplug import BACK, B, Play, wait
+from test_hotplug import START, B, Play, wait
 
 from lomax_modern import rumble
 from lomax_modern.cli import build_parser, main
@@ -244,7 +244,7 @@ def test_focus_loss_stops_and_the_question_is_silent(
         boom(play)
         yield
         assert sent(play)[-1] == (7, *_full(0.8, 0.4, 0.7))
-        play.pads.down(7, BACK)  # "return to the map?"
+        play.pads.down(7, START)  # "return to the map?"
         yield
         yield
         assert play.screen == "dialog" and sent(play)[-1] == (7, 0, 0, 0)

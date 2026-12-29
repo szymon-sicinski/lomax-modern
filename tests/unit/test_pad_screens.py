@@ -41,8 +41,8 @@ from lomax_modern.pad import (
 A, B, X, BACK, START, DPAD_LEFT = 0, 1, 2, 4, 6, 13
 RIGHT_TRIGGER = 5
 _ART = SimpleNamespace(font=(), palettes=())
-XBOX_LINES = ("START/A - YES", "BACK/B - NO")
-PS_LINES = ("START/CROSS - YES", "BACK/CIRCLE - NO")
+XBOX_LINES = ("A - YES", "START/B - NO")
+PS_LINES = ("CROSS - YES", "START/CIRCLE - NO")
 
 
 class _Script:
@@ -96,7 +96,7 @@ def _ask(window) -> str:
 
 @pytest.mark.parametrize(
     ("ident", "expected"),
-    [(PAD_A, CONFIRM), (PAD_START, CONFIRM), (PAD_B, CANCEL), (PAD_BACK, CANCEL),
+    [(PAD_A, CONFIRM), (PAD_START, CANCEL), (PAD_B, CANCEL), (PAD_BACK, CANCEL),
      (PAD_X, None), (PAD_Y, None), (PAD_LEFT, None)],
 )
 def test_answer_from_pad_ids(ident, expected) -> None:
@@ -107,7 +107,7 @@ def test_no_wins_over_yes_in_one_tick() -> None:
     assert confirm.answer({PAD_A, PAD_B}) == CANCEL
 
 
-@pytest.mark.parametrize(("code", "expected"), [(A, CONFIRM), (START, CONFIRM), (B, CANCEL), (BACK, CANCEL)])
+@pytest.mark.parametrize(("code", "expected"), [(A, CONFIRM), (START, CANCEL), (B, CANCEL), (BACK, CANCEL)])
 def test_dialog_is_answered_by_real_pad_events(monkeypatch, boxes, code, expected) -> None:
     script = _setup(monkeypatch, [[], [_button(7, code)]])
 
@@ -137,8 +137,8 @@ def test_dialog_words_follow_the_pad_type_and_switch(monkeypatch, boxes, kind, l
     assert boxes == [KEY_LINES, lines, KEY_LINES, lines]
 
 
-def test_dialog_opened_by_the_pads_back_shows_pad_words(monkeypatch, boxes) -> None:
-    script = _setup(monkeypatch, [[_button(7, BACK)], [_key(ord("y"))]])
+def test_dialog_opened_by_the_pads_start_shows_pad_words(monkeypatch, boxes) -> None:
+    script = _setup(monkeypatch, [[_button(7, START)], [_key(ord("y"))]])
     _held, pressed, _quit = script.window.poll_input()  # the level's poll
     keymap_for("default").update(_held, pressed)
 
@@ -226,12 +226,11 @@ def test_opening_and_closing_the_dialog_release_what_the_pad_holds(monkeypatch, 
 NODES = ((0, 100), (40, 100), (70, 140), (77, 140))
 
 
-@pytest.mark.parametrize("ident", [PAD_A, PAD_START])
-def test_map_starts_with_a_or_start(ident) -> None:
-    assert loop.map_inputs(keymap_for("default"), {ident}).start
+def test_map_starts_with_a() -> None:
+    assert loop.map_inputs(keymap_for("default"), {PAD_A}).start
 
 
-@pytest.mark.parametrize("ident", [PAD_B, PAD_X, PAD_Y])
+@pytest.mark.parametrize("ident", [PAD_B, PAD_X, PAD_Y, PAD_BACK, PAD_START])
 def test_map_ignores_the_other_buttons(ident) -> None:
     assert loop.map_inputs(keymap_for("original"), {ident}) == loop.MapInputs()
 
@@ -279,8 +278,9 @@ def test_map_steps_once_per_edge_not_per_tick(monkeypatch, selections, push, rel
     assert [selections[0], selections[61], selections[-1]] == [2, 2, 1]
 
 
-def test_map_back_asks_and_b_stays_on_the_map(monkeypatch, selections, boxes) -> None:
-    script = _setup(monkeypatch, [[_button(7, BACK)], [_button(7, B)], [QUIT_EVENT]])
+@pytest.mark.parametrize("no", [B, BACK])
+def test_map_start_asks_and_no_stays_on_the_map(monkeypatch, selections, boxes, no) -> None:
+    script = _setup(monkeypatch, [[_button(7, START)], [_button(7, no)], [QUIT_EVENT]])
 
     result = _run_map(script.window)
 
@@ -289,10 +289,53 @@ def test_map_back_asks_and_b_stays_on_the_map(monkeypatch, selections, boxes) ->
     assert script.polls == 3
 
 
-def test_map_back_then_a_leaves_the_game(monkeypatch, selections, boxes) -> None:
-    script = _setup(monkeypatch, [[_button(7, BACK)], [_button(7, A)]])
+def test_map_start_twice_closes_the_question(monkeypatch, selections, boxes) -> None:
+    script = _setup(
+        monkeypatch,
+        [[_button(7, START)], [], [_button(7, START, False)], [_button(7, START)], [QUIT_EVENT]],
+    )
+
+    assert _run_map(script.window).kind == "quit"
+    assert script.polls == 5 and len(boxes) == 1
+
+
+def test_map_start_then_a_leaves_the_game(monkeypatch, selections, boxes) -> None:
+    script = _setup(monkeypatch, [[_button(7, START)], [_button(7, A)]])
 
     assert _run_map(script.window).kind == "esc"
+
+
+def test_map_back_asks_nothing(monkeypatch, selections, boxes) -> None:
+    script = _setup(monkeypatch, [[_button(7, BACK)], [], [QUIT_EVENT]])
+
+    assert _run_map(script.window).kind == "quit"
+    assert boxes == []
+
+
+@pytest.mark.parametrize("new_id", [7, 8], ids=["same id", "new id"])
+def test_a_start_held_through_a_replug_does_not_answer(monkeypatch, boxes, new_id) -> None:
+    script = _setup(
+        monkeypatch,
+        [
+            [],
+            lambda lib: lib.unplug(7),
+            lambda lib: lib.plug(_Device(new_id)),
+            [_button(new_id, START)],  # SDL reports the held button as a press
+        ]
+        + [[]] * confirm.PAD_ARRIVAL_TICKS
+        + [[_button(new_id, START, False)], [_button(new_id, START)]],
+    )
+
+    assert _ask(script.window) == CANCEL
+    assert not script.steps  # only the second, fresh press answered
+
+
+def test_the_opening_start_held_does_not_answer_the_question(monkeypatch, boxes) -> None:
+    script = _setup(monkeypatch, [[_button(7, START)], [], [], [_button(7, A)]])
+    script.window.poll_input()  # the screen under the question: Start goes down
+
+    assert _ask(script.window) == CONFIRM
+    assert not script.steps
 
 
 def test_map_survives_unplug_and_the_keyboard_works(monkeypatch, selections) -> None:

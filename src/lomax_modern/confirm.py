@@ -16,7 +16,15 @@ from collections.abc import Callable, Iterable
 from .end_dialog import FRAME_RGB, PANEL_RGB
 from .engine.lorock import GLYPH_ADVANCE, glyph_index
 from .engine.render import SPRITE_PALETTE_SLOT, Frame, pack_rgb565
-from .pad import PAD_A, PAD_B, PAD_BACK, PAD_START, STICK_ENGAGE, last_device
+from .pad import (
+    PAD_A,
+    PAD_ARRIVAL_TICKS,
+    PAD_B,
+    PAD_BACK,
+    PAD_START,
+    STICK_ENGAGE,
+    last_device,
+)
 
 __all__ = [
     "CANCEL",
@@ -40,8 +48,8 @@ CANCEL = "cancel"
 CLOSE = "close"
 
 #: SDL2's public keysyms: Return, the keypad's Enter, ``y``; ``n``.  And the pad's ids.
-CONFIRM_KEYS = frozenset({0x0D, 0x40000058, ord("y"), PAD_A, PAD_START})
-CANCEL_KEYS = frozenset({ord("n"), PAD_B, PAD_BACK})
+CONFIRM_KEYS = frozenset({0x0D, 0x40000058, ord("y"), PAD_A})
+CANCEL_KEYS = frozenset({ord("n"), PAD_B, PAD_BACK, PAD_START})
 
 LINE_PITCH = 12
 PAD = 10
@@ -53,8 +61,9 @@ def answer(pressed: Iterable[int], *, esc: bool = False, close: bool = False) ->
     """One tick of the open dialog: ``CLOSE``, ``CANCEL``, ``CONFIRM`` or ``None`` (stay open).
 
     ``pressed`` holds this tick's press edges; ``esc`` is a fresh Esc press, never a repeat.
-    Enter, Y, the pad's A and Start confirm; Esc, N, the pad's B and Back cancel; every
-    other key is ignored.  Cancel wins over confirm in the same tick.
+    Enter, Y and the pad's A confirm; Esc, N, the pad's B, Back and Start cancel (Start
+    opens the question, so pressing it twice loses nothing); every other key is ignored.
+    Cancel wins over confirm in the same tick.
     """
     if close:
         return CLOSE
@@ -74,7 +83,7 @@ def key_lines(pad: str | None = None) -> tuple[str, str]:
     if pad is None:
         return KEY_LINES
     yes, no = ("CROSS", "CIRCLE") if pad == "ps" else ("A", "B")
-    return (f"START/{yes} - YES", f"BACK/{no} - NO")
+    return (f"{yes} - YES", f"START/{no} - NO")
 
 
 def _pad_layout(device, previous: str) -> str:
@@ -157,23 +166,27 @@ def ask(
 
     The key lines follow the last-used device.  Nothing held on a pad survives the dialog's
     opening or closing (roadmap 60 §4), so the B that says no does not reach the level as
-    its weapon button.
+    its weapon button.  A Start that a pad brings when it arrives while the question is
+    open is the opening press still held, and answers nothing
+    (:data:`~lomax_modern.pad.PAD_ARRIVAL_TICKS`).
     """
     # ``play`` hands over a frame-counting wrapper with the real window in ``_window``.  A real
     # window has a ``_window`` too (the SDL handle), so ask for ``pads`` first.
     device = window if hasattr(window, "pads") else getattr(window, "_window", window)
     # The keyboard's Esc is in no key set.  In a level only the real window still has it.
     esc = window.esc_pressed or getattr(device, "esc_pressed", False)
-    back = any(
-        kind == "button" and code == PAD_BACK & 0xFF and value
+    start = any(
+        kind == "button" and code == PAD_START & 0xFF and value
         for kind, _instance, code, value in getattr(device, "pad_events", ())
     )
-    if esc and not back:
+    if esc and not start:
         last_device.note((), esc=True)
     release = getattr(device, "release_pads", lambda: None)
     release()
     layout = _pad_layout(device, "unknown")
     lines = shown = None
+    stale: set[int] = set()  # Start, held as its pad arrived
+    arriving = 0
     while True:
         wanted = key_lines(layout if last_device.pad else None)
         if wanted != lines:
@@ -181,11 +194,20 @@ def ask(
             shown = draw_confirm(frame, question, art.font, art.palettes, lines)
         window.present(shown)
         pacer.wait()
-        _held, pressed, _quit = window.poll_input()
+        held, pressed, _quit = window.poll_input()
         if on_poll is not None:
             on_poll(pressed)
-        last_device.note(pressed, esc=window.esc_pressed)  # the answering press counts too
-        result = answer(pressed, esc=window.esc_pressed, close=window.close_requested)
+        if getattr(device, "pads_changed", False):
+            arriving = PAD_ARRIVAL_TICKS
+        if arriving:
+            arriving -= 1
+            stale |= {PAD_START} & frozenset(pressed)
+        # The window raises Esc for a pad's Start too.
+        esc = window.esc_pressed and not (PAD_START in pressed and PAD_START in stale)
+        pressed = frozenset(pressed) - stale
+        stale &= held
+        last_device.note(pressed, esc=esc)  # the answering press counts too
+        result = answer(pressed, esc=esc, close=window.close_requested)
         if result is not None:
             release()
             return result

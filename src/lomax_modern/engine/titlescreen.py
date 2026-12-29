@@ -60,6 +60,7 @@ from ..music import TitleDelay
 from ..pacing import FramePacer
 from ..pad import (
     PAD_A,
+    PAD_ARRIVAL_TICKS,
     PAD_B,
     PAD_BACK,
     PAD_DOWN,
@@ -146,10 +147,6 @@ VIEW_W, VIEW_H = 320, 240
 #: has been released.  ``False``: any held key counts.
 TITLE_IGNORE_HELD_KEYS = True
 
-#: [H] Ticks after a pad comes (or goes) in which a press is taken as held since before:
-#: SDL reports a held button of a newly opened pad as a press.
-PAD_ARRIVAL_TICKS = 15
-
 PROMPT = "PRESS ANY KEY"
 PAD_PROMPT = "PRESS ANY BUTTON"
 PROJECT_LINE = f"lomax-modern {__version__}"
@@ -235,8 +232,11 @@ class KeyboardTitleInput:
             self._stale |= {ident for ident in pressed if ident & PAD_FLAG}
         keys = frozenset(pressed) - self._stale - _WINDOW_KEYS
         esc = self._window.esc_pressed
-        if PAD_BACK in pressed and PAD_BACK in self._stale:
-            esc = False  # the window raises Esc for a pad's Back
+        # The window raises Esc for a pad's Start; here Start selects and Back is Esc.
+        if PAD_START in pressed:
+            esc = False
+        if PAD_BACK in keys:
+            esc = True
         self._stale &= held
         last_device.note(keys, esc=esc)
         self._layout = _pad_layout(self._device, self._layout)

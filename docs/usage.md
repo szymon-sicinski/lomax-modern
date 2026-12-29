@@ -341,20 +341,22 @@ no rebinding.
 | Drop the spare helmet | Y (Triangle) |
 | Weapon wheel | LB (L1): press to open, left/right to turn, press again to close; A (Cross) or B (Circle) close it too |
 | Run | RT (R2) or RB (R1), held |
-| Esc (leave, with the question) | Back / View / Share |
+| Esc (leave, with the question) | Start / Menu / Options |
 | Pause the music | right stick click (R3) |
 | Fullscreen | keyboard only (`F11`) |
 
-Start (Options) does nothing inside a level. The stick is digital, as the keys
+Back (View, Share) does nothing inside a level. The stick is digital, as the keys
 are: a direction starts at 40 % of its travel and ends below 30 %; the right
 trigger starts at 50 % and ends below 35 %. Holding left and right (or up and
 down) at once, for example on stick and D-pad, is neutral.
 
 #### Map, questions and title
 
-- **Map:** D-pad or stick moves one step per push; A or Start starts the level;
-  Back asks *Quit the game?*.
-- ***Return to the map?* / *Quit the game?*** (in a level and on the map)**:** A or Start is yes, B or Back is no.
+- **Map:** D-pad or stick moves one step per push; A starts the level; Start asks
+  *Quit the game?*. Back does nothing.
+- ***Return to the map?* / *Quit the game?*** (in a level and on the map)**:** A is yes; B, Back
+  or Start is no, so pressing Start twice closes the question and loses nothing. The
+  press that opened the question does not answer it.
   While a pad was the last device used, the two key lines name its buttons
   (CROSS and CIRCLE on a PlayStation pad, A and B on every other one); a key press
   brings the keyboard's words back.
