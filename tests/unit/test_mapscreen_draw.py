@@ -239,6 +239,51 @@ def test_a_back_node_is_behind_the_island_strip_and_a_front_node_before_it() -> 
     assert back.pixel(88, 178) == STRIP
 
 
+@pytest.mark.parametrize("view_w", [320, 426])
+def test_the_island_strip_is_behind_the_stump_and_wizard_in_the_map_loop(view_w: int) -> None:
+    """§2.66.c: depths strip +3, tree +4, stump +8, wizard +10, horn +12."""
+    right = view_w - 320
+    piece = (_sprite(STRIP, 80 + right, 20, 0, -8),)
+    map_art = m.MapArt(**{**_art().__dict__, "strip": ((260, 136, 110, piece),)})
+    frames: list = []
+    window = SimpleNamespace(
+        close_requested=False,
+        esc_pressed=False,
+        focus_events=[],
+        set_source_size=lambda size: None,
+        present=lambda fb: frames.append([fb.pixel(x + right, 136) for x in (280, 288, 296)]),
+    )
+
+    def poll_input():
+        window.close_requested = len(frames) >= 130
+        return frozenset(), frozenset(), False
+
+    window.poll_input = poll_input
+    loop.run_map(
+        window,
+        loop.MapAssets(_data(view_w), map_art, None),
+        rules.Progress(furthest=0, carried=rules.CarriedState(lives=3)),
+        rules.MapEvent(rules.Outcome.START),
+        pacer=SimpleNamespace(wait=lambda: None),
+    )
+
+    settled = frames[64:]  # after the fade-in
+    assert len(settled) == 66
+    for stump, wizard, horn in settled:
+        assert stump == STUMP
+        assert wizard in (WIZARD, WIZARD_2, RAUG)
+        assert horn == HORN
+
+
+def test_a_front_node_is_behind_the_stump_and_before_the_tree() -> None:
+    """§2.66.c: the front node shares the tree's depth, below the stump's."""
+    big_tree = m.MapArt(**{**_art().__dict__, "tree": (_sprite(TREE, 200, 100, -50, -80),)})
+    assert _draw(map_art=big_tree, section=0, miniature=(88, 144)).pixel(88, 143) == MINI
+    wide = (_sprite(STUMP, 200, 40, -150, -60),)
+    big_stump = m.MapArt(**{**_art().__dict__, "stump": wide})
+    assert _draw(map_art=big_stump, section=0, miniature=(160, 144)).pixel(160, 130) == STUMP
+
+
 def test_the_strip_scrolls_at_its_own_ratio() -> None:
     one = m.MapArt(**{**_art().__dict__, "strip": ((500, 100, 110, (_sprite(STRIP, 4, 4),)),)})
     fb = _draw(map_art=one, miniature=(360, 120))  # camera 200
