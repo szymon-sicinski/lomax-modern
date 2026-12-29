@@ -758,7 +758,11 @@ def _draw_picture(fb: Framebuffer, data: MapData, map_art: MapArt, cam: int) -> 
 def _draw_scenery(
     fb: Framebuffer, data: MapData, map_art: MapArt, view: MapView, cam: int
 ) -> None:
-    """The island strip, the two trees, the wizard and the miniature, back to front (§2.11.a)."""
+    """The island strip, the two trees, the wizard and the miniature, back to front.
+
+    §2.66.c's depths above the plane: a back node +2, the strip +3, the tree and a
+    front node +4, the stump +8, the wizard +10, the stump's near horn +12.
+    """
     right = anchor_offset("right", data.view_w)
     pose, lift = hop(view.tick)
     x, y = view.miniature
@@ -770,17 +774,17 @@ def _draw_scenery(
     horn = tuple(s for s in map_art.stump if s.flags & 7 == HORN_LAYER)
     if not front:
         miniature()
-    stump = tuple(s for s in map_art.stump if s not in horn)
-    _blit(fb, map_art, stump, STUMP_XY[0] + right, STUMP_XY[1])
     for base_x, base_y, ratio, layers in map_art.strip:
         _blit(fb, map_art, layers, base_x - cam * ratio // 100, base_y)
+    _blit(fb, map_art, map_art.tree, *TREE_XY)
+    if front:
+        miniature()
+    stump = tuple(s for s in map_art.stump if s not in horn)
+    _blit(fb, map_art, stump, STUMP_XY[0] + right, STUMP_XY[1])
     which, frame = map_art.wizard_timeline.at(view.tick)
     wizard = map_art.wizard[which].poses[frame]
     _blit(fb, map_art, wizard, WIZARD_XY[0] + right, WIZARD_XY[1])
-    _blit(fb, map_art, map_art.tree, *TREE_XY)
     _blit(fb, map_art, horn, STUMP_XY[0] + right, STUMP_XY[1])
-    if front:
-        miniature()
 
 
 def _below(sprite: HudSprite, cut: int) -> HudSprite | None:
