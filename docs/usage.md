@@ -148,10 +148,11 @@ from `LOMAX.EXE` ([`file-formats.md`](file-formats.md) §2.70); by eye and ear i
 - **Continue** opens the map on the saved progress. **New game** with a save asks *Erase your
   progress?*; yes resets the save and opens the map on LEVEL 1, no returns to the menu. Without a
   save it asks nothing and writes nothing. **Quit** leaves at once.
-- `Esc`, on the scene or in the menu, asks *Quit the game?* (`Enter`/`Y` yes, `Esc`/`N` no); the
+- `Esc`, on the scene or in the menu, asks *Quit the game?*; the
   scene stands still meanwhile if it is asked before the landing. Closing the window quits at once.
-- The current choice is in yellow text, the others in white; there is no hand cursor. In the two
-  questions the yellow line is *yes*, what `Enter` (or the pad's `A`) picks.
+- The current choice is in yellow text, the others in white; there is no hand cursor.
+- Both questions show **YES** and **NO** and start on **NO**. Up/Down move, `Enter`, keypad Enter
+  or `Space` take the yellow entry, `Esc` means no. `Y` and `N` do nothing on the title.
 - The picture fades in from black and fades out over 64 ticks after **Continue** or **New game**.
 - With `--widescreen` the view is wider, as in a level: more of the title's own world shows on
   both sides, never stretched or cropped. The logo, the copyright line, the prompt, the menu and
@@ -353,14 +354,16 @@ down) at once, for example on stick and D-pad, is neutral.
 
 - **Map:** D-pad or stick moves one step per push; A or Start starts the level;
   Back asks *Quit the game?*.
-- ***Return to the map?* / *Quit the game?*:** A or Start is yes, B or Back is no.
+- ***Return to the map?* / *Quit the game?*** (in a level and on the map)**:** A or Start is yes, B or Back is no.
   While a pad was the last device used, the two key lines name its buttons
   (CROSS and CIRCLE on a PlayStation pad, A and B on every other one); a key press
   brings the keyboard's words back.
 - **End-of-demo dialog:** any pad button closes it, like any key.
 - **Title screen:** any pad button (stick and right trigger too) is "any key",
   D-pad or stick up/down moves in the menu, A or Start selects, Back is Esc, and B
-  is Esc in the menu only. What a pad already holds when it arrives counts only
+  is Esc in the menu only. In the title's two questions D-pad or stick up/down
+  moves between YES and NO, A or Start takes the yellow one, B or Back is no.
+  What a pad already holds when it arrives counts only
   after it is released.
 
 #### Plugging, unplugging, sleep
@@ -396,7 +399,7 @@ plays without it. When no connected pad reports vibration, `play` prints once:
 `rumble: this controller reports no vibration; playing without it`.
 
 `--authentic` allows the controller but has vibration off; `--authentic --rumble`
-with any value other than `off` is refused. The questions name the pad's buttons
+with any value other than `off` is refused. The level's and map's questions name the pad's buttons
 under `--authentic` too. `play` run by hand does not read the launcher's saved
 choice: it uses `medium` unless you pass `--rumble`.
 

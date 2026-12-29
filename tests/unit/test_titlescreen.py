@@ -28,6 +28,7 @@ from tests.unit.test_titlescene import NAMES, _install, _title_world
 
 ENTER, ESC, UP, DOWN, F11 = 0x0D, sdl_window.SDLK_ESCAPE, 0x40000052, 0x40000051, 0x40000044
 Y, N, A = ord("y"), ord("n"), ord("a")
+KP_ENTER, SPACE = 0x40000058, 0x20
 PACER = SimpleNamespace(wait=lambda: None)
 
 
@@ -164,10 +165,10 @@ def test_scene_then_any_key_jumps_to_the_held_picture_and_the_menu(scene, seen) 
     [
         (True, (A, ENTER), title.TitleOutcome.CONTINUE),
         (True, (A, UP, ENTER), title.TitleOutcome.CONTINUE),  # stops at the top
-        (True, (A, DOWN, ENTER, ENTER), title.TitleOutcome.NEW_GAME),
-        (True, (A, DOWN, ENTER, Y), title.TitleOutcome.NEW_GAME),
+        (True, (A, DOWN, ENTER, UP, ENTER), title.TitleOutcome.NEW_GAME),
+        (True, (A, DOWN, ENTER, ENTER, ENTER, UP, ENTER), title.TitleOutcome.NEW_GAME),  # NO first
         (True, (A, DOWN, DOWN, ENTER), title.TitleOutcome.QUIT),
-        (True, (A, DOWN, DOWN, DOWN, UP, ENTER, ENTER), title.TitleOutcome.NEW_GAME),
+        (True, (A, DOWN, DOWN, DOWN, UP, ENTER, UP, ENTER), title.TitleOutcome.NEW_GAME),
         (False, (A, ENTER), title.TitleOutcome.NEW_GAME),  # no question
         (False, (A, DOWN, ENTER), title.TitleOutcome.QUIT),
         (True, (ENTER, ENTER), title.TitleOutcome.CONTINUE),  # the first only opens the menu
@@ -186,7 +187,7 @@ def test_entries_and_starting_cursor() -> None:
     assert saved.cursor == fresh.cursor == 0
 
 
-@pytest.mark.parametrize("no", [ESC, N])
+@pytest.mark.parametrize("no", [ESC, ENTER, KP_ENTER, SPACE])  # the cursor starts on NO
 def test_new_game_with_a_save_can_be_refused(scene, seen, no) -> None:
     window = _Window(_keys(A, DOWN, ENTER, no, UP, ENTER))
 
@@ -196,7 +197,7 @@ def test_new_game_with_a_save_can_be_refused(scene, seen, no) -> None:
     assert modes[-1] == "menu"
 
 
-@pytest.mark.parametrize("no", [ESC, N])
+@pytest.mark.parametrize("no", [ESC, ENTER, SPACE])
 def test_esc_on_the_scene_asks_and_no_goes_back_where_it_was(scene, seen, no) -> None:
     window = _Window({100: tap(ESC), 140: tap(no), 160: CLOSE})
 
@@ -207,19 +208,19 @@ def test_esc_on_the_scene_asks_and_no_goes_back_where_it_was(scene, seen, no) ->
 
 
 def test_esc_in_the_menu_returns_to_the_menu(scene, seen) -> None:
-    window = _Window(_keys(A, DOWN, ESC, N, ENTER, ENTER))
+    window = _Window(_keys(A, DOWN, ESC, ESC, ENTER, UP, ENTER))
 
     assert _run(scene, window) is title.TitleOutcome.NEW_GAME
     assert any(mode == "ask-quit" and cursor == 1 for mode, _tick, cursor in seen)
 
 
-@pytest.mark.parametrize("yes", [ENTER, Y])
+@pytest.mark.parametrize("yes", [ENTER, KP_ENTER, SPACE])
 @pytest.mark.parametrize("presses", [(ESC,), (A, ESC)])
 def test_esc_then_yes_quits_at_once(scene, presses, yes) -> None:
-    window = _Window(_keys(*presses, yes))
+    window = _Window(_keys(*presses, UP, yes))
 
     assert _run(scene, window) is title.TitleOutcome.QUIT
-    assert window.polls == 100 + 2 * len(presses) + 1
+    assert window.polls == 100 + 2 * len(presses) + 3
 
 
 @pytest.mark.parametrize(
@@ -402,10 +403,10 @@ def test_the_load_stops_what_was_playing(scene, tmp_path) -> None:
     ("presses", "expected"),
     [
         ((A, ENTER), title.TitleOutcome.CONTINUE),
-        ((A, DOWN, ENTER, Y), title.TitleOutcome.NEW_GAME),
+        ((A, DOWN, ENTER, UP, ENTER), title.TitleOutcome.NEW_GAME),
         ((A, DOWN, DOWN, ENTER), title.TitleOutcome.QUIT),
-        ((ESC, Y), title.TitleOutcome.QUIT),
-        ((A, ESC, ENTER), title.TitleOutcome.QUIT),
+        ((ESC, UP, ENTER), title.TitleOutcome.QUIT),
+        ((A, ESC, UP, SPACE), title.TitleOutcome.QUIT),
     ],
 )
 def test_leaving_the_title_stops_the_cue(scene, tmp_path, presses, expected) -> None:
@@ -424,7 +425,7 @@ def test_the_close_button_stops_the_cue(scene, tmp_path) -> None:
 
 
 def test_no_to_quit_keeps_the_cue(scene, tmp_path) -> None:
-    script = {300: tap(ESC), 340: tap(N), 360: CLOSE}
+    script = {300: tap(ESC), 340: tap(ESC), 360: CLOSE}
 
     _outcome, sink, _window, _director = _titled(scene, tmp_path, script)
 
@@ -433,7 +434,7 @@ def test_no_to_quit_keeps_the_cue(scene, tmp_path) -> None:
 
 
 def test_the_silence_does_not_run_behind_a_question(scene, tmp_path, seen) -> None:
-    script = {100: tap(ESC), 400: tap(N), 700: CLOSE}
+    script = {100: tap(ESC), 400: tap(ENTER), 700: CLOSE}
 
     _outcome, sink, _window, _director = _titled(scene, tmp_path, script)
 
@@ -668,7 +669,7 @@ def test_prompt_menu_and_project_line(scene) -> None:
 
 @pytest.mark.parametrize("question", [title.ERASE_PROGRESS, confirm.QUIT_GAME])
 def test_the_dialog_has_a_project_glyph_for_every_character(question) -> None:
-    for line in (question, *confirm.KEY_LINES):
+    for line in (question, *title.ANSWERS):
         for ch in line.replace(" ", ""):
             assert title.DIALOG_FONT[title.glyph_index(ord(ch))], ch
 
@@ -724,17 +725,70 @@ def test_nothing_is_drawn_beside_the_menu_entries(scene, save) -> None:
     ("presses", "question"),
     [((A, DOWN, ENTER), title.ERASE_PROGRESS), ((ESC,), confirm.QUIT_GAME)],
 )
-def test_in_a_question_the_yes_line_is_yellow(scene, presses, question) -> None:
-    script = _keys(*presses) | {120: CLOSE}
-    window = _Window(script)
+@pytest.mark.parametrize(
+    ("moves", "current"),
+    [((), "NO"), ((UP,), "YES"), ((UP, UP), "YES"), ((UP, DOWN), "NO"), ((DOWN,), "NO")],
+)
+def test_a_question_shows_yes_and_no_and_only_the_current_is_yellow(
+    scene, monkeypatch, presses, question, moves, current
+) -> None:
+    drawn = []
+    real = title.draw_confirm
+
+    def spy(frame, asked, font, palettes, keys, **how):
+        drawn.append((asked, keys))
+        return real(frame, asked, font, palettes, keys, **how)
+
+    monkeypatch.setattr(title, "draw_confirm", spy)
+    window = _Window(_keys(*presses, *moves) | {120: CLOSE})
 
     _run(scene, window, view_w=426)
 
+    assert drawn[-1] == (question, ("YES", "NO"))
     frame = window.frames[-1]
     top = (240 - (4 * confirm.LINE_PITCH + 2 * confirm.PAD)) // 2 + confirm.PAD
     # question, blank, yes, no; glyphs sit at the line's top + GLYPH_DY + 4
     rows = [_inks(frame, top + i * confirm.LINE_PITCH) for i in (0, 2, 3)]
-    assert rows == [{WHITE}, {YELLOW}, {WHITE}]
+    yes = current == "YES"
+    assert rows == [{WHITE}, {YELLOW if yes else WHITE}, {WHITE if yes else YELLOW}]
+
+
+@pytest.mark.parametrize("mode", [title.ASK_NEW, title.ASK_QUIT])
+def test_state_a_question_opens_on_no_and_up_down_choose(mode) -> None:
+    act = title.TitleAction
+    menu = title.TitleState(True, mode=title.MENU, cursor=1)
+    asked = menu.step({act.ACCEPT if mode == title.ASK_NEW else act.BACK}, 0)
+    assert asked.mode == mode and title.ANSWERS[asked.choice] == "NO"
+
+    yes = asked.step({act.UP}, 0)
+    assert title.ANSWERS[yes.choice] == "YES" and yes.step({act.UP}, 0) == yes
+    assert yes.step({act.DOWN}, 0) == asked
+    assert yes.step({act.UP, act.ACCEPT}, 0).outcome is None  # a move wins over choosing
+    assert yes.step({act.ACCEPT}, 0).outcome is not None
+    # No, by either way, and the next question opens on NO again.
+    for no in (asked.step({act.ACCEPT}, 0), yes.step({act.BACK, act.ACCEPT}, 0)):
+        assert (no.mode, no.outcome) == (title.MENU, None)
+        assert title.ANSWERS[no.step({act.ACCEPT}, 0).choice] == "NO"
+
+
+@pytest.mark.parametrize("key", [Y, N])
+def test_y_and_n_no_longer_answer(scene, seen, key) -> None:
+    window = _Window(_keys(ESC, UP, key) | {140: CLOSE})
+
+    _run(scene, window)
+
+    assert seen[-1][0] == "ask-quit"
+
+
+@pytest.mark.parametrize("opener", [ENTER, ESC])
+def test_the_key_that_opened_a_question_does_not_answer_it(scene, seen, opener) -> None:
+    lead = _keys(A, DOWN) if opener == ENTER else {}
+    repeats = {n: [down(opener, repeat=1)] for n in range(111, 130)}
+    window = _Window(lead | {110: [down(opener)]} | repeats | {130: [up(opener)], 140: CLOSE})
+
+    _run(scene, window)
+
+    assert {frame[0] for frame in seen[110:]} == {"ask-new" if opener == ENTER else "ask-quit"}
 
 
 # -- widescreen ------------------------------------------------------------------
