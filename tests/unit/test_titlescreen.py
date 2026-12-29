@@ -14,6 +14,7 @@ from types import SimpleNamespace
 import pytest
 
 from lomax_modern import __version__, confirm, music, sdl_window
+from lomax_modern.audio import SoundMixer
 from lomax_modern.engine import mapscreen
 from lomax_modern.engine import titlescene as ts
 from lomax_modern.engine import titlescreen as title
@@ -23,6 +24,7 @@ from lomax_modern.engine.mapscreen import HeroClips
 from lomax_modern.engine.render import pack_rgb565
 from lomax_modern.input import scancode_key
 from lomax_modern.renderer import Framebuffer, Palette565, new_framebuffer
+from tests.unit.test_audio import FakeBackend, _write_wav
 from tests.unit.test_music_levels import DiscFake, _disc
 from tests.unit.test_titlescene import NAMES, _install, _title_world
 
@@ -915,3 +917,141 @@ def test_blit_scaled(how, expected) -> None:
 def test_art_needs_the_installs_files(scene) -> None:
     with pytest.raises(ts.TitleSceneError):
         title.load_title_art(scene)  # the synthetic install has no MAIN.WLD
+
+
+# -- sound (§2.70.l) ---------------------------------------------------------------
+
+CRIES = {0x48, 0x49}
+SCENE_SOUNDS = [(600, 0x2F), (721, 0x45), (744, 0x0C), (745, 0x1A)]
+
+
+@pytest.fixture
+def title_scene(wide_scene) -> ts.TitleScene:
+    """With the crate where the original's is: in the middle of the view at rest."""
+    return replace(wide_scene, crate=(984, 400))
+
+
+class _Mixer:
+    """A sound sink: every event it was given, and how often it was asked."""
+
+    def __init__(self) -> None:
+        self.events: list = []
+        self.updates = 0
+
+    def update(self, state) -> None:
+        self.updates += 1
+        self.events += state.sounds
+        state.sounds.clear()
+
+    def ids(self) -> list[tuple[int, int]]:
+        return [(e.tick, e.id) for e in self.events if e.id not in CRIES]
+
+
+def _heard(scene, script, *, limit: int = 1200, **kwargs) -> _Mixer:
+    mixer = _Mixer()
+    _run(scene, _Window(script, limit=limit), sound=mixer, **kwargs)
+    return mixer
+
+
+def test_the_scene_sounds_once_each_at_the_originals_ticks(title_scene) -> None:
+    mixer = _heard(title_scene, {2500: CLOSE}, limit=2600)
+    assert mixer.ids() == SCENE_SOUNDS
+    cries = [e for e in mixer.events if e.id in CRIES]
+    assert 15 <= len(cries) <= 40
+    assert {e.id for e in cries} == CRIES
+    assert all(34 <= e.tick < 600 and 224 <= e.rate <= 287 for e in cries)
+    # 1,755 frames of idling after the landing add nothing.
+    assert mixer.events[-1].tick == 745 and mixer.updates == 2500
+
+
+def test_each_cry_starts_at_most_once_in_ten_ticks(title_scene) -> None:
+    sounds = title.TitleSounds(title_scene, 320)
+    x, y = 984, 456  # the middle of the view at rest
+    ticks = []
+    for tick in range(100, 131):
+        cries = (ts.TitleCry(0x48, 230, x, y),) * 2
+        sounds.step(SimpleNamespace(tick=tick, cries=cries, events=()), (824, 336), 64)
+        ticks += [e.tick for e in sounds.sounds]
+        sounds.sounds.clear()
+    assert ticks == [100, 110, 120, 130]
+
+
+def test_an_unheard_cry_is_not_requested_and_does_not_arm_the_lock(title_scene) -> None:
+    sounds = title.TitleSounds(title_scene, 320)
+    far, near = ts.TitleCry(0x48, 230, 1400, 456), ts.TitleCry(0x48, 250, 984, 456)
+    sounds.step(SimpleNamespace(tick=100, cries=(far, near), events=()), (824, 336), 64)
+    assert [e.rate for e in sounds.sounds] == [250]
+    sounds.sounds.clear()
+    # almost black: nothing is heard either
+    sounds.step(SimpleNamespace(tick=120, cries=(near,), events=()), (824, 336), 4)
+    assert not sounds.sounds
+
+
+def test_a_key_skips_the_sounds_with_the_scene(title_scene) -> None:
+    mixer = _heard(title_scene, {200: tap(A), 1000: CLOSE})
+    assert mixer.ids() == []
+    assert mixer.events and max(e.tick for e in mixer.events) <= 200
+
+
+def test_a_question_repeats_nothing_and_the_scene_sounds_on_after_it(title_scene) -> None:
+    # Poll 599 comes in scene tick 600, the puff's: the question holds that very tick.
+    script = {599: tap(ESC), 700: tap(ESC), 900: CLOSE}
+    assert _heard(title_scene, script).ids() == SCENE_SOUNDS
+
+
+def _sound_mixer(folder, stems, **kwargs):
+    (folder / "SFX").mkdir(parents=True)
+    for stem in stems:
+        _write_wav(folder / "SFX" / f"{stem}.WAV", 2560)
+    backend, warnings = FakeBackend(), []
+    backend.playing = lambda _channel: False  # every sound is short
+    return SoundMixer(backend, folder / "SFX", warn=warnings.append, **kwargs), backend, warnings
+
+
+TITLE_STEMS = ("WOOAAH", "YIPPEE", "TDOREXPL", "TDOROPEN", "FALL1", "LETSGO")
+
+
+def test_through_the_real_mixer_with_its_volume(title_scene, tmp_path) -> None:
+    mixer, backend, warnings = _sound_mixer(tmp_path / "full", TITLE_STEMS)
+    _run(title_scene, _Window({800: CLOSE}), sound=mixer)
+    played = [(p["id"], p["volume"]) for p in backend.plays]
+    # table volumes 200, 200, 80, 200 on the mixer's 0..128 scale
+    assert played[-4:] == [(0x2F, 100), (0x45, 100), (0x0C, 40), (0x1A, 100)]
+    assert {i for i, _ in played[:-4]} == CRIES
+    assert max(v for _, v in played[:-4]) == 60 * 128 // 255
+    # each cry was loaded at its own rate: 2560 frames at rate r are 2560 * 256 // r
+    lengths = {n for i, n in backend.loads if i in CRIES}
+    assert len(lengths) > 5 and all(2560 * 256 // 287 <= n <= 2560 * 256 // 224 for n in lengths)
+    assert warnings == []
+
+    muted, backend, _ = _sound_mixer(tmp_path / "muted", TITLE_STEMS, master=0)
+    _run(title_scene, _Window({800: CLOSE}), sound=muted)
+    assert backend.plays == []
+
+
+def test_missing_sound_files_are_silent_not_an_error(title_scene, tmp_path) -> None:
+    mixer, backend, warnings = _sound_mixer(tmp_path, ())
+    outcome = _run(title_scene, _Window({800: CLOSE}), sound=mixer)
+    assert outcome is title.TitleOutcome.QUIT and backend.plays == []
+    assert len(warnings) == len(TITLE_STEMS)  # one line per file, however often it is asked
+
+
+@pytest.mark.parametrize("view_w", [426, 560])
+def test_wide_views_hear_the_same_events(title_scene, view_w) -> None:
+    mixer = _heard(title_scene, {800: CLOSE}, view_w=view_w)
+    assert mixer.ids() == SCENE_SOUNDS
+    assert 15 <= sum(e.id in CRIES for e in mixer.events) <= 45
+
+
+def test_the_music_is_the_same_with_and_without_sound(scene) -> None:
+    logs = []
+    for sound in (None, _Mixer()):
+        calls: list = []
+        director = SimpleNamespace(
+            stop=lambda c=calls: c.append("stop"),
+            request=lambda cue, c=calls: c.append(cue),
+            set_focus=lambda focused: None,
+        )
+        _run(scene, _Window({800: CLOSE}), music=director, sound=sound)
+        logs.append(calls)
+    assert logs[0] == logs[1] == ["stop", music.TITLE_CUE, "stop"]

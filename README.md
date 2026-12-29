@@ -160,7 +160,8 @@ the original's copyright line and `lomax-modern <version>` below it. It fades in
 black, the logo flies in after about 4 seconds (with the title music, if you have
 a disc image) and the scene ends after about 12 seconds, with the hero landing.
 He then idles, and the rest keeps moving, for as long as you stay; the camera
-rests and no key moves him.
+rests and no key moves him. The lemmings, the crate and the hero have their sounds,
+from your own `SFX` files; the title's background ambience is not played yet.
 
 - **Any key** skips to the hero's landing and opens the menu. If you press
   nothing, the menu opens when the scene ends. A key already held when the title

@@ -124,13 +124,15 @@ def resample(pcm: bytes, rate: int) -> bytes:
     if sys.byteorder == "big":
         src.byteswap()
     n = len(src)
-    out = array.array("h", bytes(2 * (n * 256 // rate)))
-    for i in range(len(out)):
-        pos = i * rate
-        idx, frac = pos >> 8, pos & 0xFF
-        a = src[idx]
-        b = src[idx + 1] if idx + 1 < n else a
-        out[i] = a + (b - a) * frac // 256
+    length = n * 256 // rate
+    src.append(src[-1] if n else 0)  # the last sample has no right neighbour
+    out = array.array(
+        "h",
+        [
+            (a := src[pos >> 8]) + ((src[(pos >> 8) + 1] - a) * (pos & 0xFF) >> 8)
+            for pos in range(0, length * rate, rate)
+        ],
+    )
     if sys.byteorder == "big":
         out.byteswap()
     return out.tobytes()
@@ -231,7 +233,8 @@ class SoundMixer:
         self.master = master
         self.warn = warn
         self._pcm: dict[str, bytes | None] = {}  # stem -> frames, None = refused
-        self._chunks: dict[int, object | None] = {}  # id -> backend chunk
+        #: (id, rate) -> backend chunk
+        self._chunks: dict[tuple[int, int], object | None] = {}
         #: channel -> [start order, target volume 0..128, applied volume]
         self._voices: dict[int, list[int]] = {}
         self._loops: dict[str, int] = {}  # loop key -> channel
@@ -256,17 +259,17 @@ class SoundMixer:
                 self._pcm[stem] = None
         return self._pcm[stem]
 
-    def chunk(self, sound_id: int) -> object | None:
-        """The id's chunk: its stem read on first use, resampled to its rate, cached."""
-        if sound_id not in self._chunks:
-            rec = sound_record(sound_id)
+    def chunk(self, sound_id: int, rate: int | None = None) -> object | None:
+        """The id's chunk: its stem read on first use, resampled to ``rate`` (default: the
+        table's), cached."""
+        rec = sound_record(sound_id)
+        key = (sound_id, rec.rate if rate is None else rate)
+        if key not in self._chunks:
             pcm = self._stem_pcm(rec.stem)
-            self._chunks[sound_id] = (
-                None
-                if pcm is None
-                else self.backend.load(sound_id, resample(pcm, rec.rate))
+            self._chunks[key] = (
+                None if pcm is None else self.backend.load(sound_id, resample(pcm, key[1]))
             )
-        return self._chunks[sound_id]
+        return self._chunks[key]
 
     def preload(self) -> None:
         """Read, resample and load every id whose file exists, so none does it mid-game.
@@ -293,8 +296,10 @@ class SoundMixer:
                 return channel
         return None  # §2.21.d: all 16 busy -> nothing plays, no stealing [V]
 
-    def _start(self, sound_id: int, volume: int, pan: int, loop: bool) -> int | None:
-        chunk = self.chunk(sound_id)
+    def _start(
+        self, sound_id: int, volume: int, pan: int, loop: bool, rate: int | None = None
+    ) -> int | None:
+        chunk = self.chunk(sound_id, rate)
         if chunk is None:
             return None
         channel = self._free_channel()
@@ -368,7 +373,7 @@ class SoundMixer:
             if channel is not None and key:
                 self._loops[key] = channel
             return channel
-        return self._start(event.id, volume, pan, False)
+        return self._start(event.id, volume, pan, False, event.rate)
 
     def update(self, state: object) -> None:
         """Read and clear ``state.sounds`` (one tick), play them, then apply the mix limit."""

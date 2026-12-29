@@ -31,8 +31,13 @@ Music (§2.34.i items 4 and 7): with a director, :func:`run_title` stops what pl
 240 ticks of silence, requests cue 20 once (the scene is built once and never restarts
 here) and stops it on leaving.
 
+Sound (§2.70.l): with a sink, :class:`TitleSounds` gives it the lemmings' cries, the crate's
+two sounds and the hero's landing and call, each once, in the tick of the original.  Nothing
+sounds after tick 745, nothing repeats behind a question, and what a key skips stays silent.
+
 [H] / not drawn: the two credit lines and their comet (the text is not read), the star
-bursts at the crate, and the scene's sounds.  The draw order of the moving things is a
+bursts at the crate, and the pot that breaks out of the ground in tick 735 (so its sound is
+not played either: ``file-formats.md`` §2.70.l).  The draw order of the moving things is a
 guess.  The prompt, menu and project line are this project's words in its own glyphs.
 """
 
@@ -107,6 +112,7 @@ from .render import (
     slot_palettes,
 )
 from .rotate import sin_cos
+from .sound import SND_FALL1, SoundEvent, sound_volume_pan
 from .titlescene import (
     HERO_LANDING,
     LOGO_FULL_SCALE,
@@ -128,6 +134,7 @@ __all__ = [
     "TitleInput",
     "TitleOutcome",
     "TitleRenderer",
+    "TitleSounds",
     "TitleState",
     "load_title_art",
     "run_title",
@@ -160,6 +167,8 @@ CURRENT_RGB = (255, 220, 0)
 _CRATE_PUFF_TICK, _CRATE_SHOWN_TICK, _CRATE_OPEN_TICK, _HERO_LANDS_TICK = 600, 616, 721, 744
 #: [H] the original's ``rand()`` state at the title is not known.
 _TITLE_SEED = 0x3C5D
+#: [V] 0x41CE50: each of the two cries starts at most once in this many ticks.
+CRY_LOCK = 10
 
 
 class TitleOutcome(Enum):
@@ -693,6 +702,62 @@ def draw_title(renderer: TitleRenderer, state: TitleState) -> Framebuffer:
     return fb
 
 
+# -- sound ----------------------------------------------------------------------
+
+
+class TitleSounds:
+    """The scene's sounds for a mixer (:meth:`~lomax_modern.audio.SoundMixer.update` reads
+    this object as it reads a ``GameState``); §2.70.l."""
+
+    def __init__(self, scene: TitleScene, view_w: int) -> None:
+        self.level, self.view_w = scene.level, view_w
+        self.sounds: list[SoundEvent] = []
+        self.camera = SimpleNamespace(cam_x=0, cam_y=0)
+        #: The hero waits in the crate from the first tick; the pan side is his.
+        self.player = SimpleNamespace(x=scene.crate[0], width=0)
+        self.entry = SimpleNamespace(fade=FADE_TICKS)
+        self._crate = scene.crate
+        self._cried: dict[int, int] = {}  # sound -> tick of its last start
+        self._tick = 0
+
+    def step(self, frame: TitleFrame, camera: tuple[int, int], brightness: int) -> None:
+        """Put ``frame``'s sounds in :attr:`sounds`; a tick seen before adds none.
+
+        ``camera`` is the view's, ``brightness`` (0..64) the picture's: sounds fade with it.
+        """
+        self.camera.cam_x, self.camera.cam_y = camera
+        self.entry.fade = FADE_TICKS - brightness
+        if frame.tick <= self._tick:
+            return
+        self._tick = frame.tick
+        plane = self.level.playfield
+        for cry in frame.cries:
+            if frame.tick - self._cried.get(cry.sound, -CRY_LOCK) < CRY_LOCK:
+                continue
+            # Only a cry that is heard arms the lock (0x40D5B2), so ask before the mixer does.
+            if sound_volume_pan(
+                cry.sound,
+                (cry.x, cry.y),
+                scroll=camera,
+                hero_x=self.player.x,
+                fade=self.entry.fade,
+                view_w=self.view_w,
+            ):
+                self._cried[cry.sound] = frame.tick
+                self.sounds.append(
+                    SoundEvent(frame.tick, cry.sound, cry.x, cry.y, plane, rate=cry.rate)
+                )
+        for event in frame.events:
+            if event.sound is not None:
+                own = event.sound == SND_FALL1
+                x, y = HERO_LANDING if own else self._crate
+                self.sounds.append(SoundEvent(frame.tick, event.sound, x, y, plane, own=own))
+
+    def skip(self, tick: int) -> None:
+        """Everything up to ``tick`` was jumped over: it stays silent."""
+        self._tick = max(self._tick, tick)
+
+
 # -- the loop -------------------------------------------------------------------
 
 
@@ -708,6 +773,7 @@ def run_title(
     pacer: FramePacer | None = None,
     rand: Rand | None = None,
     music=None,
+    sound=None,
 ) -> TitleOutcome:
     """Show the title in ``window`` until the player chooses.
 
@@ -721,9 +787,13 @@ def run_title(
     stopped on entry and on every way out; cue 20 is requested in the tick 240 frame.  The
     240 ticks do not run behind a question, and a key that skips the scene does not shorten
     them.  It gets the window's focus events; it is not closed here.
+
+    ``sound`` is ``play``'s :class:`~lomax_modern.audio.SoundMixer` or ``None`` (silent): its
+    ``update`` is called once a frame with the scene's :class:`TitleSounds`.
     """
     art = art or load_title_art(scene)
     renderer = TitleRenderer(scene, art, rand, sprite_scale, view_w)
+    sounds = TitleSounds(scene, view_w)
     source = title_input or KeyboardTitleInput(window)
     pacer = pacer or FramePacer()
     state = TitleState(save_exists)
@@ -748,7 +818,9 @@ def run_title(
             if state.outcome is TitleOutcome.QUIT:
                 return TitleOutcome.QUIT
             if before.mode == SCENE and state.mode == MENU and TitleAction.ANY in actions:
-                renderer.skip_to_end()
+                if renderer.tick < TITLE_SCENE_END_TICK:
+                    renderer.skip_to_end()
+                    sounds.skip(renderer.tick)
                 fade_from = min(fade_from, tick - 1)
             if music is not None and state.outcome is None and not state.asking:
                 cue = delay.tick()
@@ -758,6 +830,9 @@ def run_title(
             if state.outcome is not None:
                 leaving += 1
                 brightness = brightness * (FADE_TICKS - leaving) // FADE_TICKS
+            if sound is not None:
+                sounds.step(renderer.frame, renderer.camera, brightness)
+                sound.update(sounds)
             pad = getattr(source, "pad_layout", None)
             renderer.prompt = PROMPT if pad is None else PAD_PROMPT
             shown = draw_title(renderer, state)
