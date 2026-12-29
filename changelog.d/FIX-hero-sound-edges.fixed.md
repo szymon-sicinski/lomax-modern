@@ -1,1 +1,0 @@
-**Lomax's own sounds no longer get quieter, or move to one side, near the edge of a level** (worst in widescreen). This is a deliberate change from the original, which fades them there; other objects' sounds still follow the original rule.

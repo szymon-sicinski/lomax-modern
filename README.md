@@ -5,16 +5,27 @@ platformer from Psygnosis for Windows 95, rebuilt as a new game engine that
 reads your own copy of the original's data. It is an unofficial fan project,
 not affiliated with or endorsed by the rights holders.
 
-**A demo.** Levels **0.0** to **5.1** play, one after the other, in the worlds MEDIEVAL and VILLAGE:
-section 0 (0.0, 0.1, 0.2), section 1 (1.0, 1.1, 1.2), section 2 in the VILLAGE world (2.0, 2.1),
-section 3 (3.0, 3.1, 3.2), section 4 (4.0) and section 5 (5.0, 5.1), 14 levels in all. The game opens
-on the title screen (see "The title screen"), goes on to the level map and saves each finished section
-automatically (see "The level map and the save"). An
-"End of demo" screen follows once the Airship of level 5.1 is beaten (it is hurt only by its own bombs
-coming back off a barrier; whether it can be won by hand is not yet verified). The other levels of the
-original are not part of the game yet. The released 0.6.0 archive still ends after 0.2 and has no
-title screen, map or save: those and levels 1.0 to 5.1 are in the source only, and the maintainer has
-not played them through yet.
+**Current version: 0.8.0.** Map sections 1 to 6 play: levels **0.0** to **5.1**,
+14 levels in the worlds MEDIEVAL and VILLAGE, plus the five bonus levels.
+
+| Map | Levels | World |
+|---|---|---|
+| LEVEL 1 | 0.0, 0.1, 0.2 | MEDIEVAL |
+| LEVEL 2 | 1.0, 1.1, 1.2 | MEDIEVAL |
+| LEVEL 3 | 2.0, 2.1 | VILLAGE |
+| LEVEL 4 | 3.0, 3.1, 3.2 | MEDIEVAL |
+| LEVEL 5 | 4.0 | VILLAGE |
+| LEVEL 6 | 5.0, 5.1 | MEDIEVAL |
+
+The game opens on the title screen, goes on to the level map and saves each
+finished section automatically. It can be played with the keyboard or a game
+controller, with vibration, in the original width or in widescreen, with the
+original art or upscaled. It ends with an "End of demo" screen once the Airship
+of level 5.1 is beaten: the other levels of the original are not part of it.
+
+The maintainer has played through it on Linux with a PowerA 2.4 GHz wireless
+controller and reports that the playtest checklists pass and that it holds a
+steady 60 frames a second. The author has not verified it on Windows.
 
 ## What this project adds to the original
 
@@ -22,10 +33,6 @@ This is an unofficial fan project, and you need your own copy of the game: none
 of its files are included. The levels, the hero, his moves and weapons, the bonus
 levels and the music are the original's work. The list below is only what this
 project adds.
-
-**Which version has it:** the released 0.6.0 archive has widescreen, the
-resizable window, the launcher and the Linux build. Everything marked
-*(source only)* is in the source code and not in a release yet.
 
 ### Widescreen
 
@@ -37,7 +44,7 @@ launcher).
 |---|---|
 | Original width (320 x 240) | 16:9 (426 x 240) |
 
-### Smoother sprites: none, x2 or x4 *(source only)*
+### Smoother sprites: none, x2 or x4
 
 The original art drawn at two or four times the detail with smoother edges. No
 new colours and no new artwork. Choose it in the launcher or with
@@ -50,14 +57,14 @@ new colours and no new artwork. Choose it in the launcher or with
 These three are the same part of one scene of level 0.0, enlarged so that the
 difference shows.
 
-### A title menu *(source only)*
+### A title menu
 
 The title scene is the original's. The menu on it is new: **Continue**, **New
 game** and **Quit**. More in [The title screen](#the-title-screen).
 
 ![The title screen with the menu open](docs/screenshots/title-menu.png)
 
-### Choose your level on the map, with auto-save *(source only)*
+### Choose your level on the map, with auto-save
 
 The original only passes through the map and remembers progress with passwords.
 Here you pick any section you have reached, and your progress is saved by itself
@@ -71,8 +78,7 @@ The picture uses a made-up save.
 ### A launcher
 
 One window to choose your game folder and the options, with a check of what was
-found. The picture shows the launcher from the source; the 0.6.0 one has fewer
-options.
+found.
 
 <img src="docs/screenshots/launcher.png" alt="The launcher window" width="480">
 
@@ -81,24 +87,22 @@ options.
 - **A modern window:** resize it, go fullscreen with `F11`, and choose sharp
   square pixels or a filter for odd window sizes; scanlines are a command-line
   option.
-- **Game controllers** *(source only)*: a new button layout, and you can plug a
+- **Game controllers:** a new button layout, and you can plug a
   controller in or out while playing. The original has some joystick code of its
   own; this is not a copy of it.
-- **Vibration** *(source only)*: off, low, medium or high. We found none in the
+- **Vibration:** off, low, medium or high. We found none in the
   original.
 - **Linux:** runs natively on Linux as well as on Windows.
-
-Controllers and vibration have not been tried on real hardware yet.
 
 The screenshots are made from the maintainer's own copy of the game by
 `scripts/make_upscale_examples.py`.
 
-## What you can do in the demo
+## What you can do
 
-- Play levels 0.0 to 5.1 with the keyboard: the `Exit` at the end of 0.0, 0.1,
-  1.0, 1.1, 2.0, 3.0, 3.1 and 5.0 leads to the next level, the lifts at the end
-  of 0.2, 1.2, 2.1, 3.2 and 4.0 finish a section, and your lives, coins, helmets
-  and weapon charges carry over.
+- Play levels 0.0 to 5.1 with the keyboard or a controller: the `Exit` at the
+  end of 0.0, 0.1, 1.0, 1.1, 2.0, 3.0, 3.1 and 5.0 leads to the next level, the
+  lifts at the end of 0.2, 1.2, 2.1, 3.2 and 4.0 finish a section, and your
+  lives, coins, helmets and weapon charges carry over.
 - Choose a section on the level map and come back to it later: progress is saved
   automatically.
 - Hear the original's sound effects and the CD music, both taken from your own
@@ -107,9 +111,8 @@ The screenshots are made from the maintainer's own copy of the game by
 
 ## What plays
 
-- **Levels 0.0 to 5.1, one after the other** (from the source; see the hand-play
-  checklist in `docs/levels-playtest.md`). The hero walks into each level and the
-  lift or `Exit` at its end leads on. Section 2 (2.0, 2.1) is in the VILLAGE
+- **Levels 0.0 to 5.1.** The hero walks into each level and the lift or `Exit`
+  at its end leads on. Section 2 (2.0, 2.1) is in the VILLAGE
   world: the barrels, the boulders and the bridge portals; 2.1 is nine small
   rooms joined by bridges, with the lift in the last. Neighbouring islands are
   drawn in depth with the 3-D footbridge between them. The clock
@@ -120,48 +123,33 @@ The screenshots are made from the maintainer's own copy of the game by
   stand on, the bomber balloon with its bomb, the signs and the foreground
   strips, besides everything from the first level; and in section 1 the tilting
   rocks, the boot, the barrel and the blowfish, the swinging log, the spike
-  strips and the bending flowers. The falling-rock helpers `Tumble` and `Turm`
-  of 1.0 and 1.1 draw nothing yet.
+  strips and the bending flowers.
 - **Weapons:** `Tab` opens the weapon wheel and `Q` uses the selected weapon.
   Pots give the bubble weapon (0.2, 1.1, 1.2 and 3.0) and a hook that pulls you
   to a platform or pole (3.0, 3.1 and 4.0).
-- **Section 3 (3.0, 3.1, 3.2), from the source only.** Start it with `play
-  <game folder> --section 3 --sublevel 0`: two tall levels, the first hook
-  weapon pots, the magic boxes and the rising bubbles, ending with a lift that
-  leads on to 4.0. Scripts show that 3.0 to 3.2 load, run and have no missing
-  object; nobody has played them through yet.
-- **Levels 4.0, 5.0 and 5.1.** Section 3 leads on to
-  4.0 (a tall village level with bridges that move you to another plane,
-  swings, flowers and bomber balloons, ending with a lift) and then to 5.0
-  (a tall level of cannon boxes and barrels, ending with an `Exit`), then to
-  5.1 (the Airship; once it is beaten the "End of demo" screen appears, a
-  stand-in for the original's next world). Start them with `play <game folder>
-  --section 4 --sublevel 0`. Scripts show that every level of the range loads,
-  runs and has no missing object, and that the whole chain 0.0 to 5.1 and the
-  End of demo works when the hero is moved to each end and the Airship is set
-  to its last hit point; nobody has played the levels through yet, and
-  whether the Airship can be beaten by hand is not verified.
+- **Levels 3.0 to 5.1:** two tall levels with the hook weapon pots, the magic
+  boxes that fire the hero like a cannon and the rising bubbles; 4.0, a tall
+  village level with bridges that move you to another plane, swings, flowers and
+  bomber balloons; 5.0, a tall level of cannon boxes and barrels; and 5.1, the
+  Airship, which is hurt only by its own bombs coming back off a barrier.
 - **Left out:** the original's passwords, its attract demos, the two credit lines
   and the recorded play of its title screen, and every level after 5.1 except the
   five bonus levels.
 
 Many behaviours are read from the original's executable and have not been
-compared with a recording of the original, so differences may remain. Levels
-1.0 to 5.1 have been run by scripts but not played through by the maintainer
-yet; on the one test machine measured (not your machine) levels 1.0 and 1.1
-ran slower than 60 frames a second, and levels 2.1 and 3.2 had slow single
-frames. If you see a difference, please report it (see "Reporting bugs" below).
+compared with a recording of the original, so differences may remain. If you see
+a difference, please report it (see "Reporting bugs" below).
 
 ## The title screen
 
-From the source, `play` with no level option (and the launcher's **Play**) shows
+`play` with no level option (and the launcher's **Play**) shows
 the title screen first: the original's scene, drawn from your own install, with
 the original's copyright line and `lomax-modern <version>` below it. It fades in from
 black, the logo flies in after about 4 seconds (with the title music, if you have
 a disc image) and the scene ends after about 12 seconds, with the hero landing.
 He then idles, and the rest keeps moving, for as long as you stay; the camera
 rests and no key moves him. The lemmings, the crate and the hero have their sounds,
-from your own `SFX` files; the title's background ambience is not played yet.
+from your own `SFX` files; the title's background ambience is not played.
 
 - **Any key** skips to the hero's landing and opens the menu. If you press
   nothing, the menu opens when the scene ends. A key already held when the title
@@ -173,16 +161,15 @@ from your own `SFX` files; the title's background ambience is not played yet.
   it starts on NO), then opens the map on
   LEVEL 1. **Quit** leaves at once and leaves the save alone.
 - **Esc** asks "QUIT THE GAME?", answered the same way. Closing the window quits at once.
-- A game controller works too (not yet tried on real hardware; see
-  [docs/usage.md](docs/usage.md)).
-- The title comes back after the last section of the demo. Esc on the map does
+- A game controller works too (see [docs/usage.md](docs/usage.md)).
+- The title comes back after the last section. Esc on the map does
   not return to it.
 - `--no-title` (or the launcher's **Skip the title** box) opens the map at once.
   A direct level start (`--section`, the debug options) and `--unlock-map` never
   show the title.
 
-The scene is not complete and its timing has not been checked by hand; the
-design and what differs from the original are in
+The scene is not complete (the background ambience is missing); the design and
+what differs from the original are in
 [docs/roadmap/59-title-screen.md](docs/roadmap/59-title-screen.md).
 
 ## The level map and the save
@@ -203,16 +190,11 @@ reached; Enter or Space starts it. A panel shows your lives, lemmings and coins.
   direct level start (`--section` and the debug options) never reads or writes
   the save.
 
-The maintainer's hand-play sheet for this is
-[docs/map-playtest.md](docs/map-playtest.md); it has not been done yet.
-
-**Bonus levels** (from the source only, like the map). Every 50 lemmings you free
+**Bonus levels.** Every 50 lemmings you free
 earn one: a timed level of 54 seconds, with things to collect and nothing that
 hurts, played when the section ends and before the map. There are five and they
 come in turn. To try one alone, `play <game folder> --bonus N` (N from 1 to 5),
-which leaves your save alone. They are built but not yet played through by hand:
-[docs/bonus-playtest.md](docs/bonus-playtest.md) lists what to check and what is
-not proven.
+which leaves your save alone.
 
 ## What you need
 
@@ -230,9 +212,9 @@ place and never writes into your game folder.
 Get the archive for your system from the
 [Releases page](https://github.com/szymon-sicinski/lomax-modern/releases).
 
-- **Windows (64-bit):** unzip `lomax-modern-0.6.0-windows-x64.zip`, open the
+- **Windows (64-bit):** unzip `lomax-modern-0.8.0-windows-x64.zip`, open the
   folder and run `lomax-modern-launcher.exe`.
-- **Linux (x86_64):** extract `lomax-modern-0.6.0-linux-x86_64.tar.gz`, then
+- **Linux (x86_64):** extract `lomax-modern-0.8.0-linux-x86_64.tar.gz`, then
   run `./lomax-modern-launcher` from the extracted folder.
 
 In the launcher:
@@ -242,7 +224,7 @@ In the launcher:
 2. Check the status lines under the folders. They say what was found: the
    install, the sound effects, the music and the SDL2 libraries.
 3. Press **Play**. The game opens on the title screen, then the level map, and
-   saves your progress (the 0.6.0 archive has no title screen or map yet).
+   saves your progress.
    **Start over** resets the save after asking.
 
 ### Run from source
@@ -263,6 +245,10 @@ From source, sound needs the SDL2 and SDL2_mixer libraries on your system
 needs tkinter (`python3-tkinter` on Fedora, `python3-tk` on Debian/Ubuntu).
 
 ## Controls
+
+A game controller has its own layout (A jumps, X throws the helmet, B uses the
+weapon, Start asks to leave); the full table is in
+[docs/usage.md](docs/usage.md#game-controllers).
 
 | Action | Keys |
 |---|---|
@@ -347,12 +333,12 @@ files, disc images or screenshots of the game.
 
 ## How this project is made
 
-The code is written by AI: Claude, by Anthropic, used through its Claude Code
-tooling. The maintainer manages the project and decides what is built, and
-plays and tests every change by hand against the original game, reporting what
-differs. The original game's rules are read from the maintainer's own copy of
-its executable; no game files are included in this project. Automated tests run
-on every change, and an AI reviewer reads every change before it is merged.
+The code is written by AI: Claude, by Anthropic, working as coding agents. The
+maintainer manages the project and decides what is built, and plays and tests
+the game by hand against the original, reporting what differs. The original
+game's rules are read from the maintainer's own copy of its executable; no game
+files are included in this project. Automated tests run on every change, and an
+AI reviewer reads every change before it is merged.
 
 ## Licence and credits
 

@@ -1,1 +1,0 @@
-**Title scene model.** `engine/titlescene.py` reads `TITLE.WLD` sub-level 1 from your install and computes the original's title animation tick by tick (pan, logo, credit lines, prompt blink, umbrella lemmings, stars, crate drop) up to tick 745.
