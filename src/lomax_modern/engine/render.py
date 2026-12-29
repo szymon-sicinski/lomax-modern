@@ -53,6 +53,7 @@ from .backdrop_geom import (
     DRIFT_16_16,
     _params,
     backdrop_plane_origin,
+    first_written_row,
     scroll_map_params,
     trunc_div,
 )
@@ -701,14 +702,15 @@ def _composite(
     oy: int,
     wrap_x: bool,
     wrap_y: bool,
+    top: int = 0,
 ) -> None:
     """Draw ``bm`` into ``pix``: screen pixel ``(sx, sy)`` shows bitmap pixel
     ``(sx + ox, sy + oy)`` (modulo the size on a wrapping axis, absent outside
     it otherwise).  Opaque runs are copied with slice assignment; copies at
-    ``a - ox + k * W`` handle the horizontal wrap.
+    ``a - ox + k * W`` handle the horizontal wrap.  Screen rows above ``top`` are left alone.
     """
     width, height = bm.width, bm.height
-    for sy in range(vh):
+    for sy in range(top, vh):
         by = sy + oy
         if wrap_y:
             by %= height
@@ -957,7 +959,8 @@ class BackdropCache:
                 if flat and i not in panorama:
                     bm = self._scaled(i, bm, k)
                 if layer[0] == "tiles":
-                    composite(pix, vw, vh, bm, px * k, py * k, True, True)
+                    top = first_written_row(py) * k  # a negative py does not wrap
+                    composite(pix, vw, vh, bm, px * k, py * k, True, True, top)
                 else:
                     sprite = layer[2]
                     ox, oy = _sky_offsets(sprite, px, py, ticks)

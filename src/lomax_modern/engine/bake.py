@@ -89,11 +89,14 @@ def _index(bm, m: int) -> _Index:
     return ix
 
 
-def composite_window(pix, vw: int, vh: int, bm, ox: int, oy: int, wrap_x: bool, wrap_y: bool) -> None:
+def composite_window(
+    pix, vw: int, vh: int, bm, ox: int, oy: int, wrap_x: bool, wrap_y: bool, top: int = 0
+) -> None:
     """Draw ``bm`` into ``pix``: the same picture as :func:`render._composite`, window-indexed.
 
     Screen pixel ``(sx, sy)`` shows bitmap pixel ``(sx + ox, sy + oy)`` (modulo the size on a
-    wrapping axis, absent outside it otherwise); only opaque runs are written.
+    wrapping axis, absent outside it otherwise); only opaque runs are written, none above row
+    ``top``.
     """
     width, height = bm.width, bm.height
     if wrap_x:
@@ -113,9 +116,9 @@ def composite_window(pix, vw: int, vh: int, bm, ox: int, oy: int, wrap_x: bool, 
     ix = _index(bm, m)
     rows, starts_by_row, ends_by_row, solid = ix.rows, ix.starts, ix.ends, ix.solid
     if wrap_y:
-        sy_lo, sy_hi = 0, vh
+        sy_lo, sy_hi = top, vh
     else:
-        sy_lo, sy_hi = max(0, -oy), min(vh, height - oy)
+        sy_lo, sy_hi = max(top, -oy), min(vh, height - oy)
     for sy in range(sy_lo, sy_hi):
         by = (sy + oy) % height if wrap_y else sy + oy
         if solid[by]:
