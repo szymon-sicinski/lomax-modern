@@ -1,0 +1,1 @@
+**Mapping between the save and the game state.** `engine/savestate.py` takes the carried state at a section end, restores it on entry, tops up the lives after a game over, and clamps a too-far saved section in memory only. Nothing in the game uses it yet.

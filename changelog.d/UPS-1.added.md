@@ -1,0 +1,1 @@
+**`play --sprite-scale 2`.** The engine can now compose a frame at twice the resolution while the simulation stays at 320x240 (or the `--widescreen` width); the art is plainly replicated for now, EPX smoothing follows. The default and `--authentic` output are unchanged, `--authentic` refuses the option, and `4` is not available yet.

@@ -1,12 +1,14 @@
 """Read-only inventory of a Lomax installation.
 
 Reports presence, sizes and hashes only -- never file contents.  Game bytes
-must never leave the user's machine, and never enter this repository.
+must never leave the user's machine, and never enter this repository.  The
+report also lists the game controllers SDL sees.
 """
 
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -110,9 +112,45 @@ def find_world_files(game_dir: str | Path) -> list[Path]:
     root = Path(game_dir)
     if not root.is_dir():
         return []
-    return sorted(p for p in root.rglob("*.WLD") if p.is_file()) + sorted(
+    found = sorted(p for p in root.rglob("*.WLD") if p.is_file()) + sorted(
         p for p in root.rglob("*.wld") if p.is_file()
     )
+    # Case-insensitive filesystems return the same files for both globs.
+    seen: set[str] = set()
+    unique: list[Path] = []
+    for p in found:
+        key = os.path.normcase(str(p))
+        if key not in seen:
+            seen.add(key)
+            unique.append(p)
+    return unique
+
+
+#: One line, shown under a pad whose rumble is not ``yes``.
+RUMBLE_HINT = (
+    "  hint: rumble not available (pad input does not need it); on Linux check udev "
+    "rules / the steam-devices package, or the pad may have no motors "
+    "(docs/roadmap/60-controller-and-rumble.md, Q22)"
+)
+
+
+def _probe_pads():
+    from .sdl_window import probe_pads  # late: the inventory itself needs no SDL
+
+    return probe_pads()
+
+
+def controller_lines() -> list[str]:
+    """One line per controller SDL sees, or ``no controller seen``."""
+    pads, problem = _probe_pads()
+    if not pads:
+        return ["no controller seen" + (f" ({problem})" if problem else "")]
+    lines: list[str] = []
+    for pad in pads:
+        lines.append(f"controller: {pad.name}  type: {pad.layout}  rumble: {pad.rumble}")
+        if pad.rumble != "yes":
+            lines.append(RUMBLE_HINT)
+    return lines
 
 
 def format_report(reports: list[EntryReport], worlds: list[Path]) -> str:
@@ -140,6 +178,9 @@ def format_report(reports: list[EntryReport], worlds: list[Path]) -> str:
     else:
         lines.append("world files: none found (no *.WLD in the tree)")
         missing_core.append("WORLDS/*.WLD")
+
+    lines.append("")
+    lines.extend(controller_lines())
 
     lines.append("")
     if missing_core:

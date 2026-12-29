@@ -5,8 +5,16 @@ __pycache__/
 .venv/
 venv/
 .pytest_cache/
-build/
+/build/*
+!/build/requirements-build.txt
+!/build/smoke_fixtures.py
+!/build/lomax_modern_entry.py
+!/build/lomax-modern.spec
+!/build/licenses/
 dist/
+# PyInstaller work and output dirs (scripts/build_bundle.py), outside build/
+.bundle-work/
+dist-bundle/
 
 # Game data must never be committed. The tools ship no game bytes.
 *.exe

@@ -31,7 +31,10 @@ Never attach the game, disc images, extracted assets, or full file hashes.
    python -m compileall -q src tests
    python -m pytest tests -m "not realgame" -q
    ```
-4. Update docs and `CHANGELOG.md` in the same PR.
+4. Update docs in the same PR and add a fragment under `changelog.d/` (see
+   `changelog.d/README.md`); do not edit `CHANGELOG.md`; the release step runs
+   `scripts/changelog_assemble.py`. Example: `changelog.d/FL84.added.md`
+   containing `**Short title.** One sentence on what changed.`
 5. Conventional Commit messages (`docs:`, `feat:`, `fix:`, `test:`).
 
 ## Legal ground rules for contributions

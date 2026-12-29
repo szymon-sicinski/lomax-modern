@@ -1,0 +1,1 @@
+**Vibration core for game controllers (not wired into `play` yet).** New `lomax_modern.rumble`: the vibration table of roadmap 60 §5 as one constants table, a strongest-wins mixer with rate and duty caps, distance scaling, and an observer that leaves the game's state unchanged. It has no SDL code, so no pad vibrates until the next card connects it; feel on hardware is not proven.

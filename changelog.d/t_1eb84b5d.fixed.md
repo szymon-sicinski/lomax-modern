@@ -1,0 +1,1 @@
+**Real-install tests without a display.** The four tests that start `play` (the launcher start and the three level-map profiles) now skip with the reason on a machine with no video device, instead of failing; any other window start-up error still fails them. The program itself was not at fault: it reports `cannot open the window` and exits 1.

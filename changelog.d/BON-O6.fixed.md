@@ -1,0 +1,1 @@
+**Translucent layers behind the hero.** The playfield's `Parallax` objects behind the hero are now drawn, over the tiles and blended as the level says: the drifting cloud layer of 5.0, one strip in 13.0 and the 43 of the bonus levels. 5.0 looks different from before.

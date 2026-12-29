@@ -1,0 +1,1 @@
+Roadmap 58: the maintainer answered Q23–Q26 on 2026-12-24 ("Use recommended"): the backdrop and playfield `Parallax` are fixed for every world (cards O7a and O6, not held, in the map release; O7b is bonus-only and held), the 54 s bonus ships as modelled with hand-play as judge, and a game over inside a bonus ends it and returns to the map. Docs only; no code.

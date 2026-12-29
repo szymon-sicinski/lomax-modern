@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 for path in (str(ROOT), str(SRC)):
@@ -13,3 +15,27 @@ for path in (str(ROOT), str(SRC)):
 
 #: Test package needs to be importable as ``tests.fixtures.synth``.
 (ROOT / "tests" / "__init__.py").touch(exist_ok=True)
+
+
+@pytest.fixture(autouse=True)
+def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``play`` opens SDL2_mixer when installed; tests never touch a real sound card."""
+    monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
+    # Music is on by default: no test may reach the developer's real disc image.
+    monkeypatch.delenv("LOMAX_CD_IMAGE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _keyboard_is_the_last_device(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The prompts follow the last-used device: a pad in one test must not reach the next."""
+    from lomax_modern.pad import last_device
+
+    monkeypatch.setattr(last_device, "pad", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_controller_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ``doctor`` report asks SDL for controllers; tests never look at real ones."""
+    from lomax_modern import doctor
+
+    monkeypatch.setattr(doctor, "_probe_pads", lambda: ([], None))

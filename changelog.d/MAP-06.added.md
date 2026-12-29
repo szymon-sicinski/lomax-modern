@@ -1,0 +1,1 @@
+**A data reader for the coming level map.** `engine/mapscreen.py` reads `MAP.WLD` from the user's install: the picture, the 21 section positions, the crate, the panel and arrow rectangles for the view width, and the camera rule. Nothing in the game uses it yet.

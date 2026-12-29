@@ -223,6 +223,6 @@ Filed in
 - **Q28** — the M2 target-host fork — **resolved**: disc-less, own engine.
 - **Q29** — the input/data-manifest question — **resolved**: an unpacked game
   directory in the retail layout; `LOMAX.EXE` present but unused.
-- **Q30** — the music question — **resolved**: no music content in the data;
+- **Q30** — the music question — **resolved** (update 2026-12-07: see `file-formats.md` §2.34, FL53, for the disc's CD-DA tracks): no music content in the data;
   ambient L/R bed + jingles + SFX; an optional user-supplied music folder is a
   later possibility, not v0.1.

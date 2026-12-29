@@ -12,9 +12,7 @@ import struct
 import pytest
 
 from lomax_modern.engine import (
-    CELL_PX,
     CollisionModel,
-    Collectible,
     Exit,
     Frame,
     Input,
@@ -116,11 +114,14 @@ def test_collision_model_zero_is_passable() -> None:
     model = CollisionModel()
     assert not model.is_solid(0)
     assert model.is_solid(1)
-    assert model.is_solid(0xFF)
-    # One-way semantics are unknown and never guessed.
-    assert model.one_way(0x80) is False
-    assert "retracted" in model.report()
-    assert "Q31" in model.report()
+    # 0xFF is a one-way floor now (top bits 11), not solid; off-map solidity is
+    # Level.solid_at's own bounds test.
+    assert not model.is_solid(0xFF)
+    assert model.one_way(0xFF)
+    assert not model.one_way(0x80)  # wall/ceiling class: conservative solid
+    assert model.is_solid(0x80)
+    assert "conservative solid [H]" in model.report()
+    assert "FL2 classes [V]" in model.report()
 
 
 def test_collision_at_bounds_is_solid(tmp_path) -> None:
@@ -161,7 +162,7 @@ def test_player_walks_right_on_floor(tmp_path) -> None:
         step_player(level, player, Input())
     y = player.y
     step_player(level, player, Input(right=True))
-    assert player.x == pytest.approx(2.0)
+    assert player.x == pytest.approx(0.125)  # first accel step from rest, §2.17.d
     assert player.y == pytest.approx(y)  # stays on the floor
 
 
@@ -190,18 +191,17 @@ def test_jump_sets_upward_velocity(tmp_path) -> None:
     assert not player.on_ground
 
 
-def test_out_of_bounds_floor_holds_player(tmp_path) -> None:
-    # An all-passable level: the solid *boundary* is what holds the player, so
-    # it can never fall out of the world or walk off an edge.
+def test_out_of_bounds_sides_hold_player_but_the_bottom_is_open(tmp_path) -> None:
+    # An all-passable level: the solid boundary holds the player at the left/right edge and
+    # the top, but below the plane there is no floor (FIX-T2, §2.22.d: the probe finds none), so
+    # the hero falls through and the pit rule (``GameState._check_fail``) ends it.
     level = _load(tmp_path, 3, 3, _grid(3, 3))
     player = Player(x=0.0, y=0.0)
     for _ in range(200):
         step_player(level, player, Input(right=True))
-    assert player.on_ground
+    assert not player.on_ground
     assert 0 <= player.x < level.width_px
-    assert 0 <= player.y < level.height_px
-    # Resting on the bottom boundary: bottom edge = 48 = 3*16.
-    assert player.y == pytest.approx(48.0 - player.height)
+    assert player.y > level.height_px  # fell out of the bottom
 
 
 def test_physics_constants_match_measured_original_rates() -> None:
@@ -233,16 +233,6 @@ def test_physics_constants_document_their_source() -> None:
 # --------------------------------------------------------------------------
 
 
-def test_collectible_picked_up(tmp_path) -> None:
-    level = _load(tmp_path, 8, 4, _floor(8, 4))
-    state = new_game_state(
-        level, spawn_x=0.0, spawn_y=16.0, collectibles=[Collectible(2, 2)]
-    )
-    for _ in range(120):
-        state.tick(Input())
-    for _ in range(30):
-        state.tick(Input(right=True))
-    assert 0 in state.entities.collected
 
 
 def test_exit_completes_level(tmp_path) -> None:
@@ -250,7 +240,7 @@ def test_exit_completes_level(tmp_path) -> None:
     state = new_game_state(level, spawn_x=0.0, spawn_y=16.0, exits=[Exit(1, 2)])
     for _ in range(120):
         state.tick(Input())
-    for _ in range(10):
+    for _ in range(60):  # walk to the last 50 px of the 128 px plane
         state.tick(Input(right=True))
         if state.complete:
             break
@@ -267,7 +257,7 @@ def test_exit_transitions_to_next_level(tmp_path) -> None:
     state = new_game_state(level, spawn_x=0.0, spawn_y=16.0, exits=[Exit(1, 2)])
     for _ in range(120):
         state.tick(Input())
-    for _ in range(20):
+    for _ in range(60):
         state.tick(Input(right=True))
         if state.complete:
             break
@@ -297,9 +287,7 @@ def test_fixed_timestep_counts_ticks(tmp_path) -> None:
 
 def test_save_state_capture_restore(tmp_path) -> None:
     level = _load(tmp_path, 8, 4, _floor(8, 4))
-    state = new_game_state(
-        level, spawn_x=0.0, spawn_y=16.0, collectibles=[Collectible(2, 1)]
-    )
+    state = new_game_state(level, spawn_x=0.0, spawn_y=16.0)
     for _ in range(120):
         state.tick(Input())
     for _ in range(10):
@@ -314,7 +302,6 @@ def test_save_state_capture_restore(tmp_path) -> None:
     assert state.tick_count == snap.tick
     assert state.player.x == pytest.approx(snap.x)
     assert state.player.y == pytest.approx(snap.y)
-    assert state.entities.collected == set(snap.collected)
 
 
 def test_snapshot_dict_roundtrip(tmp_path) -> None:
@@ -340,7 +327,6 @@ def test_restore_rejects_wrong_world(tmp_path) -> None:
         vx=snap.vx,
         vy=snap.vy,
         on_ground=snap.on_ground,
-        collected=snap.collected,
     )
     with pytest.raises(ValueError):
         restore(state, other)
@@ -412,7 +398,7 @@ def test_camera_centres_and_clamps(tmp_path) -> None:
     level = _load(tmp_path, 40, 20, _floor(40, 20))
     player = Player(x=0.0, y=0.0, width=12, height=14)
     x, y = camera(level, player, 320, 240)
-    assert (x, y) == (0, 0)  # clamped to the top-left
+    assert (x, y) == (0, 16)  # clamped to the top-left (y floor is 16, §2.11.f)
     player.x = level.width_px - player.width
     x, y = camera(level, player, 320, 240)
     assert x == level.width_px - 320  # clamped to the right edge
@@ -456,16 +442,16 @@ def test_run_slice_reports_ticks_and_clean_exit(tmp_path) -> None:
     # The corrected MAP/TTAB layout resolves Q20 on this branch.
     assert "resolved (Q20)" in text
     assert "unresolved (Q20)" not in text
-    assert "retracted" in text
+    assert "collision: FL2 classes [V]" in text
+    assert "still [H]:" in text
     # Q32 is now wired, not just named: this synthetic fixture carries no NMY
     # names, so the engine falls back and says so instead of blaming Q32.
     assert report.spawn_name is None
     assert report.exits == ()
-    assert report.collected_total == 0
     assert "placeholder" not in text
     assert "does not consume" not in text
     assert "no Start placement" in text
-    assert "collect: 0 Moneybag(s)" in text
+    assert "coins: 0 (from bags 0, pots 0, enemies 0)" in text
     assert "exit: none (no Exit placement)" in text
     assert "Start/Exit/Moneybag [V]" in text
     assert "Q23" not in text

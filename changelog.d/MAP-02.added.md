@@ -1,0 +1,1 @@
+**A progress model for the coming level map.** Pure data and rules in `engine/progress.py`: the furthest section reached, the one carried state, LEFT/RIGHT selection clamped to the modelled sections, and the game-over life top-up. Nothing in the game uses it yet.

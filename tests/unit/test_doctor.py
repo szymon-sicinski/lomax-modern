@@ -69,3 +69,25 @@ def test_report_never_contains_file_contents(tmp_path: Path) -> None:
     (root / "GAME.TXT").write_text("TOP-SECRET-TEXT\n", encoding="ascii")
     text = format_report(inventory(root), find_world_files(root))
     assert "TOP-SECRET-TEXT" not in text
+
+
+def test_find_world_files_lists_each_once_upper_suffix_first(tmp_path: Path) -> None:
+    (tmp_path / "b.wld").write_bytes(b"x")
+    (tmp_path / "A.WLD").write_bytes(b"x")
+
+    assert [p.name for p in find_world_files(tmp_path)] == ["A.WLD", "b.wld"]
+
+
+def test_find_world_files_dedupes_on_case_insensitive_fs(
+    tmp_path: Path, monkeypatch
+) -> None:
+    (tmp_path / "A.WLD").write_bytes(b"x")
+    real_rglob = Path.rglob
+
+    def fake_rglob(self, pattern):
+        # A case-insensitive FS matches the same files for either pattern.
+        return real_rglob(self, "*.WLD")
+
+    monkeypatch.setattr(Path, "rglob", fake_rglob)
+
+    assert [p.name for p in find_world_files(tmp_path)] == ["A.WLD"]

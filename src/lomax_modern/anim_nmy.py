@@ -32,9 +32,10 @@ repository commits only this decoding code, never game content.
 from __future__ import annotations
 
 import struct
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # ANIM
@@ -214,6 +215,12 @@ class NmyAnim:
     size_field: int  # the u32 after the tag; measured to equal 20 + 8*frames
     frame_count: int
     frames: tuple[tuple[int, int, int, int, int], ...] = ()
+    #: The clip's rate: the first of the nine ``u16`` words after the frame
+    #: count (``clip+0x0C``, ``docs/file-formats.md`` §2.6.2 [M]).
+    rate: int = 0
+    #: The four ``s16`` words after the rate word: left, top, right, bottom of the clip box
+    #: relative to the entity origin (§2.39.b).
+    box: tuple[int, int, int, int] = (0, 0, 0, 0)
 
 
 def anim_tag_name(tag: int) -> str:
@@ -302,6 +309,8 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
             pos += 4
             count2 = struct.unpack_from("<H", payload, pos)[0]
             pos += 2
+            rate = struct.unpack_from("<H", payload, pos)[0]  # first of 9 x u16 fields
+            box = struct.unpack_from("<4h", payload, pos + 2)  # words 1..4 (§2.39.b)
             pos += 18  # 9 x u16 fields
             if pos + 8 * count2 > len(payload):
                 return None
@@ -310,7 +319,7 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
                 for i in range(count2)
             )
             pos += 8 * count2
-            anims.append(NmyAnim(tag, size_field, count2, frames))
+            anims.append(NmyAnim(tag, size_field, count2, frames, rate, box))
         records.append(NmyRecord(name, w_a, w_b, tuple(anims)))
         if pos + 2 > len(payload):
             return None
@@ -319,28 +328,187 @@ def decode_nmy(payload: bytes) -> tuple[list[NmyRecord], int] | None:
     return records, pos
 
 
-#: ``NMY`` name prefixes whose ``GNMY`` placement role Q32 evidenced **[V]**.
+#: ``NMY`` name prefixes and the ``GNMY`` placement role of each (the 15 names
+#: of level 1; see ``docs/file-formats.md`` §2.12.b for roles and grades).
 #: The loader matches a record's name on its first four bytes against the
 #: 89-entry name table, so ``Start``/``Moneybag`` match as ``Star``/``Mone``.
 PLACEMENT_ROLES: dict[str, str] = {
-    "Star": "start",
-    "Exit": "exit",
+    "Bees": "critter",
+    "Henc": "enemy",
+    "Rope": "rope",
+    "Gene": "generator",
+    "Mega": "mega",
+    "Loos": "loose_tree",
+    "Fall": "falling_tree",
+    "Sees": "seesaw_tree",
+    "Kipp": "kippfelsen",
+    "Blow": "blowfish",
+    "Boot": "boot",
+    "Tonn": "tonnetje",
+    "Swin": "swing",
+    "Spik": "spikes",
+    "Brid": "bridge",
+    "Barr": "barrel",
+    "Boul": "boulders",
+    "Flow": "flower",
+    "Turm": "turm",
+    "Cloc": "clock",
+    "Zoom": "zoomcolors",
+    "Scro": "scrollmap",
+    "Tumb": "tumble",
+    "Magi": "magicbox",
+    "Bubb": "risingbubble",
+    "Airs": "airship",
+    "Lock": "lock",
+    "Forc": "forcescroll",
+    "Pinb": "pinball",
+    "EndS": "endspikes",
+    "Obst": "obstacle",
+    "Jump": "jumppad",
+    "Pots": "pots",
     "Mone": "moneybag",
+    "Exit": "exit",
+    "Fini": "finish",
+    "Wate": "water",
+    "Viss": "vissekop",
+    "Ball": "ballon",
+    "Loro": "npc",
+    "Musi": "music",
+    "Para": "parallax",
+    "Revi": "revive",
+    "Star": "start",
+    "Thie": "thief",
+    "Time": "timer",
+    "Flas": "flash",
+    "Geld": "geld",
+    "Ufos": "ufos",
 }
+
+#: Name prefix -> (human label, grade string) for the ``objects:`` report; see
+#: ``docs/file-formats.md`` §2.12.b.  A label starting with "—" is printed
+#: after the role without parentheses.
+ROLE_DESCRIPTIONS: dict[str, tuple[str, str]] = {
+    "Bees": ("ambient critter", "[V] (a bug is [H])"),
+    "Henc": ("— behaviour: AC16–AC18", "[V]"),
+    "Rope": ("climbable rope", "[V]"),
+    "Gene": ("invisible spawn trigger", "[V]"),
+    "Mega": ("hero-carrying platform", "[V]; wake phase, no pause gate [H] (§2.39.l)"),
+    "Loos": ("hinged bough that sags under the hero", "[V]; wake phase, rotation pivot [H] (§2.40.l)"),
+    "Fall": ("trunk that topples when pushed", "[V]; wake phase, shake effect, rotation pivot [H] (§2.40.l)"),
+    "Sees": ("tilting plank that rocks under the hero", "[V]; wake phase, rotation pivot and sign [H] (§2.40.f)"),
+    "Kipp": ("tilting rock: rocks and slides (ROT1) or falls once stood on (ROT2)", "[V], [M]; wake phase, rotation pivot and sign, SPL3 first update and wrap [H] (§2.54)"),
+    "Blow": ("swimming fish that follows the hero and hurts on touch", "[V], [M]; idle-offset random state, scale pivot, facing [H] (§2.55.e)"),
+    "Boot": ("floating boot that tilts and sinks once stood on", "[V], [M]; rotation sign and pivot, wake phase, cork/droplet rands [H] (§2.55.c)"),
+    "Tonn": ("rolling barrel the hero stands on and walks along; floats in water", "[V], [M]; rider arithmetic (Q108 a), rotation sign, wake phase, underside-bump band [H] (§2.55.d)"),
+    "Swin": ("pendulum platform on a V of vines: swings by itself, or kicked by a landing hero", "[V], [M]; rotation pivot and sign, leaf anchor, wake phase, p2 = 0 guard [H] (§2.56.d, Q109)"),
+    "Flow": ("stalk with a head the hero stands on: bends and sways under a landing hero; a frail one tips over", "[V], [M]; rotation pivot and sign, leaf anchor, stalk depth order, wake phase [H] (§2.56.e, Q109)"),
+    "Spik": ("spike strip: hurts on touch, also a spinning hero, never stomped", "[V], [M]; contact order against other sources [H] (§2.56.c)"),
+    "Brid": ("portal between two planes: Up in plane P (Down in P + 1) starts a 125-tick crossing", "[V], [M]; input lock, IN/OUT poses [H]; drawn in 3-D with the zoomed planes, §2.69 (§2.57.d, Q110)"),
+    "Barr": ("walking barrel: hurts on touch, hops and explodes 80 ticks after the hero comes near", "[V], [M]; wake phase, contact order, debris motion, random streams [H] (§2.57.c, Q110)"),
+    "Boul": ("warning sign and a spawner of three bouncing rocks that hurt on a point-in-box test", "[V], [M]; the sign's scale pivot, the rotation unit and pivot, the random stream, the wake phase, the pool test [H] (§2.57.e, Q110)"),
+    "Turm": ("two 3-D towers, never updated", "[V]; drawn as 3-D quads (§2.54.l)"),
+    "Cloc": ("a static 3-D column: update a bare ret, no hit, no sound", "[V], [M]; drawn as 3-D quads; wake phase, spawn branch of a zoom plane [H] (§2.58.f, Q111)"),
+    "Zoom": ("three words stored at spawn that no instruction reads", "[V] by scan; a register-held reader is not excluded, nothing is applied (§2.58.e, Q111 b)"),
+    "Scro": ("backdrop scroll: the variant key picks one per plane; a no-op on the hero's plane", "[V], [M]; on a playfield plane there is nothing to build, the zoom branch is not modelled (§2.58.b/d, Q111 c)"),
+    "Tumb": ("3-D tower that topples at the screen centre", "[V], [M]; drawn as 3-D quads; wake phase, random stream [H] (§2.54.e, §2.54.l)"),
+    "Magi": ("barrel-cannon the hero drops into and is fired from", "[V], [M]; rotation sign and pivot [H] (§2.61, Q114 a)"),
+    "Bubb": ("spawner of rising bubbles the airborne hero rides and pops", "[V], [M]; x offset stream, draw depth, carried-age [H] (§2.61.e, Q114)"),
+    "Airs": ("a bomber that flies in, hovers and bombs, then a hull that comes down and slams onto the floor, in turn for ever; it cannot be hurt yet", "[V], [M]; movement, spawns and hero damage built (LV-31, §2.63); the hit, the defeat (§2.64), the vents and the BOSS tilt are not (Q116)"),
+    "Lock": ("invisible vertical camera lock: cam y pinned to p0, no vertical follow", "[V], [M]; engine.finale (§2.62.b)"),
+    "Forc": ("invisible autoscroll: cam x walks 1 px per tick, the hero held on screen, a wall on his right at the left edge kills", "[V], [M]; hold edge for a wide view, spawn phase [H] (§2.62.c, Q119)"),
+    "Pinb": ("inert in 5.1 (flag 0x2000, no ball form in the Airship's step table); a swinging ball elsewhere", "[V], [M]; swing law only, not drawn (§2.62.d, §2.63.d, Q115 d)"),
+    "EndS": ("inert placement; the Airship makes the spikes by name from a camera test", "[V] code, not run (§2.62.e, §2.63.h)"),
+    "Obst": ("inert placement; the Airship makes the destructible blocker by name from a camera test", "[V] code, not run (§2.62.e, §2.63)"),
+    "Jump": ("springboard platform", "[V]"),
+    "Pots": ("breakable container", "[V]"),
+    "Mone": ("hanging coin bag", "[V]; burst count [H]"),
+    "Exit": ("level end", "[V]"),
+    "Fini": ("trapdoor lift that ends the section", "[V]; wake window, bob, pose phase [H]; sparkles, bonus look, BONUS not modelled (§2.38.e)"),
+    "Wate": ("the water level: wave layers, the hero's breath", "[V]; blend path, bubble and splash details [H] (§2.41)"),
+    "Viss": ("swimming platform: sinks when stepped on, swims, dives", "[V]; wake phase, draw depth, wall-probe argument, child rands [H] (§2.41.i)"),
+    "Ball": ("invisible spawner of a bombing balloon", "[V]; scale pivot, entity order, debris motion [H] (§2.42)"),
+    "Loro": ("talking NPC", "[V]"),
+    "Musi": ("music cue", "[V]"),
+    "Para": ("foreground backdrop layer", "[V]"),
+    "Revi": ("checkpoint", "[V]"),
+    "Star": ("hero entry point", "[V]"),
+    "Thie": ("coin thief", "[V]"),
+    "Time": ("level clock", "[V], [M]; the TIME OUT banner and the level end are not built (§2.67.d)"),
+    "Flas": ("hidden twinkle", "[V], [M]; wake phase, random stream [H] (§2.68.b)"),
+    "Geld": ("inert placement; its record is the coins of a landing", "[V], [M] (§2.68.c)"),
+    "Ufos": ("ambient spawner", "[V] ('UFOs/bubbles' [H])"),
+}
+
+_UNMAPPED_GRADE = "[H] unmapped"
 
 
 def placement_role(name: str | None) -> str:
-    """The evidenced role of a ``GNMY`` placement from its ``NMY`` name.
+    """The role of a ``GNMY`` placement from its ``NMY`` name.
 
-    Returns ``"start"``, ``"exit"`` or ``"moneybag"`` for the three roles Q32
-    resolved, and ``"other"`` for everything else — a missing/unknown name, a
-    name whose handler is unmapped, or a documented sibling this overlay does
-    not distinguish.  Matching is on the four-byte table prefix
+    Returns one of the :data:`PLACEMENT_ROLES` values, and ``"other"`` for a
+    missing or unknown name.  Matching is on the four-byte table prefix
     (:data:`PLACEMENT_ROLES`), never on the whole string.
     """
     if not name:
         return "other"
     return PLACEMENT_ROLES.get(name[:4], "other")
+
+
+@dataclass(frozen=True)
+class ObjectRoleRow:
+    """One distinct ``NMY`` name in an :class:`ObjectRolesReport`."""
+
+    name: str
+    count: int
+    role: str
+    grade: str
+    label: str
+
+
+@dataclass(frozen=True)
+class ObjectRolesReport:
+    """Placement counts per distinct name with role and grade."""
+
+    placements: int
+    unresolved: int
+    rows: tuple[ObjectRoleRow, ...]
+
+    def format(self) -> str:
+        lines = [
+            (
+                f"objects: {self.placements} placements, {len(self.rows)} names, "
+                f"{self.unresolved} unresolved"
+            ),
+            "name -> role -> grade",
+        ]
+        for row in self.rows:
+            if row.label.startswith("—"):
+                role = f"{row.role} {row.label}"
+            else:
+                role = f"{row.role} ({row.label})"
+            lines.append(f"{row.name} ({row.count}) -> {role} -> {row.grade}")
+        return "\n".join(lines)
+
+
+def object_roles_report(entries: Iterable[Any]) -> ObjectRolesReport:
+    """Summarise placements (anything with ``.name``) by name, role and grade."""
+    counts: dict[str, int] = {}
+    total = 0
+    for entry in entries:
+        total += 1
+        name = entry.name or ""
+        counts[name] = counts.get(name, 0) + 1
+    rows = []
+    unresolved = 0
+    for name in sorted(counts):
+        role = placement_role(name)
+        if role == "other":
+            unresolved += 1
+            label, grade = "unmapped", _UNMAPPED_GRADE
+        else:
+            label, grade = ROLE_DESCRIPTIONS[name[:4]]
+        rows.append(ObjectRoleRow(name, counts[name], role, grade, label))
+    return ObjectRolesReport(total, unresolved, tuple(rows))
 
 
 # ---------------------------------------------------------------------------
@@ -520,8 +688,8 @@ def format_anim_nmy_report(report: AnimNmyReport) -> str:
     for w in report.worlds:
         lines.append(
             f"{w['name']:<12}{w['anim_chunks']:>8}{w['anim_clean']:>8}"
-            f"{str(w['nmy_records'] or '-'):>10}"
-            f"{str(int(w['nmy_clean'])):>8}"
+            f"{w['nmy_records'] or '-'!s:>10}"
+            f"{int(w['nmy_clean'])!s:>8}"
         )
     return "\n".join(lines)
 

@@ -70,7 +70,8 @@ src/lomax_modern/
   conformance.py  headless harness: depth 16 vs 24, transparency, integer scale
   engine/         engine core (M3): map/collision, 60 Hz tick, entities, frame
     level.py      Level + CollisionModel + load_level
-    entities.py   Player, Input, Collectible, Exit, physics constants
+    entities.py   Player, Input, Exit, physics constants
+    moneybag.py   Moneybag swing, hit-started fall, coin bursts and coin entities (FL19)
     state.py      GameState, tick, save-state Snapshot, capture/restore
     render.py     16-bit B5G6R5 Frame, camera, collision-layer frame
     run.py        headless vertical-slice runner + report
@@ -223,8 +224,9 @@ tick (input, gravity, axis-separated collision, collect, exit) to a 16-bit
   fade rule ship in `renderer.py` (oracle) + `native/` (C99); scaling and
   filters stay in `scaler.py`. The tile cell order is the 2x2 **column-major**
   assembly (`[V]`, G1 — verified against a retail render) and the flip-axis
-  pairing is this decoder's convention (`[H]`, Q33) — the first is measured,
-  the second is flagged, neither is invented.
+  pairing is read from the original's copy loops (`[V]`, Q33 answered,
+  `file-formats.md` §2.8: `0x2000` horizontal, `0x4000` vertical, `0x6000` both)
+  — both are measured, neither is invented.
 - **GNMY markers by NMY name.** `engine.render_tiles` also overlays the
   playfield's `GNMY` placements as markers at their pixel `(x, y)`
   (`engine.overlay_gnmy`), styled by the placement's `NMY` name: `Start`
@@ -238,17 +240,82 @@ tick (input, gravity, axis-separated collision, collect, exit) to a 16-bit
   (Q32) — and `new_game_state` turns them into the live spawn, exit and
   collectables. A plane without a `Start` placement falls back to the first
   passable cell; the remaining names are unmapped and yield no entity.
-- **Player as a decoded ANIM sprite.** `render_tiles` draws the player as its
-  standing `ANIM` frame, not a marker: `decode_anim_pixels` expands the frame's
+- **Player as a decoded ANIM sprite.** `render_tiles` draws the player as a
+  whole-body `ANIM` frame, not a marker: `decode_anim_pixels` expands the frame's
   packed 4-bit (low nibble first, `[V]` from the sprite decompressor at VA
-  `0x415E30`) or raw 8-bit pixels to palette indices, and `load_player_sprite`
-  resolves that frame from `MAIN.WLD`'s `Hero` → `STA1` animation (the
-  keyframe's first byte is a **1-based** `ANIM` sprite slot, `type_index =
-  byte - 1`; the standing pose is that step's whole-body layer). The indexed
-  sprite is blitted through the level's `HEAD` palette; a synthetic world
-  without `MAIN.WLD` falls back to the marker. The moving player cycles the
-  `RUN` clip's 12 whole-body poses (`anim_clip.resolve_body_poses`); the
-  keyframe's remaining fields are mapped in `file-formats.md` §2.6.1 (Q34).
+  `0x415E30`) or raw 8-bit pixels to palette indices, and the level's **clip
+  table** (`engine.level.load_clip_table`) resolves a clip **tag** to its poses
+  from `MAIN.WLD`'s `Hero` record (`STA1` and `RUN` today; the keyframe's first
+  byte is a **1-based** `ANIM` sprite slot, `type_index = byte - 1`, and each
+  pose is that step's whole-body layer — `load_player_sprite` is the `STA1`
+  case). Which clip is drawn is data, not a sprite id: the pure
+  `engine.state.select_clip(player)` returns `(tag, pose index)` — `vx != 0` →
+  `RUN`, else `STA1` — and `Level.clip_pose` resolves it. The indexed sprite is
+  blitted through the level's `HEAD` palette; a synthetic world without
+  `MAIN.WLD` falls back to the marker. The keyframe's remaining fields are
+  mapped in `file-formats.md` §2.6.1 (Q34).
+
+### Planes: one level, several playfields
+
+Most levels have one playfield. Three `VILLAGE` levels have more, joined by `Bridge`
+portals (`file-formats.md` §2.53.f, §2.57.d): 2.0 (planes 0, 1), 2.1 (2 to 10) and 4.0
+(11, 12). A *hero plane* is a plane the hero can be in; the other active planes (13 and 14
+in those levels, 11 to 16 in `MEDIEVAL`) hold only `ScrollMap`, `Parallax` and `Birds` and
+stay backdrops.
+
+| What | Where | Rule |
+|---|---|---|
+| Which planes are hero planes | `level.bridge_planes` | from the playfield, plane P + 1 is added while plane P holds a `Bridge` and P + 1 is active; `load_level(hero_planes=...)` overrides it |
+| Collision, placements, art, palette, own `ScrollMap` of a plane | `Level`, one view per hero plane, reached with `Level.on_plane(n)` | a view equals what `load_level(playfield=n, backdrop_planes=<active planes above n>)` returns; sprite banks and hero art are shared, not copied |
+| Which plane the hero is in | `Player.plane` (the original's `0x59F25E`) | written by `GameState.enter_plane(n)`, its only writer in play |
+| Entities, critters and effect particles of the other planes | `GameState.dormant[n]` (`PlaneState`) | swapped with the live fields by `enter_plane` |
+| Camera | `GameState.camera` for the hero's plane, `GameState.plane_camera(n)` for any | another plane's scroll follows the hero's camera through its own `ScrollMap` (§2.11.b) |
+| Census | `Level.census()` | one placement report per hero plane |
+
+**Invariant.** `state.level`, `state.entities` and `state.camera` always belong to the hero's
+plane. Every probe, contact test, spawn window, draw and sound reads those three, so they are
+keyed by plane without a plane argument, and a one-plane level runs the same code with
+`Level.planes` and `GameState.dormant` empty.
+
+**Entering a plane** keeps the hero's x, y and velocity. The camera's x follows the usual
+rule; its y starts at the entered plane's own scroll and the vertical speed carries on (the
+camera pass reloads y from the plane record at `0x4121CF`; the speed is the global
+`0x59E78C`). References into the plane left behind (platform, rope, pushed tree, box, hook)
+are dropped.
+
+**A lost life** returns the hero to the *respawn plane*: the plane of the last touched
+`Revive`, else the playfield. The rebuild re-creates the entities of every hero plane.
+
+**Save states** keep `playfield` as the level's identity. A level with several hero planes
+adds `plane`, `respawn_plane` and `planes` (one sub-snapshot per dormant plane); a one-plane
+save is unchanged.
+
+**The other planes live on** (`engine/planelife.py`, `file-formats.md` §2.69.f). In a zoom
+section every tick also runs the ordinary object steps for each plane whose draw depth is in the
+original's range: at rest the next plane and the one before. The plane's objects are put in place
+with `_in_plane`, the hero is replaced by an `AwayHero` that nothing can touch, and
+`GameState.sight` picks the spawn and release windows (`planelife.in_window`). A new object kind
+that a zoom section can hold must be added to `planelife._step_objects`; a new test of the hero
+that does not go through `hero_box` or `claim` must check `player.away`.
+
+**Drawing several playfields** (2.0, 2.1, 4.0; `file-formats.md` §2.69): `GameState.zoom_offset`
+is the viewer's place among the planes, `engine/zoomplane.py` turns it into a scale, a screen
+offset and a draw bucket per plane, and `engine/zoomrender.py` draws two planes, the hero and the
+3-D footbridges (`engine/quad.py`) in bucket order. Every other level keeps the one-plane path.
+Its tiles come from `engine/zoombake.py`: chunks of a plane as bitmaps, copied at the two rest
+scales and sampled during a slide, and built a few per frame before they are needed.
+`zoomplane.draw_zoom_tiles` is the plain path and the oracle of the tests.
+Colours come from `Level.palette_head`, one `HEAD` for all planes of a level (§2.69.h); a draw
+function must not take the `HEAD` of `level.playfield`, which changes with the hero's plane.
+
+**The garbage collector is off while a level is played** (`run._collect_now`): it runs at the load
+and at each level change. Play makes almost no cyclic garbage, and a full collection walks the
+whole loaded level, which was a pause of up to 90 ms.
+
+The `Bridge` (`engine/bridge.py`, LV-13b, `file-formats.md` §2.57.l) is the one object that calls
+`enter_plane` in play, apart from respawning and loading a save state. It keeps the running
+crossing on `GameState.crossing`, not on the object, because the object lives in the plane the
+hero has just left.
 
 ## 5. Future components and where they sit
 

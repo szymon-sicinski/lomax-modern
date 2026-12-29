@@ -1,0 +1,1 @@
+**A waiting bonus level now shows.** From the 50th freed lemming the HUD box shows its BONUS sign until the bonus level loads, and the lift at the end of the section turns into the bonus trapdoor with a puff and its sound when Lomax comes near (the four star bursts of the original are not drawn).

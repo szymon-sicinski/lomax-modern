@@ -1,0 +1,1 @@
+**Map and auto-save milestone verified by script.** A hand-play checklist (`docs/map-playtest.md`, not yet done), a README section on the map and the save, an opt-in real-install test of the save round trip and `scripts/bench_map.py` for the map's frame time.
