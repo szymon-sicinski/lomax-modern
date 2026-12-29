@@ -1,6 +1,6 @@
 # 61 — Log files, log sharing from the launcher, richer debug logging
 
-Status: **plan, awaiting maintainer answers** (card t_77985f46). Not part of 0.8.
+Status: **plan, decided 2026-12-29** (§7); build cards L1-L7 created by card t_331fddec. Not part of 0.8.
 Maintainer request (2026-12-29): *"I want easier way of sending logs from the
 launcher, lets save all logs into the files so i can easily copy and send them.
 Consider expanding logging to make easier debugging."*
@@ -137,7 +137,7 @@ The status line says where the log is, and flags a previous crash.
 Tests drive the toolkit-free `launcher/core.py` (functions `latest_log`,
 `log_tail_text`, `bundle_text`) and a fake clipboard; no Tk needed.
 
-## 3. Build cards (drafted, held until the questions are answered)
+## 3. Build cards (decisions in §7 apply; the cards run one at a time, see §7)
 
 | # | Card | Owner | Size | Depends on |
 |---|---|---|---|---|
@@ -196,3 +196,39 @@ goes after L1 merges. No card needs `specialist`.
    code path; `--no-log` switches it off for tests and scripts.
 8. **Start now with L1** (the base) while the other cards wait for answers 4–6?
    *Recommended: yes*, L1 does not depend on them.
+
+## 7. Decisions (maintainer, 2026-12-29)
+
+The maintainer answered **"Do as recommended"** to all eight questions of §6.
+Binding consequences:
+
+| Q | Decision | Effect on the plan |
+|---|---|---|
+| 1 | Logs in the per-user state folder, `<user_data_dir>/logs` | §2.1 as written |
+| 2 | 10 runs, 20 MiB total, 5 MiB per run | §2.3 as written |
+| 3 | INFO by default; DEBUG by flag, env or launcher checkbox saved in the config | §2.5 as written |
+| 4 | **Copy latest log** copies the newest run log: header kept, last 2 000 lines | §2.8 as written |
+| 5 | **Save log bundle...** is **in scope** (no longer optional) | belongs to L5 |
+| 6 | Redact paths and tokens **and hide the machine name and the user name everywhere** | §2.6 gains the machine name (hostname, `COMPUTERNAME`, `socket.gethostname()`) and the OS user name; they become `<host>` and `<user>` in every record, the header, tracebacks and the bundle. Acceptance item of **L2** |
+| 7 | A `play` run from a shell also writes a log; `--no-log` switches it off | §2.2; `--no-log` is part of L1 |
+| 8 | Start with L1 | L1 first |
+
+Extra requirements added with the decisions:
+
+- **Launcher fit.** The launcher was rebuilt for small screens (PR #389). The new
+  buttons (**Open log folder**, **Copy latest log**, **Save log bundle...**) and the
+  **Debug log** checkbox must fit its bottom bar at 125-200 % display scaling, and
+  the existing Windows layout test must cover them and pass.
+- **Frozen builds.** The git commit shown in the log header must also work in a
+  frozen (PyInstaller) build, where there is no `.git`: the build embeds the id and
+  the header reads it; a test covers the checkout path and the frozen path
+  (simulated with `sys.frozen`).
+- **No name leak in tests.** The privacy test of §4 also sets a unique machine-name
+  and user-name marker and requires zero hits.
+
+### Card order (one at a time, because `cli.py` is a hotspot)
+
+`L1 -> L2 -> L3 -> L4 -> L5 -> L7 -> L6`. Each card starts after its parent's PR is
+merged. Every card: the worker writes the code itself, opens a PR against `main`,
+ends with a review request to `reviewer`, uses signed commits and a merge commit,
+and does not bump the version, tag or release.
