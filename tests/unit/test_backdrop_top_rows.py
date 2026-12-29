@@ -69,13 +69,14 @@ def test_first_written_row(scroll_y: int, expected: int) -> None:
     assert first_written_row(scroll_y) == expected
 
 
-@pytest.mark.parametrize("k", [1, 2, 4])
+@pytest.mark.parametrize(("k", "words"), [(1, False), (1, True), (2, False), (4, False)])
 @pytest.mark.parametrize("y_offset", [-6, -20])
 def test_rows_above_a_negative_scroll_show_the_plane_behind(
-    tmp_path: Path, k: int, y_offset: int
+    tmp_path: Path, k: int, words: bool, y_offset: int
 ) -> None:
     level = world(tmp_path, y_offset)
-    fb = render_mod.new_framebuffer(VW, VH, FILL, k)
+    # an array buffer (``words``, or any k > 1) takes ``bake.composite_window``
+    fb = render_mod.new_framebuffer(VW, VH, FILL, k, words=words)
     render_mod.backdrop_cache(level).draw(fb, 0, 0, 0)
     rows = [set(fb.pixels[y * VW * k : (y + 1) * VW * k]) for y in range(VH * k)]
     gap = first_written_row(y_offset) * k
