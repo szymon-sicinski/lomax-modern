@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,17 @@ SIZES = [(1366, 720), (1280, 680)]
 BAR_BUTTONS = ("Play", "Start over", "Copy report", "Quit")
 
 
+def _new_tk(tk):
+    """``tk.Tk()``; hosted Windows runners now and then fail to read init.tcl / tk.tcl."""
+    for attempt in range(5):
+        try:
+            return tk.Tk()
+        except tk.TclError as exc:
+            if attempt == 4 or "usable" not in str(exc):
+                raise
+            time.sleep(0.5)
+
+
 @pytest.fixture
 def open_launcher(tmp_path: Path, monkeypatch):
     """``open_launcher(scaling)``: the real window, fonts in points so they really scale."""
@@ -33,8 +45,7 @@ def open_launcher(tmp_path: Path, monkeypatch):
         from lomax_modern.launcher import gui
 
         gui.enable_dpi_awareness()
-        probe = tk.Tk()
-        probe.destroy()
+        _new_tk(tk).destroy()
     except Exception as exc:  # ImportError, or TclError without a display
         if REQUIRED:
             raise
@@ -45,7 +56,7 @@ def open_launcher(tmp_path: Path, monkeypatch):
     apps = []
 
     def open_(scaling: float):
-        root = tk.Tk()
+        root = _new_tk(tk)
         root.tk.call("tk", "scaling", scaling)
         for name in ("TkDefaultFont", "TkTextFont", "TkFixedFont"):
             font.nametofont(name, root=root).configure(size=9)
@@ -164,7 +175,18 @@ def test_examples_are_collapsed_until_asked_for(open_launcher) -> None:
     assert not app.examples.winfo_ismapped()
 
 
-@pytest.mark.parametrize("key", ["<Return>", "<KP_Enter>"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        "<Return>",
+        pytest.param(
+            "<KP_Enter>",
+            marks=pytest.mark.skipif(
+                sys.platform == "win32", reason="Tk on Windows reports keypad Enter as Return"
+            ),
+        ),
+    ],
+)
 def test_enter_starts_play(open_launcher, monkeypatch, key) -> None:
     app = open_launcher(SCALINGS[0])
     launched = []
