@@ -6,7 +6,6 @@ real ``run_slice`` and the real save session.
 
 from __future__ import annotations
 
-import re
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +19,7 @@ from lomax_modern.engine import mapscreen_loop as loop
 from lomax_modern.save import SaveData, load_save, write_save
 from tests.fixtures.install import build_install
 from tests.fixtures.pe import DEFAULT_ROWS, Row, build_exe
+from tests.fixtures.state_snapshot import snapshot
 from tests.fixtures.synth import multi_plane_world
 from tests.unit.test_cli_play import _FakeWindow
 
@@ -39,12 +39,6 @@ def game(tmp_path: Path) -> Path:
     rows[:6] = [Row(0b1111, 1, 0, (0b1111,))] * 5 + [Row(0b1111, 1, 0, (0b1111, 0b1111))]
     build_exe(rows=tuple(rows), names=NAMES, write_to=root / "LOMAX.EXE")
     return root
-
-
-def snapshot(state) -> str:
-    """Every field of ``state`` but the level and object addresses."""
-    fields = {k: v for k, v in vars(state).items() if k != "level"}
-    return re.sub(r" at 0x[0-9a-f]+", "", repr(fields))
 
 
 @pytest.fixture

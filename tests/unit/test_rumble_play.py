@@ -20,8 +20,9 @@ from lomax_modern import rumble
 from lomax_modern.cli import build_parser, main
 from lomax_modern.engine import sound as snd
 from lomax_modern.rumble import NO_RUMBLE_LINE, PlayRumble, SdlRumbleSink
+from tests.fixtures.state_snapshot import snapshot
 from tests.unit.test_bonus_flow import bonus_game  # noqa: F401
-from tests.unit.test_cli_play_map import game, save_path, snapshot  # noqa: F401
+from tests.unit.test_cli_play_map import game, save_path  # noqa: F401
 
 RIGHT = 14
 LEVEL = ("--section", "0", "--skip-entry")

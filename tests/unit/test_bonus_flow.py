@@ -19,8 +19,9 @@ from lomax_modern.engine.savesession import SaveSession, SectionResult
 from lomax_modern.engine.savestate import _HandOver
 from lomax_modern.save import SaveData, load_save, write_save
 from tests.fixtures.pe import DEFAULT_ROWS, Row, build_exe
+from tests.fixtures.state_snapshot import snapshot
 from tests.fixtures.timer import timer_world
-from tests.unit.test_cli_play_map import NAMES, Play, game, save_path, snapshot  # noqa: F401
+from tests.unit.test_cli_play_map import NAMES, Play, game, save_path  # noqa: F401
 from tests.unit.test_savesession import _run, _session
 from tests.unit.test_sections_chain import _chain, _lift_script
 
