@@ -25,7 +25,8 @@ of level 5.1 is beaten: the other levels of the original are not part of it.
 
 The maintainer has played through it on Linux with a PowerA 2.4 GHz wireless
 controller and reports that the playtest checklists pass and that it holds a
-steady 60 frames a second. The author has not verified it on Windows.
+steady 60 frames a second. The maintainer has also played all levels on Windows
+with a controller, on a draft of the 0.8.0 build, and reports that it works.
 
 ## What this project adds to the original
 

@@ -21,6 +21,38 @@ TITLE = "Lomax Modern launcher"
 DEBOUNCE_MS = 400
 POLL_MS = 100
 LOG_LINES = 500
+BASE_SCALING = 96 / 72  # `tk scaling` (pixels per point) of a 100 % screen
+WHEEL_EVENTS = ("<MouseWheel>", "<Button-4>", "<Button-5>")  # Windows/Tk 9, old X11
+SPI_GETWORKAREA = 0x0030
+
+
+def enable_dpi_awareness() -> None:
+    """Windows: draw at the real DPI (not a blurry, enlarged bitmap). Call before ``tk.Tk``."""
+    if sys.platform != "win32":
+        return
+    import ctypes
+
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(1)  # system aware
+    except (AttributeError, OSError):
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()  # before Windows 8.1
+        except (AttributeError, OSError):
+            pass
+
+
+def work_area(root: tk.Tk) -> tuple[int, int, int, int]:
+    """``(x, y, width, height)`` of the screen without the taskbar (whole screen elsewhere)."""
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        if ctypes.windll.user32.SystemParametersInfoW(
+            SPI_GETWORKAREA, 0, ctypes.byref(rect), 0
+        ):
+            return rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top
+    return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
 
 
 class Launcher:
@@ -50,12 +82,15 @@ class Launcher:
             settings, game_dir=game_dir, cd_image=cd_image
         )
         self._startup_path = self.settings.game_dir
+        self.scale = max(1.0, float(root.tk.call("tk", "scaling")) / BASE_SCALING)
         self._build()
         self.refresh()
         if load_error:
             self.message.set(load_error)
+        self._fit_window()
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.bind("<Return>", lambda _event: self.play())
+        root.bind("<KP_Enter>", lambda _event: self.play())
         root.bind("<Escape>", lambda _event: self.close())
 
     # -- layout ------------------------------------------------------------
@@ -63,9 +98,22 @@ class Launcher:
     def _build(self) -> None:
         s = self.settings
         self.root.title(TITLE)
-        self.root.minsize(680, 640)
-        frame = ttk.Frame(self.root, padding=10)
-        frame.pack(fill="both", expand=True)
+        px = self._px
+
+        # Creation order is the tab order (settings, then the buttons); packing order
+        # is the priority for space: the button bar first, so nothing can push it out.
+        body = ttk.Frame(self.root)
+        self.message = tk.StringVar()
+        status = ttk.Label(self.root, textvariable=self.message, padding=(px(10), 0))
+        self.bar = ttk.Frame(self.root, padding=(px(10), px(6)))
+        self.bar.pack(side="bottom", fill="x")
+        status.pack(side="bottom", fill="x")
+        body.pack(side="top", fill="both", expand=True)
+        status.bind(
+            "<Configure>",
+            lambda event: status.configure(wraplength=max(event.width - px(20), 1)),
+        )
+        frame = self._scroll_area(body)
         frame.columnconfigure(1, weight=1)
 
         self.game_dir = tk.StringVar(value=s.game_dir or "")
@@ -88,7 +136,6 @@ class Launcher:
         self.unlock_map = tk.BooleanVar(value=s.unlock_map)
         self.skip_title = tk.BooleanVar(value=s.skip_title)
         self.rumble = tk.StringVar(value=s.rumble)
-        self.message = tk.StringVar()
 
         # Widgets are created top to bottom, which is also the tab order.
         rows = iter(range(30))
@@ -118,12 +165,17 @@ class Launcher:
         full(ttk.Label(frame, text=f"Version {__version__}"))
 
         path_row("Game folder", self.game_dir, self.browse_game)
-        self.folder_status = ttk.Label(frame, wraplength=640)
+        self.folder_status = ttk.Label(frame, wraplength=px(640))
         full(self.folder_status)
         path_row("CD image (.cue)", self.cd_image, self.browse_cue)
 
-        self.detection = tk.Text(frame, height=10, wrap="word", takefocus=False)
-        full(self.detection)
+        report = ttk.Frame(frame)
+        full(report)
+        self.detection = tk.Text(report, height=6, wrap="word", takefocus=False)
+        scroll = ttk.Scrollbar(report, orient="vertical", command=self.detection.yview)
+        self.detection.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.detection.pack(side="left", fill="x", expand=True)
 
         _, box = labelled("Profile")
         for text, value in (("Modern", True), ("Authentic", False)):
@@ -136,7 +188,7 @@ class Launcher:
             ttk.Radiobutton(box, text=value, variable=self.keys, value=value).pack(
                 side="left", padx=4
             )
-        ttk.Label(box, text=core.KEY_HELP, wraplength=340).pack(side="left", padx=4)
+        ttk.Label(box, text=core.KEY_HELP, wraplength=px(340)).pack(side="left", padx=4)
 
         _, box = labelled("Sound")
         ttk.Checkbutton(box, text="Sound effects", variable=self.sound).pack(
@@ -152,7 +204,7 @@ class Launcher:
             side="left", padx=4
         )
         self.volume_scale = ttk.Scale(
-            box, from_=0, to=128, variable=self.volume, length=200
+            box, from_=0, to=128, variable=self.volume, length=px(200)
         )
         self.volume_scale.pack(side="left", padx=4)
         self.volume_text = ttk.Label(box)
@@ -221,8 +273,14 @@ class Launcher:
         )
 
         # UPS-5: the same scene at the chosen scaling (shipped screenshots).
-        examples = ttk.LabelFrame(frame, text="Examples", padding=6)
+        # Collapsed by default: the picture is taller than a small screen can spare.
+        self.examples_button = ttk.Button(
+            frame, text="Show examples", command=self.toggle_examples
+        )
+        self.examples_button.grid(row=next(rows), column=0, columnspan=3, sticky="w", pady=2)
+        examples = self.examples = ttk.LabelFrame(frame, text="Examples", padding=6)
         full(examples)
+        examples.grid_remove()
         self.example_photo = None  # keep a reference or Tk drops the image
         self.example_label = ttk.Label(examples)
         self.example_label.pack()
@@ -253,7 +311,9 @@ class Launcher:
         unlock = ttk.Checkbutton(debug_frame, text=core.UNLOCK_MAP_LABEL, variable=self.unlock_map)
         unlock.pack(anchor="w", padx=4)
         self.debug_checks.append(unlock)
-        ttk.Label(debug_frame, text=core.DEBUG_HELP, wraplength=640).pack(anchor="w", padx=4)
+        ttk.Label(debug_frame, text=core.DEBUG_HELP, wraplength=px(640)).pack(
+            anchor="w", padx=4
+        )
         start = ttk.Frame(debug_frame)
         start.pack(fill="x", pady=(6, 0))
         ttk.Label(start, text="Debug: start at a level").pack(side="left", padx=4)
@@ -270,8 +330,7 @@ class Launcher:
             debug_frame, text="A level started here never reads or writes the save."
         ).pack(anchor="w", padx=4)
 
-        buttons = ttk.Frame(frame)
-        full(buttons)
+        buttons = self.bar
         self.play_button = ttk.Button(buttons, text="Play", command=self.play)
         self.play_button.pack(side="left")
         self.over_button = ttk.Button(
@@ -283,11 +342,10 @@ class Launcher:
         )
         ttk.Button(buttons, text="Quit", command=self.close).pack(side="right")
 
-        full(ttk.Label(frame, textvariable=self.message, wraplength=640))
         self.log = tk.Text(
-            frame, height=7, wrap="word", state="disabled", takefocus=False
+            frame, height=5, wrap="word", state="disabled", takefocus=False
         )
-        frame.rowconfigure(full(self.log), weight=1)
+        full(self.log)
 
         for variable in (
             self.game_dir,
@@ -311,6 +369,111 @@ class Launcher:
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
         self.play_button.focus_set()
+
+    def _px(self, pixels: int) -> int:
+        """A 100 % pixel size at this screen's scaling (fonts scale by themselves)."""
+        return round(pixels * self.scale)
+
+    def toggle_examples(self) -> None:
+        if self.examples.winfo_manager():
+            self.examples.grid_remove()
+            self.examples_button.configure(text="Show examples")
+        else:
+            self.examples.grid()
+            self.examples_button.configure(text="Hide examples")
+
+    # -- scrolling ---------------------------------------------------------
+
+    def _scroll_area(self, body: ttk.Frame) -> ttk.Frame:
+        """A frame inside a scrolling canvas; the horizontal bar shows only when needed."""
+        body.columnconfigure(0, weight=1)
+        body.rowconfigure(0, weight=1)
+        background = ttk.Style(self.root).lookup("TFrame", "background")
+        canvas = self.canvas = tk.Canvas(
+            body,
+            highlightthickness=0,
+            borderwidth=0,
+            takefocus=False,
+        )
+        if background:
+            canvas.configure(background=background)
+        vertical = ttk.Scrollbar(body, orient="vertical", command=canvas.yview)
+        self.hbar = ttk.Scrollbar(body, orient="horizontal", command=canvas.xview)
+        canvas.configure(yscrollcommand=vertical.set, xscrollcommand=self.hbar.set)
+        canvas.grid(row=0, column=0, sticky="nsew")
+        vertical.grid(row=0, column=1, sticky="ns")
+        self.content = ttk.Frame(canvas, padding=self._px(10))
+        self._content_item = canvas.create_window(0, 0, anchor="nw", window=self.content)
+        canvas.bind("<Configure>", lambda _event: self._resize_content())
+        self.content.bind("<Configure>", lambda _event: self._resize_content())
+        for sequence in WHEEL_EVENTS:
+            # ttk changes a closed combobox's value on the wheel: scroll the window instead.
+            self.root.unbind_class("TCombobox", sequence)
+            self.root.bind_all(sequence, self._on_wheel)
+        self.root.bind_all("<FocusIn>", self._on_focus)
+        return self.content
+
+    def _resize_content(self) -> None:
+        """Fill the canvas width (never narrower than needed) and set what can scroll."""
+        view, needed = self.canvas.winfo_width(), self.content.winfo_reqwidth()
+        width = max(view, needed)
+        self.canvas.itemconfigure(self._content_item, width=width)
+        self.canvas.configure(
+            scrollregion=(0, 0, width, self.content.winfo_reqheight())
+        )
+        if needed > view > 1:
+            self.hbar.grid(row=1, column=0, sticky="ew")
+        else:
+            self.hbar.grid_remove()
+
+    def _on_wheel(self, event: tk.Event) -> None:
+        widget = event.widget
+        if not isinstance(widget, tk.Misc) or widget.winfo_toplevel() is not self.root:
+            return  # a combobox's drop-down list or a dialog
+        if isinstance(widget, tk.Text) and widget.yview() != (0.0, 1.0):
+            return  # it scrolls its own text
+        if self.canvas.yview() == (0.0, 1.0):
+            return
+        up = event.num == 4 or (event.num != 5 and event.delta > 0)
+        self.canvas.yview_scroll(-1 if up else 1, "units")  # a tenth of the view
+
+    def _on_focus(self, event: tk.Event) -> None:
+        """Scroll a focused setting into view (Tab must never go to an unseen control)."""
+        widget = event.widget
+        if not str(widget).startswith(f"{self.content}."):
+            return
+        self.root.update_idletasks()
+        for axis, move, view, total in (
+            ("x", self.canvas.xview_moveto, self.canvas.winfo_width(), self.content.winfo_width()),
+            ("y", self.canvas.yview_moveto, self.canvas.winfo_height(), self.content.winfo_height()),
+        ):
+            start = getattr(widget, f"winfo_root{axis}")() - getattr(
+                self.content, f"winfo_root{axis}"
+            )()
+            size = widget.winfo_width() if axis == "x" else widget.winfo_height()
+            current = getattr(self.canvas, f"canvas{axis}")(0)
+            if start < current:
+                move(start / total)
+            elif start + size > current + view:
+                move(min(start, start + size - view) / total)
+
+    def _fit_window(self) -> None:
+        """Size the window to its content, but never beyond the screen's work area."""
+        self.root.update_idletasks()
+        x, y, width, height = work_area(self.root)
+        # Room for the title bar and borders; elsewhere also for panels, which are unknown.
+        width -= self._px(16)
+        height -= self._px(48 if sys.platform == "win32" else 72)
+        bars = [w for w in self.root.pack_slaves() if w.pack_info()["side"] == "bottom"]
+        scrollbar = self.canvas.master.grid_slaves(row=0, column=1)[0]
+        wanted_w = max(
+            self.content.winfo_reqwidth() + scrollbar.winfo_reqwidth(),
+            self.bar.winfo_reqwidth(),
+        )
+        wanted_h = self.content.winfo_reqheight() + sum(w.winfo_reqheight() for w in bars)
+        w, h = min(wanted_w, width), min(wanted_h, height)
+        self.root.minsize(min(self._px(480), width), min(self._px(320), height))
+        self.root.geometry(f"{w}x{h}+{x + (width - w) // 2}+{y}")
 
     # -- state -------------------------------------------------------------
 
@@ -594,6 +757,7 @@ def run(
     config_path: Path, *, game_dir: str | None = None, cd_image: str | None = None
 ) -> int:
     try:
+        enable_dpi_awareness()
         root = tk.Tk()
     except tk.TclError as exc:
         print(f"launcher: cannot open a window ({exc})", file=sys.stderr)

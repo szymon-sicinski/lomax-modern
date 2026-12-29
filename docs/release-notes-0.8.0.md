@@ -31,6 +31,8 @@ There is no 0.7 release.
   playing. Vibration is off, low, medium or high.
 - **Smoother sprites.** None, x2 or x4: the original art with smoother edges.
 - **Faster drawing**, and a shorter pause between levels.
+- **The launcher fits small and scaled-up screens**: **Play** is always visible
+  and the settings scroll.
 
 The [changelog](../CHANGELOG.md) lists every change in the order it was made, so
 some early entries describe work that later entries finished.
@@ -75,9 +77,11 @@ The maintainer played on Linux with a PowerA 2.4 GHz wireless controller and
 reports that the playtest checklists pass and that the game holds a steady 60
 frames a second.
 
+On Windows, the maintainer played all levels with a controller on a draft of the
+0.8.0 build and reports that it works.
+
 ## Known limits
 
-- Windows has not been verified by the author.
 - The PowerA pad is the only real controller the author has tried. Whether a
   controller vibrates depends on the pad and its driver. A pad that goes silent
   without the system reporting it removed keeps its buttons held until the

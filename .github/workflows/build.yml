@@ -93,6 +93,18 @@ jobs:
           sudo apt-get install -y xvfb
           xvfb-run -a -s "-screen 0 1280x800x24" python scripts/build_bundle.py --smoke-x11
 
+      - name: Launcher fits a small screen (real Tk window)
+        # The real window at constrained sizes and 100 to 200 % scaling; a missing
+        # tkinter or display fails here instead of skipping (LOMAX_REQUIRE_TK).
+        env:
+          LOMAX_REQUIRE_TK: "1"
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" python -m pytest tests/unit/test_launcher_layout.py -v -rs
+          else
+            python -m pytest tests/unit/test_launcher_layout.py -v -rs
+          fi
+
       - name: Bundled libraries resolve (Linux, on the runner)
         if: runner.os == 'Linux'
         run: |

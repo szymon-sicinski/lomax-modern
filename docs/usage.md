@@ -581,7 +581,9 @@ is separate from the top-level one used by `present`.
 
 Pick **None**, **x2** or **x4** (hint in the window: smooths sprite edges, no new colours). It passes `play --sprite-scale 2` or `4`; with **None** nothing is passed and the output is the same as before. x2 and x4 draw the art with EPX smoothing at twice or four times the size; the simulation does not change. **x4 may not reach 60 fps on slower machines.** The choice is saved as `sprite_scale` and is not passed with the authentic profile, which keeps the art untouched. The window's *what will run* summary lists it (for example `sprite scaling x2`).
 
-**Example images.** The launcher's *Examples* area shows the same scene of level 0.0 at None, x2 and x4 (shipped as `src/lomax_modern/assets/upscale-examples/none.png`, `x2.png`, `x4.png`, 640 × 480 each; the README shows all three). They are ordinary gameplay screenshots made from the maintainer's own copy. If an image is missing the launcher says "No example image available."
+**Small screens.** **Play**, **Start over**, **Copy report** and **Quit** sit in an always-visible bar at the bottom of the launcher; the settings above it scroll with the mouse wheel or as **Tab** moves through them, and **Enter** starts Play.
+
+**Example images.** The launcher's *Examples* area (folded away until **Show examples**) shows the same scene of level 0.0 at None, x2 and x4 (shipped as `src/lomax_modern/assets/upscale-examples/none.png`, `x2.png`, `x4.png`, 640 × 480 each; the README shows all three). They are ordinary gameplay screenshots made from the maintainer's own copy. If an image is missing the launcher says "No example image available."
 
 **Regenerate (maintainers).**
 
