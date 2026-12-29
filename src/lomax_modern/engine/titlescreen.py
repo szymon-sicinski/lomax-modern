@@ -7,6 +7,8 @@ user's install and :func:`run_title` returns what the player chose.  Nothing is 
 A view wider than 320 shows more of the level (:func:`~.titlescene.view_camera`), as
 levels and the map do; the logo, its stars, the copyright line and this project's words
 stay in the middle.  The current choice of the menu and of both questions is in yellow.
+A question has two entries, YES and NO; it opens on NO, up/down move, Enter or Space takes
+the current one and Esc is NO.
 
 Flow: the scene plays alone, any key (not Esc, not the window's F11) jumps to the hero's
 landing and opens the menu; unpressed, the menu opens when the scene has played once.  After
@@ -18,8 +20,8 @@ values from a :class:`TitleInput`; :class:`KeyboardTitleInput` is the one implem
 
 The pad (CTL-C2b) comes in the same ``held`` / ``pressed`` sets: any pad button (the stick and
 right trigger too) is "any key", D-pad or stick up/down moves, A or Start selects, Back is Esc,
-and B is Esc in the menu only.  Questions are answered as :func:`~lomax_modern.confirm.answer`
-says.  Only press edges act, so a pad that leaves chooses nothing, and what a pad brings with
+and B is Esc in the menu only.  In a question A or Start takes the current entry and B or Back
+is NO.  Only press edges act, so a pad that leaves chooses nothing, and what a pad brings with
 it on arrival does not count until released (:data:`PAD_ARRIVAL_TICKS`).  The title never
 rumbles.
 
@@ -45,15 +47,7 @@ from typing import Protocol
 
 from .. import __version__, anim_clip, wld
 from ..art import SPRITE_PALETTE_SLOT
-from ..confirm import (
-    CANCEL,
-    CONFIRM,
-    QUIT_GAME,
-    _pad_layout,
-    answer,
-    draw_confirm,
-    key_lines,
-)
+from ..confirm import QUIT_GAME, _pad_layout, draw_confirm
 from ..end_dialog import ADVANCE, FONT, GLYPH_W, OUTLINE_RGB, TEXT_RGB
 from ..input import scancode_key
 from ..install import _child
@@ -153,6 +147,9 @@ PROMPT = "PRESS ANY KEY"
 PAD_PROMPT = "PRESS ANY BUTTON"
 PROJECT_LINE = f"lomax-modern {__version__}"
 ERASE_PROGRESS = "ERASE YOUR PROGRESS?"
+#: The entries of both questions.  A question opens on NO, the safe one.
+ANSWERS = ("YES", "NO")
+ANSWER_NO = ANSWERS.index("NO")
 
 PROMPT_Y = 198
 PROJECT_Y = 231
@@ -189,13 +186,15 @@ class TitleInput(Protocol):
 
     def poll(self, asking: bool) -> frozenset[TitleAction]:
         """This tick's press edges.  ``asking``: a yes/no question is open, where
-        ``ACCEPT`` is yes and ``BACK`` is no."""
+        ``UP`` / ``DOWN`` move, ``ACCEPT`` takes the current entry and ``BACK`` is no."""
         ...
 
 
 _UP = frozenset({0x40000052, PAD_UP})
 _DOWN = frozenset({0x40000051, PAD_DOWN})
 _ACCEPT = frozenset({0x0D, 0x40000058, PAD_A, PAD_START})  # Return, keypad Enter
+_ASK_ACCEPT = _ACCEPT | {ord(" ")}
+_ASK_NO = frozenset({PAD_B, PAD_BACK})  # the keyboard's Esc comes as ``esc_pressed``
 #: The window's own key: F11, by keysym and by scancode (both are in ``pressed``).
 _WINDOW_KEYS = frozenset({SDLK_F11, scancode_key(68)})
 
@@ -232,23 +231,20 @@ class KeyboardTitleInput:
         self._stale &= held
         last_device.note(keys, esc=esc)
         self._layout = _pad_layout(self._device, self._layout)
-        if asking:
-            reply = answer(keys, esc=esc)
-            found = {CONFIRM: {TitleAction.ACCEPT}, CANCEL: {TitleAction.BACK}}
-            return frozenset(found.get(reply, ()))
         actions = set()
-        if esc:
+        if esc or (asking and keys & _ASK_NO):
             actions.add(TitleAction.BACK)
-        if keys:
-            actions.add(TitleAction.ANY)
         if keys & _UP:
             actions.add(TitleAction.UP)
         if keys & _DOWN:
             actions.add(TitleAction.DOWN)
-        if keys & _ACCEPT:
+        if keys & (_ASK_ACCEPT if asking else _ACCEPT):
             actions.add(TitleAction.ACCEPT)
-        if PAD_B in keys:
-            actions.add(TitleAction.MENU_BACK)
+        if not asking:
+            if keys:
+                actions.add(TitleAction.ANY)
+            if PAD_B in keys:
+                actions.add(TitleAction.MENU_BACK)
         return frozenset(actions)
 
 
@@ -271,6 +267,8 @@ class TitleState:
     cursor: int = 0
     #: Where "no" to the quit question goes back to.
     back: str = SCENE
+    #: The open question's current entry, an index into :data:`ANSWERS`.
+    choice: int = ANSWER_NO
     outcome: TitleOutcome | None = None
 
     @property
@@ -286,29 +284,34 @@ class TitleState:
         actions = frozenset(actions)
         if self.outcome is not None:
             return self
+        move = (TitleAction.DOWN in actions) - (TitleAction.UP in actions)
         if self.asking:
-            if TitleAction.BACK in actions:  # no wins over yes
-                return replace(self, mode=MENU if self.mode == ASK_NEW else self.back)
+            no = replace(self, mode=MENU if self.mode == ASK_NEW else self.back)
+            if TitleAction.BACK in actions:  # no wins over everything
+                return no
+            if move:  # a move wins over taking the entry
+                return replace(self, choice=max(0, min(self.choice + move, len(ANSWERS) - 1)))
             if TitleAction.ACCEPT in actions:
+                if self.choice == ANSWER_NO:
+                    return no
                 chosen = TitleOutcome.NEW_GAME if self.mode == ASK_NEW else TitleOutcome.QUIT
                 return replace(self, outcome=chosen)
             return self
         if TitleAction.BACK in actions or (
             self.mode == MENU and TitleAction.MENU_BACK in actions
         ):
-            return replace(self, mode=ASK_QUIT, back=self.mode)
+            return replace(self, mode=ASK_QUIT, back=self.mode, choice=ANSWER_NO)
         if self.mode == SCENE:
             # The key that opens the menu does nothing else.
             if TitleAction.ANY in actions or scene_tick >= TITLE_AUTO_MENU_TICKS:
                 return replace(self, mode=MENU)
             return self
-        move = (TitleAction.DOWN in actions) - (TitleAction.UP in actions)
         if move:
             return replace(self, cursor=max(0, min(self.cursor + move, len(self.entries) - 1)))
         if TitleAction.ACCEPT in actions:
             chosen = self.entries[self.cursor]
             if chosen is TitleOutcome.NEW_GAME and self.save_exists:
-                return replace(self, mode=ASK_NEW)
+                return replace(self, mode=ASK_NEW, choice=ANSWER_NO)
             return replace(self, outcome=chosen)
         return self
 
@@ -481,8 +484,6 @@ DIALOG_PALETTES = {SPRITE_PALETTE_SLOT: SimpleNamespace(words=(0, pack_rgb565(*T
 CURRENT_PALETTES = {
     SPRITE_PALETTE_SLOT: SimpleNamespace(words=(0, pack_rgb565(*CURRENT_RGB)))
 }
-#: A question has no cursor: its current choice is what Enter or A picks, the "yes" line.
-ASK_CURRENT_LINE = 0
 
 
 class TitleRenderer:
@@ -763,14 +764,13 @@ def run_title(
             _apply_fade(shown, brightness)
             if state.asking:
                 question = ERASE_PROGRESS if state.mode == ASK_NEW else QUIT_GAME
-                lines = key_lines(pad)
                 shown = draw_confirm(
                     shown,
                     question,
                     DIALOG_FONT,
                     DIALOG_PALETTES,
-                    lines,
-                    current=ASK_CURRENT_LINE,
+                    ANSWERS,
+                    current=state.choice,
                     current_palettes=CURRENT_PALETTES,
                 )
             window.present(shown)

@@ -21,6 +21,8 @@ interpretation exposed is the ``[V]`` subset above.  Every other tag
 from __future__ import annotations
 
 import struct
+from collections import OrderedDict
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -106,6 +108,18 @@ class World:
     """An ordered list of chunks; serialises back to the source bytes."""
 
     chunks: list[Chunk] = field(default_factory=list)
+    #: Results of :meth:`once`, and the chunks they were made from.
+    _made: dict = field(default_factory=dict, repr=False, compare=False)
+    _made_from: list[Chunk] = field(default_factory=list, repr=False, compare=False)
+
+    def once(self, key: Hashable, make: Callable[[], object]):
+        """``make()``, kept until :attr:`chunks` changes: a level load asks for the same decoded
+        chunks hundreds of times.  Treat the result as read-only."""
+        if self._made_from != self.chunks:  # the same objects compare at once
+            self._made, self._made_from = {}, list(self.chunks)
+        if key not in self._made:
+            self._made[key] = make()
+        return self._made[key]
 
     @property
     def tags(self) -> list[str]:
@@ -182,6 +196,29 @@ def parse(data: bytes, path: str = "<memory>") -> World:
 def parse_file(path: str | Path) -> World:
     p = Path(path)
     return parse(p.read_bytes(), path=str(p))
+
+
+#: The files :func:`shared_file` keeps: ``MAIN.WLD`` and the world being played.
+_SHARED_FILES = 2
+_shared: OrderedDict[tuple, World] = OrderedDict()
+
+
+def shared_file(path: str | Path) -> World:
+    """:func:`parse_file` for readers: the same :class:`World` while the file stays unchanged.
+
+    A level load reads ``MAIN.WLD`` some 25 times, and the next sub-level is mostly in the world
+    file that is already open.  The result is shared: do not change it.
+    """
+    p = Path(path)
+    stat = p.stat()
+    key = (str(p.absolute()), stat.st_mtime_ns, stat.st_size, stat.st_ino)
+    world = _shared.get(key)
+    if world is None:
+        world = _shared[key] = parse_file(p)
+        while len(_shared) > _SHARED_FILES:
+            _shared.popitem(last=False)
+    _shared.move_to_end(key)
+    return world
 
 
 def write_file(world: World, path: str | Path) -> None:

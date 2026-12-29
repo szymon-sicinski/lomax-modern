@@ -153,9 +153,10 @@ def _blit_physical(
     pw, ph = target.width * k, target.height * k
     if px >= pw or py >= ph or px + w <= 0 or py + h <= 0:
         return
-    if k > 1:
-        stamp = target._scaled_stamp(stamp)
     pixels = target.pixels
+    flat = isinstance(pixels, array)  # its stamps are arrays at the physical size
+    if flat:
+        stamp = target._scaled_stamp(stamp)
     for dy, dx, end, words in stretched(stamp, w, h).runs:
         y = py + dy
         if not 0 <= y < ph:
@@ -164,7 +165,7 @@ def _blit_physical(
         lo, hi = max(a, 0), min(b, pw)
         if lo < hi:
             run = words if lo == a and hi == b else words[lo - a : hi - a]
-            if k > 1 and not isinstance(run, array):
+            if flat and not isinstance(run, array):
                 run = array("H", run)
             pixels[y * pw + lo : y * pw + hi] = run
 
@@ -236,27 +237,44 @@ class ZoomFramebuffer(Framebuffer):
     def set(self, x: int, y: int, value: int) -> None:
         self.fill_rect(x, y, 1, 1, value)
 
+    def _edges(self, first: int, count: int, offset: int) -> list[int]:
+        """The target's logical pixel at which each of ``count`` plane pixels from ``first`` begins,
+        and the end of the last one (``_sx(x) // k`` / ``_sy(y) // k``)."""
+        k = self.target.scale
+        step, back = k * self.zoom, offset * k
+        return [
+            ((p // 1000 if p >= 0 else -(-p // 1000)) - back) // k
+            for p in range(first * step, (first + count) * step + 1, step)
+        ]
+
     def draw_pixels(self, stamp: Stamp, x0: int, y0: int) -> None:
         """The stamp's pixels as :meth:`set` would put them one by one: each becomes the logical
         pixels of the target it covers (none, one or two), a row at a time."""
-        target, k = self.target, self.target.scale
-        step, back = k * self.zoom, self.offset[0] * k
-        first = (x0 + self.cam_x) * step
-        edges = [  # _sx(x0 + i) // k
-            ((p // 1000 if p >= 0 else -(-p // 1000)) - back) // k
-            for p in range(first, first + step * stamp.width + 1, step)
-        ]
-        source = [i for i in range(stamp.width) for _ in range(edges[i + 1] - edges[i])]
+        target = self.target
+        width, height = target.width, target.height
+        edges = self._edges(x0 + self.cam_x, stamp.width, self.offset[0])
+        lines = self._edges(y0 + self.cam_y + self.dy, stamp.height, self.offset[1])
         left = edges[0]
+        if left >= width or edges[-1] <= 0 or lines[0] >= height or lines[-1] <= 0:
+            return
+        source = [i for i in range(stamp.width) for _ in range(edges[i + 1] - edges[i])]
+        pixels = target.pixels if target.scale == 1 else None
         for dy, dx, end, words in stamp.runs:
-            top, bottom = self._sy(y0 + dy) // k, self._sy(y0 + dy + 1) // k
-            a, b = max(edges[dx], 0), min(edges[end], target.width)
+            top, bottom = lines[dy], lines[dy + 1]
+            if top == bottom or bottom <= 0 or top >= height:
+                continue
+            a, b = edges[dx], edges[end]
+            if a < 0:  # noqa: PLR1730 (hot loop)
+                a = 0
+            if b > width:  # noqa: PLR1730
+                b = width
             if a < b:
-                row = None
-                for y in range(max(top, 0), min(bottom, target.height)):
-                    if row is None:
-                        row = [words[i - dx] for i in source[a - left : b - left]]
-                    target.write_row(y, a, row)
+                row = array("H", [words[i - dx] for i in source[a - left : b - left]])
+                for y in range(max(top, 0), min(bottom, height)):
+                    if pixels is not None:
+                        pixels[y * width + a : y * width + b] = row
+                    else:
+                        target.write_row(y, a, row)
 
     def pixel(self, x: int, y: int) -> int:
         k = self.target.scale
