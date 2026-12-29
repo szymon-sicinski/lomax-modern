@@ -57,6 +57,9 @@ _START_LINE = re.compile(rb"^\S+ \S+ INFO lomax_modern: RUN START ", re.MULTILIN
 _ESSENTIAL = {"runlog_essential": True}
 
 log = logging.getLogger(LOGGER_NAME)
+# Without an open run log (library use) warnings are not echoed to stderr: the
+# callers already print what the user has to see.
+log.addHandler(logging.NullHandler())
 _active: RunLog | None = None
 
 

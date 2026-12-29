@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import dataclasses
 import itertools
+import logging
 import os
 import re
 import sys
@@ -71,6 +72,7 @@ from .exe_tables import ExeLayoutError, SectionTable, read_section_table
 from .input import PadWheelClose, SDLK_p, controls_hint, keymap_for
 from .input_debug import InputDebugger
 from .install import _child, check_install, is_inside_tree, resolve_world
+from .logfacts import InputCounter
 from .measure import measure_install, summarise, to_json
 from .pacing import MAX_EXTRA_TICKS, FramePacer
 from .perf import PerfClock, ProfileCapture
@@ -97,6 +99,9 @@ from .wldscan import scan_file
 #: through the authentic profile: native 320x240, nearest, no letterboxing --
 #: the same pixels its single-frame ``--frame`` export has always had.
 SLICE_CAPTURE_SETTINGS = PresentSettings(modern=False).with_profile(False)
+
+
+log = logging.getLogger(__name__)
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
@@ -1779,6 +1784,34 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print(f"sprite scale: {sprite_scale} (EPX)")
     if sprite_scale == 4:  # measured gate not met in the sandbox (UPS-3): say so, never silently
         print("sprite scale 4 may not reach 60 fps on this machine", file=sys.stderr)
+    textbox_style = resolve_text_box_style(args.modern, args.textbox)
+    log.info(
+        "settings: profile=%s scale=%s filter=%s scanlines=%s integer_scale=%s fullscreen=%s "
+        "view_w=%d sprite_scale=%d rumble=%s keys=%s textbox=%s skip_entry=%s end_dialog=%s "
+        "title=%s unlock_map=%s seconds=%s debug_options=%s",
+        "modern" if modern else "authentic",
+        getattr(args, "scale", "auto"),
+        getattr(args, "filter", None) or "nearest",
+        bool(getattr(args, "scanlines", False)),
+        integer_scale,
+        bool(getattr(args, "fullscreen", False)),
+        view_w,
+        sprite_scale,
+        vibration,
+        args.keys,
+        textbox_style,
+        bool(getattr(args, "skip_entry", False)),
+        not getattr(args, "no_end_dialog", False),
+        not getattr(args, "no_title", False),
+        unlock_map,
+        args.seconds,
+        " ".join(qa.names()) or "none",
+    )
+    if log.isEnabledFor(logging.DEBUG):
+        log.debug(
+            "settings, every argument: %s",
+            " ".join(f"{k}={v}" for k, v in sorted(vars(args).items()) if k != "func"),
+        )
     print(controls_hint(args.keys))
     if table is not None:
         print("Esc asks before leaving a level or the game; closing the window does not")
@@ -1808,12 +1841,18 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if profile is not None or getattr(args, "perf", False):
         perf = PerfClock(lambda line: print(line, file=sys.stderr, flush=True))
     debug: InputDebugger | None = None
+    inputs = InputCounter() if log.isEnabledFor(logging.DEBUG) else None
+    dismissed: list = [False]  # the End-of-demo dialog was answered: that ends the run
 
     director = None
     rumble: PlayRumble | None = None  # stays None with --rumble off: no vibration call at all
 
     def keyboard_script(tick: int, state) -> Input:
         held, pressed, quit_ = window.poll_input()
+        if inputs is not None:
+            inputs.poll(
+                getattr(window, "last_key_events", ()), len(getattr(window, "pad_events", ()))
+            )
         if director is not None:  # music only: the simulation is not paused
             for focused in getattr(window, "focus_events", ()):
                 director.set_focus(focused)
@@ -1863,6 +1902,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 announced.add("demo end")
                 print(f"demo end: level complete at tick {end_gate.start_tick}")
             if verdict == "dismiss":
+                dismissed[0] = True
                 raise _WindowQuit()
             if verdict == "show":
                 if rumble is not None:
@@ -1955,9 +1995,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
             **({"title": DEFAULT_TITLE + suffix} if suffix else {}),
         )
     except SDL2MissingError as exc:
+        log.error("play exit: reason=SDL2 is missing")
         print(str(exc))
         return 1
     except SDL2Error as exc:
+        log.error("play exit: reason=cannot open the window: %s", exc)
         print(f"error: cannot open the window: {exc}", file=sys.stderr)
         return 1
 
@@ -1966,6 +2008,20 @@ def _cmd_play(args: argparse.Namespace) -> int:
         print("debug-input: on (stderr)", file=sys.stderr, flush=True)
 
     sound, director, close_audio = _open_play_audio(args, manifest.root)
+    if getattr(args, "no_music", False):
+        music_mode = "off (--no-music)"
+    elif director is None:
+        music_mode = "off (unavailable)"
+    else:
+        forced = args.music_track
+        music_mode = "disc image" if forced is None else f"disc image, track {forced} forced"
+    log.info(
+        "audio: sound=%s four_channels=%s music=%s music_volume=%s",
+        "off" if sound is None else "on",
+        bool(getattr(args, "four_channels", False)),
+        music_mode,
+        getattr(args, "music_volume", None),
+    )
     if vibration != "off":
         rumble = PlayRumble(
             window, vibration, sound=sound, music=director, depth_of=audio._plane_depth
@@ -2148,6 +2204,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             window.perf = None
             if rumble is not None:
                 rumble.stop()
+            log.info("pause: leave-the-level question")
             reply = ask(
                 _MapWindow(window, ticks_left, map_presented),
                 frame,
@@ -2165,6 +2222,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if reply not in (CANCEL, CONFIRM):
                 poll_cell["close"] = True
                 raise _WindowQuit()
+            log.info("resume: %s", "leaving for the map" if reply == CONFIRM else "play on")
             return reply == CONFIRM
 
         def play_section(section: int) -> SectionResult:
@@ -2288,6 +2346,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             return 1
         return 0
 
+    interrupted = False
     try:
         if bonus_table is not None:  # ends with the bonus; what comes out of it is dropped
             run_bonus(bonus_table, bonus - 1, CarriedState(), lambda _resolved: world_path)
@@ -2296,23 +2355,50 @@ def _cmd_play(args: argparse.Namespace) -> int:
         else:
             code = run_map_and_sections()
             if code:
+                log.error("play exit: reason=error: the save could not be used")
                 return code
-    except (_WindowQuit, KeyboardInterrupt):
+    except _WindowQuit:
         pass
+    except KeyboardInterrupt:
+        interrupted = True
     except WLDError as exc:
         name = "a world file" if world_path is None else world_path.name
+        log.error("play exit: reason=error: cannot read %s: %s", name, exc)
         print(f"error: cannot read {name}: {exc}", file=sys.stderr)
         return 1
     except (OSError, ValueError) as exc:
+        log.error("play exit: reason=error: %s", exc)
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
+        if inputs is not None:
+            inputs.flush()
         if profile is not None:
             profile.finish()
         if perf is not None:
             perf.flush()
         close_audio()
         window.close()
+
+    left = ticks_left()
+    if interrupted:
+        reason = "keyboard interrupt"
+    elif left is not None and left <= 0:
+        reason = "time limit (--seconds)"
+    elif dismissed[0]:
+        reason = "end-of-demo dialog answered"
+    elif poll_cell.get("close") or getattr(window, "close_requested", False):
+        reason = "window closed"
+    elif table is not None and bonus is None:
+        reason = "quit chosen on the title or map"
+    elif poll_cell.get("esc") or getattr(window, "esc_pressed", False):
+        reason = "Esc"
+    elif poll_cell["quit"]:
+        reason = "quit requested"
+    else:
+        reason = "the level ended"
+    last = state_cell[0]
+    log.info("play exit: reason=%s game_over=%s", reason, bool(last and last.game_over))
 
     frames = frame_count + map_frames
     if started is not None:

@@ -16,6 +16,7 @@ and MAP-04 maps between the two.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 import tempfile
@@ -37,6 +38,8 @@ __all__ = [
     "reset_save",
     "write_save",
 ]
+
+log = logging.getLogger(__name__)
 
 #: Schema version of the save file, written by every save.  A version bump needs a migration
 #: in :data:`_MIGRATIONS`, or the player's save is set aside as damaged.
@@ -165,6 +168,15 @@ def write_save(path: str | Path, data: SaveData, game_dir: str | Path) -> None:
     Raises :class:`SaveError`; a failed or interrupted write leaves the old file as it was.
     """
     path = Path(path).expanduser()
+    try:
+        _write_save(path, data, game_dir)
+    except SaveError as exc:
+        log.warning("save refused: write: %s", exc)
+        raise
+    log.info("save written: slot=%s furthest_section=%d", path.name, data.furthest_section)
+
+
+def _write_save(path: Path, data: SaveData, game_dir: str | Path) -> None:
     _refuse_game_folder(path, game_dir)
     mapping = {"version": SAVE_VERSION}
     mapping.update({item.name: getattr(data, item.name) for item in fields(SaveData)})
@@ -221,6 +233,7 @@ def _parse(raw: bytes) -> tuple[SaveData | None, str]:
         if added is None:
             return None, "has an unknown version"
         mapping.update(added)  # in memory only: reading never rewrites the file
+        log.debug("save read: version %d migrated to %d in memory", version, SAVE_VERSION)
     names = [item.name for item in fields(SaveData)]
     missing = [name for name in names if name not in mapping]
     if missing:
@@ -244,24 +257,32 @@ def load_save(
     path = Path(path).expanduser()
     try:
         if not path.exists():
+            log.debug("save read: no file %s, new game", path.name)
             return None, None
         if not path.is_file():  # a directory, or a pipe that would block the read
+            log.warning("save refused: load: %s is not a regular file", path.name)
             return None, f"Save file {path} is not a regular file; starting a new game."
         raw = path.read_bytes()
     except OSError as exc:
+        log.warning("save refused: load: %s cannot be read (%s)", path.name, exc.strerror)
         return None, f"Save file {path} cannot be read ({exc.strerror}); starting a new game."
 
     data, problem = _parse(raw)
     if data is not None:
+        log.info("save load: slot=%s furthest_section=%d", path.name, data.furthest_section)
         return data, None
+    log.warning("save refused: load: %s %s", path.name, problem)
     if not move_bad:
+        log.debug("save read: %s left as it is", path.name)
         return None, f"Save file {path} {problem}; left as it is, starting a new game."
     try:
         if game_dir is not None:
             _refuse_game_folder(path, game_dir)
         aside = _move_aside(path)
-    except (OSError, SaveError):
+    except (OSError, SaveError) as exc:
+        log.debug("save read: %s could not be moved aside (%s)", path.name, exc)
         return None, f"Save file {path} {problem} and could not be moved; starting a new game."
+    log.debug("save read: %s kept as %s", path.name, aside.name)
     return None, f"Save file {path} {problem}; kept as {aside.name}, starting a new game."
 
 
@@ -275,6 +296,8 @@ def reset_save(path: str | Path, game_dir: str | Path) -> str | None:
     _refuse_game_folder(path, game_dir)
     data, notice = load_save(path, game_dir)
     if data is None and notice is not None and os.path.lexists(path):
+        log.warning("save refused: reset: %s was not overwritten", path.name)
         raise SaveError(notice.replace("starting a new game", "not overwriting it"))
+    log.info("save reset: new game")
     write_save(path, SaveData(), game_dir)
     return notice

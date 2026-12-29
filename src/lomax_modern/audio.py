@@ -24,6 +24,7 @@ import array
 import ctypes
 import ctypes.util
 import io
+import logging
 import sys
 import wave
 from collections.abc import Callable
@@ -75,8 +76,11 @@ SDL_INIT_AUDIO = 0x00000010
 
 Warn = Callable[[str], None]
 
+log = logging.getLogger(__name__)
+
 
 def _stderr(line: str) -> None:
+    log.warning("%s", line)
     print(line, file=sys.stderr)
 
 
@@ -239,6 +243,7 @@ class SoundMixer:
         self._voices: dict[int, list[int]] = {}
         self._loops: dict[str, int] = {}  # loop key -> channel
         self._seq = 0
+        self._ticks = 0
         backend.open(VOICES)
 
     # -- loading ------------------------------------------------------------
@@ -385,6 +390,15 @@ class SoundMixer:
             depth = _plane_depth(state, event.plane)
             self.play_event(event, plane_depth=depth, **context)
         self._apply_mix_limit()
+        self._ticks += 1
+        if self._ticks % 60 == 0 and log.isEnabledFor(logging.DEBUG):  # once a second
+            log.debug(
+                "audio queue: voices=%d/%d loops=%d started=%d",
+                len(self._voices),
+                VOICES,
+                len(self._loops),
+                self._seq,
+            )
 
     def stop_loops(self) -> None:
         """Halt the looping voices: their level was left for the map (MAP-09)."""
@@ -535,6 +549,34 @@ class SDLMixerBackend:
             raise AudioError(f"cannot open the audio device: {error}")
         self._opened = True
         self._mix.Mix_AllocateChannels(max(voices, VOICES) + 1)
+        self._log_device()
+
+    def _log_device(self) -> None:
+        """One ``audio:`` line for the run log; never fails the device.
+
+        No ``device`` in the text: the redactor hides a user called ``dev`` inside it.
+        """
+        try:
+            driver = getattr(self._sdl, "SDL_GetCurrentAudioDriver", None)
+            if driver is not None:
+                driver.argtypes, driver.restype = [], ctypes.c_char_p
+                driver = driver()
+            linked = getattr(self._mix, "Mix_Linked_Version", None)
+            version = "unknown"
+            if linked is not None:
+                linked.argtypes, linked.restype = [], ctypes.POINTER(ctypes.c_uint8 * 3)
+                version = ".".join(str(part) for part in linked().contents)
+            rate, fmt, channels = self.spec() or (0, 0, 0)
+            log.info(
+                "audio: output=system-default driver=%s rate=%d channels=%d format=0x%04x sdl2_mixer=%s",
+                driver.decode("utf-8", "replace") if isinstance(driver, bytes) else "unknown",
+                rate,
+                channels,
+                fmt,
+                version,
+            )
+        except Exception as exc:  # noqa: BLE001 - facts for the log only
+            log.info("audio: output=system-default (details unavailable: %s)", exc)
 
     def spec(self) -> tuple[int, int, int] | None:
         """The mixer's ``(rate, format, channels)``, or ``None`` when it is not open."""

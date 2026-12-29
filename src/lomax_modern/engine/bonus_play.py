@@ -8,6 +8,7 @@ the flow that calls this is BON-B5a's.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -74,6 +75,9 @@ class BonusResult:
     frame: Frame
 
 
+log = logging.getLogger(__name__)
+
+
 def play_bonus(
     game_dir: str | Path,
     table: SectionTable,
@@ -92,6 +96,7 @@ def play_bonus(
     resolved = resolve_level(table, BONUS_SECTION, sublevel)
     run_options.setdefault("max_ticks", None)
     session = BonusSession(carried)
+    log.info("bonus level: sublevel=%d", sublevel)
     report, frame = run_slice(
         game_dir,
         world_path=world_path(resolved),
@@ -102,4 +107,5 @@ def play_bonus(
         bonus=session,
         **run_options,
     )
+    log.info("bonus level end: %s", session.end.name.lower() if session.end else "not ended")
     return BonusResult(session.end, session.carried, report, frame)

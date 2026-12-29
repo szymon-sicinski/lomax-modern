@@ -73,6 +73,14 @@ events (autosave written, load, slot, success or refusal — never the save's
 bytes); music change; pause/resume; map screen entry; the game-over and exit
 reason.
 
+As built (L3): the port uses SDL2 through ctypes, so the video line says
+`pygame-sdl2=not-used`. The audio device is the system default
+(`output=system-default`; SDL_mixer is not asked for a name). The controller GUID
+prefix is its first six bytes (bus, name CRC, vendor). There is one save, so the
+"slot" is the save file's name. DEBUG input counts cover level play only, one line
+per 60 ticks. Spawn and despawn counts cover objects with a `spawned` flag plus
+coins, lids, pot items, rising bubbles and freed lemmings.
+
 Performance (`INFO`, one line every **10 s** and one at exit, not per frame):
 frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from
 `PerfClock`), and the count of slow frames over the budget. A slow frame over

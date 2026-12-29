@@ -10,6 +10,7 @@ queued as is on :data:`~lomax_modern.audio.MUSIC_CHANNEL`, outside the 16 effect
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Callable
 from pathlib import Path
@@ -39,6 +40,9 @@ RESTORE_AFTER_TICKS = EXIT_FADE_TICKS - 60
 #: ``play`` does not call it yet).
 TITLE_MUSIC_DELAY_TICKS = 240
 TITLE_CUE = 20
+
+
+log = logging.getLogger(__name__)
 
 
 def volume_byte(percent: int) -> int:
@@ -216,6 +220,8 @@ class MusicDirector:
         assert self.player is not None
         self.player.level_byte = volume_byte(self.cd_volume)
         self.cue = cue if self.player.play(disc_track(cue)) else None
+        if self.cue is not None:
+            log.info("music: track %d (cue %d)", disc_track(cue), cue)
         if self.paused:
             self.player.pause()
 
@@ -227,6 +233,8 @@ class MusicDirector:
     def stop(self) -> None:
         if self.player is not None:
             self.player.stop()
+        if self.cue is not None:
+            log.info("music: stopped")
         self.cue = None
 
     def set_enabled(self, enabled: bool) -> None:
@@ -341,6 +349,7 @@ class MusicDirector:
 
     def _sync_pause(self, was: bool) -> None:
         if self.player is not None and self.paused != was:
+            log.info("music: %s", "paused" if self.paused else "resumed")
             if self.paused:
                 self.player.pause()
             else:
