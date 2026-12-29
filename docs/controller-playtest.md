@@ -67,13 +67,13 @@ to `$XDG_DATA_HOME/lomax-modern/` ([save paths](usage.md)).
 | T1 | On the title scene, press any pad button | The scene is skipped and the menu opens | [ ] pass [ ] fail | [ ] |
 | T2 | Restart; push the stick, or pull RT, on the scene | Also counts as "any key" | [ ] pass [ ] fail | [ ] |
 | T3 | D-pad up and down, then stick up and down | The yellow choice moves one entry per push and stops at the ends | [ ] pass [ ] fail | [ ] |
-| T4 | Press Back | **Quit the game?**, its key lines naming `START/A` and `BACK/B`, the yes line in yellow | [ ] pass [ ] fail | [ ] |
+| T4 | Press Back | **Quit the game?** with **YES** and **NO**, **NO** in yellow and no button names | [ ] pass [ ] fail | [ ] |
 | T5 | Press B on that question; press B again in the menu, then B once more | First B: no, back to the menu. Second B: asks again (B is Esc in the menu). Third B: closes it | [ ] pass [ ] fail | [ ] |
-| T6 | With a save: choose **New game** with A | **Erase your progress?** | [ ] pass [ ] fail | [ ] |
+| T6 | With a save: choose **New game** with A | **Erase your progress?**, **NO** in yellow; D-pad and stick up/down move between YES and NO | [ ] pass [ ] fail | [ ] |
 | T7 | Answer B | No: the menu again, the save kept | [ ] pass [ ] fail | [ ] |
 | T8 | Choose **Continue** with Start | The map opens on the saved progress | [ ] pass [ ] fail | [ ] |
-| T9 | Restart. Press Enter on the keyboard first, then Esc; then press a pad direction | The question's key lines show the keyboard words, and change to the pad's after a pad press | [ ] pass [ ] fail | [ ] |
-| T10 | On the title, press Back and answer **Quit the game?** with A | The game closes | [ ] pass [ ] fail | [ ] |
+| T9 | With **New game**'s question open, keep holding the A that opened it; unplug and replug while holding | Nothing is chosen until A is released and pressed again | [ ] pass [ ] fail | [ ] |
+| T10 | On the title, press Back and answer **Quit the game?** with Up, then A | The game closes | [ ] pass [ ] fail | [ ] |
 
 ### Map (TITLE, or LEVEL)
 

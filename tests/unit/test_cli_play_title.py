@@ -30,8 +30,7 @@ from tests.unit.test_titlescreen import (
     ESC,
     UP,
     A,
-    N,
-    Y,
+    SPACE,
     _Window,
     down,
     tap,
@@ -200,7 +199,7 @@ def test_continue_reaches_the_map_on_the_saved_progress(
     assert out.index("title: open") < out.index("map: open, sections 0..2 unlocked")
 
 
-@pytest.mark.parametrize("no", [ESC, N], ids=["esc", "n"])
+@pytest.mark.parametrize("no", [ESC, ENTER], ids=["esc", "enter on NO"])
 def test_new_game_refused_keeps_the_save_byte_for_byte(
     titled, save_path, monkeypatch, no  # noqa: F811
 ) -> None:
@@ -218,12 +217,12 @@ def test_new_game_refused_keeps_the_save_byte_for_byte(
     assert save_path.read_bytes() == before == seen[0]
 
 
-@pytest.mark.parametrize("yes", [ENTER, Y], ids=["enter", "y"])
+@pytest.mark.parametrize("yes", [ENTER, SPACE], ids=["enter", "space"])
 def test_new_game_confirmed_resets_and_opens_section_0(
     titled, save_path, monkeypatch, capsys, yes  # noqa: F811
 ) -> None:
     saved(save_path, titled, lives=9, coins=5, furthest_section=4)
-    flow = Flow(monkeypatch, (TITLE, keys(A, DOWN, ENTER, yes)), ENTER_MAP, LEVEL_CLOSED)
+    flow = Flow(monkeypatch, (TITLE, keys(A, DOWN, ENTER, UP, yes)), ENTER_MAP, LEVEL_CLOSED)
     assert flow(titled) == 0
     assert flow.titles == [(True, TitleOutcome.NEW_GAME)]
     assert flow.maps == [(0, "start")] and flow.started == [0]
@@ -250,7 +249,7 @@ def test_a_reset_that_fails_ends_the_run_and_keeps_the_save(
         raise cli.SaveError("cannot write the save (test)")
 
     monkeypatch.setattr("lomax_modern.engine.savesession.reset_save", refuse)
-    flow = Flow(monkeypatch, (TITLE, keys(A, DOWN, ENTER, ENTER)))
+    flow = Flow(monkeypatch, (TITLE, keys(A, DOWN, ENTER, UP, ENTER)))
     assert flow(titled) == 1
     assert "error: cannot write the save (test)" in capsys.readouterr().err
     assert save_path.read_bytes() == before and flow.windows[0].closed
@@ -258,7 +257,7 @@ def test_a_reset_that_fails_ends_the_run_and_keeps_the_save(
 
 @pytest.mark.parametrize(
     "script",
-    [QUIT_ENTRY[1], keys(ESC, ENTER), keys(A, ESC, Y), {40: CLOSE}],
+    [QUIT_ENTRY[1], keys(ESC, UP, ENTER), keys(A, ESC, UP, SPACE), {40: CLOSE}],
     ids=["quit entry", "esc on the scene", "esc in the menu", "close button"],
 )
 def test_quitting_from_the_title_leaves_the_save_alone(
@@ -272,7 +271,7 @@ def test_quitting_from_the_title_leaves_the_save_alone(
 
 
 def test_quitting_without_a_save_creates_none(titled, save_path, monkeypatch) -> None:  # noqa: F811
-    flow = Flow(monkeypatch, (TITLE, keys(ESC, ENTER)))
+    flow = Flow(monkeypatch, (TITLE, keys(ESC, UP, ENTER)))
     assert flow(titled) == 0
     assert not save_path.exists()
 
@@ -455,7 +454,7 @@ def test_the_title_gets_the_music_director_and_the_view_width(
     )
     monkeypatch.setattr(cli, "_open_play_audio", lambda args, root: (None, director, lambda: None))
     # past the 240 ticks of silence, then quit
-    flow = Flow(monkeypatch, (TITLE, keys(ESC, ENTER, start=300)))
+    flow = Flow(monkeypatch, (TITLE, keys(ESC, UP, ENTER, start=300)))
     assert flow(titled, "--widescreen", "16:9") == 0
     assert flow.music == [director]
     assert calls == ["stop", 20, "stop"]

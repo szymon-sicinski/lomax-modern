@@ -65,9 +65,9 @@ scene's sounds, the hero's recorded play after landing, a restart of the scene, 
 - [ ] With a save: **Continue**, **New game**, **Quit**, cursor on Continue, **Continue** in yellow and no hand. Up
   and Down move and stop at the ends; Enter chooses. [unit]
 - [ ] **Continue** fades out to the map on the saved progress. [unit]
-- [ ] **New game** asks "ERASE YOUR PROGRESS?". `N` or Esc returns to the menu and the save is
+- [ ] **New game** asks "ERASE YOUR PROGRESS?" with **YES** and **NO**, **NO** in yellow. Enter on NO, or Esc, returns to the menu and the save is
   unchanged. [unit]
-- [ ] `Y` or Enter at that question resets the save and opens the map on LEVEL 1. [unit]
+- [ ] Up, then Enter or Space, at that question resets the save and opens the map on LEVEL 1. [unit]
 - [ ] **Quit** leaves at once; the save is unchanged. [unit]
 - [ ] Esc on the scene and in the menu asks "QUIT THE GAME?"; no goes back to where you were, yes
   leaves. [unit]

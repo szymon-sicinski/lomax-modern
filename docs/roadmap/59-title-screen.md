@@ -384,6 +384,8 @@ build cards carry this list in their own bodies.
 | 17 | Debug starts (`--section`, `--sublevel`, `--bonus…`, `--unlock-map`, `--debug-*`) skip the title and never touch the save; new `--no-title` skips it in an ordinary run. |
 | 18 | Launcher: Play opens the title; Start over stays (resets, then the title with Continue hidden); a "Skip the title" check box in the advanced options, off by default. |
 | 19 | New game with a save asks "ERASE YOUR PROGRESS? ENTER = YES, ESC = NO" (project words and glyphs); yes resets the save and opens the map on section 0. Without a save there is nothing to erase and no question. |
+
+**Superseded (2026-12-29):** how the questions of 14 and 19 are worded and answered is [§16](#16-the-title-questions-are-yes--no-entries-2026-12-29).
 | 20 | Game over unchanged: back to the map, no title. |
 | 21 | ~~320 × 240, centred with the border in the picture's own colour at any width~~ a wider view of the world (§14); never stretched. |
 | 22 | Menu text in the project's own glyphs (as `confirm.py`, `end_dialog.py`). |
@@ -473,6 +475,7 @@ instead of hand icon."* Card `t_07b2de75`. §8, §11 and §4 keep their wording 
 
 - **The two questions** have no cursor, and their keys are unchanged: the yellow line is *yes*, what Enter and
   `A` pick [H: this reading of "current choice" is the builder's]. The level's and the map's questions are unchanged.
+  Superseded by §16.
 - **The world fills the view** [M]: at widths 320, 336, 384, 416, 426, 432, 480 and 512, no pixel of any tick from 30
   to 745 was left unpainted by the scene's layers. The playfield is 2112 px wide; the pan's camera runs from 125 to
   824 at 320, and from 29 to 728 at 512, so the clamp never acts on this world.
@@ -504,3 +507,20 @@ The maintainer: *"After lomax is spawn keep all animation running, user still do
   before it (about 7 ms at 320 x 240, 11 ms at 426 x 240 with sprite scale 2); it does not grow from tick 800 to tick
   100,000.
 
+## 16. The title questions are YES / NO entries (2026-12-29)
+
+The maintainer: *"Confirmation for starting new game should be consistent with title screen, so highlight and moving
+up and down, no enter/y esc/n options."* Card `t_80c39b9c`. This supersedes the wording and keys of Q14 and Q19
+("Enter/Y yes, Esc/N no", "ENTER = YES, ESC = NO") and §14's note on the two questions. When each question is asked,
+and what yes and no do, are unchanged.
+
+- **Both title questions** ("ERASE YOUR PROGRESS?", "QUIT THE GAME?") show the question and two entries, **YES** and
+  **NO**, the current one in yellow. No key or button names are written.
+- **The cursor starts on NO**, every time a question opens (the coordinator's choice: the safe default).
+- **Up/Down** (arrows, D-pad, left stick) move and stop at the ends. **Enter**, keypad Enter, **Space**, or the pad's
+  `A` or `Start` take the current entry. `Start` is kept because it takes the current entry in the menu too.
+- **`Esc`**, or the pad's `B` or `Back`, means no, with no text for it. **`Y` and `N` do nothing.**
+- Only a new press counts: the key or button that opened a question, held or auto-repeating, neither moves nor
+  answers, and neither does one that a re-plugged pad reports as already down.
+- **The level's and the map's Esc questions are unchanged**, so they still name the keys (`ENTER/Y - YES`,
+  `ESC/N - NO`, or the pad's buttons) and differ from the title's.

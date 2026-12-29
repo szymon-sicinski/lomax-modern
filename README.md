@@ -167,9 +167,10 @@ rests and no key moves him.
 - **The menu:** **Continue** (only when there is a save), **New game** and
   **Quit**. Up and Down arrows move, Enter chooses. **Continue** opens the level
   map on your saved progress. **New game** asks "ERASE YOUR PROGRESS?" when
-  there is a save (`Enter`/`Y` yes, `Esc`/`N` no), then opens the map on
+  there is a save (pick **YES** or **NO** with Up and Down, then Enter or Space;
+  it starts on NO), then opens the map on
   LEVEL 1. **Quit** leaves at once and leaves the save alone.
-- **Esc** asks "QUIT THE GAME?". Closing the window quits at once.
+- **Esc** asks "QUIT THE GAME?", answered the same way. Closing the window quits at once.
 - A game controller works too (not yet tried on real hardware; see
   [docs/usage.md](docs/usage.md)).
 - The title comes back after the last section of the demo. Esc on the map does

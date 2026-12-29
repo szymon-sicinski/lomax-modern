@@ -160,7 +160,8 @@ def test_back_in_the_menu_asks_to_quit_and_the_pad_says_yes(
         yield from _tap(pads, A)
         yield from _tap(pads, button)
         assert seen[-1][0] == "ask-quit"
-        assert questions[-1] == (confirm.QUIT_GAME, ("START/A - YES", "BACK/B - NO"))
+        assert questions[-1] == (confirm.QUIT_GAME, title.ANSWERS)
+        yield from _tap(pads, UP)
         pads.down(7, yes)
         yield
 
@@ -190,30 +191,92 @@ def test_new_game_question_by_pad(monkeypatch, scene, seen, questions):  # noqa:
         yield from _tap(pads, B)
         assert seen[-1][:2] == ("menu", 1)
         yield from _tap(pads, A)
-        pads.down(7, START)
+        pads.lib.queue.append(_axis(7, LEFT_Y, -32768))  # the stick: up to YES
+        yield
+        pads.lib.queue.append(_axis(7, LEFT_Y, 0))
+        yield
+        pads.down(7, A)
         yield from wait(title.FADE_TICKS)
 
     assert _play(monkeypatch, scene, script)[0] is NEW_GAME
 
 
-def test_prompt_and_key_lines_follow_the_last_used_device(monkeypatch, scene, seen, questions):  # noqa: F811
+def test_prompt_follows_the_last_used_device_and_the_answers_do_not(monkeypatch, scene, seen, questions):  # noqa: F811
     def script(pads):
         yield from _plugged(pads)
         yield from wait(ts.PAN_START_TICK)
         assert seen[-1][2] == title.PROMPT
         pads.lib.queue.append(_key(ESC))
         yield
-        assert questions[-1][1] == confirm.KEY_LINES
+        assert questions[-1][1] == title.ANSWERS
         yield from _tap(pads, B)  # no, by pad: the words change
         assert seen[-1][2] == title.PAD_PROMPT
         yield from _tap(pads, BACK)
-        assert questions[-1][1] == ("START/A - YES", "BACK/B - NO")
-        pads.lib.queue.append(_key(ord("n")))
+        assert questions[-1][1] == title.ANSWERS
+        pads.lib.queue.append(_key(ESC))
         yield
         assert seen[-1][2] == title.PROMPT
         yield from _leave(pads)
 
     _play(monkeypatch, scene, script)
+
+
+@pytest.mark.parametrize("button", [A, START])
+def test_the_button_that_opened_a_question_does_not_answer_it(monkeypatch, scene, seen, button):  # noqa: F811
+    def script(pads):
+        yield from _plugged(pads)
+        yield from _tap(pads, A)
+        yield from _tap(pads, DOWN)
+        pads.down(7, button)  # New game, and held
+        yield from wait(60)
+        assert seen[-1][0] == "ask-new"
+        pads.up(7, button)
+        yield
+        assert seen[-1][0] == "ask-new"
+        yield from _tap(pads, button)  # pressed again: NO, where the cursor starts
+        assert seen[-1][:2] == ("menu", 1)
+        yield from _leave(pads)
+
+    assert _play(monkeypatch, scene, script)[0] is QUIT
+
+
+@pytest.mark.parametrize("new_id", [7, 8], ids=["same id", "new id"])
+def test_a_replug_with_buttons_held_neither_moves_nor_answers_a_question(
+    monkeypatch, scene, seen, new_id  # noqa: F811
+):
+    drawn = []
+    real = title.draw_confirm
+
+    def spy(*args, **how):
+        drawn.append(how["current"])
+        return real(*args, **how)
+
+    monkeypatch.setattr(title, "draw_confirm", spy)
+
+    def script(pads):
+        yield from _plugged(pads)
+        yield from _tap(pads, A)
+        yield from _tap(pads, DOWN)
+        pads.down(7, A)  # opens the question, and stays held
+        yield
+        pads.unplug(7)
+        yield
+        pads.plug(new_id)
+        yield from wait(3)
+        for button in (A, UP):  # SDL reports what is still held as pressed
+            pads.down(new_id, button)
+        yield
+        yield from wait(SETTLE + 30)
+        assert seen[-1][0] == "ask-new" and drawn[-1] == 1
+        for button in (A, UP):
+            pads.up(new_id, button)
+        yield
+        yield from _tap(pads, UP, new_id)
+        assert drawn[-1] == 0
+        pads.down(new_id, A)
+        yield from wait(title.FADE_TICKS)
+
+    assert _play(monkeypatch, scene, script)[0] is NEW_GAME
 
 
 @pytest.mark.parametrize("new_id", [7, 8], ids=["same id", "new id"])
@@ -301,12 +364,6 @@ def test_focus_loss_releases_the_pad_without_choosing(monkeypatch, scene, seen):
         yield from _leave(pads)
 
     assert _play(monkeypatch, scene, script)[0] is QUIT
-
-
-@pytest.mark.parametrize("lines", [confirm.key_lines("xbox"), confirm.key_lines("ps")])
-def test_the_dialog_font_has_the_pad_words(lines):
-    for ch in "".join(lines) + title.PAD_PROMPT:
-        assert ch == " " or title.glyph_index(ord(ch)) is not None and ch in title.FONT, ch
 
 
 def test_state_menu_back_is_ignored_on_the_scene():
