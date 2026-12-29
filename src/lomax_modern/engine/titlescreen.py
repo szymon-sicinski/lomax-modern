@@ -8,9 +8,12 @@ A view wider than 320 shows more of the level (:func:`~.titlescene.view_camera`)
 levels and the map do; the logo, its stars, the copyright line and this project's words
 stay in the middle.  The current choice of the menu and of both questions is in yellow.
 
-Flow: the scene plays alone, any key (not Esc, not the window's F11) jumps to its final
-picture and opens the menu; unpressed, the menu opens when the scene has played once and the
-final picture holds.  Esc asks "quit the game?".  The loop reads only :class:`TitleAction`
+Flow: the scene plays alone, any key (not Esc, not the window's F11) jumps to the hero's
+landing and opens the menu; unpressed, the menu opens when the scene has played once.  After
+the landing whatever moves goes on moving for ever (roadmap 59 §15): the hero idles, and
+birds, insects, water, crate and prompt keep their loops; the camera rests.  No input reaches
+the hero.  A question asked before the landing holds the scene, one asked after does not.
+Esc asks "quit the game?".  The loop reads only :class:`TitleAction`
 values from a :class:`TitleInput`; :class:`KeyboardTitleInput` is the one implementation.
 
 The pad (CTL-C2b) comes in the same ``held`` / ``pressed`` sets: any pad button (the stick and
@@ -100,6 +103,7 @@ from .mapscreen import (
     _hero_clip,
     crate_frame,
     crate_holds_hero,
+    idle_poses,
 )
 from .render import (
     _draw_tile_plane,
@@ -147,7 +151,7 @@ PAD_ARRIVAL_TICKS = 15
 
 PROMPT = "PRESS ANY KEY"
 PAD_PROMPT = "PRESS ANY BUTTON"
-PROJECT_LINE = f"fan project, not the original - version {__version__}"
+PROJECT_LINE = f"lomax-modern {__version__}"
 ERASE_PROGRESS = "ERASE YOUR PROGRESS?"
 
 PROMPT_Y = 198
@@ -520,6 +524,9 @@ class TitleRenderer:
         #: Live stars: ``[born tick, record, keyframe]``.
         self._stars: list[tuple[int, str, int]] = []
         self._born: dict[int, int] = {}  # lemming number -> first tick
+        # [H] after the landing he follows the level's idle rule, as on the map.
+        self._idle = idle_poses(art.hero)
+        self._idle_layers = art.hero.stand.poses[0]
         self._picture: tuple[int, Framebuffer] | None = None
         self.advance()
 
@@ -528,9 +535,7 @@ class TitleRenderer:
         return self.model.tick
 
     def advance(self) -> None:
-        """One tick; past the scene's end nothing moves (the final picture holds)."""
-        if self.tick >= TITLE_SCENE_END_TICK:
-            return
+        """One tick.  It goes on for ever: past the scene's end the loops keep running."""
         frame = self.frame = self.model.advance()
         world = self._world
         world.tick_count = frame.tick
@@ -548,6 +553,8 @@ class TitleRenderer:
         ]
         for lemming in frame.lemmings:
             self._born.setdefault(lemming.number, frame.tick)
+        if frame.tick >= TITLE_SCENE_END_TICK:
+            self._idle_layers = next(self._idle)
 
     def skip_to_end(self) -> None:
         while self.tick < TITLE_SCENE_END_TICK:
@@ -633,7 +640,8 @@ class TitleRenderer:
                 layers = clip.poses[_clip_pose(clip, tick - _CRATE_OPEN_TICK, loop=False)]
             else:
                 y = floor
-                layers = (art.hero.land if tick == _HERO_LANDS_TICK else art.hero.stand).poses[0]
+                landing = tick == _HERO_LANDS_TICK
+                layers = art.hero.land.poses[0] if landing else self._idle_layers
             if crate_holds_hero(art.crate[0], since):
                 line = crate_y - CRATE_CLIP_TOP
                 layers = tuple(
@@ -770,9 +778,12 @@ def run_title(
             if state.outcome is not None:
                 if leaving >= FADE_TICKS:
                     return state.outcome
-            elif not state.asking:  # the scene stands still behind a question
-                tick += 1
-                renderer.advance()
+            else:
+                if not state.asking:  # the fade stands still behind a question
+                    tick += 1
+                # Behind a question the scene stands still only before the landing.
+                if not state.asking or renderer.tick >= TITLE_SCENE_END_TICK:
+                    renderer.advance()
     finally:
         if music is not None:
             music.stop()
