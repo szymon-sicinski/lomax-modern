@@ -890,6 +890,9 @@ class ScaledFramebuffer(Framebuffer):
     ``width`` / ``height`` are the logical size; :attr:`pixels` is an ``array('H')`` of the
     PHYSICAL size ``(width * k) * (height * k)``.  Every primitive takes logical
     coordinates and writes ``k`` x ``k`` blocks.
+
+    ``k == 1`` draws the very picture of the base class; its ``array`` takes a run of words as
+    one block copy and needs no conversion for the window (:func:`new_framebuffer`'s ``words``).
     """
 
     def __init__(self, width: int, height: int, fill: int = 0, scale: int = 2) -> None:
@@ -926,6 +929,10 @@ class ScaledFramebuffer(Framebuffer):
         if n == 0:
             return
         src = words if isinstance(words, array) else array("H", words)
+        if k == 1:
+            at = y * pw + x
+            self.pixels[at : at + n] = src
+            return
         wide = array("H", bytes(2 * k * n))
         for j in range(k):
             wide[j::k] = src
@@ -1071,11 +1078,15 @@ class ScaledFramebuffer(Framebuffer):
 
 
 def new_framebuffer(
-    width: int, height: int, fill: int = 0, scale: int = 1
+    width: int, height: int, fill: int = 0, scale: int = 1, *, words: bool = False
 ) -> Framebuffer:
-    """A framebuffer for a ``width`` x ``height`` LOGICAL view at sprite scale ``scale``."""
-    if scale == 1:
+    """A framebuffer for a ``width`` x ``height`` LOGICAL view at sprite scale ``scale``.
+
+    ``words`` asks for an ``array('H')`` of pixels at scale 1 too (it always is one above): for
+    pictures made of large ready bitmaps.
+    """
+    if scale == 1 and not words:
         return Framebuffer(width, height, fill)
-    if scale in (2, 4):
+    if scale in (1, 2, 4):
         return ScaledFramebuffer(width, height, fill, scale)
     raise ValueError(f"sprite scale must be 1, 2 or 4, got {scale}")

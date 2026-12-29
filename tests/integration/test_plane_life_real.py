@@ -14,10 +14,12 @@ from lomax_modern.engine import (
     new_game_state,
     render_tiles,
     zoombake,
+    zoomplane,
     zoomrender,
 )
 from lomax_modern.engine.planelife import SHUT, sight_of
 from lomax_modern.engine.render import prepare_scaled_art
+from tests.fixtures.calls import count_calls
 from tests.fixtures.crossings import put
 from tests.integration.test_bridge_real import _load, pytestmark  # noqa: F401 (the skip marks)
 
@@ -105,3 +107,36 @@ def test_a_crossing_draws_the_plain_picture_and_scales_nothing(level_id, monkeyp
                 assert render_tiles(s.level, s, sprite_scale=k).to_bytes() == fast, f"tick {t}"
         s.tick(IDLE)
     assert late <= 8  # the slide finds its pieces ready
+
+
+#: ``(level, zoom plane, camera x, camera y)`` of the maintainer's slowest samples (2026-12-29, 426 px)
+#: and the calls a frame may make there.  Before the fix 2.1 made 163,000 at (0, 80); now 15,000.
+SLOW_SPOTS = (
+    ("2.0", 1, 1286, 93, 40_000),
+    ("2.0", 0, 1420, 96, 40_000),
+    ("2.1", 2, 0, 80, 40_000),
+    ("2.1", 2, 213, 56, 40_000),
+    ("2.1", 3, 411, 52, 40_000),
+    ("2.1", 4, 0, 48, 40_000),
+)
+
+
+@pytest.mark.parametrize(("level_id", "plane", "x", "y", "limit"), SLOW_SPOTS)
+def test_a_walked_frame_stays_cheap(level_id, plane, x, y, limit, monkeypatch) -> None:
+    """Counted, not timed: the calls of a drawn frame while he walks, and no pixel put alone."""
+    s = new_game_state(_load(level_id), view_w=426)
+    s.airship_defeated = True  # immune
+    if plane != s.player.plane:
+        s.enter_plane(plane)
+    single = []
+    monkeypatch.setattr(zoomplane.ZoomFramebuffer, "set", lambda *_a: single.append(1))
+    p, calls = s.player, []
+    p.x = x + 213 - p.width / 2
+    for t in range(50):
+        p.y, p.vy = float(y + 160 - p.height), 0.0  # held at the height of the sample
+        s.tick(Input(right=t % 30 < 15, left=t % 30 >= 15))
+        if t == 0:
+            s.camera = type(s.camera).snap(s.level, p, 426)
+        calls.append(count_calls(lambda: render_tiles(s.level, s).to_bytes()))
+    assert single == []
+    assert sum(calls[20:]) / len(calls[20:]) < limit

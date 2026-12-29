@@ -173,6 +173,10 @@ class OverlayLayer:
 
 def sprite_map(world: wld.World) -> dict[int, AnimDecode]:
     """Map each ``ANIM`` chunk's ``type_index`` to its decoded chunk."""
+    return dict(world.once("sprite map", lambda: _sprite_map(world)))
+
+
+def _sprite_map(world: wld.World) -> dict[int, AnimDecode]:
     result: dict[int, AnimDecode] = {}
     for chunk in world.chunks:
         if chunk.tag != "ANIM":
@@ -196,7 +200,7 @@ def find_animation(
     nmy = next((c for c in world.chunks if c.tag == "NMY"), None)
     if nmy is None:
         return None
-    result = decode_nmy(nmy.payload)
+    result = world.once("nmy", lambda: decode_nmy(nmy.payload))
     if result is None:
         return None
     records, _ = result
@@ -261,18 +265,14 @@ def resolve_clip(
 
 def _content_bbox(pixels: AnimPixels) -> tuple[int, int, int, int] | None:
     """The ``(x0, y0, x1, y1)`` of non-transparent pixels, or ``None`` if empty."""
-    x0 = y0 = x1 = y1 = None
-    for y in range(pixels.height):
-        for x in range(pixels.width):
-            if pixels.at(x, y) == 0:
-                continue
-            x0 = x if x0 is None else min(x0, x)
-            y0 = y if y0 is None else min(y0, y)
-            x1 = x if x1 is None else max(x1, x)
-            y1 = y if y1 is None else max(y1, y)
-    if x0 is None:
+    width, data = pixels.width, bytes(pixels.indices)
+    rows = [data[y * width : (y + 1) * width] for y in range(pixels.height)]
+    used = [y for y, row in enumerate(rows) if row.strip(b"\0")]
+    if not used:
         return None
-    return x0, y0, x1, y1
+    x0 = min(width - len(rows[y].lstrip(b"\0")) for y in used)
+    x1 = max(len(rows[y].rstrip(b"\0")) for y in used) - 1
+    return x0, used[0], x1, used[-1]
 
 
 def _content_area(pixels: AnimPixels) -> int:

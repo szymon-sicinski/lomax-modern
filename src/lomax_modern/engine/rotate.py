@@ -96,9 +96,10 @@ def blit_rotated(
 
 # -- rotated stamps -------------------------------------------------------------------------------
 
-#: Turned sprites: room for the 3 rocks of ``Boulders`` at all their 1024 angles; and the k x
+#: Turned sprites: room for the 3 rocks of ``Boulders`` at all their 1024 angles and for the swings
+#: and trees beside them (at most 446 in a walk through 1.0, 2.x or 4.0); and the k x
 #: copies of the last ones.
-ROTATED = StampCache(3 * ROT_UNITS_PER_TURN + 256)
+ROTATED = StampCache(4 * ROT_UNITS_PER_TURN)
 ROTATED_BLOCKS = StampCache(256)
 
 
@@ -179,13 +180,15 @@ def _blocks(stamp: Stamp, k: int) -> Stamp:
 def turned(
     palette: Palette565, indices, width: int, height: int, dx: int, dy: int, angle: int
 ) -> tuple[Stamp, int, int]:
-    """:func:`_turned`, kept."""
+    """:func:`_turned`, kept when the art and the palette cannot change."""
     angle %= ROT_UNITS_PER_TURN
+    size = width, height, dx, dy
+    if not isinstance(palette, Palette565) or not isinstance(indices, (bytes, tuple)):
+        words = [palette.word(i) for i in range(256)]
+        return _turned(indices, *size, angle, words)
     words = palette.words
-    key = (id(indices), width, height, dx, dy, angle, words)
-    return ROTATED.get(
-        key, (indices,), lambda: _turned(indices, width, height, dx, dy, angle, words)
-    )
+    key = (id(indices), *size, angle, words)
+    return ROTATED.get(key, (indices,), lambda: _turned(indices, *size, angle, words))
 
 
 def draw_rotated(
@@ -205,7 +208,8 @@ def draw_rotated(
     resolution, then a block of the framebuffer's scale.  The turned sprite is kept, and a frame
     copies its runs.
     """
-    reach = width + height + abs(dx) + abs(dy)
+    # no pixel is farther from the pivot than the farthest corner (one more for the rounding)
+    reach = math.isqrt(max(-dx, dx + width) ** 2 + max(-dy, dy + height) ** 2) + 2
     if not (-reach < pivot[0] < fb.width + reach and -reach < pivot[1] < fb.height + reach):
         return
     stamp, x0, y0 = turned(palette, indices, width, height, dx, dy, angle)

@@ -208,5 +208,11 @@ def footbridges(state: GameState, n: int, cam_x: int, cam_y: int, view_w: int):
 
 def draw_runs(fb, runs) -> None:
     """Paint rasterised rows; at an upscaled view each pixel is a block."""
+    if fb.scale == 1:
+        pix, width = fb.pixels, fb.width
+        for y, x, words in runs:
+            at = y * width + x
+            pix[at : at + len(words)] = words
+        return
     for y, x, words in runs:
         fb.write_row(y, x, words)
