@@ -1,0 +1,1 @@
+**Logging plan decided.** The maintainer's answers to the eight questions of roadmap 61 are recorded (per-user log folder, 10 runs / 20 MiB / 5 MiB, INFO default with a DEBUG checkbox, copy-latest-log, log bundle, machine and user name hidden, shell runs log too with `--no-log`), and the build order L1-L7 is fixed.
