@@ -5,13 +5,13 @@ Tick 1 is the first tick after the level is built; the original runs 59.88 ticks
 Scope: sub-level 1 of ``TITLE.WLD`` (planes 0-3).  The script ends at
 :data:`TITLE_SCENE_END_TICK`; the recorded play that follows it and sub-level 0 (a language
 menu nothing loads) are not built, and the model then only keeps the loops running.
-Nothing here draws, plays a sound or reads a key.
+Nothing here draws, plays a sound or reads a key; the sounds are only named (§2.70.l).
 
 The camera, the logo, the credit-line counts, the prompt and the crate events are
 functions of the tick alone.  Stars and lemmings are random: :class:`TitleModel` steps
 them with the ``rand`` it is given (``0 .. 0x7FFF``, as the C runtime's).  The original's
-random *sequence* is not reproduced (the lemmings' cries, which also draw from it, are
-not modelled).
+random *sequence* is not reproduced: the lemmings' cries, which draw from it too, have a
+stream of their own here, so that they do not change the picture.
 """
 
 from __future__ import annotations
@@ -22,7 +22,16 @@ from pathlib import Path
 
 from .. import art, wld
 from ..install import _child
+from .confetti import MsvcRand
 from .level import Level, load_level
+from .sound import (
+    SND_CRY_WOOAAH,
+    SND_CRY_YIPPEE,
+    SND_FALL1,
+    SND_LETSGO,
+    SND_TDOREXPL,
+    SND_TDOROPEN,
+)
 
 TITLE_WORLD_NAME = "TITLE.WLD"
 #: Sub-level 1 = planes 0-3; plane 4 is sub-level 0 (§2.70.a item 1).
@@ -56,6 +65,11 @@ LEMMING_COUNT = 24
 LEMMING_PERIOD = 12
 #: A lemming is deleted once it is further than this left of the camera.
 LEMMING_EXIT_PX = 80
+#: A lemming cries when it is made, then every 30 + (rand & 63) ticks, at a rate of
+#: 224 + (rand & 63) (0x41CE05-0x41CE50) [V].
+_CRY_TICKS, _CRY_RATE = 30, 0xE0
+#: [H] any seed will do: the original's state here is not known.
+_CRY_SEED = 1
 #: The lemmings' water surface is the ``Water`` placement's y minus this (§2.41.d).
 _WATER_SURFACE_ABOVE_PX = 20
 
@@ -89,11 +103,11 @@ class TitleEvent:
 
 
 CRATE_EVENTS = (
-    TitleEvent(600, "crate_puff", 0x2F),  # four star bursts and a puff
+    TitleEvent(600, "crate_puff", SND_TDOREXPL),  # four star bursts and a puff
     TitleEvent(616, "crate_shown"),
-    TitleEvent(721, "crate_opens", 0x45),  # the hero falls
-    TitleEvent(744, "hero_lands"),
-    TitleEvent(745, "hero_ready", 0x1A),  # input lock off
+    TitleEvent(721, "crate_opens", SND_TDOROPEN),  # the hero falls
+    TitleEvent(744, "hero_lands", SND_FALL1),
+    TitleEvent(745, "hero_ready", SND_LETSGO),  # input lock off
 )
 
 
@@ -103,6 +117,16 @@ class TitleStar:
 
     record: str  # "Flash" or "Flash2"
     keyframe: int  # 0 .. STAR_KEYFRAMES - 1
+
+
+@dataclass(frozen=True)
+class TitleCry:
+    """One lemming's request for a cry, heard or not (that is the listener's rule)."""
+
+    sound: int  # SND_CRY_WOOAAH or SND_CRY_YIPPEE
+    rate: int  # 224 .. 287, of 256
+    x: int  # world pixels
+    y: int
 
 
 @dataclass(frozen=True)
@@ -134,6 +158,7 @@ class TitleFrame:
     new_stars: tuple[TitleStar, ...]
     lemmings: tuple[TitleLemming, ...]
     events: tuple[TitleEvent, ...]
+    cries: tuple[TitleCry, ...]
 
 
 def camera_at(tick: int) -> tuple[int, int]:
@@ -198,6 +223,7 @@ class _Lemming:
     scale: int
     grows: bool
     mirrored: bool
+    cry_in: int = 0  # ticks to the next cry
 
     def view(self) -> TitleLemming:
         return TitleLemming(self.number, self.x >> 16, self.y >> 16, self.scale, self.mirrored)
@@ -222,6 +248,7 @@ class TitleModel:
         self._star_countdown = self._star_interval()
         self._spawned = 0
         self._lemmings: list[_Lemming] = []
+        self._cry_rand = MsvcRand(_CRY_SEED)
 
     def _star_interval(self) -> int:
         return 100 + (self._rand() & 127)
@@ -234,9 +261,11 @@ class TitleModel:
         credit_1, credit_2 = credit_chars_at(tick)
         # [H] the order of the objects' updates within a tick was not read: the
         # lemmings see this tick's camera and a new one first moves next tick.
+        cries = self._cries()  # as the original: before the move
         self._move_lemmings(camera)
         if self._spawned < LEMMING_COUNT and (tick - 1) % LEMMING_PERIOD == 0:
             self._spawn_lemming(camera)
+            cries += (self._cry(self._lemmings[-1]),)
         return TitleFrame(
             tick=tick,
             camera=camera,
@@ -247,7 +276,22 @@ class TitleModel:
             new_stars=self._stars(logo),
             lemmings=tuple(lemming.view() for lemming in self._lemmings),
             events=crate_events_at(tick),
+            cries=cries,
         )
+
+    def _cries(self) -> tuple[TitleCry, ...]:
+        due = []
+        for lemming in self._lemmings:
+            lemming.cry_in -= 1
+            if lemming.cry_in == 0:
+                due.append(self._cry(lemming))
+        return tuple(due)
+
+    def _cry(self, lemming: _Lemming) -> TitleCry:
+        rand = self._cry_rand
+        lemming.cry_in = _CRY_TICKS + (rand() & 63)
+        sound = SND_CRY_WOOAAH if rand() & 1 else SND_CRY_YIPPEE
+        return TitleCry(sound, _CRY_RATE + (rand() & 63), lemming.x >> 16, lemming.y >> 16)
 
     def _stars(self, logo: LogoPose | None) -> tuple[TitleStar, ...]:
         if logo is None:
