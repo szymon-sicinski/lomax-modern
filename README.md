@@ -155,11 +155,13 @@ frames. If you see a difference, please report it (see "Reporting bugs" below).
 
 From the source, `play` with no level option (and the launcher's **Play**) shows
 the title screen first: the original's scene, drawn from your own install, with
-the copyright line and a line saying this is a fan project. It fades in from
+the original's copyright line and `lomax-modern <version>` below it. It fades in from
 black, the logo flies in after about 4 seconds (with the title music, if you have
-a disc image) and the scene ends after about 12 seconds.
+a disc image) and the scene ends after about 12 seconds, with the hero landing.
+He then idles, and the rest keeps moving, for as long as you stay; the camera
+rests and no key moves him.
 
-- **Any key** skips the rest of the scene and opens the menu. If you press
+- **Any key** skips to the hero's landing and opens the menu. If you press
   nothing, the menu opens when the scene ends. A key already held when the title
   appears does not count until you release it.
 - **The menu:** **Continue** (only when there is a save), **New game** and

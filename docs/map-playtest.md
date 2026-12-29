@@ -47,10 +47,11 @@ scene's sounds, the hero's recorded play after landing, a restart of the scene, 
 - [ ] Plain `play` shows the title first: black, a fade in, a camera pan, lemmings on umbrellas, the
   logo flying in at about 4 s, the crate, the hero landing at about 12 s. Positions, drawing order
   and speed look like the original [H: your eye]. [unit: the tick formulas, `test_titlescene.py`]
-- [ ] The prompt blinks; the copyright line and the project line are shown. [unit]
-- [ ] Left alone, the menu opens by itself when the hero has landed (tick 745) and the final picture
-  holds. [unit]
-- [ ] Any key skips to the final picture and opens the menu; that press chooses nothing. [unit]
+- [ ] The prompt blinks; the copyright line and `lomax-modern <version>` under it are shown. [unit]
+- [ ] Left alone, the menu opens by itself when the hero has landed (tick 745). [unit]
+- [ ] After that, leave it for several minutes: the hero idles, birds, insects, water and the crate
+  go on moving, also behind *Quit the game?*; the camera rests and no key moves him. [unit] [H: your eye]
+- [ ] Any key skips to the hero's landing and opens the menu; that press chooses nothing. [unit]
 - [ ] A key already held at the start (hold one while the game loads) does not open the menu until it
   is released and pressed again. [unit] [hand: from a real launcher click and a real keyboard]
 - [ ] With a disc image: about 4 s of silence, then the title track; skipping the scene does not
@@ -83,7 +84,7 @@ scene's sounds, the hero's recorded play after landing, a restart of the scene, 
 - [ ] With `TITLE.WLD` missing (try it on a **copy** of the install): one note, then the map. [unit]
 - [ ] `--widescreen` (16:9 and 16:10): the scene fills the whole width with more of the title's
   world, through the pan and at its end; no border, nothing stretched; the logo, copyright line,
-  prompt, menu and project line are in the middle; no lemming appears or vanishes on screen.
+  prompt, menu and bottom line are in the middle; no lemming appears or vanishes on screen.
   [unit: camera, centring, lemming band] [shot: 426 and 512, windowed and resized] [H: your eye]
 - [ ] F11 and `--fullscreen` on the widescreen title show the whole picture, letterboxed. [hand:
   the builder's virtual X server has no window manager]
