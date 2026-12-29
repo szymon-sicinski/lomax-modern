@@ -21,6 +21,17 @@ def trunc_div(a: int, b: int) -> int:
     return q if (a < 0) == (b < 0) else -q
 
 
+def first_written_row(scroll_y: int) -> int:
+    """The first view row a backdrop tile plane writes at ``scroll_y``.
+
+    The original's blit truncates a negative scroll y toward zero and, unlike x, takes no extra
+    tile row, so the rows above that first one are not written and what is behind the plane
+    shows there (``0x40D30C``-``0x40D344``; §2.11.a [V]).  Below them the plane wraps as usual.
+    Non-negative scroll: row 0.
+    """
+    return -scroll_y % 16 if scroll_y < 0 else 0
+
+
 def _s16(word: int) -> int:
     return word - 0x10000 if word & 0x8000 else word
 

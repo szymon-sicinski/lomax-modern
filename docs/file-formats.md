@@ -1730,6 +1730,23 @@ different type.)
   negatives (`0x40D2D8`–`0x40D337`), and fills until x < 320 (`0x40D3DD`) and
   y < 240 (`0x40D344`). This is needed: plane 11 is 592 px wide but scrolls to
   x = 1,424 [derived: 2,848 · 50 / 100].
+- **A negative scroll y does not wrap into the rows above** [V] (t_c095e935,
+  2026-12-29): the fix-up for x takes one extra column (`0x40D2F9`–`0x40D303`);
+  y has none. The row is (scroll y / 16) truncated toward zero, then reduced mod
+  height (`0x40D30C`–`0x40D337`), and the first row is drawn at screen y =
+  −(scroll y mod 16, sign of the dividend) (`0x40D33B`–`0x40D342`), so the
+  `(−scroll y) mod 16` rows above it are not written and the planes behind show
+  there. It shows on plane 15 of 1.0–1.2, 3.2 and 5.1 (p5 = −6: 6 rows at every
+  camera y) and on plane 14 of 1.2 (keyed p5 = −8: 7 rows at camera y 16, none
+  from 80) [M]; the sky of plane 16 is behind both. The engine drew plane
+  15's and 14's bottom rows there (a strip across the top) until
+  `backdrop_geom.first_written_row`. The zoom-plane branch truncates the same way
+  (`0x40CF98`–`0x40D064`); it is left as it was, because on 2.0, 2.1 and 4.0 the
+  rows it would wrap in are empty at the camera floor and top [M].
+- **Full-screen pictures and widescreen** [H, an engine choice]: `HAUNTED` plane 28
+  (7.x, 12.x) and `WEST` plane 13 have a `Parallax` with no x period, drift or
+  ratio that covers x 0…320. A wider view repeats it every 320 px
+  (`parallax_bg.wide_period`); the original has no wider view.
 - **No screen clear in L1**: a fill blit is issued only when bit 2 of the
   section byte `+0x08` is set or `0x4699FC` is non-zero
   (`0x404D1C`–`0x404D33`) [V]; section 0's byte is 1 [M]; that `0x4699FC` is 0

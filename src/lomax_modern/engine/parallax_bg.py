@@ -22,6 +22,8 @@ from .rotate import ROT_UNITS_PER_TURN, draw_rotated, rotated_box, rotated_indic
 DEPTH_OFFSET = (3, 4, 8, 10, 12, 14, 6, 2)
 #: Flag bit 1: drawn this much higher (``0x42D78D``) [V].
 LIFT_PX = 16
+#: The width of the original's view.
+ORIGINAL_VIEW_W = 320
 
 # The sway, ``+0xA8``: init ``0x42D4BB``-``0x42D4FA``, tick ``0x42D60F``-``0x42D673`` [V].
 SWAY_TURN_AT = 640  # past +- this the target speed points back; the swing overshoots it
@@ -133,6 +135,22 @@ def _copies(first: int, period: int, low: int, high: int, view: int):
     return range(start, view - low, period)
 
 
+def wide_period(params, left: int, right: int, view_w: int) -> int:
+    """The x period a placement is drawn with in a view ``view_w`` wide.
+
+    A picture that is fixed to the screen in x (no period, drift or ratio) and covers the whole
+    of the original's view (``left``..``right`` on screen) was made to be the full width: in a
+    wider view it repeats every 320 px instead of ending short of the right edge [H: the
+    original has no wider view].  Every other placement keeps its own period.  Only the per-frame
+    path asks: the pictures in the data have two layers, so none of them is pre-rendered.
+    """
+    period, _, drift, ratio = params[:4]
+    fixed = period <= 0 and not drift and not ratio
+    if fixed and view_w > ORIGINAL_VIEW_W and left <= 0 and right >= ORIGINAL_VIEW_W:
+        return ORIGINAL_VIEW_W
+    return period
+
+
 def _turned_layer(fb, moving: Moving, layer, colours, rotation: int) -> tuple:
     """A blended layer turned: ``(blend runs, width, height, dx, dy)``, kept per angle."""
     key = (id(layer), rotation, id(colours))
@@ -191,7 +209,9 @@ def draw(fb, moving: Moving, palette, plane_x: int, plane_y: int, ticks: int) ->
     gx, gy = grid_origin(sprite, plane_x, plane_y, ticks)
     p = _params(sprite.entry, 6)
     boxes = [box for box, _ in layers]
-    xs = _copies(gx, p[0], min(b[0] for b in boxes), max(b[2] for b in boxes), fb.width)
+    left, right = min(b[0] for b in boxes), max(b[2] for b in boxes)
+    period = wide_period(p, gx + left, gx + right, fb.width)
+    xs = _copies(gx, period, left, right, fb.width)
     ys = _copies(gy, p[1], min(b[1] for b in boxes), max(b[3] for b in boxes), fb.height)
     for y in ys:  # the order of the pre-rendered bitmaps: rows of copies, then columns
         for x in xs:
