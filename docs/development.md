@@ -34,6 +34,9 @@ lomax-modern anim-nmy /path/to/Lomax              # decode the recovered framing
 make -C native test                            # build + run the C renderer smoke
 ```
 
+Test run times, the parallel-run measurements and the open proposal to speed them up
+are in [test-speed.md](test-speed.md).
+
 ## Testing rules
 
 1. **Synthetic fixtures only** in unit tests. `tests/fixtures/synth.py` builds
