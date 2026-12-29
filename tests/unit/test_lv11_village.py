@@ -135,12 +135,12 @@ def test_village_rows_that_lv11_flipped_to_tested() -> None:
 
 
 def test_nothing_of_the_village_levels_is_left_unbuilt_since_lv16() -> None:
-    # LV-13 Bridge (a partly row), LV-14a Barrel, LV-14b Boulders, LV-16 Clock (partly: modelled,
-    # not drawn), Zoom Colors and ScrollMap (tested)
+    # LV-13 Bridge (a partly row), LV-14a Barrel, LV-14b Boulders, LV-16 Clock (drawn since
+    # t_a4c74595), Zoom Colors and ScrollMap (tested)
     rows = [r for lv in ("2.0", "2.1", "4.0") for r in _rows(lv)]
     assert {r["engine_status"] for r in rows if r["engine_status"] == "not"} == set()
     by = {(r["level"], r["name"]): r for r in rows}
-    assert (by["2.0", "Clock"]["census_role"], by["2.0", "Clock"]["engine_status"]) == ("clock", "partly")
+    assert (by["2.0", "Clock"]["census_role"], by["2.0", "Clock"]["engine_status"]) == ("clock", "tested")
     for lv in ("2.0", "2.1", "4.0"):
         assert by[lv, "Zoom Colors"]["census_role"] == "zoomcolors"
         assert by[lv, "ScrollMap"]["census_role"] == "scrollmap"

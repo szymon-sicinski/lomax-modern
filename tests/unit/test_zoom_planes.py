@@ -16,7 +16,7 @@ import pytest
 
 from lomax_modern.engine import Input, load_level, new_game_state, quad, render_tiles
 from lomax_modern.engine import zoomplane as zp
-from lomax_modern.engine.level import BridgeArt
+from lomax_modern.engine.level import ModelArt
 from lomax_modern.engine.state import Snapshot, capture, restore
 from lomax_modern.exe_tables import ExeLayoutError, read_quad_list
 from lomax_modern.renderer import Framebuffer, _make_stamp
@@ -217,7 +217,7 @@ def _state(tmp_path: Path, flags: int = 0):
     path.write_bytes(backdrop_world(planes, records=tp.RECORDS))
     level = load_level(path, playfield=0, hero_planes=(1,), backdrop_planes=(1, 2, 3))
     box = tuple((0, _square(z, -26, 26, -30, 0)) for z in (10,))
-    art = BridgeArt((TEX,), (box, tuple((0, _square(85, -26, 26, -30, 0)) for _ in (0,))))
+    art = ModelArt((TEX,), (box, tuple((0, _square(85, -26, 26, -30, 0)) for _ in (0,))))
     views = {p: replace(v, bridge_art=art, sine_table=SINE, wheel_sine=SINE)
              for p, v in level.planes.items()}  # fmt: skip
     for v in views.values():

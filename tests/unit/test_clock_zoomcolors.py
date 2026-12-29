@@ -223,9 +223,9 @@ def test_clock_in_a_real_state_is_part_of_the_snapshot(tmp_path: Path) -> None:
     assert state.entities.clocks is not None and state.entities.clocks[0] is not c
 
 
-def test_report_is_empty_without_a_clock_and_says_not_drawn_with_one(tmp_path: Path) -> None:
+def test_report_is_empty_without_a_clock_and_counts_one(tmp_path: Path) -> None:
     assert clock_report(new_game_state(_level(tmp_path, []))) == ""
     state = new_game_state(_level(tmp_path, [(CLOCK, 100, 100, 0, (), None)]))
     text = clock_report(state)
-    assert text.startswith("clock: 1 Clock placement(s) (modelled, not drawn), 0 spawned")
+    assert text.startswith("clock: 1 Clock placement(s), 0 spawned")
     assert "bare ret" in text and "no hit, no sound" in text

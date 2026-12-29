@@ -605,9 +605,9 @@ PLACEMENT_HIDDEN: dict[str, str] = {
     "Pinb": "inert placement (flag 0x2000); the swing is engine.finale.Swing, never made in 5.1 (LV-30, §2.62.d, §2.63.d) [V]",
     "EndS": "inert placement (flag 0x2000); the Airship makes the spikes by name (LV-30, §2.62.e) [V]",
     "Obst": "inert placement (flag 0x2000); the Airship makes the obstacle by name (LV-30, §2.62.e) [V]",
-    "Turm": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
-    "Tumb": "modelled, not drawn: the 3-D quad primitive is unread (LV-04, §2.54.e, Q107 a)",
-    "Cloc": "modelled, not drawn: a static 3-D column, the quad primitive is unread (LV-16, §2.58.f, Q107 a)",
+    "Turm": "the two 3-D towers and their walkway are drawn by engine.tower (§2.54.l) [V]",
+    "Tumb": "the falling 3-D tower is drawn by engine.tower (§2.54.l) [V]",
+    "Cloc": "the 3-D clock tower is drawn by engine.clock (§2.54.l, §2.58.f) [V]",
     "Zoom": "three words stored and never read: a census role, no effect (LV-16, §2.58.e) [V]",
     "Scro": "the backdrop scroll: nothing to build on a playfield plane, it follows the hero's plane elsewhere (LV-16, §2.58.a, d) [V]",
 }
@@ -1454,36 +1454,49 @@ def resolve_barrel_art(
 
 
 @dataclass(frozen=True)
-class BridgeArt:
-    """The 3-D footbridge of a ``Bridge`` (§2.57.d): the eight ``SURF`` poses as textures and the
-    three model lists, read from the user's install at load."""
+class ModelArt:
+    """A 3-D object (§2.65): its clip's poses as textures and its model lists, both read from the
+    user's install at load."""
 
     textures: tuple[Texture, ...]
     lists: tuple[tuple[Quad, ...], ...]
 
 
-#: [V] ``0x4331AB``, ``0x4331D0``, ``0x4331EB``: the near, middle and far third of the footbridge.
-BRIDGE_LIST_VAS = (0x4655C8, 0x465710, 0x465858)
+#: ``role -> (clip, addresses of the model lists)`` of the objects drawn in 3-D [V].
+MODELS: dict[str, tuple[str, tuple[int, ...]]] = {
+    # 0x4331AB, 0x4331D0, 0x4331EB: the near, middle and far third of the footbridge
+    "bridge": ("SURF", (0x4655C8, 0x465710, 0x465858)),
+    # §2.54.f: one storey, the battlements, the ledge under them, the walkway between the towers
+    "turm": ("SURF", (0x4650A8, 0x465138, 0x4651C8, 0x465258)),
+    # §2.54.f: the four blocks, bottom to top
+    "tumble": ("SURF", (0x4652E8, 0x465390, 0x465438, 0x4654E0)),
+    # 0x43390B-0x43398B: in the order of the draw (the first one sets the bucket)
+    "clock": (
+        "SURF",
+        (0x465960, 0x465A08, 0x465AF0, 0x465BF8, 0x465CA0, 0x465D48, 0x465DF0),
+    ),
+}
 
 
-def resolve_bridge_art(
-    world: wld.World, entries: Sequence[GnmyEntry], head, world_path: Path
-) -> BridgeArt | None:
-    """The :class:`BridgeArt` of the plane; ``None`` without a ``Bridge``, its clip or the lists."""
+def resolve_model_art(
+    role: str, world: wld.World, entries: Sequence[GnmyEntry], head, world_path: Path
+) -> ModelArt | None:
+    """The :class:`ModelArt` of the plane; ``None`` without such an object, its clip or the lists."""
     from ..exe_tables import ExeLayoutError, read_quad_list
 
-    entry = next((e for e in entries if placement_role(e.name) == "bridge"), None)
+    entry = next((e for e in entries if placement_role(e.name) == role), None)
     record = _record_of(_records_for(world), entry) if entry is not None else None
     exe = _sibling_exe(world_path) if record is not None else None
     if record is None or exe is None:
         return None
+    tag, addresses = MODELS[role]
     clip = _sprite_clip(
-        _clip_of(record, "SURF"), anim_clip.sprite_map(world), per_keyframe=True, slot=True
+        _clip_of(record, tag), anim_clip.sprite_map(world), per_keyframe=True, slot=True
     )
     if clip is None:
         return None
     try:
-        lists = tuple(read_quad_list(exe, va) for va in BRIDGE_LIST_VAS)
+        lists = tuple(read_quad_list(exe, va) for va in addresses)
     except (ExeLayoutError, OSError):
         return None
     textures = []
@@ -1496,7 +1509,7 @@ def resolve_bridge_art(
         )
     if any(pose >= len(textures) for quads in lists for pose, _verts in quads):
         return None
-    return BridgeArt(tuple(textures), lists)
+    return ModelArt(tuple(textures), lists)
 
 
 @dataclass(frozen=True)
@@ -2557,7 +2570,10 @@ class Level:
     #: LV-14b: the ``Boulders`` sign and rocks (§2.57.b); ``None`` = no boulders.
     boulders_art: BouldersArt | None = None
     #: The ``Bridge``'s 3-D footbridge; ``None`` = none, or no ``LOMAX.EXE`` beside the world.
-    bridge_art: BridgeArt | None = None
+    bridge_art: ModelArt | None = None
+    turm_art: ModelArt | None = None
+    tumble_art: ModelArt | None = None
+    clock_art: ModelArt | None = None
     #: S0-13: the ``Ballon`` clips, the ``Explosions`` art and box (§2.42.b); ``None`` = no balloon.
     ballon_art: BallonArt | None = None
     #: LV-31: the ``Airship``'s clips and the clips of what it makes (§2.63.b); ``None`` = none.
@@ -3167,7 +3183,10 @@ def _plane_fields(
         vissekop_art=resolve_vissekop_art(world, gnmy),
         barrel_art=resolve_barrel_art(world, gnmy, main, shared),
         boulders_art=resolve_boulders_art(world, gnmy),
-        bridge_art=resolve_bridge_art(world, gnmy, palette_head, source),
+        **{
+            f"{role}_art": resolve_model_art(role, world, gnmy, palette_head, source)
+            for role in MODELS
+        },
         ballon_art=resolve_ballon_art(world, gnmy, main),
         airship_art=resolve_airship_art(world, gnmy, main, shared),
         parallax_layers=resolve_parallax_layers(world, gnmy),

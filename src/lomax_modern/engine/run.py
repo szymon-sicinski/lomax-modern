@@ -306,10 +306,10 @@ class SliceReport:
     trees: str = ""
     #: The ``seesaws:`` block (:func:`lomax_modern.engine.seesaw.seesaw_report`, S0-08).
     seesaws: str = ""
-    #: The ``kippfelsen:`` and ``tower:`` blocks (LV-04; Turm / Tumble are modelled, not drawn).
+    #: The ``kippfelsen:`` and ``tower:`` blocks (LV-04).
     kippfelsen: str = ""
     tower: str = ""
-    #: LV-16: the ``clock:`` block (modelled, not drawn) and the ``zoom colors:`` line.
+    #: LV-16: the ``clock:`` block and the ``zoom colors:`` line.
     clock: str = ""
     zoom_colors: str = ""
     #: The ``blowfish:`` and ``boot:`` blocks (LV-06).

@@ -120,6 +120,8 @@ from .timer import draw_timers
 from .bonus_end import draw_time_out_banner
 from .flash import draw_flashes
 from .landingcoins import draw_coins
+from .quad import draw_wide
+from .tower import has_towers, tower_pictures
 from .thief import draw_clinging_thieves, draw_thieves, thief_draw_sprites
 from .trees import tree_draw_sprites
 from .vissekop import draw_vissekops
@@ -133,6 +135,9 @@ from .water import (
 #: The original internal resolution (``docs/roadmap/15-strategy-report.md`` §3).
 VIEWPORT_WIDTH = 320
 VIEWPORT_HEIGHT = 240
+
+#: Draw depths of the hero's plane (§2.11.a, §2.41.g) the 3-D towers are sorted against.
+WATER_BACK_DEPTH, TILE_DEPTH, HERO_DEPTH, WATER_FRONT_DEPTH = 134, 144, 150, 158
 
 
 def pack_rgb565(r: int, g: int, b: int) -> int:
@@ -840,6 +845,7 @@ class BackdropCache:
         #: ``("moving", plane, parallax_bg.Moving)``
         self.layers: list[tuple] = []
         self._scaled_bitmaps: dict[tuple[int, int], _Bitmap] = {}
+        self._panoramas: dict[int, dict[int, _Bitmap | None]] = {}
         self._palette = palette
         sway_rand = parallax_bg.new_sway_rand()
         # §2.11.a: the plane with the lowest depth is drawn first, i.e. the
@@ -877,6 +883,43 @@ class BackdropCache:
             out = self._scaled_bitmaps[key] = bm.scaled(k, *wrap)
         return out
 
+    def _panorama(self, k: int) -> dict[int, _Bitmap | None]:
+        """Sky layers that stand side by side and move as one, joined into one bitmap at ``k``.
+
+        The sky of 1.x and 2.x is three sprites, each a third of the period wide.  ``layer -> the
+        joined bitmap``, or ``None`` for a layer that is part of the bitmap of an earlier one.
+        """
+        done = self._panoramas.get(k)
+        if done is None:
+            groups: dict[tuple, list[int]] = {}
+            for i, layer in enumerate(self.layers):
+                if layer[0] == "sky":
+                    params, oy = _params(layer[2].entry, 6), _sky_offsets(layer[2], 0, 0, 0)[1]
+                    if params[0] > 0:
+                        like = (layer[1].plane, *params, oy, layer[-1].width, layer[-1].height)
+                        groups.setdefault(like, []).append(i)
+            done = self._panoramas[k] = {}
+            for group in groups.values():
+                if len(group) > 1 and group[-1] - group[0] == len(group) - 1:
+                    done.update(dict.fromkeys(group))
+                    done[group[0]] = self._joined(group, k)
+        return done
+
+    def _joined(self, group: list[int], k: int) -> _Bitmap:
+        home = _sky_offsets(self.layers[group[0]][2], 0, 0, 0)[0]
+        parts = [self._scaled(i, self.layers[i][-1], k) for i in group]
+        width = parts[0].width
+        rows = [[_CLEAR] * width for _ in parts[0].rows]
+        for i, part in zip(group, parts):
+            shift = (home - _sky_offsets(self.layers[i][2], 0, 0, 0)[0]) * k
+            for row, words, runs in zip(rows, part.rows, part.runs):
+                for a, b in runs:
+                    for x in range(a, b):
+                        row[(x + shift) % width] = words[x]
+        out = _Bitmap(width, len(rows), rows)
+        out.rows = [array("H", [0 if w == _CLEAR else w for w in row]) for row in rows]
+        return out
+
     def prepare_scaled(self, k: int) -> None:
         """Build every layer's k-scaled art now (rather than on the first frame)."""
         scratch = None
@@ -886,6 +929,7 @@ class BackdropCache:
                 continue
             scratch = scratch or new_framebuffer(1, 1, scale=k, words=True)
             parallax_bg.warm(scratch, layer[-1], self._palette)
+        self._panorama(k)
 
     def draw(
         self, fb: Framebuffer, cam_x: int, cam_y: int, ticks: int, birds=None
@@ -902,14 +946,15 @@ class BackdropCache:
         # UPS-7: into an array buffer the window-indexed copy; the picture is _composite's.
         flat = isinstance(pix, array)
         composite = bake.composite_window if flat and bake.ENABLED else _composite
+        panorama = self._panorama(k) if flat and bake.ENABLED else {}
         for i, layer in enumerate(layers):
             plane = layer[1]
             px, py = backdrop_plane_origin(plane, cam_x, cam_y, ticks)
             if layer[0] == "moving":
                 parallax_bg.draw(fb, layer[2], self._palette, px, py, ticks)
-            else:
-                bm = layer[-1]
-                if flat:
+            elif panorama.get(i, layer) is not None:
+                bm = panorama.get(i) or layer[-1]
+                if flat and i not in panorama:
                     bm = self._scaled(i, bm, k)
                 if layer[0] == "tiles":
                     composite(pix, vw, vh, bm, px * k, py * k, True, True)
@@ -997,6 +1042,8 @@ def prepare_scaled_art(level: Level, k: int, warm: Callable[[], object] | None =
             backdrops = backdrop_cache(level.on_plane(plane))
             if k == 1:
                 backdrops.prepare_scaled(1)
+    elif k == 1 and has_towers(level):  # drawn as block copies from its first frame on
+        backdrop_cache(level).prepare_scaled(1)
     if k <= 1:
         return
     print(f"sprite scale {k}: preparing art ...", file=sys.stderr, flush=True)
@@ -1108,9 +1155,9 @@ def _draw_tile_plane(fb, level: Level, state: GameState, palettes, sprite_palett
     tiles = section.tiles
     cells = level.cells
     tile_palette = cached_head_palette565(level.palette_head, DEFAULT_PALETTE_SLOT)
-    if fb.scale > 1 and bake.ENABLED:
-        # UPS-7: the tile plane never changes in a level, so at k > 1 it is baked once (in
-        # bands) and only the camera window is copied; every moving thing is drawn below.
+    if bake.ENABLED and isinstance(fb.pixels, array):
+        # UPS-7: the tile plane never changes in a level, so in a buffer of words it is baked once
+        # (in bands) and only the camera window is copied; every moving thing is drawn below.
         baked = bake.tile_bake(level, fb.scale, CELL_PX)
         for copy_x in plane_copies(cam_x, fb.width, level.width_px):
             baked.draw(fb, copy_x, cam_y)
@@ -1360,9 +1407,12 @@ def _draw_hero(fb, level: Level, state: GameState, palettes, sprite_palette, cam
 
 
 def _draw_over_hero(
-    fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int, live: bool = True
+    fb, level: Level, state: GameState, palettes, sprite_palette, cam_x: int, cam_y: int, live: bool = True,
+    before_water: Callable[[], object] | None = None,
 ) -> None:
-    """The objects of one plane in front of the hero; ``live``: it is the hero's plane."""
+    """The objects of one plane in front of the hero; ``live``: it is the hero's plane.
+
+    ``before_water`` draws what lies between the last of them and the water's front (depth 158)."""
     if live:
         draw_puff(fb, state, palettes, cam_x, cam_y)  # depth 154, in front of the hero (FL30)
     draw_finish_puffs(fb, state, palettes, cam_x, cam_y)  # BON-B5b: the lift's change
@@ -1383,6 +1433,8 @@ def _draw_over_hero(
     draw_barrel_blasts(fb, state, palettes, cam_x, cam_y)  # LV-14a: EINS, debris, BOOM, 152
     draw_boulder_rocks(fb, state, palettes, cam_x, cam_y)  # LV-14b: the three rocks, 152
     draw_parallax_layers(fb, state, palettes, cam_x, cam_y)  # S0-13: shafts 152, beanstalk 154
+    if before_water is not None:
+        before_water()
     draw_water_front(fb, state, palettes, cam_x, cam_y)  # S0-10b: WAV2 + WAV3, depth 158
 
 
@@ -1427,8 +1479,9 @@ def render_tiles(
     # Placed/entity sprites: each through its own ANIM chunk's slot (§2.11.e [V]).
     palettes = slot_palettes(level.palette_head, sprite_palette)
 
-    # A zoom section copies two whole tile planes and four backdrops a frame: block copies.
-    words = bool(level.zoom_planes) and bake.ENABLED
+    # A zoom section copies two whole tile planes and four backdrops a frame, a level with 3-D
+    # towers thousands of rows of them: block copies.
+    words = bake.ENABLED and (bool(level.zoom_planes) or has_towers(level))
     fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale, words=words)
     if level.backdrops:
         # Backdrop planes (and their sky) go under the playfield, back to front.
@@ -1437,11 +1490,26 @@ def render_tiles(
     if level.zoom_planes:  # VILLAGE 2.0, 2.1, 4.0 (§2.69): several playfields in depth
         draw_zoom_world(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
     else:
+        # §2.65.c: the 3-D towers of 1.0 and 1.1, each part before the first thing of a higher depth.
+        towers = tower_pictures(state, cam_x, cam_y, vw, sprite_scale)
+
+        def draw_towers(below: int) -> None:
+            while towers and towers[0][0] < below:
+                draw_wide(fb, towers.pop(0)[1])
+
+        draw_towers(WATER_BACK_DEPTH)
         _draw_under_tiles(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        draw_towers(TILE_DEPTH)
         _draw_tile_plane(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        draw_towers(TILE_DEPTH + 1)
         _draw_behind_hero(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        draw_towers(HERO_DEPTH)
         _draw_hero(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
-        _draw_over_hero(fb, level, state, palettes, sprite_palette, cam_x, cam_y)
+        _draw_over_hero(
+            fb, level, state, palettes, sprite_palette, cam_x, cam_y,
+            before_water=lambda: draw_towers(WATER_FRONT_DEPTH),
+        )  # fmt: skip
+        draw_towers(256)
     draw_boulder_signs(fb, state, palettes)  # LV-14b: the warning sign, depth -1 (screen-fixed)
     # FL28: the wizard's text box, in screen space, before the HUD.
     draw_text_boxes(fb, level, state, palettes, style=text_box)
