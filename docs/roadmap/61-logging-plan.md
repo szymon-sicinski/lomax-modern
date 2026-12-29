@@ -52,8 +52,11 @@ as it is (the existing `print`s are converted gradually, user-facing ones stay).
 
 - Keep the newest **10** run logs **and** at most **20 MiB** in total; delete
   oldest first at start-up (a start-up sweep, never during play).
-- One run log is capped at **5 MiB** (`RotatingFileHandler`, 1 backup
-  `.log.1`); a line that says `log truncated` is written when the cap bites.
+- One run log is capped at **5 MiB**, in one file: when the cap bites, a line
+  that says `log truncated` is written and later lines are not. The last 128 KiB
+  are held back for `RUN END` / `RUN CRASH`, so a long run is not mistaken for a
+  crash. (L1 chose this over a `RotatingFileHandler` backup, which would have
+  doubled the per-run size or lost the header.)
 - A per-line cap of 2 000 characters (long reprs are cut with `…`).
 
 ### 2.4 Content (what a log contains)
