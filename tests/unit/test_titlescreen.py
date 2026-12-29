@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from lomax_modern import confirm, music, sdl_window
+from lomax_modern import __version__, confirm, music, sdl_window
+from lomax_modern.engine import mapscreen
 from lomax_modern.engine import titlescene as ts
 from lomax_modern.engine import titlescreen as title
 from lomax_modern.engine.hud import HudSprite
@@ -155,7 +156,7 @@ def test_scene_then_any_key_jumps_to_the_held_picture_and_the_menu(scene, seen) 
     assert window.size == (320, 240)
     assert seen[99] == ("scene", 100, 0)
     assert seen[100] == ("menu", ts.TITLE_SCENE_END_TICK, 0)
-    assert seen[-1] == ("menu", ts.TITLE_SCENE_END_TICK, 0)
+    assert seen[-1] == ("menu", ts.TITLE_SCENE_END_TICK + 29, 0)
 
 
 @pytest.mark.parametrize(
@@ -209,7 +210,7 @@ def test_esc_in_the_menu_returns_to_the_menu(scene, seen) -> None:
     window = _Window(_keys(A, DOWN, ESC, N, ENTER, ENTER))
 
     assert _run(scene, window) is title.TitleOutcome.NEW_GAME
-    assert ("ask-quit", ts.TITLE_SCENE_END_TICK, 1) in seen
+    assert any(mode == "ask-quit" and cursor == 1 for mode, _tick, cursor in seen)
 
 
 @pytest.mark.parametrize("yes", [ENTER, Y])
@@ -238,7 +239,7 @@ def test_the_menu_opens_by_itself_when_the_scene_has_played(scene, seen) -> None
     first = next(i for i, frame in enumerate(seen) if frame[0] == "menu")
     assert seen[first][1] == ts.TITLE_AUTO_MENU_TICKS == 745
     assert first == 744
-    assert seen[899][:2] == ("menu", 745)  # the picture holds
+    assert seen[899][:2] == ("menu", 900)  # the loops go on
 
 
 def test_the_auto_menu_follows_the_constant(scene, seen, monkeypatch) -> None:
@@ -506,8 +507,140 @@ def test_the_scene_draws_over_the_whole_run(wide_scene, scale) -> None:
 
     assert all(len(data) == 320 * 240 * 2 * scale * scale for data in seen.values())
     assert len(set(seen.values())) == 5  # lemmings, logo, crate, the falling and standing hero
-    renderer.advance()
-    assert renderer.tick == ts.TITLE_SCENE_END_TICK
+
+
+# -- after the landing the loops go on (roadmap 59 §15) --------------------------
+
+
+def _tagged(index: int, poses: int) -> SpriteClip:
+    """``poses`` 4x4 poses, each one column further right than the one before."""
+    return SpriteClip(
+        64, tuple((HudSprite(n, -2, 4, 4, (index,) * 16),) for n in range(poses))
+    )
+
+
+#: Every looping thing with poses that can be told apart.
+MOVING = replace(
+    ART,
+    crate=(_tagged(1, 2), _tagged(2, 4)),
+    hero=HeroClips(_tagged(3, 2), _tagged(4, 1), _tagged(5, 7), _tagged(6, 10)),
+)
+
+
+def _colours() -> Palette565:
+    return Palette565(0, (0, *range(1, 256)))
+
+
+def _moving_renderer(wide_scene, **kwargs) -> title.TitleRenderer:
+    renderer = title.TitleRenderer(replace(wide_scene, crate=(984, 400)), MOVING, **kwargs)
+    renderer.palettes = lambda _slot: _colours()
+    return renderer
+
+
+def _advance_to(renderer, tick: int) -> None:
+    for _ in range(tick - renderer.tick):
+        renderer.advance()
+    assert renderer.tick == tick  # it never stops
+
+
+def test_pixels_still_change_long_after_the_landing(wide_scene) -> None:
+    renderer = _moving_renderer(wide_scene)
+    for start in (800, 2000, 20000):
+        _advance_to(renderer, start)
+        crate, hero = set(), set()
+        for _ in range(600):
+            renderer.advance()
+            pixels = renderer.picture().pixels
+            crate.add(tuple(i for i, v in enumerate(pixels) if v == 2))
+            hero.add(tuple((i, v) for i, v in enumerate(pixels) if v in (5, 6)))
+        assert renderer.tick == start + 600
+        assert len(crate) == 4, start  # ZWEI round and round
+        assert len(hero) > 7, start  # STA1 frozen, then STA1 or STA2 once
+        assert renderer.camera == ts.camera_at(ts.TITLE_SCENE_END_TICK)
+
+
+def test_the_cost_of_a_tick_does_not_grow(wide_scene, monkeypatch) -> None:
+    drawn = []
+
+    class Counting(mapscreen.MsvcRand):
+        def __call__(self) -> int:
+            drawn.append(None)
+            return super().__call__()
+
+    monkeypatch.setattr(mapscreen, "MsvcRand", Counting)
+    renderer = _moving_renderer(wide_scene)
+    blits = []
+    real = renderer._layers
+    renderer._layers = lambda *a, **k: (blits.append(None), real(*a, **k))
+
+    def cost(start: int) -> tuple[int, int]:
+        _advance_to(renderer, start)
+        drawn.clear()
+        blits.clear()
+        for _ in range(2000):
+            renderer.advance()
+            if renderer.tick % 100 == 0:
+                renderer.picture()
+        return len(drawn), len(blits)
+
+    early, late = cost(1000), cost(30000)
+    assert 0 < late[0] < 1.3 * early[0]  # idle rand draws per 2000 ticks
+    assert late[1] == early[1]
+    assert not renderer.model._lemmings and not renderer._stars
+    assert len(renderer._born) == ts.LEMMING_COUNT
+
+
+def test_the_idle_cycle_by_tick_is_idle_pose() -> None:
+    clips = MOVING.hero
+    poses = mapscreen.idle_poses(clips)
+    assert [next(poses) for _ in range(2000)] == [
+        mapscreen.idle_pose(clips, t) for t in range(2000)
+    ]
+
+
+def test_input_does_not_move_the_hero(wide_scene, monkeypatch) -> None:
+    scene = replace(wide_scene, crate=(984, 400))
+    real = title.draw_title
+
+    def pictures(script) -> list[bytes]:
+        out = []
+
+        def spy(renderer, state):
+            renderer.palettes = lambda _slot: _colours()
+            renderer._picture = None
+            out.append(renderer.picture().to_bytes())
+            return real(renderer, state)
+
+        monkeypatch.setattr(title, "draw_title", spy)
+        title.run_title(_Window(script), scene, True, art=MOVING, pacer=PACER)
+        return out
+
+    left, right = 0x40000050, 0x4000004F
+    idle = pictures({5: tap(A), 300: CLOSE})
+    moved = pictures(
+        {5: tap(A), 20: [down(right)], 120: [up(right), down(left), down(ord(" "))], 300: CLOSE}
+    )
+    assert moved == idle
+    assert len(set(idle[6:])) > 1
+
+
+@pytest.mark.parametrize(("skip_at", "goes_on"), [(100, False), (800, True)])
+def test_a_question_holds_the_scene_only_before_the_landing(
+    scene, seen, skip_at, goes_on
+) -> None:
+    window = _Window({skip_at: tap(ESC), skip_at + 50: CLOSE})
+
+    _run(scene, window)
+
+    ticks = [frame[1] for frame in seen[skip_at:]]
+    assert seen[-1][0] == "ask-quit"
+    assert len(set(ticks)) == (len(ticks) if goes_on else 1)
+
+
+def test_the_bottom_line_is_the_name_and_the_package_version() -> None:
+    assert title.PROJECT_LINE == f"lomax-modern {__version__}"
+    for ch in title.PROJECT_LINE.replace(" ", ""):
+        assert ch in title.FONT, ch
 
 
 def test_prompt_menu_and_project_line(scene) -> None:

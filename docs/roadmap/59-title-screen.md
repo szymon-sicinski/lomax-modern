@@ -32,6 +32,7 @@
 12. [New questions the answers raise](#12-new-questions-the-answers-raise)
 13. [Build cards](#13-build-cards)
 14. [Reversal of Q21 and of Q7's hand cursor](#14-reversal-of-q21-and-of-q7s-hand-cursor-2026-12-28)
+15. [The loops go on after the landing, and the bottom line](#15-the-loops-go-on-after-the-landing-and-the-bottom-line-2026-12-29)
 
 ---
 
@@ -415,7 +416,7 @@ Q27 as recommended.** The "interim" notes below record what the cards started wi
 | Q | Decision | On `main` |
 |---|---|---|
 | 25 | The menu opens by itself at tick 745 (12.4 s), never earlier than a key. | `TITLE_AUTO_MENU_TICKS = 745` |
-| 26 | Ticks 1–745; the recorded play is a later card. | `TITLE_SCENE_END_TICK = 745`; the final picture holds under the menu. **The recommendation's "the scene starts again from tick 1" is not built**: the menu opens at the same tick, and nothing restarts the scene. |
+| 26 | Ticks 1–745; the recorded play is a later card. | `TITLE_SCENE_END_TICK = 745`; ~~the final picture holds under the menu~~ (changed 2026-12-29, §15). **The recommendation's "the scene starts again from tick 1" is not built**: the menu opens at the same tick, and nothing restarts the scene. |
 | 27 | The original's rule: a held key counts only after its release. | `TITLE_IGNORE_HELD_KEYS = True` |
 
 **Other differences from §11 as shipped** (read from `engine/titlescreen.py` and `engine/mapflow.py`):
@@ -479,3 +480,27 @@ instead of hand icon."* Card `t_07b2de75`. §8, §11 and §4 keep their wording 
   The credit lines are still not drawn (§12).
 - **Lemmings** come in and leave `(view_w - 320) / 2` px further out, so none appears or vanishes on screen [H].
   Birds use the widescreen bands the levels already use. At 320 the scene is as before.
+
+## 15. The loops go on after the landing, and the bottom line (2026-12-29)
+
+The maintainer: *"After lomax is spawn keep all animation running, user still doesn't control lomax on title"* and
+*"change wording, remove 'fan project, not the original', say lomax-modern version"*. Card `t_a3f3e905`. This replaces
+"the final picture holds" (§12, Q26) and the wording of decision 4.
+
+- **After tick 745** the scene ticks on for ever, behind the menu and behind a question. A question asked **before**
+  the landing still holds the scene. The camera rests at (824, 336). No input reaches the hero.
+- **The hero** idles by the level's rule (`file-formats.md` §2.6.2 a rows 30-31: `STA1` frozen for 30 + (rand & 63)
+  ticks, then `STA1` or `STA2` once), the same cycle the map uses. [H]: that it starts at tick 745, and its random
+  seed. In the original the recorded play takes over at tick 746 (§2.70.d); it is **not** built.
+- **Also looping:** the crate's `ZWEI` clip, the birds, the insects, the water, and the prompt's blink (seen only when
+  no menu is open).
+- **What the original does once, stays once** (§2.70.b-c [V]): the logo comes to rest at tick 581 as one still frame;
+  its stars stop before the shrink (the last by tick 507); the 24 umbrella lemmings are made in ticks 1-277 and the
+  last has left by about tick 476 (in a wider view they leave later); the crate's puff plays once. None of these is
+  restarted.
+- **Bottom line:** exactly `lomax-modern <version>`, the version of the installed package. The original's copyright
+  sprite stays.
+- **Cost** [M, real data, this builder's machine]: the picture is now drawn every tick after the landing as it is
+  before it (about 7 ms at 320 x 240, 11 ms at 426 x 240 with sprite scale 2); it does not grow from tick 800 to tick
+  100,000.
+

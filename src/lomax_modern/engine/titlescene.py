@@ -2,9 +2,10 @@
 
 ``docs/file-formats.md`` §2.70 (tick table §2.70.b, formulas §2.70.c) is the source.
 Tick 1 is the first tick after the level is built; the original runs 59.88 ticks/s.
-Scope: sub-level 1 of ``TITLE.WLD`` (planes 0-3) up to :data:`TITLE_SCENE_END_TICK`;
-the recorded play that follows and sub-level 0 (a language menu nothing loads) are not
-built.  Nothing here draws, plays a sound or reads a key.
+Scope: sub-level 1 of ``TITLE.WLD`` (planes 0-3).  The script ends at
+:data:`TITLE_SCENE_END_TICK`; the recorded play that follows it and sub-level 0 (a language
+menu nothing loads) are not built, and the model then only keeps the loops running.
+Nothing here draws, plays a sound or reads a key.
 
 The camera, the logo, the credit-line counts, the prompt and the crate events are
 functions of the tick alone.  Stars and lemmings are random: :class:`TitleModel` steps
@@ -28,7 +29,7 @@ TITLE_WORLD_NAME = "TITLE.WLD"
 TITLE_PLAYFIELD = 0
 TITLE_BACKDROP_PLANES = (1, 2, 3)
 
-#: Last tick of the scene that is built: the hero has landed and has control (Q26).
+#: Last tick of the script: the hero has landed and has control (Q26).
 TITLE_SCENE_END_TICK = 745
 #: The menu opens by itself when the scene has played once (Q25).
 TITLE_AUTO_MENU_TICKS = 745
@@ -205,8 +206,8 @@ class _Lemming:
 class TitleModel:
     """The scene tick by tick; :meth:`advance` returns tick 1, 2, 3 ...
 
-    It goes on past :data:`TITLE_SCENE_END_TICK` without new events; what happens there
-    (hold, loop, menu) is the caller's.  Start again by making a new model.
+    It goes on for ever past :data:`TITLE_SCENE_END_TICK` without new events: the camera
+    rests and the prompt blinks.  Start again by making a new model.
 
     ``margin``: the pixels a wider view shows on each side of the original 320.  The
     camera stays the original's; lemmings come in and leave that much further out, so none

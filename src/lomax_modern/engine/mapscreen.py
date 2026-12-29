@@ -22,7 +22,7 @@ the user's ``MAP.WLD`` and ``MAIN.WLD`` at run time.  Scaling to the window
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from pathlib import Path
@@ -329,19 +329,30 @@ def fall_path(start_y: int) -> tuple[int, ...]:
         out.append(y >> 16)
 
 
-def idle_pose(clips: HeroClips, t: int) -> Layers:
-    """The waiting hero ``t`` ticks after the landing pose ended."""
+def _idle_runs(clips: HeroClips) -> Iterator[tuple[SpriteClip | None, int]]:
+    """The idle cycle for ever: ``(None, ticks frozen)``, ``(clip played once, ticks)``."""
     rand = MsvcRand(HERO_SEED)
     while True:
-        wait = IDLE_MIN + (rand() & IDLE_MASK)
-        if t < wait:
-            return clips.stand.poses[0]
-        t -= wait
+        yield None, IDLE_MIN + (rand() & IDLE_MASK)
         clip = clips.fidget if rand() & 1 else clips.stand
-        length = -(-(len(clip.poses) << 8) // clip.rate)
+        yield clip, -(-(len(clip.poses) << 8) // clip.rate)
+
+
+def idle_pose(clips: HeroClips, t: int) -> Layers:
+    """The waiting hero ``t`` ticks after the landing pose ended.  The cost grows with
+    ``t``; :func:`idle_poses` is for a caller that shows every tick."""
+    for clip, length in _idle_runs(clips):
         if t < length:
-            return clip.poses[t * clip.rate >> 8]
+            return clips.stand.poses[0] if clip is None else clip.poses[t * clip.rate >> 8]
         t -= length
+    raise AssertionError("the idle cycle does not end")
+
+
+def idle_poses(clips: HeroClips) -> Iterator[Layers]:
+    """:func:`idle_pose` of ``t`` = 0, 1, 2 ... at a fixed cost per tick."""
+    for clip, length in _idle_runs(clips):
+        for t in range(length):
+            yield clips.stand.poses[0] if clip is None else clip.poses[t * clip.rate >> 8]
 
 
 def hero_frame(clips: HeroClips, tick: int, crate_y: int) -> tuple[Layers, int] | None:

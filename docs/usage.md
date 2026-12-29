@@ -130,13 +130,16 @@ The pads are the letterbox: 4× of 320×240 is 1280×960, centred in 1920×1080.
 
 **The title screen.** `lomax-modern play "<install>"` with no level option opens the title screen
 first, with `--authentic` too. It is the original's scene, read from your install's `TITLE.WLD` and
-`MAIN.WLD`, plus a project line; it ends at tick 745 (about 12 s) and that picture then holds. The
+`MAIN.WLD`, plus the bottom line `lomax-modern <version>`. Its script ends at tick 745 (about 12 s),
+when the hero has landed; after that the camera rests and whatever moves goes on moving, behind the
+menu and the questions: the hero idles (no input moves him), and birds, insects, water and the crate
+keep their loops ([roadmap 59 §15](roadmap/59-title-screen.md#15-the-loops-go-on-after-the-landing-and-the-bottom-line-2026-12-29)). The
 two credit lines and their comet, the star bursts at the crate, the scene's sounds and the recorded
 play that follows in the original are not there
 ([roadmap 59 §12](roadmap/59-title-screen.md#12-new-questions-the-answers-raise)). The timing comes
 from `LOMAX.EXE` ([`file-formats.md`](file-formats.md) §2.70); by eye and ear it is not checked [H].
 
-- Any key except `Esc` and `F11` skips to the end of the scene and opens the menu; that press does
+- Any key except `Esc` and `F11` skips to the hero's landing and opens the menu; that press does
   nothing else. Unpressed, the menu opens when the scene ends. A key held since before the title
   does not count until it is released.
 - Menu: **Continue** (only with a save; the cursor starts on it), **New game**, **Quit**. Up/Down
@@ -146,13 +149,13 @@ from `LOMAX.EXE` ([`file-formats.md`](file-formats.md) §2.70); by eye and ear i
   progress?*; yes resets the save and opens the map on LEVEL 1, no returns to the menu. Without a
   save it asks nothing and writes nothing. **Quit** leaves at once.
 - `Esc`, on the scene or in the menu, asks *Quit the game?* (`Enter`/`Y` yes, `Esc`/`N` no); the
-  scene stands still meanwhile. Closing the window quits at once.
+  scene stands still meanwhile if it is asked before the landing. Closing the window quits at once.
 - The current choice is in yellow text, the others in white; there is no hand cursor. In the two
   questions the yellow line is *yes*, what `Enter` (or the pad's `A`) picks.
 - The picture fades in from black and fades out over 64 ticks after **Continue** or **New game**.
 - With `--widescreen` the view is wider, as in a level: more of the title's own world shows on
   both sides, never stretched or cropped. The logo, the copyright line, the prompt, the menu and
-  the project line stay in the middle. Lemmings come in and leave further out, so none appears
+  the bottom line stay in the middle. Lemmings come in and leave further out, so none appears
   or vanishes on screen [H].
 - The title comes back after the end-of-demo dialog (also with `--no-end-dialog`); **Continue**
   then opens the map on the last section. A game over or `Esc` on the map never returns to it.
