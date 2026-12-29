@@ -260,14 +260,21 @@ def test_poll_input_folds_pad_ids_next_to_keys(monkeypatch):
     assert PAD_A not in held and SDLK_LEFT in held
 
 
-def test_back_is_esc_once(monkeypatch):
+def test_start_is_esc_once(monkeypatch):
     window, lib = _plugged(monkeypatch)
-    lib.queue.append(_button(5, BACK))
+    lib.queue.append(_button(5, START))
     _, pressed, quit_ = window.poll_input()
     assert quit_ and window.esc_pressed and not window.close_requested
     assert answer(pressed, esc=window.esc_pressed, close=window.close_requested) == CANCEL
     _, _, quit_ = window.poll_input()  # still held
     assert not quit_ and not window.esc_pressed
+
+
+def test_back_is_not_esc(monkeypatch):
+    window, lib = _plugged(monkeypatch)
+    lib.queue.append(_button(5, BACK))
+    _, pressed, quit_ = window.poll_input()
+    assert PAD_BACK in pressed and not quit_ and not window.esc_pressed
 
 
 def test_right_stick_click_presses_p(monkeypatch):

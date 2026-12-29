@@ -32,8 +32,8 @@ The `export` lines apply to that terminal only. The rows use these commands; eac
 |---|---|---|
 | **TITLE** | `lomax-modern play "$G"` | The title, then the map |
 | **LEVEL** | `lomax-modern play "$G" --unlock-map --debug-helmet --debug-spare --debug-weapons` | No title; the map with every section open, then a level with a helmet, a spare and weapons. The save is not written. Move left on the map to reach section 0 |
-| **DIRECT** | `lomax-modern play "$G" --section 0 --sublevel 0 --debug-helmet --debug-spare --debug-weapons --debug-input` | Level 0.0 with no map. Esc or Back quits at once |
-| **BONUS** | `lomax-modern play "$G" --bonus 1 --debug-helmet --debug-weapons --debug-input` | Bonus level 1 alone. Esc or Back quits at once |
+| **DIRECT** | `lomax-modern play "$G" --section 0 --sublevel 0 --debug-helmet --debug-spare --debug-weapons --debug-input` | Level 0.0 with no map. Esc or Start quits at once |
+| **BONUS** | `lomax-modern play "$G" --bonus 1 --debug-helmet --debug-weapons --debug-input` | Bonus level 1 alone. Esc or Start quits at once |
 
 `--debug-input` prints an `input:` line in the terminal whenever what the game reads changes, for
 example `input: right jump`, then `input: (none)`.
@@ -81,10 +81,10 @@ to `$XDG_DATA_HOME/lomax-modern/` ([save paths](usage.md)).
 |---|---|---|---|---|
 | P1 | D-pad left/right, then stick left/right; hold one | One step per push; holding does not repeat | [ ] pass [ ] fail | [ ] |
 | P2 | Press A on an open section | The level starts | [ ] pass [ ] fail | [ ] |
-| P3 | Again, with Start | The level starts | [ ] pass [ ] fail | [ ] |
-| P4 | Press Back | **Quit the game?** with the pad's key lines; the map stands still | [ ] pass [ ] fail | [ ] |
-| P5 | Answer with B, then ask again and answer with Back | Each time: no, the map goes on | [ ] pass [ ] fail | [ ] |
-| P6 | Ask again, answer with Start | The game closes | [ ] pass [ ] fail | [ ] |
+| P3 | On the map, press Back | Nothing happens | [ ] pass [ ] fail | [ ] |
+| P4 | Press Start, and keep holding it | **Quit the game?** with the pad's key lines; the map stands still; the held Start answers nothing | [ ] pass [ ] fail | [ ] |
+| P5 | Answer with B; ask again and answer with Back; ask again and press Start again | Each time: no, the map goes on | [ ] pass [ ] fail | [ ] |
+| P6 | Ask again, answer with A | The game closes | [ ] pass [ ] fail | [ ] |
 
 ### Level (LEVEL)
 
@@ -108,7 +108,7 @@ Each button should do what the named key does.
 | M14 | Press LB again | The wheel closes with the chosen weapon; B uses it | [ ] pass [ ] fail | [ ] |
 | M15 | Hold RT while walking; try a half pull | As Right Ctrl (run), from about half travel | [ ] pass [ ] fail | [ ] |
 | M16 | Hold RB while walking | As RT | [ ] pass [ ] fail | [ ] |
-| M17 | Start; left-stick click | Nothing happens | [ ] pass [ ] fail | [ ] |
+| M17 | Back; left-stick click | Nothing happens | [ ] pass [ ] fail | [ ] |
 | M18 | Right-stick click, with [music](usage.md) playing | The music pauses and resumes, as `P`; the game goes on. Without music: Not tried | [ ] pass [ ] fail | [ ] |
 | M19 | Add `--keys original` to LEVEL and repeat a few rows | The pad layout is the same | [ ] pass [ ] fail | [ ] |
 
@@ -120,16 +120,17 @@ Each button should do what the named key does.
 | B2 | X, with the helmet | Throws it | [ ] pass [ ] fail | [ ] |
 | B3 | Standing on the ground: LB, left/right, LB, then B | The wheel opens, turns, closes; B uses the weapon; the clock stands while the wheel is open | [ ] pass [ ] fail | [ ] |
 | B4 | Hold up under the lift | You are launched and the level ends | [ ] pass [ ] fail | [ ] |
-| B5 | Press Back (direct start) | The game closes at once, no question | [ ] pass [ ] fail | [ ] |
+| B5 | Press Start (direct start) | The game closes at once, no question | [ ] pass [ ] fail | [ ] |
 
 ### Questions and end dialogs
 
 | ID | Do | Expected | Result | Not tried |
 |---|---|---|---|---|
-| Q1 | **LEVEL**, in a level: press Back | **Return to the map?** with the pad's key lines; the level stands still | [ ] pass [ ] fail | [ ] |
-| Q2 | Hold right and A, press Back with a free finger (or use the keyboard's Esc), then answer B | The level goes on; nothing stays stuck. The answering press does not throw or use a weapon | [ ] pass [ ] fail | [ ] |
-| Q3 | Ask again, answer A | The map; no level starts by itself | [ ] pass [ ] fail | [ ] |
-| Q4 | A bonus level **earned** in the map flow ([how](bonus-playtest.md#earn-one-in-the-real-flow)): press Back | **Return to the map?**, answered as above | [ ] pass [ ] fail | [ ] |
+| Q1 | **LEVEL**, in a level: press Back (nothing happens), then Start | **Return to the map?** with the pad's key lines; the level stands still | [ ] pass [ ] fail | [ ] |
+| Q2 | Hold right and A, press Start with a free finger (or use the keyboard's Esc), then answer B | The level goes on; nothing stays stuck. The answering press does not throw or use a weapon | [ ] pass [ ] fail | [ ] |
+| Q3 | Ask again, press Start again | The level goes on: Start is no | [ ] pass [ ] fail | [ ] |
+| Q3b | Ask again, answer A | The map; no level starts by itself | [ ] pass [ ] fail | [ ] |
+| Q4 | A bonus level **earned** in the map flow ([how](bonus-playtest.md#earn-one-in-the-real-flow)): press Start | **Return to the map?**, answered as above | [ ] pass [ ] fail | [ ] |
 | Q5 | The **End of demo** dialog: `lomax-modern play "$G" --section 5 --sublevel 1`, beat the Airship | The dialog says `Press any button to close.`; no close in the first 2 s; then any pad button closes it (and the game, on this direct start). Whether the fight can be won by hand is not verified: Not tried is a good answer | [ ] pass [ ] fail | [ ] |
 
 ## 3. Hot-plug (required)
@@ -263,7 +264,7 @@ dropped, and a stronger one replaces a weaker one.
 | ID | Do | Expected | Result | Not tried |
 |---|---|---|---|---|
 | X1 | Use the title, the map and their questions | No vibration at all | [ ] pass [ ] fail | [ ] |
-| X2 | **LEVEL**: press Back during a death rumble | Stops at once; nothing replays after you answer | [ ] pass [ ] fail | [ ] |
+| X2 | **LEVEL**: press Start during a death rumble | Stops at once; nothing replays after you answer | [ ] pass [ ] fail | [ ] |
 | X3 | Switch to another window during a rumble | Stops at once | [ ] pass [ ] fail | [ ] |
 | X4 | Press `P` during a rumble, with music playing | Stops; stays off while paused. Without music: Not tried | [ ] pass [ ] fail | [ ] |
 | X5 | Pull the receiver during a rumble; replug | Stops; nothing left running; later events vibrate again | [ ] pass [ ] fail | [ ] |
@@ -275,7 +276,7 @@ dropped, and a stronger one replaces a weaker one.
 |---|---|---|---|---|
 | A1 | `lomax-modern play "$G" --authentic`: title, map, a level | The pad drives all three | [ ] pass [ ] fail | [ ] |
 | A2 | In that level, get hurt | No vibration | [ ] pass [ ] fail | [ ] |
-| A3 | Press Back there | The question names the pad's buttons | [ ] pass [ ] fail | [ ] |
+| A3 | Press Start there | The question names the pad's buttons | [ ] pass [ ] fail | [ ] |
 | A4 | `lomax-modern play "$G" --authentic --rumble medium` | Refused: `error: --authentic cannot be combined with --rumble` | [ ] pass [ ] fail | [ ] |
 | A5 | The launcher, authentic profile | The Vibration row and **Test vibration** are greyed out | [ ] pass [ ] fail | [ ] |
 

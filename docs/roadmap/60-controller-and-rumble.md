@@ -129,9 +129,10 @@ stick is converted to left/right/up/down with hysteresis — no analogue speed.
 | Drop the spare helmet (`spare`, S) | **Y** (Triangle) | |
 | Weapon wheel (`select`, Tab, held) | **Left shoulder** (L1) | As Tab: a press opens it, stick/D-pad left/right turns it, a **second press** closes it. Releasing L1 does not close it (read from `engine/wheel.py` and `engine/state.py` in slice C1; the "hold" of §0 and Q17 is not how the engine works). While the wheel is open **A or B** close it too and keep the selection (maintainer, 2026-12-28); that press neither jumps nor uses the weapon until the button is released. |
 | Run (`run`, Right Ctrl, held) | **Right trigger** (R2) at ≥ 50 % travel, **or** right shoulder (R1) | Trigger as a digital button; R1 is the fallback for pads with a digital trigger. |
-| Esc: "Return to the map?" / "Quit the game?" | **Back** (View, Share, Select) | Sets the same `esc_pressed`. |
-| Start a level (map), accept a dialog, leave the title | **Start** (Options) **or A** | Enter/Space equivalent. |
-| Dialog: yes / no (`confirm.answer`, end dialog) | **A / Start** = yes, **B / Back** = no | The dialog is modal, so B being "weapon" in play does not clash. |
+| Esc: "Return to the map?" / "Quit the game?" | **Start** (Menu, Options) | Sets the same `esc_pressed`. Maintainer, 2026-12-29 (was Back). |
+| Start a level (map) | **A** | Enter/Space equivalent. |
+| Select on the title and in its questions | **A or Start** | Unchanged; on the title Back is Esc. |
+| Question in a level, bonus or on the map (`confirm.answer`): yes / no | **A** = yes; **B / Back / Start** = no | Pressing Start twice loses nothing. The opening press answers nothing, held or re-reported after a hot-plug. B being "weapon" in play does not clash: the dialog is modal. |
 | Map: move the miniature | Left stick X / D-pad ← → | Edges only (one step per press, as the keys). |
 | Title screen (plan `59`) | any pad button = "any key"; D-pad ↑ ↓ + A in the menu if design B wins | |
 | Music pause (`P`, FL57) | **Right stick click** (R3) | Optional; question 8. |
@@ -146,7 +147,7 @@ Hot-plug and **stuck inputs**: on `REMOVED`, on focus lost and on a dialog openi
 
 **Last-used device and prompts.** The text that tells the player what to press follows the last device used
 (keyboard or pad): `controls_hint` (console line), the confirm dialog's key lines (`ENTER/Y - YES / ESC/N - NO`,
-CSET font: capitals, no `=`/`:`) and the title/map prompts. With a pad they become `START/A - YES`, `BACK/B - NO` (or
+CSET font: capitals, no `=`/`:`) and the title/map prompts. With a pad they become `A - YES`, `START/B - NO` (or
 `CROSS`, `CIRCLE` … for PlayStation pads, by `SDL_GameControllerGetType`). **Text only**: no controller glyph art is drawn, so
 nothing is taken from the game and nothing new has to be licensed. Rebinding: see question 5; the structure in §6 keeps
 it possible without making it part of this release.
@@ -327,7 +328,8 @@ Each: **recommended answer first**, then the other options. **Answered 2026-12-2
     option exists)?** *Recommended: no — it changes no design decision here.* *Other options:* ~~yes, as R1 in this release; yes, but later.~~
 15. **Prompt wording when a pad is in use ("START/A - YES")?** *Recommended: text only, names by pad type (A/B on Xbox, CROSS/CIRCLE on
     PlayStation), switching with the last-used device.* *Other options:* ~~always the Xbox names; keep "ENTER/Y" everywhere (keyboard words only).~~
-16. **Pad layout: is this the mapping you want (jump A, throw X, weapon B, spare Y, wheel L1, run R2/R1, Start/Back)?** *Recommended: yes, §4.*
+16. **Pad layout: is this the mapping you want (jump A, throw X, weapon B, spare Y, wheel L1, run R2/R1, Start/Back)?** *Recommended: yes, §4.* **Changed 2026-12-29:** Start, not Back, opens the
+    question (§4).
     *Other options:* ~~swap throw and weapon (X = weapon, B = throw); put jump on the shoulder button / "Lomax Plus" style (name any layout).~~
 17. **Weapon wheel on the pad: hold L1 and use the stick/D-pad, release to pick?** *Recommended: yes, same as Tab (held).* *Other options:*
     ~~toggle-press L1 to open and A to choose; take it out of this release and ship wheel on keyboard only.~~

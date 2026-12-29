@@ -17,6 +17,7 @@ from collections.abc import Iterable
 
 __all__ = [
     "PAD_A",
+    "PAD_ARRIVAL_TICKS",
     "PAD_B",
     "PAD_BACK",
     "PAD_DOWN",
@@ -43,6 +44,10 @@ __all__ = [
 
 #: Keysyms are below 2**32 and scancode ids use bit 32, so bit 33 is free.
 PAD_FLAG = 1 << 33
+
+#: [H] Ticks after a pad comes (or goes) in which a press is taken as held since before:
+#: SDL reports a held button of a newly opened pad as a press.
+PAD_ARRIVAL_TICKS = 15
 
 #: Stick travel (the radius, of 32767) that engages / releases it: 40 % / 30 %.
 STICK_ENGAGE = 13107
@@ -92,7 +97,7 @@ class LastDevice:
     def note(self, pressed: Iterable[int], *, esc: bool = False) -> None:
         """One tick's press edges; a tick without any keeps the answer.
 
-        A pad id wins, because a pad's Back also raises ``esc`` and its R3 also presses ``P``.
+        A pad id wins, because a pad's Start also raises ``esc`` and its R3 also presses ``P``.
         The keyboard's Esc is in no set, so the caller passes it as ``esc``.
         """
         keys = frozenset(pressed)

@@ -38,7 +38,7 @@ from typing import Callable, Iterable, Iterator, Sequence
 
 from . import _sdl_lib, scaler
 from .input import SDLK_p, scancode_key
-from .pad import PAD_BACK, PAD_R3, STICK_ENGAGE, PadState
+from .pad import PAD_R3, PAD_START, STICK_ENGAGE, PadState
 
 __all__ = [
     "MISSING_SDL2_MESSAGE",
@@ -1306,7 +1306,7 @@ class Window:
         :func:`~lomax_modern.input.scancode_key`.
 
         The sets also carry the ids of what the pads hold and pressed
-        (:mod:`lomax_modern.pad`).  A pad's Back acts as Esc; its right stick
+        (:mod:`lomax_modern.pad`).  A pad's Start acts as Esc; its right stick
         click also presses ``P`` (music pause).
         """
         events: list[tuple[int, int, int]] = []
@@ -1354,7 +1354,7 @@ class Window:
             pad_pressed = self._pad_state.update(self.pad_events)
             if PAD_R3 in pad_pressed:
                 pad_pressed |= {SDLK_p}
-            if PAD_BACK in pad_pressed:
+            if PAD_START in pad_pressed:
                 quit_ = self.esc_pressed = True
             held |= self._pad_state.held
             pressed |= pad_pressed
