@@ -86,7 +86,7 @@ scene's sounds, the hero's recorded play after landing, a restart of the scene, 
   world, through the pan and at its end; no border, nothing stretched; the logo, copyright line,
   prompt, menu and bottom line are in the middle; no lemming appears or vanishes on screen.
   [unit: camera, centring, lemming band] [shot: 426 and 512, windowed and resized] [H: your eye]
-- [ ] F11 and `--fullscreen` on the widescreen title show the whole picture, letterboxed. [hand:
+- [ ] F11 and `--fullscreen` on the widescreen title show the whole picture: no border on a 16:9 screen. [hand:
   the builder's virtual X server has no window manager]
 - [ ] The current choice is yellow, in the menu and in *Erase your progress?* and *Quit the
   game?* (there: the *yes* line, what Enter picks); no hand anywhere. [unit] [shot] [H: the shade]

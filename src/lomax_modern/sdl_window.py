@@ -553,11 +553,16 @@ def plan_sharp_layout(
     source_size: tuple[int, int],
     window_size: tuple[int, int],
     scale_mode: int | str = "auto",
+    *,
+    fill: bool = False,
 ) -> SharpLayout:
     """Fractional fit of the source in the window plus its integer prescale.
 
     Exact (``Fraction``) math; never raises.  ``scale_mode`` an int N caps the
-    scale at N.  ``linear_pass`` is False exactly when the fit is an integer.
+    scale at N.  ``linear_pass`` is False exactly when the rect is a whole multiple
+    of the source.  ``fill`` (fullscreen) stretches an axis that falls short of the
+    window by 0.5 % or less: 426x240 is not exactly 16:9, and must not leave
+    slivers on a 16:9 screen.
     """
     w = max(1, int(source_size[0]))
     h = max(1, int(source_size[1]))
@@ -568,6 +573,11 @@ def plan_sharp_layout(
     rect_w = max(1, math.floor(w * s))
     rect_h = max(1, math.floor(h * s))
     prescale = max(1, math.floor(s))
+    if fill:
+        if 0 <= win_w - rect_w <= win_w // 200:
+            rect_w = win_w
+        if 0 <= win_h - rect_h <= win_h // 200:
+            rect_h = win_h
     return SharpLayout(
         prescale=prescale,
         x=(win_w - rect_w) // 2,
@@ -576,6 +586,29 @@ def plan_sharp_layout(
         height=rect_h,
         linear_pass=(rect_w, rect_h) != (w * prescale, h * prescale),
     )
+
+
+def make_dpi_aware(windll: object | None = None) -> None:
+    """Tell Windows this process handles DPI itself; a no-op elsewhere.
+
+    Without it a display scaled to 125 % looks 1536x864 to SDL and Windows
+    stretches the window, so call this before ``SDL_Init``.  The newest call the
+    system has is used (per-monitor v2, Windows 8.1, Vista); never raises.
+    ``windll`` is injectable for tests.
+    """
+    if windll is None:
+        windll = getattr(ctypes, "windll", None)
+    if windll is None:
+        return
+    with contextlib.suppress(AttributeError, OSError):
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 == (HANDLE)-4; returns BOOL.
+        if windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+            return
+    with contextlib.suppress(AttributeError, OSError):
+        if windll.shcore.SetProcessDpiAwareness(2) == 0:  # per monitor; S_OK
+            return
+    with contextlib.suppress(AttributeError, OSError):
+        windll.user32.SetProcessDPIAware()
 
 
 def clamp_to_display(
@@ -971,6 +1004,8 @@ class Window:
     resizable = False
     #: True while the window is in desktop fullscreen (F11 toggles).
     fullscreen = False
+    #: Keep the whole-number fit in fullscreen instead of filling the screen.
+    integer_scale = False
     #: ``"nearest"`` or ``"sharp"`` (sharp-bilinear via a prescale target).
     filter_mode = "nearest"
     _target: int | None = None
@@ -1007,6 +1042,7 @@ class Window:
         fullscreen: bool = False,
         filter_mode: str = "nearest",
         scanlines: bool = False,
+        integer_scale: bool = False,
     ) -> None:
         if filter_mode not in ("nearest", "sharp"):
             raise ValueError(f"unknown filter mode: {filter_mode!r}")
@@ -1014,6 +1050,7 @@ class Window:
         self.scanlines = bool(scanlines)
         self.resizable = resizable
         self.fullscreen = fullscreen
+        self.integer_scale = bool(integer_scale)
         self.scale_mode = scale_mode
         self.source_size = (int(source_size[0]), int(source_size[1]))
         self.surface_size = (int(surface_size[0]), int(surface_size[1]))
@@ -1023,9 +1060,8 @@ class Window:
         self._overlay_size: tuple[int, int] | None = None
         self._scan_refusal: str | None = None
         self.layout = plan_layout(self.source_size, self.surface_size)
-        if self.filter_mode == "sharp":
-            self._sharp = plan_sharp_layout(self.source_size, self.surface_size, self.scale_mode)
-            self.layout = self._sharp_as_layout(self._sharp)
+        if self._smooth():
+            self._plan()
         self._sdl = load_sdl2(finder)
         self._byte_count = self.source_size[0] * self.source_size[1] * 2
         self._pixels = ctypes.create_string_buffer(self._byte_count)
@@ -1049,6 +1085,7 @@ class Window:
 
     def _open(self) -> None:
         sdl = self._sdl
+        make_dpi_aware()  # before SDL reads any display size
         sdl.init_video()
         try:
             sdl.init_gamecontroller()
@@ -1063,15 +1100,7 @@ class Window:
             target = clamp_to_display(self.surface_size, display)
         if target != self.surface_size:
             self.surface_size = target
-            if self.filter_mode == "sharp":
-                self._sharp = plan_sharp_layout(
-                    self.source_size, self.surface_size, self.scale_mode
-                )
-                self.layout = self._sharp_as_layout(self._sharp)
-            else:
-                self.layout = plan_resize_layout(
-                    self.source_size, self.surface_size, self.scale_mode
-                )
+            self._plan()
         self._window = sdl.create_window(
             self._title,
             *self.surface_size,
@@ -1085,9 +1114,32 @@ class Window:
         self._dst_rect = SDL_Rect(
             self.layout.x, self.layout.y, self.layout.width, self.layout.height
         )
-        if self.filter_mode == "sharp":
-            self._sync_target()
+        self._sync_target()
         self._sync_overlay()
+
+    def _fills(self) -> bool:
+        """True when the picture fills the screen at any scale (fullscreen).
+
+        ``--scanlines`` with the nearest filter needs whole-number rows, so it
+        keeps the whole-number fit.
+        """
+        if not self.fullscreen or self.integer_scale:
+            return False
+        return not (self.scanlines and self.filter_mode == "nearest")
+
+    def _smooth(self) -> bool:
+        """True when the layout is fractional (sharp-bilinear)."""
+        return self.filter_mode == "sharp" or self._fills()
+
+    def _plan(self) -> None:
+        """Set ``layout`` for the current sizes, filter and fullscreen state."""
+        if self._smooth():
+            self._sharp = plan_sharp_layout(
+                self.source_size, self.surface_size, self.scale_mode, fill=self._fills()
+            )
+            self.layout = self._sharp_as_layout(self._sharp)
+        else:
+            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
 
     @staticmethod
     def _sharp_as_layout(plan: SharpLayout) -> Layout:
@@ -1096,17 +1148,15 @@ class Window:
         )
 
     def _sync_target(self) -> None:
-        """Create / resize / destroy the prescale target to match ``self._sharp``.
+        """Create / resize / destroy the prescale target to match the layout.
 
-        On ``SDL2Error`` falls back to nearest geometry (one stderr line).
+        On ``SDL2Error`` falls back to whole-number nearest geometry (one stderr line).
         """
         sdl = self._sdl
-        plan = self._sharp
-        needed = (
-            (self.source_size[0] * plan.prescale, self.source_size[1] * plan.prescale)
-            if plan.linear_pass
-            else None
-        )
+        needed = None
+        if self._smooth() and self._sharp.linear_pass:
+            k = self._sharp.prescale
+            needed = (self.source_size[0] * k, self.source_size[1] * k)
         if needed == self._target_size:
             return
         if self._target is not None:
@@ -1120,12 +1170,18 @@ class Window:
                 self._renderer, SDL_PIXELFORMAT_RGB565, *needed, target=True, linear=True
             )
         except SDL2Error as exc:
+            what, instead = (
+                ("--filter sharp", "nearest")
+                if self.filter_mode == "sharp"
+                else ("filling the screen", "whole-number scaling")
+            )
             print(
-                f"play: --filter sharp unavailable on this renderer ({exc}); using nearest",
+                f"play: {what} unavailable on this renderer ({exc}); using {instead}",
                 file=sys.stderr,
             )
             self.filter_mode = "nearest"
-            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
+            self.integer_scale = True
+            self._plan()
             self._dst_rect = SDL_Rect(
                 self.layout.x, self.layout.y, self.layout.width, self.layout.height
             )
@@ -1166,16 +1222,11 @@ class Window:
 
     def _relayout(self) -> None:
         """Re-plan the layout for the current source and surface sizes."""
-        if self.filter_mode == "sharp":
-            self._sharp = plan_sharp_layout(self.source_size, self.surface_size, self.scale_mode)
-            self.layout = self._sharp_as_layout(self._sharp)
-        else:
-            self.layout = plan_resize_layout(self.source_size, self.surface_size, self.scale_mode)
+        self._plan()
         self._dst_rect = SDL_Rect(
             self.layout.x, self.layout.y, self.layout.width, self.layout.height
         )
-        if self.filter_mode == "sharp":
-            self._sync_target()
+        self._sync_target()
         self._sync_overlay()
 
     def set_source_size(self, size: tuple[int, int]) -> None:
@@ -1246,6 +1297,8 @@ class Window:
     def _toggle_fullscreen(self) -> None:
         self.fullscreen = not self.fullscreen
         self._sdl.set_fullscreen(self._window, self.fullscreen)
+        # A window already at the display size gets no SIZE_CHANGED to re-fit on.
+        self._relayout()
 
     def poll_quit(self) -> bool:
         """True when the window was closed (``SDL_QUIT``) or Esc was pressed."""
