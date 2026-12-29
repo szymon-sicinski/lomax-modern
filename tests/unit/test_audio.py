@@ -130,6 +130,14 @@ def _ev(sound_id: int, x=None, y=None, action=PLAY, key=None) -> SoundEvent:
     return SoundEvent(0, sound_id, x, y, None if x is None else 0, key, action)
 
 
+def test_an_event_can_carry_its_own_rate(tmp_path: Path) -> None:
+    mixer, backend, _ = _mixer(tmp_path)  # HUP: 300 frames, table rate 256
+    for rate in (None, 128, 128, 256):
+        mixer.play_event(SoundEvent(0, 0x16, None, None, None, rate=rate))
+    assert backend.loads == [(0x16, 300), (0x16, 600)]  # cached per id and rate
+    assert len(backend.plays) == 4
+
+
 # -- pure helpers --------------------------------------------------------------
 
 

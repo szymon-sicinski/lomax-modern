@@ -2095,6 +2095,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 sprite_scale=sprite_scale,
                 pacer=_pacer_for(sprite_scale),
                 music=director,
+                sound=sound,
             )
             # Without a save there is nothing to erase, and "New game" writes nothing.
             if outcome is TitleOutcome.NEW_GAME and session.data is not None:

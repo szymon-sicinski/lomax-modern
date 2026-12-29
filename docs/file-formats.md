@@ -13234,7 +13234,7 @@ Handlers (name table `0x464650` → `0x4647B8`) [V]: `LanguageMenu` 4 → `0x417
 | 600 | four star bursts and a puff at the crate, sound `0x2F` |
 | 616 | the crate itself becomes visible |
 | 721 | the crate opens (sound `0x45`), the hero falls |
-| 744 | he lands at (984, 496); 745: sound `0x1A`, input lock off. The banner is requested and suppressed (§2.66.d) |
+| 744 | he lands at (984, 496) (sound `0x0C`); 745: sound `0x1A`, input lock off. The banner is requested and suppressed (§2.66.d) |
 | 746 – 1701 | the recorded play, §2.70.d; the camera follows the hero |
 | **1702** | hero x = 2113 > 2112: `0x52C5F4` := −64 |
 | **1766** | the selector loads the demo |
@@ -13271,7 +13271,7 @@ Palettes: plane 0 uses slots 0 and 1, plane 1 slot 2, plane 2 slots 0, 2, 3. **N
 #### §2.70.d Music, sound and the recorded play
 
 - **Music [V; M].** `Logo` holds the CD at volume 0 for 240 ticks (`0x41D1FF`–`0x41D212`), then forgets the current cue and requests cue 20 (`0x41D1BA`–`0x41D1D0`). The silence therefore ends exactly **when the logo flies in**: 4.0 s after the build, 3.4 s after the picture appears. The request is repeated in every pass of the title, so `TITLES` restarts from its beginning each time.
-- **Sound [V, M].** `MEDIEV` ambience (§2.34.h), the lemmings' cries, the crate's three sounds and the hero's own.
+- **Sound [V, M].** `MEDIEV` ambience (§2.34.h), the lemmings' cries, the crate's three sounds and the hero's own; every one by tick, with what is heard of it, in §2.70.l.
 - **The play [M].** It is ordinary play, with no special code: he jumps and spins off the island's props, defeats two `Henchlemming`s (ticks 834, 1268), breaks two pots (903, 1317), picks up a helmet (969), swims (1075–1144), throws and recovers the helmet (1245–1284), lands on the `Trireme` at about 1497 and stands on it while it sails off to the right; a `Shark` appears at 1565. With 13 different random seeds the hero passed x 2112 in tick 1702 every time.
 - **If the hero never gets there:** the end mark of a recording starts the −64 transition **without** the "level ended" flag (`0x416877`–`0x4168A9`), so the level is rebuilt and the title simply starts again; so does a death [V; M, both forced].
 
@@ -13346,3 +13346,39 @@ The window is Lomax+ at 5 : 1, showing **512 × 240** game px (the original: 320
 #### §2.70.k What stays open (Q123)
 
 See [`research/05-open-questions.md`](research/05-open-questions.md) Q123.
+
+#### §2.70.l The sounds, tick by tick (2026-12-29, card t_99fc2839)
+
+Method: the run of §2.70 for 8 random seeds, this time with the **real** `0x40D570` / `0x40D5F0` (gates, distance, fade, lock) and only the mixer's start `0x438560` as a stub; and the maintainer's 17 s recording with sound, matched by cross-correlation (pre-emphasis, normalised) against the 67 files of the user's `SFX/`. Nobody has listened to anything for this section.
+
+**Up to the hero's landing (ticks 1 – 745)** [V call sites; M run]:
+
+| Tick | Sound → file (volume / rate) | Who, where from | Heard at 320 px |
+|---|---|---|---|
+| when a lemming is made (1, 13 … 277), then every 30 + (rand & 63) ticks of its own | `0x48` → `WOOAAH` or `0x49` → `YIPPEE`, even chance (60 / 224 + (rand & 63)) | each umbrella lemming, `0x41CE05`–`0x41CE50`, lock 10 | 73 – 84 requests, **22 – 28 heard**, the first in tick 92 – 138, the last in 430 – 497 |
+| 600 | `0x2F` → `TDOREXPL` (200 / 256) | the crate's puff, `0x42B321` | full, centred |
+| 721 | `0x45` → `TDOROPEN` (200 / 256) | the crate opens, `0x42B1B4` | full, centred |
+| 735 | `0x3D` → `ZOMBIE1` (200 / 256) | **a pot** (`Pots`, (1104, 464), flag `0x2000`) breaks out of the ground, `0x42BC11` (§2.24, §2.25) | 160, a little right |
+| 744 | `0x0C` → `FALL1` (80 / 256) | the hero lands, `0x410DEB` | full, centred |
+| 745 | `0x1A` → `LETSGO` (200 / 256) | the hero's call, requested by the crate, `0x42B23D` | full, centred |
+
+- The logo, its stars, the credit lines, the birds, the insects and the water request nothing [M].
+- **Why most cries are not heard:** they pass the ordinary rules of §2.21.c. A lemming is made 400 px or more right of the camera, where the falloff gives 0; the volume is only 60, so nothing is left (v < 10) from 200 px off the screen's centre; each of the two sounds starts at most once in 10 ticks, and a cry that is not heard does not arm that lock (`0x40D5B2`). The rate is written into the table (`0x4622B2`, `0x4622C6`) before each request. The pan side is the hero's, who waits in the crate at x 984. A model of these rules (`sound_volume_pan` plus the lock) gives the same list as the original code for all 8 seeds: tick, sound, volume, pan and rate.
+- **After tick 745** the original plays its recording (§2.70.d). With the hero held still instead (input word forced to 0), **one thing sounds and repeats: the same pot, hopping**, `0x3E` → `POTBNCE2` in ticks 776, 839, 902 … (every 63, §2.24.a). The idling hero, the open crate and the critters are silent [M]. With the recording, a `Henchlemming` jumps in 815, the hero in 800, and so on.
+- `MEDIEV_L` / `_R`, the **ambience** (§2.34.h), runs under all of it when `UseAmbient` is on.
+
+**The recording** (480 × 360, 17.0 s) has *OPTIONS* / *START GAME* and button icons, which the PC title does not: it looks like the PlayStation version [H]. With `TDOREXPL` at t = 13.282 s taken as tick 600 and 59.88 ticks/s:
+
+| File | Found at tick (PC code) | Correlation; best elsewhere in the recording |
+|---|---|---|
+| `TDOROPEN` | 721.1 (721) | 0.29; 0.11 |
+| `ZOMBIE1` | 735.2 (735) | 0.12; 0.08 |
+| `FALL1` | 744.1 (744) | 0.05; 0.07: **not proven**, it lies under `LETSGO` |
+| `LETSGO` | 745.2 (745) | 0.49; 0.06 |
+| `POTBNCE2`, `HUP`, `JUMPX` | 776.2, 800.2, 815.2 (776, 800, 815) | 0.23, 0.34, 0.46; 0.08, 0.11, 0.14 |
+| `WOOAAH` / `YIPPEE` | 12 separate cries between 128 and 348 | 0.21 – 0.61; rates found 224 – 284, though 208 – 302 was searched |
+| `MEDIEV_L`, `_R` | from the start | 0.66 – 0.78 at t = 4.3 and 4.7 s, same loop phase in both; `EDWORL` 0.05 |
+
+So the recording has the PC's samples, ticks and cry rates [M], and **no difference in the effects was found**. The random cries fall on other ticks, as they do between two runs of the PC code. Cries later than 348 lie under the music and were not found; whether there are any is unread [H].
+
+**In this project** (`TitleModel` cries, `TitleSounds`, `run_title(sound=…)`): the cries, `0x2F`, `0x45`, `0x0C` and `0x1A`, with the distance measured from the centre of the view in a wider one. Not played: **the pot's two sounds, because the title does not draw the pot** (its bounce would also repeat every second for ever behind the menu), and **the ambience, which no part of the engine plays yet**. A key that skips the scene skips its sounds. In the run a lemming moves and cries in the tick it is made; the model's first moves one tick later (§2.70.b), at most 3 px.
