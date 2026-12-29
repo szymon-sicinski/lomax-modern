@@ -26,6 +26,15 @@ def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _private_run_logs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """``cli.main`` writes a run log: never into the developer's own folder."""
+    monkeypatch.setenv("LOMAX_LOG_DIR", str(tmp_path_factory.getbasetemp() / "run-logs"))
+    monkeypatch.delenv("LOMAX_LOG_LEVEL", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _keyboard_is_the_last_device(monkeypatch: pytest.MonkeyPatch) -> None:
     """The prompts follow the last-used device: a pad in one test must not reach the next."""
     from lomax_modern.pad import last_device

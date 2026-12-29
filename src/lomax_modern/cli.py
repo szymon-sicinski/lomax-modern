@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png
+from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png, runlog
 from . import art as _art_mod
 from . import scaler as _scaler_mod
 from . import sdl_window as _sdl_window_mod
@@ -3360,7 +3360,29 @@ def build_parser() -> argparse.ArgumentParser:
     launcher.add_arguments(p_launch)
     p_launch.set_defaults(func=launcher.run)
 
+    _add_log_args(sub)
     return parser
+
+
+def _add_log_args(sub: argparse._SubParsersAction) -> None:
+    """``--log-level`` / ``--no-log`` on every subcommand, nested ones included."""
+    for parser in sub.choices.values():
+        # SUPPRESS: a nested subcommand's default must not undo its parent's value
+        parser.add_argument(
+            "--log-level",
+            choices=sorted(runlog.LEVELS),
+            default=argparse.SUPPRESS,
+            help="detail of the run log (default: LOMAX_LOG_LEVEL, else info)",
+        )
+        parser.add_argument(
+            "--no-log",
+            action="store_true",
+            default=argparse.SUPPRESS,
+            help="do not write a run log",
+        )
+        for action in parser._actions:
+            if isinstance(action, argparse._SubParsersAction):
+                _add_log_args(action)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -3368,10 +3390,17 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     # hotspot: cli.py — launcher subcommand and no-arg dispatch
     if not argv and (getattr(sys, "frozen", False) or launcher.gui_available()):
-        return launcher.main([])
+        return runlog.run(lambda: launcher.main([]), argv, config_path=default_config_path())
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    return runlog.run(
+        lambda: int(args.func(args)),
+        argv,
+        level=getattr(args, "log_level", None),
+        enabled=not getattr(args, "no_log", False),
+        config_path=getattr(args, "config", None) or default_config_path(),
+        game_dirs=(getattr(args, "game_dir", None), getattr(args, "game_dir_option", None)),
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover
