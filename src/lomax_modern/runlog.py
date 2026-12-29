@@ -8,10 +8,15 @@ and do not mutate them afterwards.
 A log starts with ``RUN START <id>`` and a clean exit ends with ``RUN END``.  A
 log without ``RUN END`` was a crash or a kill, and the next run says so.
 Logging never makes a command fail: if no log can be written, it runs without.
+
+The writer thread passes every record through :mod:`.redact`.  ``faulthandler``
+cannot: it writes a native crash dump from C.  It goes to a ``.fault`` file beside
+the log, and :func:`recover_faults` redacts it into the log.
 """
 
 from __future__ import annotations
 
+import copy
 import faulthandler
 import logging
 import logging.handlers
@@ -30,6 +35,7 @@ from pathlib import Path
 from . import __version__
 from ._console import user_data_dir
 from .install import is_inside_tree
+from .redact import Redactor, allowed_env
 
 LOGGER_NAME = "lomax_modern"
 KEEP_RUNS = 10
@@ -45,6 +51,7 @@ BUILD_ID_NAME = "_build_id.txt"
 
 _RUN_FILE = re.compile(r"lomax-(\d{8}-\d{6})-(\d+)(?:-\d+)?\.log")
 _END_LINE = re.compile(rb"^\S+ \S+ INFO lomax_modern: RUN END ", re.MULTILINE)
+_FAULT_FILE = re.compile(r"lomax-\d{8}-\d{6}-(\d+)(?:-\d+)?\.fault")
 _START_LINE = re.compile(rb"^\S+ \S+ INFO lomax_modern: RUN START ", re.MULTILINE)
 #: ``extra`` of a record that may use the reserve and is never dropped.
 _ESSENTIAL = {"runlog_essential": True}
@@ -218,6 +225,44 @@ def _point_latest(folder: Path, name: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
+# -- native crash dumps ------------------------------------------------------
+
+
+def recover_faults(folder: Path, redactor: Redactor | None = None) -> None:
+    """Redact each finished run's ``.fault`` file into its log and delete it.
+
+    Call it before a log is read for sharing: a native crash leaves only that file.
+    """
+    try:
+        found = sorted(folder.glob("lomax-*.fault"))
+    except OSError:
+        return
+    for path in found:
+        match = _FAULT_FILE.fullmatch(path.name)
+        if not match:
+            continue
+        pid = int(match.group(1))
+        if pid != os.getpid() and _pid_alive(pid):
+            continue
+        _merge_fault(path, redactor or Redactor())
+
+
+def _merge_fault(path: Path, redactor: Redactor) -> None:
+    target = path.with_suffix(".log")
+    try:
+        dump = path.read_bytes().decode("utf-8", "replace")
+        if dump and target.is_file():
+            stat = target.stat()
+            text = "native crash dump (faulthandler):\n" + redactor(dump)
+            data = text.encode("utf-8", "backslashreplace")
+            with target.open("ab") as stream:
+                stream.write(data[: max(0, RUN_BYTES - stat.st_size)])
+            os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))  # keep the order
+        path.unlink()
+    except OSError:
+        pass
+
+
 # -- handlers ----------------------------------------------------------------
 
 
@@ -248,10 +293,13 @@ class _Listener(logging.handlers.QueueListener):
 
 
 class _Writer(logging.Handler):
-    """Writes to the run's file descriptor: line cap, run cap, dropped count."""
+    """Writes to the run's file descriptor: redaction, line cap, run cap, dropped count."""
 
-    def __init__(self, fd: int, source: _Enqueue, cap: int, reserve: int) -> None:
+    def __init__(
+        self, fd: int, source: _Enqueue, cap: int, reserve: int, redactor: Redactor
+    ) -> None:
         super().__init__()
+        self.redact = redactor
         self.setFormatter(
             logging.Formatter(
                 "%(asctime)s.%(msecs)03d %(levelname)s %(name)s: %(message)s",
@@ -266,8 +314,29 @@ class _Writer(logging.Handler):
         self.truncated = False
         self.reported = 0
 
+    def _redacted(self, record: logging.LogRecord) -> logging.LogRecord:
+        """A copy whose message, traceback and stack are safe to write."""
+        safe = copy.copy(record)
+        if getattr(record, "runlog_essential", False):
+            # our own marker text stays whole (a user called "run" must not
+            # break "RUN END"): only what is put into it is redacted
+            args = tuple(
+                self.redact(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+            safe.msg = record.msg % args if args else record.msg
+        else:
+            safe.msg = self.redact(record.getMessage())
+        safe.args = None
+        if record.exc_info:
+            safe.exc_text = self.redact(self.formatter.formatException(record.exc_info))
+            safe.exc_info = None
+        if record.stack_info:
+            safe.stack_info = self.redact(record.stack_info)
+        return safe
+
     def _encode(self, record: logging.LogRecord) -> bytes:
-        lines = self.format(record).split("\n")
+        # redact before the line cap: a cut secret would no longer be recognised
+        lines = self.format(self._redacted(record)).split("\n")
         text = "\n".join(
             line if len(line) <= LINE_CHARS else line[: LINE_CHARS - 1] + "…"
             for line in lines
@@ -335,15 +404,18 @@ class RunLog:
         cap: int = RUN_BYTES,
         reserve: int = RESERVE_BYTES,
         queue_size: int = QUEUE_SIZE,
+        game_dirs: Iterable[str | None] = (),
     ) -> None:
         folder.mkdir(parents=True, exist_ok=True)
+        self.redact = Redactor(game_dirs=game_dirs)
+        recover_faults(folder, self.redact)
         previous = crashed_previous_run(folder)
         # leave room for this run within both limits
         sweep(folder, KEEP_RUNS - 1, KEEP_BYTES - cap)
         self.path, self._fd = _create(folder)
         _point_latest(folder, self.path.name)
         self.handler = _Enqueue(queue.Queue(queue_size))
-        self.writer = _Writer(self._fd, self.handler, cap, reserve)
+        self.writer = _Writer(self._fd, self.handler, cap, reserve, self.redact)
         self.listener = _Listener(self.handler.queue, self.writer)
         self.listener.start()
         self.started = time.monotonic()
@@ -382,8 +454,12 @@ class RunLog:
         sys.excepthook = on_exception
         threading.excepthook = on_thread_exception
         self._faulthandler_was_on = faulthandler.is_enabled()
+        self._fault_fd = None
         try:
-            faulthandler.enable(file=self._fd)
+            self._fault_fd = os.open(
+                self.path.with_suffix(".fault"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600
+            )
+            faulthandler.enable(file=self._fault_fd)
         except (OSError, RuntimeError, ValueError):
             pass
 
@@ -422,9 +498,27 @@ class RunLog:
         except (OSError, queue.Full):
             pass
         self.writer.close()
+        if self._fault_fd is not None:
+            os.close(self._fault_fd)
+            _merge_fault(self.path.with_suffix(".fault"), self.redact)
 
 
-def _header(argv: Sequence[str], level: int, config_path: str | Path | None) -> None:
+class _Flags:
+    """``argv`` for the header: redacted before quoting can split up a name."""
+
+    def __init__(self, argv: Sequence[str], redactor: Redactor) -> None:
+        self.argv, self.redact = tuple(argv), redactor
+
+    def __str__(self) -> str:
+        return shlex.join(self.redact(arg) for arg in self.argv) or "(none)"
+
+
+def _header(
+    argv: Sequence[str],
+    level: int,
+    config_path: str | Path | None,
+    redactor: Redactor,
+) -> None:
     log.info("lomax-modern %s commit %s", __version__, commit_id())
     log.info("os: %s %s (%s)", platform.system(), platform.release(), sys.platform)
     log.info(
@@ -435,8 +529,10 @@ def _header(argv: Sequence[str], level: int, config_path: str | Path | None) -> 
         ", frozen" if getattr(sys, "frozen", False) else "",
     )
     log.info("log level: %s", logging.getLevelName(level).lower())
-    log.info("flags: %s", shlex.join(argv) or "(none)")
+    log.info("flags: %s", _Flags(argv, redactor))
     log.info("config: %s", config_path)
+    shown = " ".join(f"{name}={value}" for name, value in allowed_env())
+    log.info("env: %s", shown or "(none)")
 
 
 def level_from(flag: str | None, env: Mapping[str, str] | None = None) -> int:
@@ -470,22 +566,23 @@ def run(
             log.propagate = propagate
     record = None
     number = level_from(level)
+    game_dirs = [*game_dirs, os.environ.get("LOMAX_GAME_DIR")]
     try:
-        folder = log_dir(game_dirs=[*game_dirs, os.environ.get("LOMAX_GAME_DIR")])
+        folder = log_dir(game_dirs=game_dirs)
         if folder is None:
             print(
                 "note: no log written: the log folder is inside a game folder",
                 file=sys.stderr,
             )
         else:
-            record = RunLog(folder, number)
+            record = RunLog(folder, number, game_dirs=game_dirs)
     except (OSError, RuntimeError, ValueError) as exc:
         print(f"note: no log written: {exc}", file=sys.stderr)
     if record is None:
         return command()
     _active = record
     try:
-        _header(argv, number, config_path)
+        _header(argv, number, config_path, record.redact)
         try:
             code = command()
         except SystemExit as exc:

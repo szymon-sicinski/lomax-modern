@@ -80,13 +80,18 @@ frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from
 
 Problems: every `warnings.warn` and `WARNING`; every uncaught exception with the
 **full traceback** (`sys.excepthook`, `threading.excepthook`, and `faulthandler`
-enabled onto the log file for native crashes).
+for native crashes, through the side file described below).
 
 Crash marker: the first line of a run is `RUN START <id>`; a clean exit writes
 `RUN END ok exit=0 duration=…`. A log that has `RUN START` and no `RUN END` was
 a crash or a kill; the **next** start writes `PREVIOUS RUN <file> ended without
 RUN END (crash or kill)` and the launcher shows a warning mark on that file.
 The crash case also writes `RUN CRASH` and the traceback before exit where Python still can.
+
+`faulthandler` writes from C and cannot pass through the filter of §2.6, so L2
+points it at `lomax-….fault` beside the log. `runlog.recover_faults()` redacts
+that file into the log and deletes it: at the next start, or when a run closes.
+Whatever reads a log for sharing (L5) calls it first.
 
 ### 2.5 Debug level toggle
 
@@ -113,6 +118,13 @@ record, before it reaches the file:
   as already printed by `doctor` (no hashes of copyrighted binaries, per
   AGENTS.md rule 1), never contents, never extracted strings or dialogue;
 - the game folder is logged as `<game>/…` relative paths, not the full path.
+
+As built (L2, `redact.py`): a user or machine name of one or two characters is
+replaced only as a whole word. A run of 32 or more base64 characters is redacted
+when one unbroken piece is that long, or when it switches between letters and
+digits or cases as often as a random string does, so long paths and test names
+stay readable. That is a heuristic: a secret made of short, word-like pieces
+would pass.
 
 ### 2.7 No frame-time cost
 

@@ -194,9 +194,13 @@ def test_native_crash_is_dumped_into_the_log(logs: Path) -> None:
         [sys.executable, "-c", script, str(ROOT / "src")], capture_output=True, check=False
     )
     assert result.returncode != 0
+    assert "Fatal Python error" not in _only_log(logs)  # not yet redacted
+    runlog.recover_faults(logs)
+    assert not list(logs.glob("*.fault"))
     text = _only_log(logs)
     assert "RUN START" in text and "Fatal Python error" in text
     assert "RUN END" not in text
+    assert "native crash dump (faulthandler):" in text
 
 
 # -- level -------------------------------------------------------------------
@@ -277,11 +281,11 @@ def test_run_cap_truncates_once_and_keeps_the_end(tmp_path: Path) -> None:
 
 def test_long_lines_are_cut(tmp_path: Path) -> None:
     record = runlog.RunLog(tmp_path, logging.INFO)
-    runlog.log.info("%s\n%s", "a" * 5000, "short")
+    runlog.log.info("%s\n%s", "a " * 2500, "short")
     record.close()
     lines = record.path.read_text(encoding="utf-8").splitlines()
     assert max(map(len, lines)) == runlog.LINE_CHARS
-    assert lines[-2].endswith("a…") and lines[-1] == "short"
+    assert lines[-2].endswith("…") and lines[-1] == "short"
 
 
 def test_full_queue_drops_and_counts(tmp_path: Path, monkeypatch) -> None:
