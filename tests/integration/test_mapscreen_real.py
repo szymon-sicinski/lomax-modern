@@ -11,10 +11,13 @@ from pathlib import Path
 
 import pytest
 
-from lomax_modern import png
+from lomax_modern import art, png
 from lomax_modern.engine.mapscreen import (
     DROP_TICK,
     HERO_X,
+    HORN_LAYER,
+    STUMP_XY,
+    WIZARD_XY,
     MapView,
     Rect,
     camera_x,
@@ -126,3 +129,46 @@ def test_real_hero_stays_clear_of_the_arrows_label_and_panel(view_w: int) -> Non
                 ), (tick, box)
             seen += 1
     assert seen >= 2000
+
+
+@pytest.mark.parametrize("view_w", [320, 426, 480, 560])
+def test_real_only_the_near_horn_is_over_the_wizard_and_his_stump(view_w: int) -> None:
+    """§2.66.d: the island strip (its ship masts) is behind the stump; the one thing in
+    front of the wizard is the stump's near horn, as in the original."""
+    data = load_map_data(GAME_DIR or "", view_w)
+    art_ = load_map_art(GAME_DIR or "")
+    right = view_w - 320
+    empty = 0xF81F
+
+    def alone(layers, xy) -> dict[int, int]:
+        """``{pixel index: colour}`` of the opaque pixels of ``layers`` drawn by themselves."""
+        fb = new_framebuffer(view_w, 240, empty)
+        for s in layers:
+            palette = art_.palettes[s.palette_slot or art.SPRITE_PALETTE_SLOT]
+            fb.blit_sprite(
+                s.indices, s.width, s.height, palette, xy[0] + right + s.dx, xy[1] + s.dy
+            )
+        return {i: p for i, p in enumerate(fb.pixels) if p != empty}
+
+    stump = alone([s for s in art_.stump if s.flags & 7 != HORN_LAYER], STUMP_XY)
+    horn = alone([s for s in art_.stump if s.flags & 7 == HORN_LAYER], STUMP_XY)
+    ticks: dict[tuple[int, int], int] = {}  # the first tick of every wizard pose
+    for tick in range(4000):
+        ticks.setdefault(art_.wizard_timeline.at(tick), tick)
+    assert len(ticks) == sum(len(clip.poses) for clip in art_.wizard)
+
+    covered = 0
+    for (which, pose), tick in sorted(ticks.items(), key=lambda item: item[1]):
+        wizard = alone(art_.wizard[which].poses[pose], WIZARD_XY)
+        want = {**stump, **wizard, **horn}
+        covered = max(covered, len(wizard.keys() & horn.keys()))
+        for section in (0, 1, 18, 20):  # front and back nodes, both ends of the camera
+            fb = new_framebuffer(view_w, 240)
+            draw_map(
+                fb, data, art_,
+                MapView(section, data.nodes[section], True, True, 3, 0, 0, tick=tick),
+            )  # fmt: skip
+            pixels = fb.pixels
+            wrong = sum(pixels[i] != colour for i, colour in want.items())
+            assert wrong == 0, (section, which, pose)
+    assert 0 < covered <= 30  # his left shoe

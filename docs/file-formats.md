@@ -12663,6 +12663,20 @@ So the pan starts on tick 2, runs at **3 px per tick** and eases out over the la
 
 The base of the last three follows the target, so **the two trees and the wizard always end at the same screen places**, whatever the section. The wizard also moves up by 7 % of |w| (`0x42407B`–`0x42409E`). He plays `ATEM` (breathing); each time it wraps he goes to `RAUG` with chance 1/4, and `RAUG` returns to `ATEM` when it wraps (`0x423F71`–`0x423FC0`).
 
+**Draw order (2026-12-29) [V; M].** The Unicorn run again (story sections 1 and 3, ticks 300 and 480), recording for every actor blit `0x40C270` its plane depth (89 at rest), depth field and layer mask; the bucket is plane depth + table `0x464B48` (§2.11.a), and a higher bucket is drawn later (in front).
+
+| Back to front | Depth field | Bucket at rest |
+|---|---|---|
+| a back node's miniature | 7 (+2) | 91 |
+| the island strip, with its ship masts; the crate | 0 (+3) | 92 |
+| the flowered tree; a front node's miniature | 1 (+4) | 93 |
+| the full-size hero | 6 | 95 |
+| the horned stump without its near horn | 2 (+8) | 97 |
+| the wizard | 3 (+10) | 99 |
+| the stump's near horn (second blit, mask `+0x70` = 2) | 4 (+12) | 101 |
+
+So the strip is **behind** the stump, and the only thing in front of the wizard is the near horn, over his left shoe (30 px at 1 : 1 [M]; the maintainer's screenshot agrees, by eye). Within one bucket the later-queued blit is painted first: a front node's miniature, queued before the tree, is on top of it. The port drew the stump before the strip, which put the masts and the islands over the stump (and a front node's miniature over the horn); fixed.
+
 **The wizard's clips and the port (2026-12-27).** `ATEM` has rate 80 and `RAUG` rate 64 (8.8, poses per tick) [M]; a change of clip starts at pose 0, phase 0 (`0x416110` → `0x416140`), and an `ATEM` wrap that does not change keeps the phase (`0x4161B0`) [V]. The port plays both by this rule (`mapscreen.WizardTimeline`); its random seed is its own [H], and the 7 % rise with the zoom is not drawn (the port's map has no zoom).
 
 **Panel icons (port choice).** The three counts' icons are HUD sprites of opaque height 25, 20 and 15 px [M]; the maintainer asked for one size (2026-12-27), so the port resamples them to the lemming's 20 px, aspect kept.
