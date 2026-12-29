@@ -20,6 +20,7 @@ from .bridge import (
     blit_shift,
     bridge_nodes,
 )
+from .clock import clock_pictures
 from .zoombake import AHEAD_PX, zoom_art
 from .zoomplane import (
     DEPTH_MIN,
@@ -108,6 +109,8 @@ def draw_zoom_world(
             draw_tiles(number, zoom)
 
         ops.append((depth, tiles))
+        for bucket, runs in clock_pictures(view, cam_x, cam_y, fb.width, fb.scale):
+            ops.append((bucket, lambda r=runs: quad.draw_wide(fb, r)))
         ops.append((depth + BEHIND, lambda a=args, v=live: _draw_behind_hero(*a, v)))
         ops.append((depth + FRONT, lambda a=args, v=live: _draw_over_hero(*a, v)))
         if live and crossing is None:
@@ -132,7 +135,7 @@ def draw_zoom_world(
         # so the way back stays in sight; its quads have their own range (:mod:`quad`).
         if number in level.hero_planes and plane_depth(DEPTH_STEP * n, w) > DEPTH_MIN:
             for bucket, runs in footbridges(plane_view(state, number), n, cam_x, cam_y, fb.width):
-                ops.append((bucket, lambda r=runs: draw_runs(fb, r)))
+                ops.append((bucket, lambda r=runs: quad.draw_runs(fb, r)))
 
     if crossing is not None and crossing.plane in planes:
         zoom, bucket = hero_crossing_view(crossing.seen, planes.index(crossing.plane), w)
@@ -204,15 +207,3 @@ def footbridges(state: GameState, n: int, cam_x: int, cam_y: int, view_w: int):
             del _RASTERS[next(iter(_RASTERS))]
         hit = _RASTERS[key] = quad.raster(nodes, art.textures, view_w)
     return hit
-
-
-def draw_runs(fb, runs) -> None:
-    """Paint rasterised rows; at an upscaled view each pixel is a block."""
-    if fb.scale == 1:
-        pix, width = fb.pixels, fb.width
-        for y, x, words in runs:
-            at = y * width + x
-            pix[at : at + len(words)] = words
-        return
-    for y, x, words in runs:
-        fb.write_row(y, x, words)

@@ -47,9 +47,13 @@ PREFETCH_ROWS = 3
 class _Index:
     """One bitmap's rows with their run starts/ends, tiled ``m`` times along x."""
 
-    __slots__ = ("ends", "rows", "starts")
+    __slots__ = ("ends", "rows", "solid", "starts")
 
     def __init__(self, rows, starts, ends) -> None:
+        #: Per row: it has no hole.
+        self.solid = [
+            len(a) == 1 and a[0] == 0 and b[0] == len(row) for row, a, b in zip(rows, starts, ends)
+        ]
         self.rows = rows
         self.starts = starts
         self.ends = ends
@@ -107,13 +111,17 @@ def composite_window(pix, vw: int, vh: int, bm, ox: int, oy: int, wrap_x: bool, 
             return
         segs = ((lo, hi, lo - ox),)
     ix = _index(bm, m)
-    rows, starts_by_row, ends_by_row = ix.rows, ix.starts, ix.ends
+    rows, starts_by_row, ends_by_row, solid = ix.rows, ix.starts, ix.ends, ix.solid
     if wrap_y:
         sy_lo, sy_hi = 0, vh
     else:
         sy_lo, sy_hi = max(0, -oy), min(vh, height - oy)
     for sy in range(sy_lo, sy_hi):
         by = (sy + oy) % height if wrap_y else sy + oy
+        if solid[by]:
+            for lo, hi, dst in segs:
+                pix[sy * vw + dst : sy * vw + dst + hi - lo] = rows[by][lo:hi]
+            continue
         ends = ends_by_row[by]
         if not ends:
             continue

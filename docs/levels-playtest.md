@@ -74,12 +74,13 @@ See [`section-0-playtest.md`](section-0-playtest.md).
 
 - [ ] **Entry** after the 0.2 lift: the trapdoor entry, then the banner and you can move.
 - [ ] **Music** `MEDI2`, disc track 3 (the plan's table, §2).
-- [ ] **Objects** `Start`, `Kippfelsen` (rocks), `Tumble` and `Turm` (position and fall only: they draw nothing yet), `Boot`, `Tonnetje` (barrel), `Blowfish`, `Water`, `Seesaw tree`, `Loose tree`, `Henchlemming`, `Thief`, `Generator`, `Pots`, `Revive`, `Music`, `Exit`.
+- [ ] **Objects** `Start`, `Kippfelsen` (rocks), `Tumble` and `Turm` (3-D towers), `Boot`, `Tonnetje` (barrel), `Blowfish`, `Water`, `Seesaw tree`, `Loose tree`, `Henchlemming`, `Thief`, `Generator`, `Pots`, `Revive`, `Music`, `Exit`.
 - [ ] **B5** `Kippfelsen`: some rocks rock and slide for ever; the others stay still until you stand on them, then fall to the water with a splash and are gone until the level is rebuilt; you are carried.
 - [ ] **B5** `Boot`: tilts and bobs, sinks for good once you stand on it, spits a cork and droplets.
 - [ ] **B5** `Tonnetje`: you can stand on it and walk it; it rolls back under a held key, is pushed from the side, falls off ledges and floats, splashing, in the water.
 - [ ] **B5** `Blowfish`: follows you under water and hurts on touch; it cannot be stomped or killed.
-- [ ] **B5** `Tumble` and `Turm`: nothing is drawn for them (known gap); the level is still passable.
+- [ ] **B5** `Turm` (3: x 3431, 4015, 5346): two 3-D towers one behind the other with a wooden walkway between them. You pass between the two: the near tower hides you.
+- [ ] **B5** `Tumble` (2: x 6045 over the water, 6253 near the `Exit`): a tower that starts to topple and sink when it is in the middle of the screen, that is when you come past. It never carries, stops or hurts you. It is back only after the level is rebuilt.
 - [ ] **Weapons** the pots hold the helmet; no weapon is needed.
 - [ ] **B3** Nothing placed is a blank hole (the census lists none missing; `Loose tree` is the one object its own census row marks as not yet tested).
 - [ ] **B15** With `--widescreen`, no seam, camera as at 320.
@@ -125,8 +126,7 @@ lift at the end of 2.1 on to 3.0 (the cap was `2.1` when this block was written)
 level runs 900 ticks, the census has nothing missing, and the chain 1.2 → 2.0 → 2.1 → End of demo
 works when the hero is *teleported* (into 2.0's `Exit` zone; into plane 10 under 2.1's lift); with
 an explicit cap of 3.0 the lift of 2.1 hands over to 3.0. Nobody has walked these levels
-from `Start` to the end by script. Several things are **modelled but not drawn** (listed below):
-please say what looks wrong.
+from `Start` to the end by script: please say what looks wrong.
 
 ### The section (B1, B2, B12)
 
@@ -144,7 +144,7 @@ please say what looks wrong.
 - [ ] **B5** `Barrel` (6 of them): they behave as the engine models them (§2.57.c: wake, contact, debris); no spec beyond the census, so this is a maintainer check.
 - [ ] **B5** `Boulders` (2): modelled in §2.57.e (an arming latch, a shower of three rocks, a hurt box); no spec beyond the census, so this is a maintainer check.
 - [ ] **B5** `Bridge`: stepping onto a portal takes you across (about 125 ticks, you are frozen while crossing). Both islands are on the screen, the far one smaller; the brown footbridge joins them and the view moves over with you, without a fade. Four bridges (x 1100, 1633, 2957, 3461) leave the view where it is: you play on the far island at three-quarter size (§2.69.d).
-- [ ] **B5** `Clock`: a static column the engine only models; **nothing is drawn for it** (known gap) and it changes nothing about how you move; the floor has a gap near it (x about 3040–3440), check you can pass it.
+- [ ] **B5** `Clock`: a 3-D clock tower at x 3324; its hands do not move and it changes nothing about how you move; the floor has a gap near it (x about 3040–3440), check you can pass it.
 - [ ] **B5** `ScrollMap`, `Zoom Colors`: invisible; nothing should look different from the original except what you notice.
 - [ ] **Weapons** two of the four pots give five coins, two hold the helmet; no weapon is needed.
 - [ ] **B3** Nothing placed is a blank hole (the census lists none missing; the `Clock` and the `Bridge` are the marked-partial rows).

@@ -65,8 +65,8 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Start,1,start,0x42a780,48,6,tested,"FL25/FL30 entry sequence, section 2.20; engine.entry"
 1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Thief,1,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief
 1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Tonnetje,3,other,0x426a10,1616,1,tested,"LV-06 section 2.55; engine.tonnetje (rider arithmetic Q108 a, rotation sign [H])"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Tumble,2,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a); wake phase, random stream [H]"
-1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Turm,3,turm,0x432620,816,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a)"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Tumble,2,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: drawn as 3-D quads (section 2.54.l); wake phase, random stream [H]"
+1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Turm,3,turm,0x432620,816,0,tested,"LV-04 section 2.54.e; engine.tower: drawn as 3-D quads (section 2.54.l)"
 1.0,MEDIEVAL,1,0,3,14 15 16,6400,368,43,12,31,0,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
 1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Blowfish,1,other,0x425fb0,464,0,tested,"LV-06 section 2.55; engine.blowfish (idle-offset random state, scale pivot, facing [H])"
 1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)
@@ -84,7 +84,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Swing,3,swing,0x425780,2096,0,tested,"LV-08 section 2.56.d; engine.swing, vines, platforms (rotation pivot and sign of the head, leaf anchor, wake phase, p2 = 0 guard [H], Q109)"
 1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Thief,1,thief,0x4249d0,1376,4,tested,FL48/FL50 section 2.30; engine.thief
 1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Tonnetje,2,other,0x426a10,1616,1,tested,"LV-06 section 2.55; engine.tonnetje (rider arithmetic Q108 a, rotation sign [H])"
-1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Tumble,1,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: modelled, not drawn (Direct3D quad primitive unread, Q107 a); wake phase, random stream [H]"
+1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Tumble,1,tumble,0x432950,720,0,partly,"LV-04 section 2.54.e; engine.tower: drawn as 3-D quads (section 2.54.l); wake phase, random stream [H]"
 1.1,MEDIEVAL,1,1,4,14 15 16,4768,448,34,16,18,0,Water,1,water,0x4317f0,2448,2,tested,"S0-10b section 2.41; engine.water (blend path, bubble and splash details [H])"
 1.2,MEDIEVAL,1,2,5,14 15 16,3728,800,108,71,37,0,Beestjes,46,critter,0x4270a0,608,3,tested,FL24 section 2.19; engine.critters
 1.2,MEDIEVAL,1,2,5,14 15 16,3728,800,108,71,37,0,Finish,1,finish,0x42a7b0,3776,1,tested,"S0-10 section 2.38.e; engine.finish (sparkles, bonus look, BONUS not modelled)"
@@ -104,7 +104,7 @@ level,world,section,sublevel,playfield_plane,backdrop_planes,width_px,height_px,
 2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Barrel,6,barrel,0x42dfe0,464,1,tested,"LV-14a section 2.57.c; engine.barrel, contact, hits, lemming, ballon (wake phase, contact order, debris motion, random streams [H], Q110)"
 2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Boulders,2,boulders,0x428ab0,1568,0,tested,"LV-14b section 2.57.e; engine.boulders: the arming latch, the 120-update sign, the 3-rock shower, the point-in-box hurt (random stream, wake phase, pool test, rotation unit and pivot [H], Q110)"
 2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Bridge,10,bridge,0x432c20,1712,0,partly,"LV-13 section 2.57.d; engine.bridge: the portal, the 125-tick crossing, the freeze and the reversal; section 2.69: the zoomed planes, the 3-D footbridge and the crossing view; input lock and IN/OUT poses [H]"
-2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Clock,1,clock,0x4337e0,464,0,partly,"LV-16 section 2.58.f; engine.clock: a static 3-D column, update a bare ret, wake windows and draw-base words; modelled, not drawn (quad primitive unread, Q107 a)"
+2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Clock,1,clock,0x4337e0,464,0,tested,"LV-16 section 2.58.f; engine.clock: a static 3-D column, update a bare ret, wake windows and draw-base words; drawn as 3-D quads (section 2.54.l)"
 2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Exit,1,exit,0x427670,240,5,tested,section 2.10.b; engine.state/run (sub-level advance NOT wired)
 2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Generator,4,generator,0x42d0d0,912,2,tested,"sections 2.12.b, 2.25.d (FL39); engine.hits/enemies/rock"
 2.0,VILLAGE,2,0,0,1 13 14,4880,384,32,11,21,0,Music,1,music,0x423a60,80,4,partly,FL53 section 2.34 + FL54/FL57 music.py: cue read and played per level; transitions between levels not exercised

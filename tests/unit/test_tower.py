@@ -1,4 +1,5 @@
-"""LV-04: ``Turm`` and ``Tumble`` logic (docs/file-formats.md §2.54.e): modelled, not drawn.
+"""LV-04: ``Turm`` and ``Tumble`` logic (docs/file-formats.md §2.54.e); the pictures are in
+``test_tower_draw.py``.
 Synthetic fixtures only; the known answers are the emulated ones of the section."""
 
 from __future__ import annotations
@@ -49,8 +50,13 @@ def _tumble(x=6045, y=281, rates=(-64, 7, 32), flags=0x100) -> Tumble:
 
 
 def _state(cam_x=5885, cam_y=128, view_w=320):
+    # the hero stands in the middle of the view, as the camera's rule has it (§2.11.f)
     return SimpleNamespace(
-        camera=SimpleNamespace(cam_x=cam_x, cam_y=cam_y), view_w=view_w, tick_count=0
+        camera=SimpleNamespace(cam_x=cam_x, cam_y=cam_y),
+        view_w=view_w,
+        tick_count=0,
+        player=SimpleNamespace(x=cam_x + view_w // 2 - 8, width=16),
+        level=SimpleNamespace(width_px=100_000),
     )
 
 
@@ -123,11 +129,11 @@ def test_a_still_camera_releases_at_cam_y_plus_350_minus_y0_plus_1() -> None:
     ],
 )
 @pytest.mark.parametrize("view_w", [320, 640])
-def test_trigger_window_uses_the_literal_160_not_the_view(
+def test_the_trigger_window_is_the_middle_of_the_screen_whatever_its_width(
     delta: int, triggers: bool, view_w: int
 ) -> None:
     t = _tumble(x=2000)
-    update_tumble(_state(cam_x=2000 - 160 - delta, view_w=view_w), t)
+    update_tumble(_state(cam_x=2000 - view_w // 2 - delta, view_w=view_w), t)
     assert t.triggered is triggers
     assert t.window == (3 if triggers else 1)
 
@@ -279,12 +285,12 @@ def test_snapshot_round_trip() -> None:
     assert u.triggered and u.rot == t.rot and u.rate == t.rate and u.window == 3
 
 
-def test_report_says_modelled_not_drawn() -> None:
+def test_report_counts_the_towers() -> None:
     (a,) = new_turms(_level(("Turm", 1, 2, 0x100)))
     st = SimpleNamespace(entities=SimpleNamespace(turms=[a], tumbles=[]))
     text = tower_report(st)
-    assert text.startswith("tower: 1 Turm, 0 Tumble placements (modelled, not drawn)")
-    assert "NOT DRAWN" in text
+    assert text.startswith("tower: 1 Turm, 0 Tumble placements, 0 spawned")
+    assert "drawn as textured 3-D quads" in text
     assert (
         tower_report(SimpleNamespace(entities=SimpleNamespace(turms=[], tumbles=[])))
         == ""

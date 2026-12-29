@@ -688,10 +688,10 @@ class Entities:
     #: S0-08: one per ``Seesaw tree`` placement with resolved art (:mod:`seesaw`).
     seesaws: list = field(default_factory=list)
     #: LV-04: one per ``Kippfelsen`` placement with resolved art (:mod:`kippfelsen`), one per
-    #: ``Turm`` / ``Tumble`` placement (:mod:`tower`; modelled, not drawn).
+    #: ``Turm`` / ``Tumble`` placement (:mod:`tower`).
     kippfelsen: list = field(default_factory=list)
     turms: list = field(default_factory=list)
-    #: LV-16: one per ``Clock`` placement (:mod:`clock`; modelled, not drawn).
+    #: LV-16: one per ``Clock`` placement (:mod:`clock`).
     clocks: list = field(default_factory=list)
     #: BON-B3a: one per ``Timer`` placement (:mod:`timer`, §2.67.d).
     timers: list = field(default_factory=list)

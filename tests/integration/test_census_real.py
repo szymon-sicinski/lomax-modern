@@ -186,7 +186,7 @@ def test_the_finish_rows_are_modelled() -> None:
 
 
 #: LV-04: after the Kippfelsen / Turm / Tumble family levels 1.0 and 1.1 are no longer missing
-#: any of the three (Turm and Tumble are modelled, not drawn, §2.54.e).
+#: any of the three (Turm and Tumble are drawn by engine.tower, §2.54.l).
 LV04_NAMES = {"Kippfelsen", "Turm", "Tumble"}
 LV04_STILL_MISSING = {
     "1.0": set(),  # LV-06 built Blowfish, Boot and Tonnetje

@@ -112,8 +112,9 @@ The screenshots are made from the maintainer's own copy of the game by
   lift or `Exit` at its end leads on. Section 2 (2.0, 2.1) is in the VILLAGE
   world: the barrels, the boulders and the bridge portals; 2.1 is nine small
   rooms joined by bridges, with the lift in the last. Neighbouring islands are
-  drawn in depth with the 3-D footbridge between them. The clock of 2.0 is
-  modelled but **not drawn** yet.
+  drawn in depth with the 3-D footbridge between them. The clock
+  tower of 2.0 and the 3-D towers of 1.0 and 1.1 are drawn too; some of those
+  topple when the hero comes past.
 - **What is in the levels:** the moving, sinking and column platforms, the
   loose, falling and seesaw trees, the water (you can drown), the fish you can
   stand on, the bomber balloon with its bomb, the signs and the foreground
