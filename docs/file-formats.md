@@ -10517,7 +10517,7 @@ K7. **Not in LV-04:** the Direct3D camera, any look of `Turm`/`Tumble` beyond K5
 
 **Behaviour.** Unchanged at 320 px: §2.54.e's fall is what the original does, and no collision was added, because the original has none (§2.54.a). In a wider view the trigger now uses the camera a 320 px screen would have, `clamp(hero x, 160, width − 160)`, instead of `cam_x + 160`. With the old rule the last `Tumble` of 1.0, 147 px before the end of the level, could not fall at 426 px, and the others fell off centre.
 
-**Differences from the original's picture** [derived]. Quads are painted back to front in a fixed order instead of with a depth test per pixel. Against the depth-tested `quad.raster` single pixels on edges differ. The `Clock`'s picture is made once per 8 × 8 px square of camera places and slid inside it (an edge is at most about half a pixel off), so that no frame has to paint all of it.
+**Differences from the original's picture** [derived]. Quads are painted back to front in a fixed order instead of with a depth test per pixel. Against the depth-tested `quad.raster` (same quads, at 320 px) `Turm` differs in no pixel at 11 cameras and `Tumble` in at most 6 of a frame's 7,000–15,000; the `Clock` in 0.5 % of its pixels, at most 302 in a frame, as its eaves cut into the blocks. The outline is the same. The `Clock`'s picture is made once per 8 × 8 px square of camera places and slid inside it (an edge is at most about half a pixel off), so that no frame has to paint all of it.
 
 #### §2.54.j What stays open (Q107)
 
