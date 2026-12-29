@@ -653,7 +653,7 @@ def load_hud(main_world_path: str | Path) -> Hud | None:
     if not source.is_file():
         return None
     try:
-        world = wld.parse_file(source)
+        world = wld.shared_file(source)
     except (OSError, wld.WLDError):
         return None
     return hud_from_world(world)
