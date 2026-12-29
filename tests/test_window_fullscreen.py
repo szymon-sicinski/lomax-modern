@@ -71,8 +71,11 @@ class _FakeSDL:
     def create_renderer(self, window):
         return 2
 
-    def create_texture(self, renderer, fmt, w, h):
+    def create_texture(self, renderer, fmt, w, h, *, target=False, linear=False):
         return 3
+
+    def destroy_texture(self, texture):
+        pass
 
     def set_fullscreen(self, window, on):
         self.fullscreen_calls.append(on)

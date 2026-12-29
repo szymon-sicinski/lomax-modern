@@ -100,7 +100,9 @@ Three decisions are load-bearing:
   than others and the widths move as the camera scrolls; that is the shimmer
   analysed in `docs/research/02-resolution.md` §2.3. `fit_scale` returns the
   largest integer scale that fits and refuses when none does, rather than
-  silently stretching one axis.
+  silently stretching one axis. (This is `scaler` and the windowed picture.
+  `play` in fullscreen fills the screen at any scale with sharp-bilinear,
+  `sdl_window.plan_sharp_layout`, unless `--integer-scale` is given.)
 - **The pad strategy is explicit.** Both axes share one factor (aspect is
   preserved by construction, never by two different stretches), the content is
   centred, and the odd pad pixel goes to the right and bottom — `Fit` reports

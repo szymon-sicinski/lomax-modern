@@ -248,6 +248,20 @@ the source size, which then caps the size when you resize; `fit` opens at the
 integer-fit content size with no bars. `F11` or `--fullscreen` uses the desktop
 fullscreen.
 
+In fullscreen the picture is as large as the screen allows, whether or not that is a whole
+multiple of the source: the frame is scaled by a whole number and then stretched once with
+a linear filter (the `--filter sharp` method), so it stays crisp. A 16:9 view
+(`--widescreen`) fills a 16:9 screen with no border, and 320x240 on a 16:9 screen has bars
+at the sides only. (426x240 is not exactly 16:9; an edge left over of 0.5 % of the screen
+or less is stretched away.) `--integer-scale` keeps the largest whole-number scale
+instead, with a black border where it does not reach; it cannot be combined with
+`--filter sharp`. `--authentic` always keeps the whole-number scale, and so does
+`--scanlines` with the default `nearest` filter. `--scale N` still caps the size.
+
+On Windows the game is DPI aware: it sees the screen's real pixels, so Windows display
+scaling (125 %, 150 %) does not stretch or blur it. `--scale N` therefore means N screen
+pixels per source pixel, a smaller window than before on a scaled display.
+
 `play --filter sharp` smooths non-integer window fits (sharp-bilinear: integer
 prescale, then a linear pass) and keeps the dither; it cannot be combined with
 `--authentic`. Default is `nearest`.
@@ -279,7 +293,7 @@ first 10 s: ticks per second `31, 33, 61, 60, 60, 59, 58, 60, 56, 60` before and
 `--authentic` nothing changed: one tick and one draw per frame, so a slow frame still slows the
 game. `--perf` shows `ticks` and `tps` next to `frames` at `2` and `4`.
 At `4` the source is 1280x960, so on a 1920x1080 display the window is 1x
-letterboxed (`--filter sharp` stretches it to 1.125x), and `--scanlines` needs a window of 3x the
+letterboxed (fullscreen and `--filter sharp` stretch it to 1.125x), and `--scanlines` needs a window of 3x the
 source (3840x2880), so it is refused there with a note.
 
 **Debug options (for testing).** Four `play` flags are for hand-testing without replaying; all

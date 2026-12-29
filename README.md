@@ -271,12 +271,15 @@ weapon, Start asks to leave); the full table is in
 
 The game window can be resized by dragging its edge. By default the picture is
 scaled to the largest whole-number size that fits and centred, with bars around
-it. `F11` switches fullscreen on and off.
+it. `F11` switches fullscreen on and off. In fullscreen the picture grows to fill
+as much of the screen as its shape allows: a widescreen view fills a 16:9 screen,
+and the 4:3 view has bars at the sides only.
 
 | Option | What it does |
 |---|---|
 | `--scale auto\|N\|fit` | `auto` (default) re-fits the picture when you resize. `N` opens the window at N times the native resolution (and caps the size when you resize). `fit` opens at the whole-number fit with no bars. |
 | `--fullscreen` | Start in fullscreen. |
+| `--integer-scale` | In fullscreen, keep the largest whole-number size (with a border) instead of filling the screen. Not with `--filter sharp`. |
 | `--filter sharp` | Smooths the picture when the window is not a whole-number multiple of the native resolution. The default is `nearest`. |
 | `--scanlines` | Darkens one output row per source row. Drawn only when the window is 3x the native resolution or larger; otherwise it prints one note and leaves the picture alone. |
 | `--widescreen [16:9\|16:10\|N]` | Makes the view 426 pixels (16:9), 384 pixels (16:10) or N pixels wide (320 to 512, a multiple of 16). A wider window gets bars at the sides; it does not show more of the level. |

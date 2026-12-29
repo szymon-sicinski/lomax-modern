@@ -1594,6 +1594,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if args.modern is False and getattr(args, "filter", None) == "sharp":
         print("error: --authentic cannot be combined with --filter sharp", file=sys.stderr)
         return 2
+    # ``--authentic`` keeps its whole-number picture in fullscreen too.
+    integer_scale = args.modern is False or getattr(args, "integer_scale", False)
+    if getattr(args, "integer_scale", False) and getattr(args, "filter", None) == "sharp":
+        print("error: --integer-scale cannot be combined with --filter sharp", file=sys.stderr)
+        return 2
     if args.modern is False and getattr(args, "scanlines", False):
         print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
         return 2
@@ -1946,6 +1951,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             fullscreen=bool(getattr(args, "fullscreen", False)),
             filter_mode=getattr(args, "filter", None) or "nearest",
             scanlines=bool(getattr(args, "scanlines", False)),
+            **({"integer_scale": True} if integer_scale else {}),
             **({"title": DEFAULT_TITLE + suffix} if suffix else {}),
         )
     except SDL2MissingError as exc:
@@ -3085,7 +3091,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_play.add_argument(
         "--fullscreen",
         action="store_true",
-        help="start in desktop fullscreen; F11 toggles",
+        help=(
+            "start in desktop fullscreen, the picture as large as the screen allows; "
+            "F11 toggles"
+        ),
+    )
+    p_play.add_argument(
+        "--integer-scale",
+        action="store_true",
+        help=(
+            "in fullscreen, keep the largest whole-number scale (black border) instead "
+            "of filling the screen; not with --filter sharp"
+        ),
     )
     p_play.add_argument(
         "--filter",
