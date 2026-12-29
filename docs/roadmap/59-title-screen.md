@@ -424,7 +424,7 @@ Q27 as recommended.** The "interim" notes below record what the cards started wi
 **Other differences from §11 as shipped** (read from `engine/titlescreen.py` and `engine/mapflow.py`):
 *New game* opens the map with LEVEL 1 selected, and Enter starts section 0 (decision 19); the menu is silent, since
 the map plays no cursor sound (decision 10); the two credit lines and their comet, the star bursts at the crate and
-the scene's sounds are not drawn or played (decisions 1, 2); the music stops at the end of the fade-out and is not
+the scene's sounds are not drawn or played (decisions 1, 2; the sounds came later, §17); the music stops at the end of the fade-out and is not
 faded with it. Not proven: anything by eye or ear against the original.
 
 25. **When does the menu open by itself?** Accepted Q11 says ~8 s [H], "to be checked against the original's idle
@@ -524,3 +524,18 @@ and what yes and no do, are unchanged.
   answers, and neither does one that a re-plugged pad reports as already down.
 - **The level's and the map's Esc questions are unchanged**, so they still name the keys (`ENTER/Y - YES`,
   `ESC/N - NO`, or the pad's buttons) and differ from the title's.
+
+## 17. The scene has its sounds (2026-12-29)
+
+The maintainer: *"Also on title we are missing lemmings sounds, I attach recording with sounds."* Card `t_99fc2839`. The
+measurements, and the comparison with the recording, are in [`file-formats.md`](../file-formats.md) §2.70.l.
+
+- **Played, from the user's `SFX/` files:** the umbrella lemmings' cries (`WOOAAH`, `YIPPEE`, quiet, each at a random
+  pitch), the crate's puff (tick 600) and opening (721), the hero's landing (744) and "let's go" (745).
+- **Rules:** the same mixer, volume and `--no-sound` as in a level; sounds fade with the picture. No files, no sound
+  library or no device: a silent title, never an error. Each event sounds once. A question before the landing holds
+  the scene and its sounds. A key that skips the scene skips its sounds too. The menu stays silent, and the music is
+  unchanged.
+- **After the landing nothing sounds.** The only thing the original repeats there is a hopping pot.
+- **Not played:** that pot (the title does not draw it) and the ambience loop (the engine has none, in levels either).
+- **The cries' random stream is their own**, so the picture is the same as before.

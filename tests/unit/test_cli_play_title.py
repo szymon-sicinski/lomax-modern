@@ -462,6 +462,18 @@ def test_the_title_gets_the_music_director_and_the_view_width(
     assert len(flow.windows[0].frames[0].pixels) == 426 * 240
 
 
+def test_the_title_gets_the_sound_mixer(titled, save_path, monkeypatch) -> None:  # noqa: F811
+    updates: list = []
+    mixer = SimpleNamespace(
+        update=lambda state: (updates.append(len(state.sounds)), state.sounds.clear()),
+        stop_loops=lambda: None,
+    )
+    monkeypatch.setattr(cli, "_open_play_audio", lambda args, root: (mixer, None, lambda: None))
+    flow = Flow(monkeypatch, (TITLE, keys(ESC, UP, ENTER, start=100)))
+    assert flow(titled) == 0
+    assert len(updates) > 100
+
+
 def test_seconds_caps_the_title(titled, save_path, monkeypatch, capsys) -> None:  # noqa: F811
     flow = Flow(monkeypatch, (TITLE, {}))
     assert flow(titled, "--seconds", "1") == 0

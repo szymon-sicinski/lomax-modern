@@ -140,6 +140,9 @@ SND_PICKUP4 = 0x40  # [V] §2.44.e: the weapon icon's pickup, positional at the 
 SND_DIEXPLOS = 0x43
 SND_BOMBDROP = 0x44  # [V] §2.42.e: the balloon drops its bomb, positional
 SND_TDOROPEN = 0x45
+#: [V] §2.70.l: the title's lemmings, WOOAAH and YIPPEE at volume 60, each at a random rate.
+SND_CRY_WOOAAH = 0x48
+SND_CRY_YIPPEE = 0x49
 SND_BAGLAND = 0x4A  # alias of POTBNCE2 at rate 300
 SND_TREECRK1 = 0x46  # the Loose tree's creak (§2.40.d)
 SND_TREECRK2 = 0x47  # alias of TREECRK1 at rate 180: the Falling tree's creak (§2.40.e)
@@ -265,6 +268,7 @@ class SoundEvent:
     key: str | None = None
     action: str = PLAY
     own: bool = False  # the hero's own sound: not attenuated by distance (§2.21.h)
+    rate: int | None = None  # this request's rate (1/256) where the original rolls one
 
     def line(self) -> str:
         """The ``slice`` line: ``sound: tick N id 0xNN FILE`` (+ loop marker)."""

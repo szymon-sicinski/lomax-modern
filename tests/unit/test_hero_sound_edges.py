@@ -44,7 +44,7 @@ def _heard(state, tmp_path: Path, sound_id: int, entity, camera_x: int, **kw):
     state.camera = CameraRig(cam_x=camera_x, cam_y_fp=0)
     backend = _Backend()
     mixer = SoundMixer(backend, tmp_path)
-    mixer.chunk = lambda sid: sid  # no WAV files: the chunk is the id
+    mixer.chunk = lambda sid, rate=None: sid  # no WAV files: the chunk is the id
     state.sounds.clear()
     state.emit_sound(sound_id, entity, **kw)
     mixer.update(state)

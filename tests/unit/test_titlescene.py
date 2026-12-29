@@ -97,7 +97,7 @@ def test_crate_events_up_to_the_end_tick_and_none_after() -> None:
         (600, "crate_puff", 0x2F),
         (616, "crate_shown", None),
         (721, "crate_opens", 0x45),
-        (744, "hero_lands", None),
+        (744, "hero_lands", 0x0C),
         (745, "hero_ready", 0x1A),
     ]
     assert ts.TITLE_SCENE_END_TICK == 745
@@ -255,3 +255,36 @@ def test_a_read_or_decode_error_becomes_the_typed_error(tmp_path, monkeypatch, e
     monkeypatch.setattr(ts, "load_level", fail)
     with pytest.raises(ts.TitleSceneError, match="boom"):
         ts.load_title_scene(_install(tmp_path, b""))
+
+
+# -- the lemmings' cries (§2.70.l) -------------------------------------------------
+
+
+@pytest.mark.parametrize(("roll", "gap"), [(0, 30), (63, 93)])
+def test_a_lemming_cries_when_made_and_again_after_its_gap(roll, gap) -> None:
+    model = ts.TitleModel(WATER, lambda: 0)
+    model._cry_rand = lambda: roll
+    frames = _run(model, 1 + gap)
+    assert len(frames[0].cries) == 1
+    cry = frames[0].cries[0]
+    assert (cry.sound, cry.rate) == (0x48 if roll & 1 else 0x49, 224 + roll)
+    assert (cry.x, cry.y) == (125 + 400, 16 - 60)  # where it is made
+    # Every new lemming (one per 12 ticks) cries; the first cry beyond those is lemming 0's.
+    extra = [f.tick for f in frames if len(f.cries) > ((f.tick - 1) % 12 == 0)]
+    assert extra == [1 + gap]
+
+
+def test_no_lemming_no_cry() -> None:
+    model = ts.TitleModel(WATER, MsvcRand(5))
+    for frame in _run(model, 5000):
+        assert len(frame.cries) <= len(frame.lemmings) + 1
+        if frame.tick > 745:
+            assert not frame.cries and not frame.events
+
+
+def test_cries_do_not_change_the_picture() -> None:
+    a, b = ts.TitleModel(WATER, MsvcRand(7)), ts.TitleModel(WATER, MsvcRand(7))
+    b._cry_rand = MsvcRand(99)
+    one, two = _run(a, 500), _run(b, 500)
+    assert [(f.lemmings, f.new_stars) for f in one] == [(f.lemmings, f.new_stars) for f in two]
+    assert [f.cries for f in one] != [f.cries for f in two]
