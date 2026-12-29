@@ -62,7 +62,8 @@ def answer(pressed: Iterable[int], *, esc: bool = False, close: bool = False) ->
 
     ``pressed`` holds this tick's press edges; ``esc`` is a fresh Esc press, never a repeat.
     Enter, Y and the pad's A confirm; Esc, N, the pad's B, Back and Start cancel (Start
-    opens the question, so pressing it twice loses nothing); every other key is ignored.  Cancel wins over confirm in the same tick.
+    opens the question, so pressing it twice loses nothing); every other key is ignored.
+    Cancel wins over confirm in the same tick.
     """
     if close:
         return CLOSE
