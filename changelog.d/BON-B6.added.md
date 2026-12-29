@@ -1,1 +1,0 @@
-**Debug start for the bonus levels.** `play GAME_DIR --bonus N` (1 to 5) plays that one bonus level with a new game's equipment and ends with it; the launcher's *Debug: start at a level* list has a *Bonus level N* row for each. Neither reads or writes the save.

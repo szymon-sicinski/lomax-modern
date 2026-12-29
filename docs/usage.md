@@ -25,17 +25,17 @@ cd lomax-modern
 python3 -m venv .venv
 . .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -e .
-lomax-modern --version          # -> lomax-modern 0.6.0
+lomax-modern --version          # -> lomax-modern 0.8.0
 ```
 
 **2. Build and install the wheel:**
 
 ```bash
 pip wheel . -w dist/
-pip install dist/lomax_modern-0.6.0-py3-none-any.whl
+pip install dist/lomax_modern-0.8.0-py3-none-any.whl
 ```
 
-The wheel filename carries the plain version `0.6.0`; `lomax-modern --version`
+The wheel filename carries the plain version `0.8.0`; `lomax-modern --version`
 prints the same string.
 
 **3. No install at all** — run it from the checkout:
@@ -320,11 +320,12 @@ every other command is silent.
 `play` takes a game controller next to the keyboard. It needs SDL2 only, the same
 library the window uses, and no setup in the game: SDL decides which devices are
 game controllers and maps them to one Xbox-shaped layout. `present`, `slice` and
-`window` do not read a controller. **None of this has been tried on a real pad or
-receiver**; it is covered by tests with scripted and virtual SDL events
-([`development.md`](development.md#testing-controllers)). The layout is a modern
-addition, not the original's joystick handling. The hand-play checklist for a
-real pad is [`controller-playtest.md`](controller-playtest.md).
+`window` do not read a controller. It is covered by tests with scripted and
+virtual SDL events ([`development.md`](development.md#testing-controllers)); the
+real controller it has been played with is the maintainer's PowerA 2.4 GHz
+wireless pad, on Linux. The layout is a modern addition, not the original's
+joystick handling. The hand-play checklist for a real pad is
+[`controller-playtest.md`](controller-playtest.md).
 
 #### Layout
 

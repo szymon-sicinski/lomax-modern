@@ -1,1 +1,0 @@
-**The launcher has a "Skip the title" check box.** It is off by default and remembered; when on, **Play** and **Start over** pass `play --no-title` and open the level map. With it off, both open the title screen (**Start over** without Continue), and its question and the `launcher --report` output say so.

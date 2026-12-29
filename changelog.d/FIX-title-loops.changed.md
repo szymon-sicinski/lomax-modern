@@ -1,1 +1,0 @@
-**The title screen keeps moving after the hero lands, and its bottom line names the project and version.** The hero idles and birds, insects, water and the crate keep their loops behind the menu and the questions; the camera rests and no key moves him. The line at the bottom is now `lomax-modern <version>`; the original's copyright line is unchanged.

@@ -1,1 +1,0 @@
-**Game controllers are detected, including hot-plug.** SDL opens pads as they appear and closes them when they go (unplug, receiver pulled, sleep), with no restart, and `doctor` lists each pad's name, layout and rumble capability (yes/no/unknown). Nothing has been tried on real hardware.
