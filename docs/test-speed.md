@@ -181,7 +181,8 @@ unit-test time.
   there is no shared file to collide on. What is *not* measured is two or more full
   xdist runs on the same 6 CPUs at once: they would each slow down, and the 5.1× above
   assumes the machine is otherwise idle. [not measured]
-- **Windows with xdist** is not measured (worker start-up is slower with `spawn`).
+- **Windows with xdist** was not measured here (worker start-up is slower with
+  `spawn`). It was trialled later: section 9.
 - **The 10 realgame failures** (`test_bonus_milestone_real` widescreen ×5,
   `test_bonus_start_real` ×5): `play --bonus` exits 1 with
   `error: XDG_RUNTIME_DIR is invalid or not set in the environment.` With
@@ -294,7 +295,7 @@ from the CI rows, which are medians over 14 runs.
 | 4 | All four Pythons stay on PRs (no C) | unchanged |
 | 5 | A reviewer may rely on green CI for the non-realgame suite on that head; still runs the realgame tests the change touches and reviews the diff (G) | written in `AGENTS.md` |
 | 6 | Realgame: affected files while working, the whole suite once before the PR | written in `AGENTS.md` |
-| 7 | Windows nightly (H) | separate card, TS-2 |
+| 7 | Windows nightly (H) | done: `nightly-windows.yml`, trial in section 9 |
 | 8 | Yes: `tests/conftest.py` fills in `SDL_VIDEODRIVER=dummy` (only with no display) and `XDG_RUNTIME_DIR` when unset (I) | done |
 | 9 | Agents use `-n 3` on the shared 6-CPU sandbox | written in `AGENTS.md` |
 | 10 | Profiling card for the slow tests (F) | later, TS-3 |
@@ -321,3 +322,17 @@ sides with `-n 3 --dist worksteal`. [measured]
 
 The same 835 tests ran on both sides and none went from passing to anything else. The
 after run does more work: the 19 tests that failed or skipped before now run.
+
+## 9. Windows with xdist: the trial (2026-12-30)
+
+One workflow run on `windows-latest`, Python 3.12, SDL2 and SDL2_mixer installed,
+`-m "not realgame"`, at `becddd6`
+([run 52703072577](https://github.com/szymon-sicinski/lomax-modern/actions/runs/52703072577)).
+The four jobs ran side by side, each on its own runner. [measured]
+
+| Job | Result | pytest time |
+|---|---|---|
+| serial | 6,927 passed, 3 skipped | 933 s |
+| `-n auto --dist worksteal`, three jobs | 6,927 passed, 3 skipped each | 217, 219, 347 s |
+
+Three of three xdist runs were clean, so the nightly workflow uses xdist.

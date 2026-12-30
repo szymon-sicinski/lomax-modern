@@ -7,8 +7,6 @@ on:
   schedule:
     - cron: "17 2 * * *" # UTC; scheduled runs use the default branch only
   workflow_dispatch:
-  push: # TEMPORARY: xdist trial
-    branches: [wt/t_71f56a8a]
 
 permissions:
   contents: read
@@ -39,19 +37,11 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
 
   test:
-    name: test (windows-latest, ${{ matrix.mode }} ${{ matrix.attempt }})
+    name: test (windows-latest)
     needs: changed
     if: needs.changed.outputs.run == 'true'
     runs-on: windows-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix: # TEMPORARY: xdist trial
-        include:
-          - { mode: xdist, attempt: 1, args: "-n auto --dist worksteal" }
-          - { mode: xdist, attempt: 2, args: "-n auto --dist worksteal" }
-          - { mode: xdist, attempt: 3, args: "-n auto --dist worksteal" }
-          - { mode: serial, attempt: 1, args: "" }
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -89,4 +79,4 @@ jobs:
           cygpath -w "$dlls" >> "$GITHUB_PATH"
 
       - name: Unit tests
-        run: python -m pytest tests -m "not realgame" -q -rfEs ${{ matrix.args }}
+        run: python -m pytest tests -m "not realgame" -q -rfEs -n auto --dist worksteal
