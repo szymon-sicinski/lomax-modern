@@ -66,7 +66,7 @@ _active: RunLog | None = None
 # -- where -------------------------------------------------------------------
 
 
-def _in_game_folder(folder: Path, game_dirs: Iterable[str | None]) -> bool:
+def in_game_folder(folder: Path, game_dirs: Iterable[str | None]) -> bool:
     for game_dir in game_dirs:
         if game_dir and is_inside_tree(folder, game_dir):
             return True
@@ -92,7 +92,7 @@ def log_dir(
         if override
         else user_data_dir(env, platform_name) / "logs"
     )
-    return None if _in_game_folder(folder, game_dirs) else folder
+    return None if in_game_folder(folder, game_dirs) else folder
 
 
 # -- build id ----------------------------------------------------------------
@@ -153,10 +153,12 @@ def run_logs(folder: Path) -> list[Path]:
     return [entry[-1] for entry in sorted(found)]
 
 
-def sweep(folder: Path, keep_runs: int, keep_bytes: int) -> None:
-    """Delete the oldest run logs until both limits hold."""
+def sweep(
+    folder: Path, keep_runs: int, keep_bytes: int, paths: Sequence[Path] | None = None
+) -> None:
+    """Delete the oldest logs (the run logs, else ``paths``) until both limits hold."""
     logs = []
-    for path in run_logs(folder):
+    for path in run_logs(folder) if paths is None else paths:
         try:
             logs.append((path, path.stat().st_size))
         except OSError:
@@ -193,11 +195,14 @@ def _pid_alive(pid: int) -> bool:
     return True
 
 
-def crashed_previous_run(folder: Path) -> Path | None:
+def crashed_previous_run(folder: Path, *, include_own: bool = True) -> Path | None:
     """The newest finished process's log, if it has ``RUN START`` and no ``RUN END``."""
     for path in reversed(run_logs(folder)):
         pid = int(_RUN_FILE.fullmatch(path.name).group(2))
-        if pid != os.getpid() and _pid_alive(pid):
+        if pid == os.getpid():
+            if not include_own:
+                continue  # asked from inside a run: its own log has no end yet
+        elif _pid_alive(pid):
             continue  # still running: not a crash
         try:
             data = path.read_bytes()
@@ -247,6 +252,8 @@ def recover_faults(folder: Path, redactor: Redactor | None = None) -> None:
         pid = int(match.group(1))
         if pid != os.getpid() and _pid_alive(pid):
             continue
+        if _active is not None and path == _active.path.with_suffix(".fault"):
+            continue  # faulthandler still writes to it
         _merge_fault(path, redactor or Redactor())
 
 

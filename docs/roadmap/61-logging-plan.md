@@ -48,6 +48,13 @@ The standard-library `logging` module is used, with a `QueueHandler` →
 record (no file I/O, no formatting on the frame thread). Console output stays
 as it is (the existing `print`s are converted gradually, user-facing ones stay).
 
+As built (L5): the session log is one `launcher-YYYYMMDD-HHMMSS-<pid>.log` per launcher
+window, redacted line by line, capped and swept like the run logs. "Newest run log" leaves
+out the launcher's own run logs (`flags: (none)` or `launcher`). The crash warning is the
+`PREVIOUS RUN` rule applied by the launcher to the finished runs of other processes; it is
+re-checked when the game exits. Closing the launcher while the game runs ends the game, so
+that run is flagged too.
+
 ### 2.3 Rotation and size cap
 
 - Keep the newest **10** run logs **and** at most **20 MiB** in total; delete
