@@ -496,9 +496,11 @@ def _map_table(root: Path) -> SectionTable | None:
         if _child(worlds, MAP_WORLD_NAME) is None:
             raise FileNotFoundError(f"{MAP_WORLD_NAME} not found")
     except (LookupError, ValueError, OSError) as exc:
-        print(
+        _diag(
             f"note: no level map ({_exe_reason(exc)}); starting at the first level, "
             "the save is not used",
+            logging.WARNING,
+            stdout=True,
         )
         return None
     return table
@@ -1578,100 +1580,95 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if on
         ]
         if others:
-            print(f"error: --bonus cannot be combined with {' '.join(others)}", file=sys.stderr)
+            _diag(f"error: --bonus cannot be combined with {' '.join(others)}")
             return 2
     usage = _check_selection_args(args)
     if usage is not None:
         return usage
     if args.modern is False and getattr(args, "filter", None) == "sharp":
-        print("error: --authentic cannot be combined with --filter sharp", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --filter sharp")
         return 2
     # ``--authentic`` keeps its whole-number picture in fullscreen too.
     integer_scale = args.modern is False or getattr(args, "integer_scale", False)
     if getattr(args, "integer_scale", False) and getattr(args, "filter", None) == "sharp":
-        print("error: --integer-scale cannot be combined with --filter sharp", file=sys.stderr)
+        _diag("error: --integer-scale cannot be combined with --filter sharp")
         return 2
     if args.modern is False and getattr(args, "scanlines", False):
-        print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --scanlines")
         return 2
     sprite_choice = getattr(args, "sprite_scale", "none")
     if args.modern is False and sprite_choice != "none":
-        print("error: --authentic cannot be combined with --sprite-scale", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --sprite-scale")
         return 2
     sprite_scale = 1 if sprite_choice == "none" else int(sprite_choice)
     widescreen = getattr(args, "widescreen", None)
     if args.modern is False and widescreen is not None:
-        print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --widescreen")
         return 2
     vibration = getattr(args, "rumble", None)
     if args.modern is False and vibration not in (None, "off"):
-        print("error: --authentic cannot be combined with --rumble", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --rumble")
         return 2
     if vibration is None:
         vibration = "off" if args.modern is False else DEFAULT_INTENSITY
     qa = _debug_options(args)
     if args.modern is False and qa.any():
-        print(
+        _diag(
             f"error: --authentic cannot be combined with {_debug_flag_names(qa)} "
             "(debug options are never a faithful run)",
-            file=sys.stderr,
         )
         return 2
     unlock_map = getattr(args, "unlock_map", False)
     if args.modern is False and unlock_map:
-        print(
+        _diag(
             "error: --authentic cannot be combined with --unlock-map "
             "(debug options are never a faithful run)",
-            file=sys.stderr,
         )
         return 2
     level_options = _level_options(args)
     new_game = getattr(args, "new_game", False)
     if new_game and unlock_map:
-        print(
+        _diag(
             "error: --new-game cannot be combined with --unlock-map "
             "(an unlocked run never writes the save)",
-            file=sys.stderr,
         )
         return 2
     if unlock_map and level_options:
-        print(
+        _diag(
             f"error: --unlock-map cannot be combined with {' '.join(level_options)} "
             "(a direct level start has no map)",
-            file=sys.stderr,
         )
         return 2
     suffix = title_suffix(qa, ("unlock-map",) if unlock_map else ())
     if new_game and level_options:
-        print(
+        _diag(
             f"error: --new-game cannot be combined with {' '.join(level_options)} "
             "(a direct level start never touches the save)",
-            file=sys.stderr,
         )
         return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
-        print(manifest.format(), file=sys.stderr)
-        print(f"error: not an unpacked Lomax game directory: {requested}", file=sys.stderr)
-        print(
+        _diag(manifest.format(), logging.WARNING)
+        _diag(f"error: not an unpacked Lomax game directory: {requested}")
+        _diag(
             "hint: play expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). A disc image is not an install "
             "(play reads one only for the music).",
-            file=sys.stderr,
+            logging.INFO,
         )
         return 2
     print(manifest.format())
     if qa.any():
-        print(
+        _diag(
             f"debug: {' '.join(qa.names())} (QA options, not a faithful run)",
-            file=sys.stderr,
+            logging.INFO,
             flush=True,
         )
     if unlock_map:
-        print(
+        _diag(
             "debug: unlock-map (every modelled section is open; the save is not written)",
-            file=sys.stderr,
+            logging.INFO,
             flush=True,
         )
 
@@ -1680,14 +1677,13 @@ def _cmd_play(args: argparse.Namespace) -> int:
         perf_out = Path(perf_out).expanduser()
         targets = (perf_out, Path(f"{perf_out}.txt"))
         if any(is_inside_tree(target, manifest.root) for target in targets):
-            print(
+            _diag(
                 f"error: --perf-out must not be written inside the game folder "
                 f"({manifest.root}); choose a path outside it",
-                file=sys.stderr,
             )
             return 2
         if not perf_out.parent.is_dir() or perf_out.is_dir():
-            print(f"error: --perf-out cannot write {perf_out}", file=sys.stderr)
+            _diag(f"error: --perf-out cannot write {perf_out}")
             return 2
 
     playfield = args.playfield
@@ -1697,28 +1693,30 @@ def _cmd_play(args: argparse.Namespace) -> int:
         try:
             parse_modelled_through(modelled_through)
         except ValueError as exc:
-            print(f"error: --modelled-through {exc}", file=sys.stderr)
+            _diag(f"error: --modelled-through {exc}")
             return 2
     table = None if level_options else _map_table(manifest.root)
     if new_game and table is None:
-        print("error: --new-game needs the level map; the save was not reset", file=sys.stderr)
+        _diag("error: --new-game needs the level map; the save was not reset")
         return 1
     if unlock_map and table is None:
-        print("note: --unlock-map ignored (no level map); the save is not used", file=sys.stderr)
+        _diag("note: --unlock-map ignored (no level map); the save is not used", logging.WARNING)
     world_path = cursor = bonus_table = None
     if bonus is not None:  # BON-B6: a debug start; no map, no cursor, no save
         if modelled_through is not None:
-            print("note: --modelled-through ignored (a bonus level has no next level)",
-                  file=sys.stderr)
+            _diag(
+                "note: --modelled-through ignored (a bonus level has no next level)",
+                logging.WARNING,
+            )
         try:
             bonus_table = _read_exe_table(manifest.root)
             resolved = resolve_level(bonus_table, BONUS_SECTION, bonus - 1)
             world_path = resolve_world(manifest, resolved.world)
         except (ExeLayoutError, OSError) as exc:
-            print(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)), file=sys.stderr)
+            _diag(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)))
             return 2
         except LookupError as exc:  # no section 21 in the table, or no such world
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
         if not _planes_present(world_path, resolved):
             return 2
@@ -1727,12 +1725,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
         try:
             cursor, default_start = _play_cursor(manifest, args)
         except _ModelledThroughError as exc:
-            print(f"error: --modelled-through {exc}", file=sys.stderr)
+            _diag(f"error: --modelled-through {exc}")
             return 2
         if modelled_through is not None and cursor is None:
-            print(
+            _diag(
                 "note: --modelled-through ignored (no readable section table for this install)",
-                file=sys.stderr,
+                logging.WARNING,
             )
         if args.section is not None:
             resolved = _resolve_section_arg(manifest.root, args)
@@ -1743,7 +1741,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             try:
                 world_path = resolve_world(manifest, resolved.world)
             except LookupError as exc:
-                print(f"error: {exc}", file=sys.stderr)
+                _diag(f"error: {exc}")
                 return 2
             if not _planes_present(world_path, resolved):
                 return 2
@@ -1757,7 +1755,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             try:
                 world_path = resolve_world(manifest, args.world)
             except LookupError as exc:
-                print(f"error: {exc}", file=sys.stderr)
+                _diag(f"error: {exc}")
                 return 2
             print(_world_level_line(manifest.root, world_path.stem, playfield))
 
@@ -1770,7 +1768,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if sprite_scale > 1:
         print(f"sprite scale: {sprite_scale} (EPX)")
     if sprite_scale == 4:  # measured gate not met in the sandbox (UPS-3): say so, never silently
-        print("sprite scale 4 may not reach 60 fps on this machine", file=sys.stderr)
+        _diag("sprite scale 4 may not reach 60 fps on this machine", logging.WARNING)
     textbox_style = resolve_text_box_style(args.modern, args.textbox)
     log.info(
         "settings: profile=%s scale=%s filter=%s scanlines=%s integer_scale=%s fullscreen=%s "
@@ -1996,7 +1994,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     if getattr(args, "debug_input", False):
         debug = InputDebugger(window.key_name)
-        print("debug-input: on (stderr)", file=sys.stderr, flush=True)
+        _diag("debug-input: on (stderr)", logging.INFO, flush=True)
 
     sound, director, close_audio = _open_play_audio(args, manifest.root)
     if getattr(args, "no_music", False):
@@ -2102,15 +2100,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if new_game:
                 notice = reset_save(save_path, manifest.root)
                 if notice:
-                    print(f"save: {notice}", file=sys.stderr)
+                    _diag(f"save: {notice}", logging.WARNING)
                 print("new game: the save was reset")
         except SaveError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 1
         session, notice = SaveSession.load(save_path, manifest.root, unlock_map=unlock_map)
         session_cell[0] = session
         if notice:
-            print(f"save: {notice}", file=sys.stderr)
+            _diag(f"save: {notice}", logging.WARNING)
 
         def map_presented() -> None:
             nonlocal map_frames, started
@@ -2131,7 +2129,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     title["art"] = (scene, load_title_art(scene))
                 except TitleSceneError as exc:
                     title["missing"] = True
-                    print(f"note: no title screen ({exc}); opening the map")
+                    _diag(
+                        f"note: no title screen ({exc}); opening the map",
+                        logging.WARNING,
+                        stdout=True,
+                    )
                     return True
             scene, art = title["art"]
             window.perf = None
@@ -2154,7 +2156,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if outcome is TitleOutcome.NEW_GAME and session.data is not None:
                 notice = session.new_game()
                 if notice:
-                    print(f"save: {notice}", file=sys.stderr)
+                    _diag(f"save: {notice}", logging.WARNING)
                 print("new game: the save was reset")
             return outcome is not TitleOutcome.QUIT
 
@@ -2254,7 +2256,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 # Confirmed Esc, or Esc / the dialog's key after the section ended: the map.
             finally:
                 if session.error:
-                    print(f"save: {session.error}", file=sys.stderr)
+                    _diag(f"save: {session.error}", logging.WARNING)
                 if sound is not None:
                     sound.stop_loops()
             return session.result
@@ -2329,11 +2331,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 play_section,
                 play_bonus=play_bonus_level,
                 show_end=show_end,
-                save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
+                save_failed=lambda error: _diag(f"save: {error}", logging.WARNING),
                 show_title=None if no_title else show_title,
             )
         except SaveError as exc:  # "New game" could not reset the save: nothing is overwritten
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 1
         return 0
 
