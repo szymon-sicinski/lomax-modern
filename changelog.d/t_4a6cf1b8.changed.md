@@ -1,0 +1,1 @@
+**Faster tests.** The unit tests run in parallel with `pytest-xdist` (now in the `dev` extra) locally and in CI, CI no longer runs every pull request head twice, and the tests that open a window work on a Linux machine with no desktop session.

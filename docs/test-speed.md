@@ -1,8 +1,8 @@
 # Speeding up the automated tests: measurements and a proposal
 
-Status: **proposal, nothing changed.** This page measures first and proposes second.
-No build card exists for any option until the maintainer answers the questions in
-section 6. Measured on `main` at `38ec7fc` (the 0.8.0 tree), 2026-12-29.
+Status: **decided; options A, B and I are in (section 8).** Sections 1 to 7 are the
+proposal as written before that, measured on `main` at `38ec7fc` (the 0.8.0 tree),
+2026-12-29; "now" in them means before the change.
 
 Marks: **[measured]** = a number from a command or the GitHub API shown in
 section 7; **[derived]** = computed from measured numbers; **[estimate]** = a
@@ -281,3 +281,32 @@ CI numbers come from the Actions REST API (`/actions/runs`, `/actions/runs/{id}/
 XML. Board numbers come from the `task_runs` and `task_events` tables of the kanban DB
 over the 7 days to 2026-12-29. Timings are single runs on one machine, not averages, apart
 from the CI rows, which are medians over 14 runs.
+
+## 8. Decisions (maintainer, 2026-12-29) and the first trial
+
+"Do recommended. Make test speed up as top prio."
+
+| Q | Decision | State |
+|---|---|---|
+| 1 | xdist is enough; no fast tier (D) | done |
+| 2 | `-n auto --dist worksteal` is the documented default, not in `addopts` | done |
+| 3 | `tests.yml`: `push` only on `main` and `v*` tags, `pull_request` otherwise (B) | done |
+| 4 | All four Pythons stay on PRs (no C) | unchanged |
+| 5 | A reviewer may rely on green CI for the non-realgame suite on that head; still runs the realgame tests the change touches and reviews the diff (G) | written in `AGENTS.md` |
+| 6 | Realgame: affected files while working, the whole suite once before the PR | written in `AGENTS.md` |
+| 7 | Windows nightly (H) | separate card, TS-2 |
+| 8 | Yes: `tests/conftest.py` fills in `SDL_VIDEODRIVER=dummy` (only with no display) and `XDG_RUNTIME_DIR` when unset (I) | done |
+| 9 | Agents use `-n 3` on the shared 6-CPU sandbox | written in `AGENTS.md` |
+| 10 | Profiling card for the slow tests (F) | later, TS-3 |
+
+Trial in the sandbox, non-realgame suite (Python 3.14.11, other cards running on the
+same machine, so the times are noisy). [measured]
+
+| Run | Result | Wall |
+|---|---|---|
+| `main` at `b517ebb`, serial | 6,889 passed, 21 skipped | 811 s |
+| with the change, `-n 6 --dist worksteal`, three runs | 6,897 passed, 21 skipped each | 169, 222, 188 s |
+| with the change, `-n 3 --dist worksteal` | 6,897 passed, 21 skipped | 264 s |
+
+The junit reports agree test by test: no outcome changed and none disappeared; the 8
+extra tests are the new `tests/unit/test_headless_env.py`.
