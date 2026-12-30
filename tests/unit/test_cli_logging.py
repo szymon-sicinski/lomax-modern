@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from lomax_modern.cli import main
+from tests.fixtures.install import build_install
 
 
 @pytest.fixture
@@ -66,4 +67,34 @@ def test_a_broken_world_is_logged(logs: Path, tmp_path: Path, capsys) -> None:
     assert main(["wld", "roundtrip", str(broken)]) == 0
     out, err = capsys.readouterr()
     assert out == "" and err.startswith("BROKEN.WLD: ERROR (")
+    assert _line("ERROR", err[:-1]) in _logged(logs)
+
+
+# -- slice, solve, gif (with the argument checks they share) -----------------
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["slice", "--sublevel", "1"], "error: --sublevel needs --section"),
+        (["slice", "--out", "o"], "error: --out DIR is only used with --frames N"),
+        (["slice", "nowhere"], "error: not a directory: nowhere"),
+        (["solve", "nowhere", "--out", "w.json"], "error: not a directory: nowhere"),
+        (["gif", "nowhere", "--out", "a.gif"], "error: not a directory: nowhere"),
+    ],
+)
+def test_slice_solve_and_gif_refusals_are_logged(
+    logs: Path, capsys, argv: list[str], message: str
+) -> None:
+    assert main(argv) == 2
+    out, err = capsys.readouterr()
+    assert (out, err) == ("", message + "\n")
+    assert _line("ERROR", message) in _logged(logs)
+
+
+def test_a_section_without_the_exe_is_logged(logs: Path, tmp_path: Path, capsys) -> None:
+    root = build_install(tmp_path / "game")
+    assert main(["slice", str(root), "--section", "0"]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and err.startswith("error: LOMAX.EXE does not have the expected")
     assert _line("ERROR", err[:-1]) in _logged(logs)
