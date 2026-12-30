@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import os
 import time
 from pathlib import Path
 from typing import ClassVar
@@ -231,6 +232,10 @@ _BENCH_MAX_ROUNDS = 20
 _BENCH_WORK = 200_000
 
 
+@pytest.mark.skipif(
+    "PYTEST_XDIST_WORKER" in os.environ,
+    reason="timing: needs the machine to itself; run without -n (CI has its own step)",
+)
 def test_frame_cost_with_logging_on_is_within_2_percent(play, monkeypatch) -> None:
     """The acceptance measurement of roadmap 61 §2.7.
 
@@ -238,7 +243,7 @@ def test_frame_cost_with_logging_on_is_within_2_percent(play, monkeypatch) -> No
     pacer's sleep switched off.  A frame's cost is the time from one ``present`` to the
     next, taken by the test's own window, so both sides are measured the same way.  "On"
     is the default run log (queue, writer thread, frame timing, summary lines); summaries
-    are forced to one per 0.5 s of frame time (a few per run, still more often per frame
+    are forced to one per 0.3 s of frame time (a few per run, still more often per frame
     than the real one in 600), so their cost is inside the number.  "Off" is ``--no-log``.
     SDL's upload and flip are not in it; logging does not touch them.
 
@@ -255,7 +260,7 @@ def test_frame_cost_with_logging_on_is_within_2_percent(play, monkeypatch) -> No
     difference is still 2 % or more, more rounds are run, up to a limit: noise goes away
     with more samples, a real cost stays.
     """
-    monkeypatch.setattr(perf, "SUMMARY_SECONDS", 0.5)
+    monkeypatch.setattr(perf, "SUMMARY_SECONDS", 0.3)
     monkeypatch.setattr(_TimedWindow, "work", _BENCH_WORK)
     means: dict[bool, list[float]] = {False: [], True: []}
     p99s: list[float] = []
