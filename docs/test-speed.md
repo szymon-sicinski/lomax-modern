@@ -310,3 +310,14 @@ same machine, so the times are noisy). [measured]
 
 The junit reports agree test by test: no outcome changed and none disappeared; the 8
 extra tests are the new `tests/unit/test_headless_env.py`.
+
+Realgame suite in the sandbox with no `SDL_*`, `XDG_*` or `DISPLAY` variable set, both
+sides with `-n 3 --dist worksteal`. [measured]
+
+| Run | Result | pytest time |
+|---|---|---|
+| `main` at `b517ebb` | 816 passed, 10 failed, 9 skipped (no video device) | 954 s |
+| with the change | 835 passed, none skipped | 1,064 s |
+
+The same 835 tests ran on both sides and none went from passing to anything else. The
+after run does more work: the 19 tests that failed or skipped before now run.
