@@ -15,7 +15,7 @@ import itertools
 import json
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Callable, Protocol
+from typing import TYPE_CHECKING, Callable, Protocol
 
 from ..anim_nmy import object_roles_report, placement_role
 from ..art import DEFAULT_PALETTE_SLOT, SPRITE_PALETTE_SLOT
@@ -93,6 +93,9 @@ from .thief import thief_report
 from .trees import trees_report
 from .vissekop import vissekop_report
 from .water import water_report
+
+if TYPE_CHECKING:
+    from .recording import Recorder
 
 #: A script turns the current tick and state into one tick of input.
 InputScript = Callable[[int, GameState], Input]
@@ -697,6 +700,8 @@ def run_slice(
     variant_key: int | None = None,
     save_session: SaveSession | None = None,
     bonus: BonusSink | None = None,
+    recorder: Recorder | None = None,
+    level_id: str | None = None,
 ) -> tuple[SliceReport, Frame]:
     """Run one level (the first in ``worlds``) headless and return its report.
 
@@ -769,6 +774,9 @@ def run_slice(
 
     ``bonus`` (BON-B4) makes the level a bonus level: it gives the fresh state the carried state
     and says when the run is over.  It takes no ``cursor`` and no ``save_session``.
+
+    ``recorder`` (``play --record-tape``) is given every level's start and every tick's input; it
+    only reads.  ``level_id`` names a level started without a ``cursor`` in the recording.
     """
     if save_session is not None:
         if cursor is None:
@@ -890,6 +898,39 @@ def run_slice(
         None if cursor is None else cursor.section,
         None if cursor is None else cursor.sublevel,
     )  # fmt: skip
+    if recorder is not None:
+        # Here, not at the top: ``recording`` imports ``tape``, which is also run as a command.
+        from .recording import LevelStart
+
+        if level_id is None:
+            level_id = (
+                f"{world_name}:{playfield}"
+                if cursor is None
+                else f"{cursor.section}.{cursor.sublevel}"
+            )
+        kind = "walk-in" if walk_in else ("plain" if state.entry is None else "entry")
+        recorder.begin(
+            state,
+            LevelStart(
+                level_id, world_name, playfield, tuple(backdrop_planes), variant_key, kind,
+                skip_entry and kind == "entry",
+            ),
+        )  # fmt: skip
+
+    def record_next(resolved: ResolvedLevel, kind: str) -> None:
+        recorder.begin(
+            state,
+            LevelStart(
+                f"{resolved.section}.{resolved.sublevel}",
+                cursor.world_path(resolved).stem,
+                resolved.playfield,
+                tuple(resolved.backdrop),
+                _scroll_variant_key(resolved.section, resolved.sublevel),
+                kind,
+                skip_entry and kind == "finish",
+            ),
+        )
+
     if perf is not None:
         perf.start()
     pending = 0  # undrawn catch-up ticks still to run
@@ -899,13 +940,16 @@ def run_slice(
         undrawn = pending > 0
         if undrawn:
             assert catch_up is not None
-            state.tick(catch_up.held_input())
+            inp = catch_up.held_input()
             pending -= 1
             batch += 1
         else:
-            state.tick(script(tick, state))
+            inp = script(tick, state)
+        state.tick(inp)
         if perf is not None:
             perf.lap("tick")
+        if recorder is not None:
+            recorder.tick(inp, state)
         ticks += 1
         trace.tick(state)
         leave = save_session is not None and save_session.after_tick(state, cursor.section)
@@ -951,6 +995,8 @@ def run_slice(
             )
             playfield, world_name = resolved.playfield, resolved.world
             trace.start(state, "exit", world_name, playfield, resolved.section, resolved.sublevel)
+            if recorder is not None:
+                record_next(resolved, "walk-in")
             if level.spawn is not None:
                 spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
             prepare_level_art(level, state)  # UPS-8: before the first frame of the new level
@@ -978,6 +1024,8 @@ def run_slice(
             )
             playfield, world_name = resolved.playfield, resolved.world
             trace.start(state, "finish", world_name, playfield, resolved.section, resolved.sublevel)
+            if recorder is not None:
+                record_next(resolved, "finish")
             if level.spawn is not None:
                 spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
             prepare_level_art(level, state)  # UPS-8: before the first frame of the new level
@@ -1001,6 +1049,8 @@ def run_slice(
             break
 
     trace.leave()
+    if recorder is not None:
+        recorder.close()
     final_frame = captured
     if final_frame is None:
         final_frame = render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)

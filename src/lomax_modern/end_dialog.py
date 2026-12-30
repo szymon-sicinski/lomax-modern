@@ -246,6 +246,17 @@ def _draw_text(
         _fill(frame, ox, oy, scale, scale, ink)
 
 
+def draw_rec_mark(frame: Frame) -> None:
+    """A red dot and ``REC`` in the bottom-right corner, drawn into ``frame`` (E2E-1)."""
+    k = getattr(frame, "scale", 1)
+    red, black = pack_rgb565(230, 30, 30), pack_rgb565(0, 0, 0)
+    x = frame.width - (7 + 3 * ADVANCE + 4) * k
+    y = frame.height - 11 * k
+    for row, (left, size) in enumerate(((1, 3), (0, 5), (0, 5), (0, 5), (1, 3))):
+        _fill(frame, x + left * k, y + (row + 1) * k, size * k, k, red)
+    _draw_text(frame, "REC", x + 7 * k, y, k, black, red)
+
+
 def draw_end_dialog(frame: Frame, lines=None) -> Frame:
     """Return a copy of ``frame`` with the end-of-demo panel drawn over it.
 

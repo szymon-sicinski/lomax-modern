@@ -60,18 +60,9 @@ ORIGINAL = {
     (5, 0): Original(1, 1864, None, (238, 1152), (99, 709, 1152, 2640)),
 }
 
-#: 5.0 parts from the original at a ``Barrel`` (Q127): its end and progress checks fail.
-BARREL = pytest.mark.xfail(
-    reason="Q127: the engine's Barrel turns where the original's walks on",
-    raises=AssertionError,
-    strict=True,
-)
+#: Per axis, for one object at one tick (Q127, Q128); measured 0-2.
+OBJECT_TOLERANCE_PX = 4
 LEVELS = [pytest.param(level, id=f"{level[0]}.{level[1]}") for level in ORIGINAL]
-LEVELS_TO_THE_END = [
-    pytest.param((2, 1), id="2.1"),
-    pytest.param((3, 0), id="3.0"),
-    pytest.param((5, 0), id="5.0", marks=BARREL),
-]
 
 
 @dataclass(frozen=True)
@@ -79,6 +70,7 @@ class Replay:
     feet: tuple[tuple[int, int], ...]  # after tick 1, 2, ...
     death: int | None
     lives_lost: int
+    barrels: dict[tuple[int, int, int], tuple[int, int]]  # (placement x, y, tick) -> x, y
 
     def alive(self) -> tuple[tuple[int, int], ...]:
         return self.feet if self.death is None else self.feet[: self.death - 1]
@@ -104,13 +96,16 @@ def _replay(level_id: tuple[int, int]) -> Replay:
     lives = state.lives
     feet: list[tuple[int, int]] = []
     death = None
+    barrels = {}
     for tick in range(ORIGINAL[level_id].way_out):
         state.tick(script(tick, state))
         state.sounds.clear()
         feet.append(_feet(state.player))
+        for b in state.entities.barrels:
+            barrels[b.place_x, b.place_y, tick + 1] = (b.x, b.y)
         if death is None and state.death_timer > 0:
             death = tick + 1
-    return Replay(tuple(feet), death, lives - state.lives)
+    return Replay(tuple(feet), death, lives - state.lives, barrels)
 
 
 def _extent(feet: tuple[tuple[int, int], ...]) -> tuple[int, int, int, int]:
@@ -130,21 +125,34 @@ def test_the_hero_lives_as_long_as_in_the_original(level_id) -> None:
         assert abs(got.death - original.death) <= DEATH_TICK_TOLERANCE
 
 
-@pytest.mark.parametrize("level_id", LEVELS_TO_THE_END)
+@pytest.mark.parametrize("level_id", LEVELS)
 def test_the_hero_gets_as_far_as_in_the_original(level_id) -> None:
     original, got = ORIGINAL[level_id], _extent(_replay(level_id).alive())
     print("extent", got, "original", original.extent)
     assert max(abs(a - b) for a, b in zip(got, original.extent)) <= PROGRESS_TOLERANCE_PX
 
 
-@pytest.mark.parametrize("level_id", LEVELS_TO_THE_END)
+@pytest.mark.parametrize("level_id", LEVELS)
 def test_the_hero_ends_near_where_the_original_does(level_id) -> None:
     original, got = ORIGINAL[level_id], _replay(level_id).alive()[-1]
     print("end", got, "original", original.end)
     assert max(abs(a - b) for a, b in zip(got, original.end)) <= END_TOLERANCE_PX
 
 
-def test_5_0_agrees_until_the_barrel() -> None:
-    # Keeps the 1,400 ticks that do agree from being hidden by the two xfails of 5.0.
-    got = _replay((5, 0)).feet[1400 - 1]
-    assert max(abs(a - b) for a, b in zip(got, (578, 1549))) <= END_TOLERANCE_PX
+def _near(got: tuple[int, int], want: tuple[int, int]) -> bool:
+    return max(abs(a - b) for a, b in zip(got, want)) <= OBJECT_TOLERANCE_PX
+
+
+@pytest.mark.parametrize(
+    ("tick", "want"),
+    [(1450, (395, 1392)), (1475, (381, 1390)), (1525, (352, 1376)), (1600, (313, 1346))],
+)
+def test_the_barrel_of_5_0_walks_up_the_slope(tick, want) -> None:
+    """Q127: it turned at x 386, stayed there and the hero bounced off it at tick 1599."""
+    assert _near(_replay((5, 0)).barrels[394, 1392, tick], want)
+
+
+@pytest.mark.parametrize(("tick", "x"), [(2624, 242), (2645, 257), (2765, 257)])
+def test_the_body_of_2_1_drifts_on_after_the_pit(tick, x) -> None:
+    """Q128: only x; the engine's hop starts one tick later than the original's."""
+    assert abs(_replay((2, 1)).feet[tick - 1][0] - x) <= OBJECT_TOLERANCE_PX

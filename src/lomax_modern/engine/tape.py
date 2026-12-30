@@ -20,6 +20,9 @@ keys that lead there from one of those two, ``{"kind": "save", "from": "entry", 
 at ``at``.
 
 Run files or folders with ``python -m lomax_modern.engine.tape PATH... [--game-dir DIR]``.
+The same command runs and lists the recordings of ``play --record-tape``
+(:mod:`~lomax_modern.engine.recording`, ``docs/recordings.md``); with no ``PATH`` it takes the
+recordings folder.
 """
 
 from __future__ import annotations
@@ -476,17 +479,26 @@ def tape_files(paths: list[str]) -> list[Path]:
 
 def run_files(files: list[Path], game_dir: str | Path) -> tuple[str, int]:
     """Run each file; ``(table, exit code)``: 0 all passed, 1 a tape failed, 2 one cannot run."""
+    from . import recording  # it imports this module
+
     levels: dict[str, Level] = {}
     rows = [("tape", "level", "result", "ticks", "x", "y", "plane", "detail")]
     code = 0
     for path in files:
         level_id = "-"
         try:
-            tape = parse_tape(path.read_text(encoding="utf-8"))
-            level_id = tape.level
-            if level_id not in levels:
-                levels[level_id] = load_tape_level(game_dir, level_id)
-            r = run_tape(tape, levels[level_id])
+            text = path.read_text(encoding="utf-8")
+            if recording.is_recording(text):
+                data = recording.parse_recording(text)
+                level_id = data["level"]
+                # A fresh level each time, as the recorded run loaded its own.
+                r = recording.replay(data, recording.load_recording_level(game_dir, data))
+            else:
+                tape = parse_tape(text)
+                level_id = tape.level
+                if level_id not in levels:
+                    levels[level_id] = load_tape_level(game_dir, level_id)
+                r = run_tape(tape, levels[level_id])
         except (OSError, UnicodeError, TapeError) as exc:
             rows.append((path.name, level_id, "ERROR", "-", "-", "-", "-", str(exc)))
             code = 2
@@ -514,18 +526,64 @@ def run_files(files: list[Path], game_dir: str | Path) -> tuple[str, int]:
     return "\n".join([*lines, f"{passed}/{len(files)} tapes passed"]), code
 
 
+def list_table(files: list[Path]) -> str:
+    """One row per file: what it is, without running it."""
+    from . import recording
+
+    rows = [("file", "level", "kind", "outcome", "ticks", "build")]
+    for path in files:
+        try:
+            text = path.read_text(encoding="utf-8")
+            if recording.is_recording(text):
+                data = recording.parse_recording(text)
+                build = str(data.get("build", {}).get("commit", "unknown"))
+                ticks = str(len(data["hero"]))
+                rows.append((path.name, data["level"], "recording", data["outcome"], ticks, build))
+            else:
+                tape = parse_tape(text)
+                rows.append((path.name, tape.level, "tape", "-", str(len(tape.keys)), "-"))
+        except (OSError, UnicodeError, ValueError) as exc:
+            rows.append((path.name, "-", "ERROR", "-", "-", str(exc)))
+    widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)]
+    return "\n".join(
+        "  ".join([*(c.ljust(w) for c, w in zip(row, widths)), row[-1]]).rstrip() for row in rows
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m lomax_modern.engine.tape",
-        description="Run traversal tapes and print a table (read-only on the game folder).",
+        description="Run tapes and recordings, print a table (read-only on the game folder).",
     )
     parser.add_argument(
-        "paths", nargs="+", metavar="PATH", help="tape file or folder of *.json"
+        "paths",
+        nargs="*",
+        metavar="PATH",
+        help="tape or recording file, or folder of *.json (default: the recordings folder)",
+    )
+    parser.add_argument(
+        "--list", action="store_true", help="list the files without running them"
     )
     parser.add_argument(
         "--game-dir", help="Lomax installation (default: $LOMAX_GAME_DIR)"
     )
     args = parser.parse_args(argv)
+    paths = args.paths
+    if not paths:
+        from .recording import recordings_dir
+
+        folder = recordings_dir()
+        if folder is None or not any(folder.glob("*.json")):
+            print(f"no recordings in {folder}")
+            return 0 if args.list else 2
+        paths = [str(folder)]
+    if args.list:
+        try:
+            print(list_table(tape_files(paths)))
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        return 0
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir or not Path(game_dir).is_dir():
         print(
@@ -534,8 +592,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     try:
-        files = tape_files(args.paths)
-    except TapeError as exc:
+        files = tape_files(paths)
+    except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     table, code = run_files(files, game_dir)
@@ -544,4 +602,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Through the imported module: ``recording`` raises its TapeError, not ``__main__``'s.
+    from lomax_modern.engine.tape import main as _main  # noqa: PLW0406
+
+    raise SystemExit(_main())

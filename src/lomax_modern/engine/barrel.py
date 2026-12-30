@@ -1,10 +1,10 @@
 """``Barrel`` (§2.57.c, LV-14a; ``0x42DFE0``-``0x42E1A7``): a walker that hops and blows up.
 
 It walks at 0.5-0.72 px/tick toward the side the hero is on when it wakes, turns at ledges, steps
-and steep slopes, and hurts on touch.  A hero who comes within 80 px sideways and about its own
-height makes it hop 30 px straight up and play ``WAIT``; 80 ticks later it explodes
-(``Explosions`` ``EINS``, 10 hero ticks that hurt even a spinning hero) and throws its own
-``BOOM`` pieces.  A ``SPIN`` / ``TUMB``, the helmet or a bomb defeats it before that
+and steep slopes (not at gentle ones, §2.57.o), and hurts on touch.  A hero who comes within
+80 px sideways and about its own height makes it hop 30 px straight up and play ``WAIT``; 80
+ticks later it explodes (``Explosions`` ``EINS``, 10 hero ticks that hurt even a spinning hero)
+and throws its own ``BOOM`` pieces.  A ``SPIN`` / ``TUMB``, the helmet or a bomb defeats it before that
 (:func:`hits.kill_enemy`, the ``Henchlemming``'s chain).  A hero who lands on it bounces off
 (it has the ``0x10000`` flag of the shared contact loop, §2.13.g) and leaves it unharmed.
 

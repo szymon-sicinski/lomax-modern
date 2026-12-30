@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import dataclasses
 import itertools
+import json
 import logging
 import os
 import re
@@ -14,7 +15,18 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png, runlog
+from . import (
+    __version__,
+    anim_clip,
+    audio,
+    cdaudio,
+    gif,
+    launcher,
+    music,
+    png,
+    replay,
+    runlog,
+)
 from . import art as _art_mod
 from . import scaler as _scaler_mod
 from . import sdl_window as _sdl_window_mod
@@ -41,7 +53,7 @@ from .config import (
 )
 from .confirm import CANCEL, CONFIRM, RETURN_TO_MAP, ask
 from .doctor import find_world_files, format_report, inventory
-from .end_dialog import EndDialogGate, draw_end_dialog
+from .end_dialog import EndDialogGate, draw_end_dialog, draw_rec_mark
 from .engine.backdrop_geom import variant_key
 from .engine.bonus import BONUS_LEVELS
 from .engine.bonus_end import BonusEnd
@@ -54,6 +66,8 @@ from .engine.mapflow import run_map_flow
 from .engine.mapscreen import MAP_WORLD_NAME
 from .engine.mapscreen_loop import load_map_assets, run_map
 from .engine.progress import CarriedState, top_up_lives
+from .engine.recording import ENV_DIR as ENV_RECORDINGS
+from .engine.recording import Recorder, recordings_dir, verify_files
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     CatchUp,
@@ -88,6 +102,7 @@ from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
 from .rumble import DEFAULT_INTENSITY, INTENSITY, PlayRumble
+from .runlog import in_game_folder
 from .save import SaveError, default_save_path, reset_save
 from .scaler import Filter
 from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
@@ -1832,6 +1847,23 @@ def _cmd_play(args: argparse.Namespace) -> int:
     inputs = InputCounter() if log.isEnabledFor(logging.DEBUG) else None
     dismissed: list = [False]  # the End-of-demo dialog was answered: that ends the run
 
+    recorder: Recorder | None = None
+    if getattr(args, "record_tape", False):
+        folder = recordings_dir(game_dirs=(str(manifest.root),))
+        if folder is None:
+            _diag(
+                "error: --record-tape cannot write inside the game folder; set "
+                f"{ENV_RECORDINGS} to a folder outside it"
+            )
+            return 2
+        recorder = Recorder(
+            folder,
+            view_w=view_w,
+            sprite_scale=sprite_scale,
+            profile="modern" if modern else "authentic",
+        )
+        print("record-tape: on (one file per level attempt, in the recordings folder)")
+
     director = None
     rumble: PlayRumble | None = None  # stays None with --rumble off: no vibration call at all
 
@@ -1898,6 +1930,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 if end_cell[0] is None:
                     end_cell[0] = draw_end_dialog(frame)
                 frame = end_cell[0]
+        if recorder is not None and recorder.active:
+            draw_rec_mark(frame)  # after the tick was recorded: the picture only
         if frame.width != window.source_size[0]:
             window.set_source_size((frame.width, frame.height))
         window.present(frame)
@@ -2033,11 +2067,21 @@ def _cmd_play(args: argparse.Namespace) -> int:
         finally:
             rumble.stop()
 
+    @contextlib.contextmanager
+    def recording():
+        """However a level ends (Esc, close, Ctrl-C, an error), its attempt is written."""
+        try:
+            yield
+        finally:
+            if recorder is not None:
+                recorder.close()
+
     def run_level(path: Path, plane: int, backdrops: tuple[int, ...], level_cursor, **kwargs):
         window.perf = perf
-        with vibrating() as sink:
+        with vibrating() as sink, recording():
             return run_slice(
                 manifest.root,
+                recorder=recorder,
                 worlds=(path.stem,),
                 world_path=path,
                 max_ticks=ticks_left(),
@@ -2063,7 +2107,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     def run_bonus(sections: SectionTable, sublevel: int, carried, world_of):
         window.perf = perf
-        with vibrating() as sink:
+        with vibrating() as sink, recording():
             return play_bonus(
                 manifest.root,
                 sections,
@@ -2084,6 +2128,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 debug=qa,
                 sprite_scale=sprite_scale,
                 catch_up=catch_up,
+                recorder=recorder,
             )
 
     def pause_music_keys(pressed: frozenset[int]) -> None:
@@ -3055,6 +3100,14 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_play.add_argument(
+        "--record-tape",
+        action="store_true",
+        help=(
+            "record each level attempt (the keys held per tick, never game data) into the "
+            f"per-user recordings folder, or {ENV_RECORDINGS}; see docs/recordings.md"
+        ),
+    )
+    p_play.add_argument(
         "game_dir", help="unpacked game folder in the retail layout (no ISO)"
     )
     p_play.add_argument(
@@ -3416,6 +3469,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_clip.set_defaults(func=_cmd_anim_clip)
 
+    p_replay = sub.add_parser(
+        "replay", help="play a DEMOS recording through the engine and print integers (read-only)"
+    )
+    replay.add_arguments(p_replay)
+    p_replay.set_defaults(func=replay.run)
+
     # hotspot: cli.py — launcher subcommand and no-arg dispatch
     p_launch = sub.add_parser(
         "launcher", help="open the GUI launcher, or print its report (--report)"
@@ -3423,8 +3482,43 @@ def build_parser() -> argparse.ArgumentParser:
     launcher.add_arguments(p_launch)
     p_launch.set_defaults(func=launcher.run)
 
+    p_verify = sub.add_parser(
+        "verify-recordings",
+        help="replay recordings headless and report pass or the first differing tick",
+    )
+    p_verify.add_argument("paths", nargs="*", metavar="FILE", help="recording files")
+    p_verify.add_argument("--game-dir", required=True, metavar="DIR", help="Lomax folder")
+    p_verify.add_argument("--list", metavar="FILE", help="also the files named in FILE, one a line")
+    p_verify.add_argument("--out", metavar="FILE", help="also write the result lines to FILE")
+    p_verify.set_defaults(func=_cmd_verify_recordings)
+
     _add_log_args(sub)
     return parser
+
+
+def _cmd_verify_recordings(args: argparse.Namespace) -> int:
+    """E2E-2: replay recordings headless; one JSON line per file.  Exit 0 all pass, 1 not."""
+    paths = list(args.paths)
+    if args.list:
+        paths += Path(args.list).read_text(encoding="utf-8").splitlines()
+    out = None if args.out is None else Path(args.out)
+    if out is not None and in_game_folder(out, (args.game_dir,)):
+        _diag("error: --out must not be written inside the game folder")
+        return 2
+    code = 0
+    stream = None if out is None else out.open("w", encoding="utf-8")
+    try:
+        for result in verify_files(paths, args.game_dir):
+            line = json.dumps(result)
+            print(line, flush=True)
+            if stream is not None:  # a windowed exe may have no stdout
+                stream.write(line + "\n")
+                stream.flush()
+            code = code if result["passed"] else 1
+    finally:
+        if stream is not None:
+            stream.close()
+    return code
 
 
 def _add_log_args(sub: argparse._SubParsersAction) -> None:

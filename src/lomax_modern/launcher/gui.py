@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .. import __version__
 from . import core
+from .recordings_view import RecordingsPanel
 
 TITLE = "Lomax Modern launcher"
 DEBOUNCE_MS = 400
@@ -144,6 +145,7 @@ class Launcher:
         self.skip_title = tk.BooleanVar(value=s.skip_title)
         self.rumble = tk.StringVar(value=s.rumble)
         self.debug_log = tk.BooleanVar(value=s.debug_log)
+        self.record_play = tk.BooleanVar(value=s.record_play)
 
         # Widgets are created top to bottom, which is also the tab order.
         rows = iter(range(30))
@@ -337,6 +339,8 @@ class Launcher:
         ttk.Label(
             debug_frame, text="A level started here never reads or writes the save."
         ).pack(anchor="w", padx=4)
+        # E2E-2: record a play session, and the recordings and level coverage.
+        self.recordings = RecordingsPanel(debug_frame, self)
 
         # Two rows: one is wider than a small screen at 150 % scaling and up.
         buttons = ttk.Frame(self.bar)
@@ -385,6 +389,7 @@ class Launcher:
             self.skip_title,
             self.rumble,
             self.debug_log,
+            self.record_play,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -450,7 +455,7 @@ class Launcher:
         widget = event.widget
         if not isinstance(widget, tk.Misc) or widget.winfo_toplevel() is not self.root:
             return  # a combobox's drop-down list or a dialog
-        if isinstance(widget, tk.Text) and widget.yview() != (0.0, 1.0):
+        if isinstance(widget, (tk.Text, ttk.Treeview)) and widget.yview() != (0.0, 1.0):
             return  # it scrolls its own text
         if self.canvas.yview() == (0.0, 1.0):
             return
@@ -522,6 +527,7 @@ class Launcher:
             skip_title=self.skip_title.get(),
             rumble=self.rumble.get(),
             debug_log=self.debug_log.get(),
+            record_play=self.record_play.get(),
         )
 
     def schedule(self) -> None:
@@ -589,6 +595,7 @@ class Launcher:
             widget.state(["!disabled" if self.settings.modern else "disabled"])
         if self.process is not None:  # the game has the controller
             self.rumble_button.state(["disabled"])
+        self.recordings.game_changed()
 
     def update_example(self) -> None:
         """Show the example image for the chosen sprite scaling; never raises."""
@@ -693,6 +700,14 @@ class Launcher:
         if self._ready():
             self._launch(core.play_argv(self.settings, start_at_level=True))
 
+    def launch_recording(self, section: int, sublevel: int) -> None:
+        """A missing level's Record button: a debug start with recording on; no save."""
+        if self._ready():
+            settings = replace(self.settings, level=(section, sublevel), record_play=True)
+            self._launch(
+                core.play_argv(settings, start_at_level=True), target=f"{section}.{sublevel}"
+            )
+
     def start_over(self) -> None:
         """Ask first; then `play --new-game` resets the save and opens the title."""
         if not self._ready():
@@ -721,13 +736,14 @@ class Launcher:
             return False
         return True
 
-    def _launch(self, argv: list[str]) -> None:
+    def _launch(self, argv: list[str], *, target: str | None = None) -> None:
         self.tail.clear()
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
         self._open_log()
         self._log_line(f"--- starting: {shlex.join(argv)}")
+        self.recordings.game_started(recording="--record-tape" in argv, target=target)
         try:
             self.process = subprocess.Popen(
                 argv,
@@ -746,6 +762,7 @@ class Launcher:
         except OSError as exc:
             self._log_line(f"--- cannot start the game: {exc}")
             self._close_log()
+            self.recordings.game_finished()
             self.message.set(f"Cannot start the game: {exc}")
             return
         self._set_launch_buttons("disabled")
@@ -776,7 +793,9 @@ class Launcher:
                 self.crashed = core.crashed_run(self._log_folder())
                 self._show_log_status()
                 self._set_launch_buttons("!disabled")
-                self.message.set(core.exit_summary(item, self.tail))
+                recorded = self.recordings.game_finished()
+                status = core.exit_summary(item, self.tail)
+                self.message.set("\n".join(filter(None, (status, recorded))))
                 return
             self._append(item)
         self.root.after(POLL_MS, self._poll)
@@ -828,6 +847,7 @@ class Launcher:
         if self.process is not None:
             self.process.terminate()
         self._close_log()
+        self.recordings.close()
         self.root.destroy()
 
 

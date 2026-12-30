@@ -136,15 +136,22 @@ def _landing_probe(level, e: Henchlemming) -> int:
 
 
 def look_ahead_turns(level, e: Henchlemming, n: int = HENCH_LOOKAHEAD_COLUMNS) -> bool:
-    """``0x414510`` without the entity-wall branch (§2.13.e): ``True`` = turn."""
+    """``0x414510`` without the entity-wall branch (§2.13.e): ``True`` = turn.
+
+    Each column is probed from, and compared with, the floor of the column before it
+    (``0x41455C`` puts the found floor where ``0x414537`` reads y): a gentle slope is no step
+    however far it climbs.
+    """
     step = -LOOKAHEAD_COLUMN_PX if e.facing_left else LOOKAHEAD_COLUMN_PX
+    y = e.y
     for k in range(n + 1):
-        found = level.floor_probe(e.x + k * step, e.y, PROBE_ROWS)
+        found = level.floor_probe(e.x + k * step, y, PROBE_ROWS)
         if found is None:
             return True
         surface, kind, _rising = found
-        if kind == FLOOR_KIND_STEEP or abs(surface - e.y) >= LOOKAHEAD_STEP_LIMIT:
+        if kind == FLOOR_KIND_STEEP or abs(surface - y) >= LOOKAHEAD_STEP_LIMIT:
             return True
+        y = surface
     return False
 
 

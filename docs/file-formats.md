@@ -2473,6 +2473,9 @@ in the air.
   `0x413B90(plane, xi, y, 4)`; it returns 1 (turn) at the first column with
   **no floor** (`0x4E20`), a **steep slope** (`0x52C4C8` = 2), or a floor **16
   px or more above or below** y; else 0 (or the `0x4145D0` result, §2.13.a).
+  **y is the walker's own only for the first column; after that it is the floor
+  the column before found** (`0x41455C` `mov cx, ax`, read at `0x414537`), so a
+  gentle slope never turns a walker (corrected 2026-12-30, §2.57.o; this said y).
   The `Henchlemming` passes n = 3: columns x, x ± 16, x ± 32, x ± 48 — so it
   turns at a ledge or step of ≥ 16 px or a 45° slope within 48 px ahead, before
   a 31 px hop [derived].
@@ -5840,8 +5843,8 @@ the entity updates `0x40EE50`, which the frame loop calls before the hero update
 
 | Ticks | Timer `0x59C708` | What happens | VA |
 |---|---|---|---|
-| T | 300 → 299 | contact: `0x59E938` := 1000 (input cleared while > 0, `0x4100D0`–`0x4100E7`), vy := −4.0, knockback ±2.5 px/tick, state `\|= 0x3` (airborne), sound `0x20` `OHNO`; pit: vy := −6.0, no knockback | `0x412E9F`–`0x412F3C`; `0x410216`–`0x410238` |
-| T … T+48 | 299 … 251 | the hop: gravity +0.125/tick clamped at 6.0 (`0x410B27`–`0x410B50`), **no floor test** while the timer runs (`0x410D58`–`0x410D5F` jumps over the touchdown code), x moves by vx. Clip: `OHNO` (row 9, needs state `0x1`, set at T), drawn from pose 0 on tick T, +76/256 a tick, **6 poses → wraps every 20.2 ticks** | `0x411727` |
+| T | 300 → 299 | contact: `0x59E938` := 1000 (input cleared while > 0, `0x4100D0`–`0x4100E7`), vy := −4.0, knockback ±2.5 px/tick, state `\|= 0x3` (airborne), sound `0x20` `OHNO`; pit: vy := −6.0, **vx not written: it keeps the fall's speed** | `0x412E9F`–`0x412F3C`; `0x410216`–`0x410238` |
+| T … T+48 | 299 … 251 | the hop: gravity +0.125/tick clamped at 6.0 (`0x410B27`–`0x410B50`), **no floor test** while the timer runs (`0x410D58`–`0x410D5F` jumps over the touchdown code), x moves by vx, **which goes to 0 by 0.09375 a tick** (physics row 9, `0x40FC1D`, no key: §2.26.b) [V; M]. Clip: `OHNO` (row 9, needs state `0x1`, set at T), drawn from pose 0 on tick T, +76/256 a tick, **6 poses → wraps every 20.2 ticks** | `0x411727` |
 | **T+49** | **250** | state `\|= 0x10`; **`0x42FFB0(hero)`** (burst + confetti + `0x43`); hero flag `\|= 0x4` (**hidden**); helmet flag `0x52C570` := 0; **lives − 1** unless state `0x40000000`; lives = 0 sets `0x59E75C` | `0x4102AA`–`0x41030C` |
 | T+49 … | 250 … | state `0x10`: input cleared (`0x40FBDE`–`0x40FBF8`) and vx = vy = 0 every tick (`0x410BD4`–`0x410BE4`) → **the hidden body stays where it was** | |
 | T+149 | 150 | lives = 0 and credits = 0: game-over banner `0x427940(2)`; else transition `0x52C5F4` := −64 (only if it is 0) | `0x410272`–`0x4102A0` |
@@ -7038,7 +7041,7 @@ and leaves at 4.0 px/tick:
 
 **Implemented in FL41** (`tests/unit/test_slopes.py`): items 1–4 and 6 and the floor-following check of item 5
 (a 45° ramp at 4.0 and 5.0 px/tick stays grounded each tick). Rows 2, 3, 6, 7 and 9 are in `entities.py`
-with the mirror rule; row 9 is not selected by `step_player` (the dying hero runs `step_dying`). The
+with the mirror rule; row 9 is not selected by `step_player` (the dying hero runs `step_dying`, which applies row 9's 0.09375 since 2026-12-30, after a pit or a crush only: Q128, Q145). The
 duck, tumb and dizzy decisions use the floor kind latched in the same call (probe at the new x and the old y), not
 the previous tick's. `RU45` pose rate is `|vx| // 0x900` (113 at 4.0). Not checked against the original: the
 `DIZZ` counter on a second roll (Q74 d).
@@ -7202,7 +7205,7 @@ None of the maintainer's originals shows an empty pot breaking: `playtest-1205/v
 
 Maintainer playtest 2026-12-07: "this character does not move. It should attach to Lomax and steal his coins." Evidence outside Git: `playtest-1207/ours_static_thief.jpg` (our render). Method: read-only `objdump -d -M intel --no-show-raw-insn LOMAX.EXE` (line reader over `4249D0`–`424F2F`, `414450`–`4147DC`, `413A80`–`413AA3`, `414750`–`414770`, `42C240`–`42C2DF`, `42C6A0`–`42C96F`), `bytes`-style reads of `0x4645E8` (16 × `i32`) and a read-only probe of `MEDIEVAL.WLD` (placement list, floor probe, `Thief` clip keyframes and the `ANIM` chunk flags, integers only; no pixels). Grades: **[V]** read in code this session, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** not read or not compared with a recording. No recording of the `Thief` exists in the repo's evidence; nothing below was compared with pixels.
 
-**FL66 (§2.36):** the empty-purse cling and the ledge look-ahead on L1's half-slopes were re-read against the executable and match this section [V]; no correction.
+**FL66 (§2.36):** the empty-purse cling and the ledge look-ahead on L1's half-slopes were re-read against the executable. The purse part stands; **the look-ahead part was misread** (§2.57.o): the original does not turn on half-slopes.
 
 **Status:** implemented in `engine/thief.py` (FL50). The "no handler" line of §2.30.a describes the engine before FL50. The hit box it uses is an engine placeholder, not read from the file (§2.30.h (c)) [H]. The `0x52C568` = 0 condition of `0x413E40` is not modelled for any hit target, the `Thief` included (older than FL50; open).
 
@@ -7242,7 +7245,7 @@ Init `0x4249D0`–`0x424A22`: clip `STAY` (`0x4249D1`/`0x4249E2`), update `0x424
    - **Steep slope** (`0x52C4C8` = 2 after the probe): clip `WALK`, `0x10000` set, vx := −2.0 if `0x52C5A4` ≠ 0 else +2.0 — it walks along the slope regardless of the hero (`0x424D77`–`0x424DB6`). L1's thief stands on a **shallow** slope (floor kind 1 for x 2256…2312 at y 538 [M, engine floor probe]), so this branch does not apply to it.
    - Otherwise `0x10000` set; `+0x90` − 1 while > 0; `+0x8C` := 0 (`0x424DBB`–`0x424DDE`).
    - **Target speed:** if `+0x88` ≠ 0 (evading) target = `+0x84`; else if `+0x80` = 0 (hero not near) target 0; else **target = ±2.0 toward the hero's x** (−2.0 when thief x > hero x, else +2.0) (`0x424DE0`–`0x424E09`). vx := approach(vx, target, **1/16 per tick** = `0x1000`) (`0x424E0E`–`0x424E20`) — from standing, full speed 2.0 px/tick after 32 ticks [derived].
-   - **Ledge/wall probe, every 16th tick** (`0x52C564 & 0xF` = 0): `0x414510(self, 3)` (§2.13.e; looks 0, 16, 32, 48 px ahead of the facing for no floor, a steep slope or a step ≥ 16) true → `+0x88` := 40 and `+0x84` := **±2.0 away from the facing** (+2.0 if `+0x58` & 8 is set, i.e. it faces left, else −2.0) (`0x424E23`–`0x424E56`) — it backs off for 40 ticks, then chases again.
+   - **Ledge/wall probe, every 16th tick** (`0x52C564 & 0xF` = 0): `0x414510(self, 3)` (§2.13.e; looks 0, 16, 32, 48 px ahead of the facing for no floor, a steep slope or a step ≥ 16 from one column to the next, §2.57.o) true → `+0x88` := 40 and `+0x84` := **±2.0 away from the facing** (+2.0 if `+0x58` & 8 is set, i.e. it faces left, else −2.0) (`0x424E23`–`0x424E56`) — it backs off for 40 ticks, then chases again.
    - Clip `WALK` (`0x424E60`); clip rate `+0x68` := \|vx\| / `0x600` with a floor of 32 (`0x424E7B`–`0x424E93`; 85 at 2.0 px/tick [derived]).
    - **The lunge** (`0x424E98`–`0x424F0C`): when \|hero y − thief y\| < 10, `+0x90` = 0, hero not hurt (`0x59E938` = 0) and not dying (`0x59C708` = 0), **and the hero is 1…31 px ahead in the direction it is moving** (dx = hero x − thief x ∈ (−32, 0) with vx < 0, or ∈ (0, 32) with vx > 0): vx := ∓2.0 (its sign), **vy −= 3.0**, **`+0x8C` := 1**, **`+0x90` := 20**. `+0x8C` is what the previous doc called the unread trigger (§2.12.b, now [V]).
 8. Always last: `0x414750(self)` — vx > 0 clears the mirror bit `0x8`, vx < 0 sets it (`0x424F16`).
@@ -7316,6 +7319,13 @@ Known answers (synthetic; every number from the code above):
 
 ### 2.36 The `Thief` with an empty purse, and its ledge look-ahead on L1's half-slopes (2026-12-08, FL66)
 
+> **Corrected 2026-12-30 (§2.57.o): the look-ahead half of this section was wrong.** `0x414510` compares each
+> column with the floor of the column before it, not with the thief's own y. Run on L1 for every x from 1900 to
+> 2419, the original flags **only 2400–2419 facing +x** (a real ledge) and nothing facing −x; the six 50-px bands
+> and the wobble below were this engine's defect, not the original's rule [M]. The engine now gives the same two
+> answers, and its `Thief` no longer evades in §2.36.d's runs: with the hero at 2200 it lunges at tick 49 (was 111),
+> at 2230 at tick 34 (was 96). §2.36.a (the purse) stands. What is withdrawn is marked below.
+
 Maintainer playtest 2026-12-08: "The Thief now does not attack me at all." FIX-N (PR #160) found no regression and suspected two things: the hero had 0 coins, and the 16-tick ledge look-ahead (§2.30.c.7) keeps turning the `Thief` back on the L1 slopes. This section checks both against `LOMAX.EXE` (read-only `objdump -d -M intel` over `4249D0`–`424F2F`, `414450`–`4147D6`, `413B90`–`413D47`, `42C240`–`42C2DF`; a read-only probe of `MEDIEVAL.WLD` through the engine's `floor_probe`, integers only; no pixels, no recording). Grades as §2.30: **[V]** read in code, **[M]** measured from the file, **[derived]** arithmetic on those, **[H]** unverified. **Verdict: §2.30 describes the original correctly in both cases. No engine change is needed** [V + M]. The recording itself was not examined here, so what the player saw is **[H]** (§2.36.e).
 
 #### §2.36.a The coin counter in the `Thief` handler [V]
@@ -7330,18 +7340,18 @@ Maintainer playtest 2026-12-08: "The Thief now does not attack me at all." FIX-N
 
 `0x414510(self, 3)` (`0x414510`–`0x4145CF`; the thief calls it every 16th global tick, §2.30.c.7):
 
-1. Start x = `+0x3C`, **y = `+0x40` (the thief's own y, never updated inside the loop)**, step ±16 by the mirror bit `0x8` (set → −16). Four samples: **0, 16, 32, 48 px ahead** (`ebp` = 3…0, `shl 4`).
+1. Start x = `+0x3C`, **y = `+0x40` (the thief's own y) for the first sample, then the floor the sample before found** (`0x41455C`; corrected), step ±16 by the mirror bit `0x8` (set → −16). Four samples: **0, 16, 32, 48 px ahead** (`ebp` = 3…0, `shl 4`).
 2. Each sample calls the floor probe `0x413B90(plane, x, y, 4)` (rows from `(y − 16) & ~15`, four cells down, first cell with `flags & 0xC0 = 0xC0`; shape bits `0x30 >> 4`: 0 flat, 1 half-slope = `+8 + x/2`, 2 steep = `+x`, mirrored by `0x08`) and returns "ledge" (1) when:
    - **no floor** (`0x4E20`), or
    - the **slope class `0x52C4C8` = 2** (steep, shape 2), or
-   - **\|floor − y\| ≥ 0x10 (16)** — compared with the **thief's own y**, not with the previous sample (`0x414573`–`0x414580`: `cmp eax, 0x10; jge`).
+   - **\|floor − y\| ≥ 0x10 (16)** — compared with the **previous sample's floor** (`0x414573`–`0x414580`: `cmp eax, 0x10; jge`, against `edi`, which `0x414537` reloads from `cx` in every pass; corrected).
 3. After the loop, only if `0x4777D0` ≠ 0 the **entity-wall** test `0x4145D0` runs (S0-04, §2.39.i: it blocks an enemy against `Pile`/`Wall` entities; it is not a platform test, and `Pile`/`Wall` are not placed in 0.0–0.2, so it is dead there) **[V]**; the engine omits it as for the `Henchlemming`, §2.13.e. Otherwise 0.
 
-**Shape 1 (the L1 half-slope, 8 px per 16 px) is not exempt**: it only passes while the floor 48 px ahead stays within 15 px of the thief's y, i.e. a gradient of 0.5 is "a ledge" as soon as 32 px of it lie ahead (32 × 0.5 = 16). The hero is not the comparison: its teeter probe `0x413940` uses a 10 px drop at x ± 7 (§2.33), a different routine. A flat run in front of a half-slope trips the look-ahead as soon as the 48-px window reaches a floor 16 px away from the thief's y (L1: 2048 for the left ramp, 16 px before the ramp's midpoint) [M].
+~~**Shape 1 (the L1 half-slope, 8 px per 16 px) is not exempt**~~ (withdrawn: it rises 8 px a column, so it never reaches 16). The old text: it only passes while the floor 48 px ahead stays within 15 px of the thief's y, i.e. a gradient of 0.5 is "a ledge" as soon as 32 px of it lie ahead (32 × 0.5 = 16). The hero is not the comparison: its teeter probe `0x413940` uses a 10 px drop at x ± 7 (§2.33), a different routine. A flat run in front of a half-slope trips the look-ahead as soon as the 48-px window reaches a floor 16 px away from the thief's y (L1: 2048 for the left ramp, 16 px before the ramp's midpoint) [M].
 
-**The engine's version** (`enemies.look_ahead_turns`, called from `thief._step_ground` with `n` = 3 on `tick_count & 15 == 0`) matches step by step: four samples at `x + k·(±16)`, `floor_probe(…, y, 4)`, `None` → turn, `kind == 2` or `abs(surface − e.y) ≥ 16` → turn, with `e.y` fixed. Checked: an independent transcription of the above from the disassembly reproduces **10 of 10** evade starts in four 450-tick runs (hero x 2200/2230, 0 and 25 coins), none unexplained [M].
+**The engine's version** (`enemies.look_ahead_turns`, called from `thief._step_ground` with `n` = 3 on `tick_count & 15 == 0`) matches step by step: four samples at `x + k·(±16)`, `floor_probe(…, y, 4)`, `None` → turn, `kind == 2` or `abs(surface − e.y) ≥ 16` → turn, then `y` := the surface found. (Until 2026-12-30 `e.y` stayed fixed. The transcription that "reproduced 10 of 10 evade starts" had the same misreading, so it proved nothing; §2.57.o runs the original's own code.)
 
-#### §2.36.c L1 floor profile and the cells the look-ahead flags [M + derived]
+#### §2.36.c L1 floor profile [M], and the bands the engine flagged until 2026-12-30 (withdrawn as a statement about the original)
 
 `MEDIEVAL`, playfield 0, the thief's row (y 538 → scan from 512). `floor` = surface y from `floor_probe`, `kind` = shape 0 flat / 1 half-slope; slope direction by the mirror bit (`↗` rises toward +x).
 
@@ -7364,7 +7374,7 @@ Maintainer playtest 2026-12-08: "The Thief now does not attack me at all." FIX-N
 
 Each flagged band is exactly 50 px (48 px window + 2): at the full chase speed of 2.0 px/tick the thief covers 32 px between the every-16th-tick samples, so **a thief that walks at full speed through a band is always sampled in it** [derived]; it crosses only by being slower and sampling just outside (a lucky phase), or by a lunge / throw-off / knock (airborne ticks run no probe, §2.30.c.6). The thief's own spawn (2298) is inside the −x band 2286–2335: its first attempt to walk left down the ramp is turned back.
 
-#### §2.36.d Engine against the rule, 300 ticks [M]
+#### §2.36.d The engine before the correction, 300 ticks [M]
 
 `new_game_state(level, spawn_x = hx − 6, spawn_y = floor − 14)`, `state.coins` set, idle input; "rule" = §2.30.c/§2.36.b; the engine is the shipped `thief.py`. (The rule and the engine are the same description, so the check is that no tick contradicts the independent probe transcription — §2.36.b — and that the outcomes are plausible.)
 
@@ -7376,17 +7386,17 @@ Each flagged band is exactly 50 px (48 px window + 2): at the full chase speed o
 | 2200 | 0 | same | evades at 17, 49, 193, 241; lunge 111; cling 127; **released at 157 by "empty"** (30 ticks, nothing flung, coins stay 0); thrown −x; walks on |
 | 2230 (FIX-N's trace) | 25 / 0 | near at tick 0 (dx 68) | lunge 96 and 160, cling 176; 25 → coins flung from tick 192 every 16 ticks, ten, released 337 "budget" / 0 → released 206 "empty", then it **wobbles at x 2085–2100 for about 100 ticks** (`vx` ≈ 0, `WALK`) until it passes and lunges again at 409 |
 
-The wobble at x ≈ 2090 is the **+x band 2048–2097**: a thief thrown −x lands on the left ramp or plateau and, wanting +x toward the hero in the basin, is turned back every time a sample lands in the band. **§2.30's rule predicts exactly this, and so does the code of the original** (§2.36.b); the original's `Thief` is not known to cross a half-slope into a basin by walking any more easily than ours [V that the probe is the same; the recording of what the original *looked like* there does not exist, **[H]**].
+The wobble at x ≈ 2090 is the **+x band 2048–2097**: a thief thrown −x lands on the left ramp or plateau and, wanting +x toward the hero in the basin, is turned back every time a sample lands in the band. ~~The code of the original predicts exactly this.~~ **Withdrawn:** the original flags no x of that slope, so its `Thief` walks across it (§2.57.o) [M for the probe; no recording of the walk, **[H]**].
 
 #### §2.36.e What this means for the maintainer, and what stays open
 
-- **Answer:** the `Thief` attacks a hero who is close (within about 100 px and roughly level) whether or not he carries coins; **it only takes (flings) coins from a hero who has some**. With 0 coins it still lunges and clings for 30 ticks, flings nothing and lets go. Then it can look passive, because the look-ahead of the original also refuses to walk it down or up a 0.5 half-slope whose second half lies within 48 px (§2.36.c) and the notice radius is 100 px.
-- **No correction of §2.30 is needed.** If the maintainer wants the `Thief` to "attack more" than the original, that is a design change (e.g. a larger notice radius or an exempt look-ahead on shape-1 floors), not a fidelity fix; it must be labelled as a deviation.
+- **Answer:** the `Thief` attacks a hero who is close (within about 100 px and roughly level) whether or not he carries coins; **it only takes (flings) coins from a hero who has some**. With 0 coins it still lunges and clings for 30 ticks, flings nothing and lets go. ~~Then it can look passive, because the look-ahead of the original also refuses half-slopes.~~ **Withdrawn:** that was our defect, and it does explain a `Thief` that hesitates; the notice radius of 100 px is the original's.
+- If the maintainer wants the `Thief` to "attack more" than the original, that is a design change (e.g. a larger notice radius), not a fidelity fix; it must be labelled as a deviation.
 - **Open (Q87):** (a) the recording `thief_no_attack.webm` was not seen by this card; it fits the §2.36.d outcome only by the builder's reading. (b) *answered by S0-04 (§2.39.i):* `0x4145D0` is an entity-**wall** test (flag `0x800000`: `Pile`, `Wall`) and `0x4777D0` is set only by those two handlers, so the look-ahead branch is dead in L1 **[V]**. (c) The mirror bit during an evade is re-derived from `vx` at the end of each update (`0x414750`), so the facing used by the probe on the next probe tick depends on the exact tick phase of `0x52C564`; the engine uses `state.tick_count` for it and the first-tick alignment of the two counters is **[H]**. A mismatch would shift *when* a band is sampled, not which bands exist.
 
 #### §2.36.f Builder list [derived]
 
-No change to `thief.py`. Optional regression tests (synthetic, no game data) that pin today's behaviour: (1) `0x414510`-style probe on a synthetic 8-per-16 px ramp: a thief at the foot facing up flags at the cell where the 48-px window first reaches a ≥16 px height difference, and not one cell earlier; (2) coins = 0: lunge and cling happen, the cling ends 30 updates after the grab with zero coins flung, the lunge cooldown is still 20 at release; (3) hero standing at 198 px: thief stays idle. An engine option "never evade on shape 1" would be a **deviation**, off by default.
+No change to `thief.py`. Optional regression tests (synthetic, no game data) that pin today's behaviour: (1) a synthetic 8-per-16 px ramp flags nothing (done, §2.57.o); (2) coins = 0: lunge and cling happen, the cling ends 30 updates after the grab with zero coins flung, the lunge cooldown is still 20 at release; (3) hero standing at 198 px: thief stays idle.
 
 #### §2.30.j Release and a second appearance: the engine departs from the original (2026-12-28)
 
@@ -11016,7 +11026,7 @@ tick():                                                    # state s = +0x80 (0 
     if s == 0:
         x16 += vx ; x := high word of x16
         ground_follow(self)                                # 0x414450 with vy = 0: y := floor(x, y) whenever any floor exists, whatever the height difference; on a steep slope of one orientation (0x52C5A4) it also reverses vx and flips 0x8
-        if ledge_ahead(self, 2): vx := -vx ; flags ^= 0x8  # 0x414510(self, 2): columns x, x±16, x±32 ahead of the facing: no floor / steep / step >= 16 -> turn
+        if ledge_ahead(self, 2): vx := -vx ; flags ^= 0x8  # 0x414510(self, 2): columns x, x±16, x±32 ahead of the facing: no floor / steep / step >= 16 from the column before -> turn (§2.57.o)
         if hero_plane == plane and 0x52C568 == 0           # not during a Bridge crossing
            and |hero_x - x| < 80 and -20 < (y - hero_y) < 60:      # 0x42E16E, 0x42E173, 0x42E179 (signed 16-bit compares)
             s := 1 ; vy := -4.0 ; clip := WAIT (set if different) ; +0x04 := 0   # +4 := 0 detaches from the placement: it never respawns this life (as a defeated enemy)
@@ -11196,7 +11206,7 @@ The planes the hero is not in live on since §2.69.f, but have no hero (`docs/ar
 
 #### §2.57.m What the engine does with `Barrel` (LV-14a, 2026-12-23)
 
-`engine/barrel.py` builds §2.57.c [V by reading, K1–K4 as unit tests on synthetic placements; not run against the original, Q110 a]. Reading `0x42DFE0`–`0x42E1A7` and its helpers again for the port settled five points:
+`engine/barrel.py` builds §2.57.c [V by reading, K1–K4 as unit tests on synthetic placements; the walk was run against the original on 2026-12-30, §2.57.o]. Reading `0x42DFE0`–`0x42E1A7` and its helpers again for the port settled five points:
 
 - **A landing hero bounces** (`0x40FFB6`–`0x410092`): §2.57.c is corrected above. The box tests of the contact loop, of the hit test `0x413E40` and of the marker `0x414130` are all **closed** (a shared edge is a touch) [V]; the engine uses the closed test for the `Barrel` and keeps its older open test for the `Henchlemming` (Q59).
 - **The explosion keeps the barrel's mirror bit**: `0x42FDA2` clears only `0x90000`, so a barrel that faces left has its `EINS` drawn and its box mirrored: (−39, −41, 38, 34) instead of (−38, −41, 39, 34) [V].
@@ -11234,6 +11244,36 @@ Census after LV-14a [M, `load_level` on the maintainer's install], missing befor
 | Draw | each rock is its clip's single layer through its palette slot, turned by its phase about its centre (`rotate.blit_rotated`: unit 1/1024 turn, pivot, sign [H] Q93 b), depth index 2 | [V] clip, [H] rotation |
 
 Census after LV-14b [M, `load_level` on the maintainer's install], missing before → after: 2.0 5 → 3; `Boulders` is gone from every missing list (2.0's plane 1 included).
+
+#### §2.57.o The look-ahead follows the floor: every `Barrel` against the original (2026-12-30, Q127)
+
+**The rule [V].** `0x414510` loads the walker's y into `cx` once (`0x41451F`). Each pass copies `cx` to `edi`
+(`0x414537`), probes the floor from that y and compares the result with it, but first stores the result in `cx`
+(`0x41455C`). So the *next* column starts from the floor just found. A slope of 8 px a column is no step, however
+far it climbs; 16 px between two neighbouring columns is one, and so is a gap or a steep cell. §2.13.e and §2.36
+said "the walker's own y, never updated", and the engine did that: a walker turned at the foot of every gentle slope
+that rises 16 px within its columns, or climbs out of the four rows the probe scans.
+
+**One routine, three users in the engine:** the `Barrel` (2 columns ahead), the `Henchlemming` (3) and the
+`Thief` (3, every 16th tick). `Moneybag` and `Tonnetje` use only the landing
+probe `0x414450`, which is unchanged.
+
+**Measured [M],** running the original's own code (Unicorn, the harness of §2.70) on the user's install:
+
+| Check | Engine before | Engine now |
+|---|---|---|
+| **Every `Barrel` placement of 2.0, 2.1, 3.0, 3.1, 3.2 and 5.0, hidden planes too (60)**: init `0x42DFE0` + 2,000 updates `0x42E050`, woken from each side, hero out of reach; x, y, speed, facing, state after every update | 106 of 120 walks differ | **0 of 120** (689 turns) |
+| `0x414510` with 2 and 3 columns, both facings, at three x of every floor cell of 0.0, 1.0, 2.0 (two planes), 2.1, 3.0, 3.1, 3.2, 5.0 (23,364 calls) | 4,402 answers differ | **0** |
+| 5.0's recording: the barrel of (394, 1392) at eight ticks from 1,450 to 1,600 | up to 73 px off | **equal** |
+
+1.0 (`Henchlemming`s) and 2.1's first room had no difference before either. In 0.0, 700 of 3,552 answers were wrong:
+the L1 enemies and the `Thief` change too.
+
+**Tests:** `test_enemies.py` (the column rule), `test_barrel_real.py` (where each of the 60 barrels is after 2,000
+ticks and how often it turned, against the original's integers), `test_demo_replay_real.py` (5.0 to its end).
+
+**Not covered:** the hop, the fuse and the explosion (unchanged) were not swept; in 5.0's
+recording every wake, hop and defeat is within 2 ticks of the original's. The entity-wall branch `0x4145D0` is still left out (its flag was 0 in every level swept).
 
 ### 2.58 `Clock`, `Zoom Colors` and the `ScrollMap` variant key: a static 3-D tower, three words nobody reads, and a backdrop rule the engine already follows (2026-12-23, LV-15)
 

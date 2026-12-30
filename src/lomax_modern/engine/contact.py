@@ -68,9 +68,10 @@ STOMP_JUMP_LOCKOUT = 0  # 0x59E764 := 0
 DEATH_TIMER = 300
 DEATH_HURT_TIMER = 1000
 DEATH_VY = -4.0
-PIT_VY = -6.0  # [V] §2.22.d: the pit hop, 0x410216-0x410238 (no knockback)
+PIT_VY = -6.0  # [V] §2.22.d: the pit hop, 0x410216-0x410238 (vx is not written)
 DEATH_GRAVITY = 0.125  # 0x410B27-0x410B50
 DEATH_MAX_VY = 6.0
+DEATH_VX_DECAY = 0.09375  # [V] physics row 9, +0x14 (0x40FC1D, §2.26.b): vx goes to 0
 DEATH_LIFE_LOST_AT = 250  # 50 ticks after the hit
 DEATH_GAME_OVER_AT = 150
 DEATH_RESPAWN_AT = 86  # 214 ticks after the hit
@@ -387,6 +388,9 @@ def step_dying(state: GameState) -> None:
     if state.death_timer >= DEATH_LIFE_LOST_AT:
         player.vy = min(player.vy + DEATH_GRAVITY, DEATH_MAX_VY)
         player.y += player.vy  # no terrain collision
+        if state.hurt_by < 0:  # Q128; a contact's knockback should slow down too: Q145
+            speed = max(0.0, abs(player.knockback_vx) - DEATH_VX_DECAY)
+            player.knockback_vx = speed if player.knockback_vx > 0 else -speed
         player.vx = player.knockback_vx
         player.x += player.vx
         _resolve_x(state.level, player)
