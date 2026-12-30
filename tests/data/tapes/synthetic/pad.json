@@ -1,0 +1,1 @@
+{"format":"lomax-tape","version":1,"level":"TEST:0","enemies":false,"start":{"kind":"entry"},"keys":[[0,40],[2,6],[6,10],[0,20],[2,45]],"assert":{"within":121,"plane":0,"x":[208,640],"y":[64,64],"never_died":true}}

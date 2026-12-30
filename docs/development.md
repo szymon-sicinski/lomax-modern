@@ -108,6 +108,21 @@ The limit is 2 % of the frame cost (roadmap 61 §2.7). Two tests in
    `tests/unit/test_wldscan.py`.
 5. A bug fix comes with a test that fails before the fix.
 
+## Traversal tapes
+
+A tape is our own input, as integers, that must take the hero somewhere (gate G3 of
+[roadmap 62](roadmap/62-release-1.0-all-levels-plan.md)). It starts at a level entry, or at a save
+that is replayed from one; it cannot place the hero. The format is in the docstring of
+`src/lomax_modern/engine/tape.py`; tapes live in `tests/data/tapes/`.
+
+```bash
+python -m lomax_modern.engine.tape tests/data/tapes/mine.json --game-dir /path/to/Lomax
+```
+
+A path may also be a folder (its `*.json`, not its subfolders). Exit code: 0 all passed, 1 a tape
+failed, 2 a tape could not run. `tape.solve_tape` writes an `Exit` route from the `solve` search
+(enemies off), and `tape.tape_from_witness` converts a `solve --out` file.
+
 ## Testing controllers
 
 No test needs a controller. Three layers, all without game data:
