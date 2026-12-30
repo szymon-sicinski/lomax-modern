@@ -29,8 +29,9 @@ Never attach the game, disc images, extracted assets, or full file hashes.
 3. Run before pushing:
    ```bash
    python -m compileall -q src tests
-   python -m pytest tests -m "not realgame" -q
+   python -m pytest tests -m "not realgame" -q -n auto --dist worksteal
    ```
+   (`pip install -e ".[dev]"` provides `-n`.)
 4. Update docs in the same PR and add a fragment under `changelog.d/` (see
    `changelog.d/README.md`); do not edit `CHANGELOG.md`; the release step runs
    `scripts/changelog_assemble.py`. Example: `changelog.d/FL84.added.md`
