@@ -28,6 +28,11 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   `docs/screenshots/` instead.
   See [`docs/usage.md`](../docs/usage.md#sprite-scaling).
 
+- `census_all.py [game_dir] [--out PATH]` — gate G1 of roadmap 62: one row per
+  sub-level (all 47) in `docs/research/data/all-levels-census.csv`, names and
+  integers only. Takes the game folder from the argument or `$LOMAX_GAME_DIR`;
+  never writes in it.
+
 Planned:
 
 - `check_no_game_data.sh` — fail if a staged file looks like game data
