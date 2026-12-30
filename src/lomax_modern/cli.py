@@ -41,7 +41,7 @@ from .config import (
 )
 from .confirm import CANCEL, CONFIRM, RETURN_TO_MAP, ask
 from .doctor import find_world_files, format_report, inventory
-from .end_dialog import EndDialogGate, draw_end_dialog
+from .end_dialog import EndDialogGate, draw_end_dialog, draw_rec_mark
 from .engine.backdrop_geom import variant_key
 from .engine.bonus import BONUS_LEVELS
 from .engine.bonus_end import BonusEnd
@@ -54,6 +54,8 @@ from .engine.mapflow import run_map_flow
 from .engine.mapscreen import MAP_WORLD_NAME
 from .engine.mapscreen_loop import load_map_assets, run_map
 from .engine.progress import CarriedState, top_up_lives
+from .engine.recording import ENV_DIR as ENV_RECORDINGS
+from .engine.recording import Recorder, recordings_dir
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     CatchUp,
@@ -1832,6 +1834,23 @@ def _cmd_play(args: argparse.Namespace) -> int:
     inputs = InputCounter() if log.isEnabledFor(logging.DEBUG) else None
     dismissed: list = [False]  # the End-of-demo dialog was answered: that ends the run
 
+    recorder: Recorder | None = None
+    if getattr(args, "record_tape", False):
+        folder = recordings_dir(game_dirs=(str(manifest.root),))
+        if folder is None:
+            _diag(
+                "error: --record-tape cannot write inside the game folder; set "
+                f"{ENV_RECORDINGS} to a folder outside it"
+            )
+            return 2
+        recorder = Recorder(
+            folder,
+            view_w=view_w,
+            sprite_scale=sprite_scale,
+            profile="modern" if modern else "authentic",
+        )
+        print("record-tape: on (one file per level attempt, in the recordings folder)")
+
     director = None
     rumble: PlayRumble | None = None  # stays None with --rumble off: no vibration call at all
 
@@ -1898,6 +1917,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 if end_cell[0] is None:
                     end_cell[0] = draw_end_dialog(frame)
                 frame = end_cell[0]
+        if recorder is not None and recorder.active:
+            draw_rec_mark(frame)  # after the tick was recorded: the picture only
         if frame.width != window.source_size[0]:
             window.set_source_size((frame.width, frame.height))
         window.present(frame)
@@ -2033,11 +2054,21 @@ def _cmd_play(args: argparse.Namespace) -> int:
         finally:
             rumble.stop()
 
+    @contextlib.contextmanager
+    def recording():
+        """However a level ends (Esc, close, Ctrl-C, an error), its attempt is written."""
+        try:
+            yield
+        finally:
+            if recorder is not None:
+                recorder.close()
+
     def run_level(path: Path, plane: int, backdrops: tuple[int, ...], level_cursor, **kwargs):
         window.perf = perf
-        with vibrating() as sink:
+        with vibrating() as sink, recording():
             return run_slice(
                 manifest.root,
+                recorder=recorder,
                 worlds=(path.stem,),
                 world_path=path,
                 max_ticks=ticks_left(),
@@ -2063,7 +2094,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     def run_bonus(sections: SectionTable, sublevel: int, carried, world_of):
         window.perf = perf
-        with vibrating() as sink:
+        with vibrating() as sink, recording():
             return play_bonus(
                 manifest.root,
                 sections,
@@ -2084,6 +2115,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 debug=qa,
                 sprite_scale=sprite_scale,
                 catch_up=catch_up,
+                recorder=recorder,
             )
 
     def pause_music_keys(pressed: frozenset[int]) -> None:
@@ -3052,6 +3084,14 @@ def build_parser() -> argparse.ArgumentParser:
             "(debug) skips the title, keeps "
             "the map with every modelled section open and never writes the save; the --debug-* "
             "options then apply inside its levels."
+        ),
+    )
+    p_play.add_argument(
+        "--record-tape",
+        action="store_true",
+        help=(
+            "record each level attempt (the keys held per tick, never game data) into the "
+            f"per-user recordings folder, or {ENV_RECORDINGS}; see docs/recordings.md"
         ),
     )
     p_play.add_argument(
