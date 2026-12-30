@@ -13,7 +13,10 @@ from pathlib import Path
 
 import pytest
 
+from lomax_modern import cli
 from tests.unit.test_launcher_core import _install
+from tests.unit.test_launcher_recordings import _table
+from tests.unit.test_solve import EXIT_ENTRY, START_ENTRY, _level
 
 REQUIRED = os.environ.get("LOMAX_REQUIRE_TK") == "1"
 
@@ -63,6 +66,9 @@ def open_launcher(tmp_path: Path, monkeypatch):
         pytest.skip(f"no Tk window: {exc}")
     monkeypatch.delenv("LOMAX_GAME_DIR", raising=False)
     monkeypatch.delenv("LOMAX_CD_IMAGE", raising=False)
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[2] / "src"))
+    monkeypatch.setenv("LOMAX_RECORDINGS_DIR", str(tmp_path / "recordings"))
+    monkeypatch.setattr(cli, "_read_exe_table", lambda root: _table())
     game = _install(tmp_path / "game")
     apps = []
 
@@ -124,6 +130,7 @@ def test_button_bar_is_inside_a_small_window(open_launcher, monkeypatch, scaling
     monkeypatch.setattr(gui, "work_area", lambda root: (0, 0, *size))
     app = open_launcher(scaling)
     app.toggle_examples()  # the worst case: everything open, a long exit message
+    app.recordings.toggle()
     app.message.set("\n".join(["Game exited with code 1."] + ["a traceback line"] * 5))
     _resize(app, *size)
     assert app.root.winfo_height() <= size[1]
@@ -153,6 +160,7 @@ def test_the_window_opens_inside_the_work_area(open_launcher, monkeypatch, scali
 def test_keyboard_focus_scrolls_every_setting_into_view(open_launcher) -> None:
     app = open_launcher(SCALINGS[-1])
     app.toggle_examples()
+    app.recordings.toggle()
     _resize(app, 1280, 680)
     assert app.canvas.yview()[1] < 1  # the settings really are taller than the window
     controls = [
@@ -161,6 +169,7 @@ def test_keyboard_focus_scrolls_every_setting_into_view(open_launcher) -> None:
         if w.winfo_class() in ("TButton", "TCheckbutton", "TRadiobutton", "TCombobox", "TEntry")
     ]
     assert app.start_button in controls
+    assert app.recordings.record_buttons["21.4"] in controls
     for widget in [*controls, controls[0]]:  # down the window, then back to the top
         widget.event_generate("<FocusIn>")
         app.root.update()
@@ -199,6 +208,119 @@ def test_examples_are_collapsed_until_asked_for(open_launcher) -> None:
     app.examples_button.invoke()
     app.root.update()
     assert not app.examples.winfo_ismapped()
+
+
+def _pump(app, done, seconds: float = 120) -> None:
+    deadline = time.monotonic() + seconds
+    while not done():
+        assert time.monotonic() < deadline, "timed out"
+        app.root.update()
+        time.sleep(0.02)
+
+
+@pytest.mark.parametrize("scaling", SCALINGS, ids=SCALING_IDS)
+def test_the_recordings_table_rows_scale_with_the_screen(open_launcher, scaling) -> None:
+    from tkinter import font, ttk
+
+    from lomax_modern.launcher import recordings_view
+
+    app = open_launcher(scaling)
+    app.recordings.toggle()
+    app.root.update()
+    linespace = font.nametofont("TkDefaultFont", root=app.root).metrics("linespace")
+    style = ttk.Style(app.root)
+    assert int(style.lookup(recordings_view.STYLE, "rowheight")) > linespace
+    assert app.recordings.tree.winfo_ismapped()
+
+
+@pytest.mark.parametrize("scaling", SCALINGS, ids=SCALING_IDS)
+def test_the_recordings_part_does_not_widen_a_small_window(
+    open_launcher, monkeypatch, scaling
+) -> None:
+    from lomax_modern.launcher import gui
+
+    monkeypatch.setattr(gui, "work_area", lambda root: (0, 0, 1280, 680))
+    app = open_launcher(scaling)
+    _resize(app, 1280, 680)
+    before = app.content.winfo_reqwidth()
+    app.recordings.toggle()
+    app.root.update()
+    # it may only need more when the other settings leave less than the window has
+    assert app.content.winfo_reqwidth() <= max(before, app.canvas.winfo_width())
+
+
+def test_a_missing_level_has_a_record_button_that_starts_it_recording(
+    open_launcher, monkeypatch
+) -> None:
+    app = open_launcher(SCALINGS[0])
+    launched = []
+    monkeypatch.setattr(app, "_launch", lambda argv, target=None: launched.append((argv, target)))
+    assert not app.recordings.shown and app.record_play.get() is False
+    app.recordings.button.invoke()
+    app.root.update()
+    panel = app.recordings
+    assert panel.summary.get().startswith("0 of 17 levels covered, missing: LEVEL 1, part 1")
+    panel.record_buttons["0.1"].invoke()
+    panel.record_buttons["21.2"].invoke()
+    (first, target), (bonus, bonus_target) = launched
+    assert first[first.index("--section") :][:4] == ["--section", "0", "--sublevel", "1"]
+    assert "--record-tape" in first and target == "0.1"
+    assert bonus[bonus.index("--bonus") + 1] == "3" and "--record-tape" in bonus
+    assert bonus_target == "21.2"
+    assert app.record_play.get() is False  # the checkbox is not touched
+    app.play_button.invoke()
+    assert "--record-tape" not in launched[-1][0]
+    app.record_play.set(True)
+    app.play_button.invoke()
+    assert "--record-tape" in launched[-1][0]
+
+
+def test_a_recorded_run_is_verified_off_the_ui_thread_and_counted(
+    open_launcher, tmp_path: Path, monkeypatch
+) -> None:
+    from lomax_modern.engine import Input, run_slice
+    from lomax_modern.engine import recording as rec
+
+    app = open_launcher(SCALINGS[0])
+    _, source = _level(tmp_path / "level", [START_ENTRY, EXIT_ENTRY])
+    world = tmp_path / "game" / "WORLDS" / source.name
+    world.write_bytes(source.read_bytes())
+    panel = app.recordings
+    panel.toggle()
+    panel.game_started(recording=True, target="0.0")
+    assert all(button.instate(["disabled"]) for button in panel.record_buttons.values())
+    recorder = rec.Recorder(tmp_path / "recordings")
+    run_slice(
+        tmp_path / "game", world_path=world, max_ticks=900, recorder=recorder, entry=True,
+        skip_entry=True, script=lambda *_: Input(right=True),
+    )  # fmt: skip
+    (saved,) = recorder.saved
+    saved.write_text(
+        saved.read_text(encoding="utf-8").replace('"level":"TEST:0"', '"level":"0.0"'),
+        encoding="utf-8",
+    )
+    text = panel.game_finished()
+    assert text.startswith("LEVEL 1, part 1") and "completed. Checking" in text
+    assert panel.job is not None  # it returned at once: the replay is another process
+    assert panel.tree.set(saved.name, "replays") == "checking..."
+    _pump(app, lambda: panel.job is None)
+    assert "it counted" in app.message.get()
+    assert panel.tree.set(saved.name, "replays") == "pass"
+    assert panel.summary.get().startswith("1 of 17 levels covered")
+    assert "0.0" not in panel.record_buttons
+    panel.only_missing.set(True)
+    panel._show_coverage()
+    assert len(panel.grid.grid_slaves(column=0)) == 16
+
+    # delete asks first
+    panel.tree.selection_set(saved.name)
+    monkeypatch.setattr(app, "_confirm", lambda *_: False)
+    panel.actions["Delete..."].invoke()
+    assert saved.exists()
+    monkeypatch.setattr(app, "_confirm", lambda *_: True)
+    panel.actions["Delete..."].invoke()
+    assert not saved.exists() and panel.tree.get_children() == ()
+    assert panel.summary.get().startswith("0 of 17")
 
 
 @pytest.mark.parametrize(

@@ -659,6 +659,37 @@ affect **Start level** or **Start over**. Starting at 0.1
 or 0.2 enters the level the same way as arriving from the previous one, and the debug
 options still apply. `lomax-modern launcher --report` prints a `Start:` line.
 
+#### Record my play and manage recordings
+
+In the **Debug (for testing)** frame. A [recording](recordings.md) is what you pressed in one level
+attempt; replayed, it is a test of that level.
+
+**Record my play** (off by default, saved as `record_play`) adds `play --record-tape` to **Play**,
+**Start over** and **Start level**, in both profiles. A red `REC` mark shows in the game while an
+attempt is recorded. **Recording does not change saving:** Play and Start over save progress as
+usual (unless a debug option turns the save off); **Start level** and **Record** never read or
+write the save.
+
+**Show recordings** opens:
+
+- **Levels covered.** "N of M levels covered, missing: ..." and one row per level `play` can
+  start, read from your `LOMAX.EXE`, named as on the map (`LEVEL 2, part 1`, `LEVEL 6, boss`,
+  `Bonus level 3`). A level is **covered** when a recording completes it *and* replays on this
+  build; otherwise it has only failed or outdated recordings, or none. Playthroughs committed in
+  the repository (and shipped in the bundle) count in the same way. A recording made with debug
+  options counts too; the list marks it `(debug)`. **Only levels still missing** hides the rest.
+- **Record** (on each missing level) starts that level with recording on, whatever the checkbox
+  says. Finish the level and press Esc. The launcher then says whether it counted.
+- **The list** of your recordings: level, date, length, outcome, build (`*` = this build) and
+  whether it replays. Select rows, then **Verify** (replays them without a window and shows
+  `pass` or `FAIL at tick N`), **Delete...** (asks first), **Export as zip...** (one zip in the
+  folder you choose) or **Open folder**.
+
+Completed recordings without a result are checked by themselves when the list opens and after a
+recorded run. The check runs in a separate process (`lomax-modern verify-recordings`), so the
+window stays usable; it waits while the game runs. Results are kept per build and game folder in
+`verify-results.cache` beside the recordings.
+
 #### Where it looks for the game folder
 
 It takes the first of these that exists and has `WORLDS/` (and `SFX/` for sound):

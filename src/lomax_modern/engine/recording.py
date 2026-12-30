@@ -457,6 +457,24 @@ def replay_file(path: str | Path, game_dir: str | Path) -> ReplayResult:
     return replay(data, load_recording_level(game_dir, data))
 
 
+def verify_files(paths: list[str], game_dir: str | Path):
+    """``{"passed", "failed_tick", "reason"}`` per file, in order, as each replay ends.
+
+    ``passed`` is ``None`` when the replay cannot run; one bad file does not stop the rest.
+    """
+    for path in paths:
+        try:
+            result = replay_file(path, game_dir)
+        except Exception as exc:  # noqa: BLE001 - reported per file
+            yield {"passed": None, "failed_tick": None, "reason": f"{exc.__class__.__name__}: {exc}"}
+        else:
+            yield {
+                "passed": result.passed,
+                "failed_tick": result.failed_tick,
+                "reason": result.reason,
+            }
+
+
 # --- the launcher's view (E2E-2) ------------------------------------------------------------
 
 
@@ -529,8 +547,13 @@ def playable_levels(table: SectionTable) -> list[PlayableLevel]:
 
 
 def committed_dir() -> Path | None:
-    """``tests/data/tapes/playthroughs`` of a checkout, ``None`` in an installed build."""
-    folder = Path(__file__).resolve().parents[3] / "tests" / "data" / "tapes" / "playthroughs"
+    """The committed playthroughs: a checkout's or the bundle's; else ``None``."""
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        folder = Path(bundle) / "lomax_modern" / "playthroughs"
+    else:
+        root = Path(__file__).resolve().parents[3]
+        folder = root / "tests" / "data" / "tapes" / "playthroughs"
     return folder if folder.is_dir() else None
 
 

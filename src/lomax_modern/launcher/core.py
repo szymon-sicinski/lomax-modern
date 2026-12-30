@@ -237,6 +237,7 @@ class LauncherSettings:
     skip_title: bool = False
     rumble: str = DEFAULT_INTENSITY
     debug_log: bool = False
+    record_play: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -255,6 +256,7 @@ class LauncherSettings:
             "unlock_map",
             "skip_title",
             "debug_log",
+            "record_play",
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -303,6 +305,7 @@ class LauncherSettings:
             "skip_title",
             "rumble",
             "debug_log",
+            "record_play",
         ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
@@ -1242,6 +1245,9 @@ def play_argv(
         argv.append(NO_TITLE_FLAG)
     if settings.debug_log:  # both profiles: it changes the log, not the game
         argv += ["--log-level", "debug"]
+    # E2E-2: both profiles; recording changes neither the game nor what is saved.
+    if settings.record_play:
+        argv.append("--record-tape")
     return argv
 
 
