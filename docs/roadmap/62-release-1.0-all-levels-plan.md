@@ -7,7 +7,7 @@
 > merged. No code, no version bump, no tag, no release.
 > Maintainer request (2026-12-29): *"after the logging expansion let lead prepare plan for 1.0 release so
 > all levels need to be done."*
-> Written against `main` = `038e12b` (0.8.0 in `pyproject.toml`). **State of the logging work (roadmap 61)
+> Written against `main` as of `038e12b` (0.8.0 in `pyproject.toml`). **State of the logging work (roadmap 61)
 > on that `main`:** L1 (PR #394), L2 (#395), L3 (#397), L4 (#400) and L5 (#401) are **merged**;
 > **L7 (`print` → `log.*`, `t_7c0675fe`) and L6 (docs, `t_f2b413bd`) are not merged.** The card's start-up check ("the logging build cards are merged") is therefore **not met in
 > full**; the coordinator released this card on the maintainer's instruction (the open cards were
@@ -66,8 +66,8 @@ version bump, tag and release stay the maintainer's act.
 ## 2. Inventory: every level of the game files
 
 Source: `cdinfo --levels` (section table, music) joined with `load_level(...).placement_report` for **all 47
-sub-levels** on `main` = `ede964d` [M, §12]. Re-checked for this revision: from `ede964d` to `b52e1eb` no
-object handler, level loader or level data changed (`git diff --stat ede964d b52e1eb -- src` touches the
+sub-levels** on `main` = `ede964d` [M, §12]. Re-checked for this revision: from `ede964d` to `038e12b` no
+object handler, level loader or level data changed (`git diff --stat ede964d 038e12b -- src` touches the launcher, CLI, audio, window,
 logging module, log calls in the run loop, the perf clock and the save writer only), so **every count in §2 and §3 stands**. Sizes are the playfield plane's pixels (w × h). **drawn** =
 the engine draws it, **hidden** = hidden by design (`Start`, `Music`, `Pots`, generator-spawned things …),
 **missing** = no handler, so nothing is drawn or run (the census of roadmap 56). *Tall* = height above
