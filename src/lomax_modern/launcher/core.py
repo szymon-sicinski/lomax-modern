@@ -1,14 +1,16 @@
 """Launcher logic without a toolkit (FL61): settings, detection, report, ``play`` argv.
 
-Read-only on the install and the disc image.  The only writes are the shared config file
-(and, by the view, ``launcher.log`` beside it), both refused inside the game folder.
-Nothing here imports :mod:`tkinter`.
+Read-only on the install and the disc image.  The only writes are the shared config file,
+the launcher's session log in the log folder and a log bundle the user asks for, all
+refused inside the game folder.  Nothing here imports :mod:`tkinter`.
 """
 
 from __future__ import annotations
 
 import ctypes.util
 import os
+import re
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -16,10 +18,11 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from .. import __version__, audio, cdaudio
+from .. import __version__, audio, cdaudio, runlog
 from .. import config as _config
 from ..config import ConfigError, load_launcher
 from ..install import _child, check_install, is_inside_tree
+from ..redact import Redactor
 from ..rumble import DEFAULT_INTENSITY, INTENSITY, SdlRumbleSink, play_test
 from ..sdl_window import SDL2MissingError, open_pads
 
@@ -56,18 +59,27 @@ __all__ = [
     "StartLevel",
     "autodetect_game_dir",
     "build_report",
+    "bundle_text",
     "candidate_dirs",
+    "copy_latest_log",
     "copy_text",
+    "crashed_run",
     "describe_via",
     "detect_game_dir",
     "exit_summary",
     "install_hint",
+    "latest_log",
+    "launcher_log_dir",
     "load_launcher",
-    "log_path",
+    "log_status",
+    "log_tail_text",
     "music_report",
+    "open_folder",
+    "open_session_log",
     "play_argv",
     "play_blocker",
     "read_start_levels",
+    "save_bundle",
     "save_launcher",
     "sdl_libraries",
     "sfx_report",
@@ -224,6 +236,7 @@ class LauncherSettings:
     unlock_map: bool = False
     skip_title: bool = False
     rumble: str = DEFAULT_INTENSITY
+    debug_log: bool = False
 
     def __post_init__(self) -> None:
         for name in ("game_dir", "cd_image"):
@@ -241,6 +254,7 @@ class LauncherSettings:
             *(key for key, _label, _flag in DEBUG_OPTIONS),
             "unlock_map",
             "skip_title",
+            "debug_log",
         ):
             value = getattr(self, name)
             if not isinstance(value, bool):
@@ -288,6 +302,7 @@ class LauncherSettings:
             "unlock_map",
             "skip_title",
             "rumble",
+            "debug_log",
         ):
             if data[name] == self.__dataclass_fields__[name].default:
                 del data[name]
@@ -336,14 +351,200 @@ def save_launcher(path: str | Path, settings: LauncherSettings) -> None:
     _config.save_launcher(path, settings)
 
 
-def log_path(config_path: str | Path, game_dir: str | None) -> Path | None:
-    """``launcher.log`` beside the config, or ``None`` if that is not a safe place."""
-    config_path = Path(config_path)
-    path = config_path.parent / "launcher.log"
+# -- logs --------------------------------------------------------------------
+
+BUNDLE_NAME = "lomax-log-bundle.txt"
+#: **Copy latest log** keeps the header and this many of the newest lines.
+TAIL_LINES = 2000
+_SESSION_FILE = re.compile(r"launcher-\d{8}-\d{6}-\d+\.log")
+_FLAGS_LINE = re.compile(r" lomax_modern: flags: (.*)")
+
+
+def launcher_log_dir(game_dir: str | None) -> Path | None:
+    """:func:`runlog.log_dir`, or ``None`` if that is not a safe place."""
     root = _game_root(game_dir)
-    if path == config_path or (root is not None and is_inside_tree(path, root)):
+    try:
+        return runlog.log_dir(game_dirs=(None if root is None else str(root),))
+    except (OSError, RuntimeError, ValueError):
         return None
-    return path
+
+
+def _session_logs(folder: Path) -> list[Path]:
+    """The launcher session logs, oldest first (the name starts with the time)."""
+    try:
+        return sorted(p for p in folder.iterdir() if _SESSION_FILE.fullmatch(p.name))
+    except OSError:
+        return []
+
+
+class SessionLog:
+    """The launcher's own log: the game's output, redacted, appended, capped in size."""
+
+    def __init__(self, path: Path, redactor: Redactor, cap: int = runlog.RUN_BYTES) -> None:
+        self.path = path
+        self.redact = redactor
+        self.cap = cap
+        self._stream = open(path, "a", encoding="utf-8", errors="backslashreplace")  # noqa: SIM115
+        self._size = path.stat().st_size
+
+    def write(self, line: str) -> None:
+        if self._size >= self.cap:
+            return
+        text = self.redact(line.rstrip("\r\n")) + "\n"
+        self._size += len(text.encode("utf-8", "backslashreplace"))
+        if self._size >= self.cap:
+            text = f"log truncated (cap {self.cap} bytes)\n"
+        self._stream.write(text)
+        self._stream.flush()
+
+    def close(self) -> None:
+        self._stream.close()
+
+
+def open_session_log(folder: Path, game_dir: str | None, name: str | None = None) -> SessionLog:
+    """Open ``folder``'s launcher log for appending; ``name`` reopens this session's file.
+
+    A new file first sweeps old ones (same limits as the run logs).
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    if name is None:
+        name = f"launcher-{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}.log"
+        runlog.sweep(
+            folder,
+            runlog.KEEP_RUNS - 1,
+            runlog.KEEP_BYTES - runlog.RUN_BYTES,
+            _session_logs(folder),
+        )
+    return SessionLog(folder / name, Redactor(game_dirs=(game_dir,)))
+
+
+def _is_launcher_run(path: Path) -> bool:
+    """Whether a run log is a launcher's own run, not a game or tool run."""
+    try:
+        with path.open("rb") as stream:
+            head = stream.read(8192).decode("utf-8", "replace")
+    except OSError:
+        return False
+    match = _FLAGS_LINE.search(head)
+    if match is None:
+        return False
+    flags = match.group(1).strip()
+    return flags == "(none)" or flags.split()[:1] == ["launcher"]
+
+
+def latest_log(folder: Path | None) -> Path | None:
+    """The newest run log, leaving out launcher runs (their own log is not the game's)."""
+    if folder is None:
+        return None
+    for path in reversed(runlog.run_logs(folder)):
+        if not _is_launcher_run(path):
+            return path
+    return None
+
+
+def log_tail_text(path: Path, max_lines: int = TAIL_LINES) -> str:
+    """The log; if long, its header, an omission note and the last ``max_lines`` lines."""
+    lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
+    if lines and not lines[-1]:
+        lines.pop()
+    # the header block of `runlog` ends with its "env:" line
+    header = next(
+        (i + 1 for i, line in enumerate(lines[:40]) if " lomax_modern: env: " in line), 0
+    )
+    omitted = len(lines) - header - max_lines
+    if omitted > 0:
+        note = f"[... {omitted} earlier lines omitted]"
+        lines = [*lines[:header], note, *lines[-max_lines:]]
+    return "".join(line + "\n" for line in lines)
+
+
+def copy_latest_log(folder: Path | None, clipboard: Any) -> str:
+    """Put the newest run log on the clipboard (a ``tk`` widget); returns the status text."""
+    if folder is None:
+        return "No log: the log folder is inside a game folder."
+    runlog.recover_faults(folder)
+    path = latest_log(folder)
+    if path is None:
+        return "No game log yet."
+    try:
+        text = log_tail_text(path)
+    except OSError as exc:
+        return f"Cannot read the log: {exc}"
+    clipboard.clipboard_clear()
+    clipboard.clipboard_append(text)
+    return f"Copied {text.count(chr(10))} lines"
+
+
+def bundle_text(
+    report: str,
+    folder: Path | None,
+    *,
+    game_dir: str | None = None,
+    redactor: Redactor | None = None,
+) -> str:
+    """Report, newest run log and newest launcher log in one text, redacted again."""
+    redact = redactor or Redactor(game_dirs=(game_dir,))
+    run_log = session = None
+    if folder is not None:
+        runlog.recover_faults(folder, redact)
+        run_log = latest_log(folder)
+        sessions = _session_logs(folder)
+        session = sessions[-1] if sessions else None
+    parts = ["=== report ===", report.rstrip("\n")]
+    for title, path in (("run log", run_log), ("launcher log", session)):
+        if path is None:
+            parts += [f"=== {title} ===", "(none)"]
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace").rstrip("\n")
+        except OSError as exc:
+            text = f"(cannot be read: {exc.strerror})"
+        parts += [f"=== {title}: {path.name} ===", text]
+    return redact("\n".join(parts) + "\n")
+
+
+def save_bundle(path: str | Path, text: str, game_dir: str | None) -> None:
+    """Write the bundle; refuses a place inside a game folder."""
+    path = Path(path)
+    root = _game_root(game_dir)
+    if runlog.in_game_folder(path, (None if root is None else str(root),)):
+        raise ConfigError("refusing to write the log bundle inside the game folder")
+    path.write_text(text, encoding="utf-8", errors="backslashreplace")
+
+
+def open_folder(
+    folder: Path,
+    *,
+    platform: str | None = None,
+    startfile: Callable[[str], Any] | None = None,
+    spawn: Callable[[list[str]], Any] = subprocess.Popen,
+) -> None:
+    """Create ``folder`` and show it in the file manager.  Raises ``OSError``."""
+    platform = sys.platform if platform is None else platform
+    folder.mkdir(parents=True, exist_ok=True)
+    if platform == "win32":
+        (startfile or os.startfile)(str(folder))
+    else:
+        spawn(["open" if platform == "darwin" else "xdg-open", str(folder)])
+
+
+def crashed_run(folder: Path | None) -> Path | None:
+    """The log a new run would report as ``PREVIOUS RUN ... without RUN END``, or ``None``."""
+    if folder is None:
+        return None
+    return runlog.crashed_previous_run(folder, include_own=False)
+
+
+def log_status(folder: Path | None, crashed: Path | None) -> str:
+    """The launcher's line about logs."""
+    if folder is None:
+        return "Logs: not written (the log folder is inside a game folder)."
+    text = f"Logs: {folder}"
+    if crashed is not None:
+        text += (
+            f"\n\u26a0 PREVIOUS RUN ended without RUN END (crash or kill): {crashed.name}"
+        )
+    return text
 
 
 # -- install -----------------------------------------------------------------
@@ -1039,6 +1240,8 @@ def play_argv(
         argv.append(UNLOCK_MAP_FLAG)
     if settings.skip_title and not start_at_level:
         argv.append(NO_TITLE_FLAG)
+    if settings.debug_log:  # both profiles: it changes the log, not the game
+        argv += ["--log-level", "debug"]
     return argv
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import platform
 import queue
+import shlex
 import subprocess
 import sys
 import threading
@@ -67,7 +68,8 @@ class Launcher:
         self.root = root
         self.config_path = config_path
         self.process: subprocess.Popen | None = None
-        self.log_file = None
+        self.log_file: core.SessionLog | None = None
+        self._session_name: str | None = None
         self.output: queue.Queue = queue.Queue()
         self.tail: deque[str] = deque(maxlen=20)
         self.report: core.Report | None = None
@@ -83,6 +85,7 @@ class Launcher:
         )
         self._startup_path = self.settings.game_dir
         self.scale = max(1.0, float(root.tk.call("tk", "scaling")) / BASE_SCALING)
+        self.crashed = core.crashed_run(core.launcher_log_dir(self.settings.game_dir))
         self._build()
         self.refresh()
         if load_error:
@@ -108,11 +111,15 @@ class Launcher:
         self.bar = ttk.Frame(self.root, padding=(px(10), px(6)))
         self.bar.pack(side="bottom", fill="x")
         status.pack(side="bottom", fill="x")
+        self.log_status = tk.StringVar()
+        log_line = ttk.Label(self.root, textvariable=self.log_status, padding=(px(10), 0))
+        log_line.pack(side="bottom", fill="x")
         body.pack(side="top", fill="both", expand=True)
-        status.bind(
-            "<Configure>",
-            lambda event: status.configure(wraplength=max(event.width - px(20), 1)),
-        )
+        for label in (status, log_line):
+            label.bind(
+                "<Configure>",
+                lambda event: event.widget.configure(wraplength=max(event.width - px(20), 1)),
+            )
         frame = self._scroll_area(body)
         frame.columnconfigure(1, weight=1)
 
@@ -136,6 +143,7 @@ class Launcher:
         self.unlock_map = tk.BooleanVar(value=s.unlock_map)
         self.skip_title = tk.BooleanVar(value=s.skip_title)
         self.rumble = tk.StringVar(value=s.rumble)
+        self.debug_log = tk.BooleanVar(value=s.debug_log)
 
         # Widgets are created top to bottom, which is also the tab order.
         rows = iter(range(30))
@@ -330,7 +338,9 @@ class Launcher:
             debug_frame, text="A level started here never reads or writes the save."
         ).pack(anchor="w", padx=4)
 
-        buttons = self.bar
+        # Two rows: one is wider than a small screen at 150 % scaling and up.
+        buttons = ttk.Frame(self.bar)
+        buttons.pack(fill="x")
         self.play_button = ttk.Button(buttons, text="Play", command=self.play)
         self.play_button.pack(side="left")
         self.over_button = ttk.Button(
@@ -341,6 +351,15 @@ class Launcher:
             side="left", padx=4
         )
         ttk.Button(buttons, text="Quit", command=self.close).pack(side="right")
+        logs = ttk.Frame(self.bar)
+        logs.pack(fill="x", pady=(px(4), 0))
+        for text, command in (
+            ("Open log folder", self.open_log_folder),
+            ("Copy latest log", self.copy_latest_log),
+            ("Save log bundle...", self.save_log_bundle),
+        ):
+            ttk.Button(logs, text=text, command=command).pack(side="left", padx=(0, px(4)))
+        ttk.Checkbutton(logs, text="Debug log", variable=self.debug_log).pack(side="left")
 
         self.log = tk.Text(
             frame, height=5, wrap="word", state="disabled", takefocus=False
@@ -365,6 +384,7 @@ class Launcher:
             self.unlock_map,
             self.skip_title,
             self.rumble,
+            self.debug_log,
         ):
             variable.trace_add("write", lambda *_args: self.schedule())
         self.level.bind("<<ComboboxSelected>>", lambda _event: self.schedule())
@@ -472,7 +492,8 @@ class Launcher:
         )
         wanted_h = self.content.winfo_reqheight() + sum(w.winfo_reqheight() for w in bars)
         w, h = min(wanted_w, width), min(wanted_h, height)
-        self.root.minsize(min(self._px(480), width), min(self._px(320), height))
+        narrowest = max(self._px(480), self.bar.winfo_reqwidth())  # no clipped button
+        self.root.minsize(min(narrowest, width), min(self._px(320), height))
         self.root.geometry(f"{w}x{h}+{x + (width - w) // 2}+{y}")
 
     # -- state -------------------------------------------------------------
@@ -500,6 +521,7 @@ class Launcher:
             unlock_map=self.unlock_map.get(),
             skip_title=self.skip_title.get(),
             rumble=self.rumble.get(),
+            debug_log=self.debug_log.get(),
         )
 
     def schedule(self) -> None:
@@ -552,6 +574,7 @@ class Launcher:
         self.detection.insert("1.0", self.report.format())
         self.detection.configure(state="disabled")
         self.volume_text.configure(text=str(self.settings.music_volume))
+        self._show_log_status()
         self.four_check.state(["!disabled" if self.settings.sound else "disabled"])
         self.volume_scale.state(["!disabled" if self.settings.music else "disabled"])
         # Authentic means untouched art: the sprite scaling control is off, with the reason shown.
@@ -614,6 +637,50 @@ class Launcher:
         )
         self.message.set("Report copied.")
 
+    # -- logs --------------------------------------------------------------
+
+    def _log_folder(self) -> Path | None:
+        return core.launcher_log_dir(self.settings.game_dir)
+
+    def _show_log_status(self) -> None:
+        self.log_status.set(core.log_status(self._log_folder(), self.crashed))
+
+    def open_log_folder(self) -> None:
+        folder = self._log_folder()
+        if folder is None:
+            self.message.set(core.log_status(None, None))
+            return
+        try:
+            core.open_folder(folder)
+        except OSError as exc:
+            self.message.set(f"Cannot open {folder}: {exc}")
+
+    def copy_latest_log(self) -> None:
+        self.message.set(core.copy_latest_log(self._log_folder(), self.root))
+
+    def save_log_bundle(self) -> None:
+        self.refresh()
+        chosen = filedialog.asksaveasfilename(
+            title="Save log bundle",
+            initialfile=core.BUNDLE_NAME,
+            defaultextension=".txt",
+            filetypes=[("Text", "*.txt"), ("All files", "*")],
+            parent=self.root,
+        )
+        if not chosen:
+            return
+        text = core.bundle_text(
+            core.copy_text(self.report, __version__, platform.platform()),
+            self._log_folder(),
+            game_dir=self.settings.game_dir,
+        )
+        try:
+            core.save_bundle(chosen, text, self.settings.game_dir)
+        except (OSError, core.ConfigError) as exc:
+            self.message.set(f"Cannot save the log bundle: {exc}")
+            return
+        self.message.set(f"Log bundle saved: {chosen}")
+
     # -- play --------------------------------------------------------------
 
     def play(self) -> None:
@@ -660,6 +727,7 @@ class Launcher:
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
         self._open_log()
+        self._log_line(f"--- starting: {shlex.join(argv)}")
         try:
             self.process = subprocess.Popen(
                 argv,
@@ -676,6 +744,7 @@ class Launcher:
                 },
             )
         except OSError as exc:
+            self._log_line(f"--- cannot start the game: {exc}")
             self._close_log()
             self.message.set(f"Cannot start the game: {exc}")
             return
@@ -702,7 +771,10 @@ class Launcher:
                 break
             if isinstance(item, int):
                 self.process = None
+                self._log_line(f"--- exit code {item}")
                 self._close_log()
+                self.crashed = core.crashed_run(self._log_folder())
+                self._show_log_status()
                 self._set_launch_buttons("!disabled")
                 self.message.set(core.exit_summary(item, self.tail))
                 return
@@ -711,12 +783,7 @@ class Launcher:
 
     def _append(self, line: str) -> None:
         self.tail.append(line)
-        if self.log_file is not None:
-            try:
-                self.log_file.write(line)
-                self.log_file.flush()
-            except OSError:
-                self._close_log()
+        self._log_line(line)
         self.log.configure(state="normal")
         self.log.insert("end", line)
         self.log.delete("1.0", f"end-{LOG_LINES}l")
@@ -724,14 +791,25 @@ class Launcher:
         self.log.configure(state="disabled")
 
     def _open_log(self) -> None:
-        path = core.log_path(self.config_path, self.settings.game_dir)
-        if path is None:
+        """This session's launcher log, appended to by every launch."""
+        folder = self._log_folder()
+        if folder is None:
             return
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            self.log_file = open(path, "w", encoding="utf-8")
+            self.log_file = core.open_session_log(
+                folder, self.settings.game_dir, self._session_name
+            )
         except OSError as exc:
-            self.message.set(f"Cannot write {path}: {exc}")
+            self.message.set(f"Cannot write a log in {folder}: {exc}")
+            return
+        self._session_name = self.log_file.path.name
+
+    def _log_line(self, line: str) -> None:
+        if self.log_file is not None:
+            try:
+                self.log_file.write(line)
+            except OSError:
+                self._close_log()
 
     def _close_log(self) -> None:
         if self.log_file is not None:
