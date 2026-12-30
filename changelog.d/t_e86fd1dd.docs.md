@@ -1,0 +1,1 @@
+**The `Superpad` read, and what ends 8.0, 10.0 and 19.0.** `docs/research/09-reading-superpad.md`: the pad throws the hero one plane inwards or outwards and never ends a level. The three levels end on a `Finish` lift in a deeper plane (6, 18 and 11), which the plan's playfield census did not count.
