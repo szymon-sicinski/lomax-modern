@@ -75,7 +75,7 @@ from .install import _child, check_install, is_inside_tree, resolve_world
 from .logfacts import InputCounter
 from .measure import measure_install, summarise, to_json
 from .pacing import MAX_EXTRA_TICKS, FramePacer
-from .perf import PerfClock, ProfileCapture
+from .perf import PerfClock, PerfLog, ProfileCapture
 from .presenter import (
     PresentationError,
     plan_presentation,
@@ -1837,9 +1837,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
     profile = None
     if perf_out is not None:
         profile = ProfileCapture(perf_out, getattr(args, "perf_seconds", 20))
+    perf_stats = PerfLog() if log.isEnabledFor(logging.INFO) else None
     perf = None
-    if profile is not None or getattr(args, "perf", False):
-        perf = PerfClock(lambda line: print(line, file=sys.stderr, flush=True))
+    show_perf = profile is not None or getattr(args, "perf", False)
+    if show_perf or perf_stats is not None:
+        emit = (lambda line: print(line, file=sys.stderr, flush=True)) if show_perf else None
+        perf = PerfClock(emit, stats=perf_stats)
     debug: InputDebugger | None = None
     inputs = InputCounter() if log.isEnabledFor(logging.DEBUG) else None
     dismissed: list = [False]  # the End-of-demo dialog was answered: that ends the run
@@ -1967,6 +1970,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
         pacer.wait()
         if perf is not None:
             perf.lap("pace")
+            perf.dropped(pacer.take_dropped())
             perf.end_frame()
             if profile is not None:
                 profile.poll()
@@ -2377,6 +2381,8 @@ def _cmd_play(args: argparse.Namespace) -> int:
             profile.finish()
         if perf is not None:
             perf.flush()
+        if perf_stats is not None:
+            perf_stats.finish()
         close_audio()
         window.close()
 

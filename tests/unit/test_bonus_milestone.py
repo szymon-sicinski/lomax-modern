@@ -124,7 +124,9 @@ def test_six_sections_earn_six_bonuses_with_both_saves_and_the_cursor_wraps(
     monkeypatch.setattr(cli, "load_map_assets", lambda root, view_w: SimpleNamespace(art=art))
     monkeypatch.setattr(cli, "run_slice", run_section)
     monkeypatch.setattr(bonus_play, "run_slice", run_bonus)
-    monkeypatch.setattr(cli, "_pacer_for", lambda _scale: SimpleNamespace(wait=lambda: None))
+    monkeypatch.setattr(
+        cli, "_pacer_for", lambda _scale: SimpleNamespace(wait=lambda: None, take_dropped=lambda: 0)
+    )
 
     assert cli.main(["play", str(game), "--no-sound", "--no-music"]) == 0
 

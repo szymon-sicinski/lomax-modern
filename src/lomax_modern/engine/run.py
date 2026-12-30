@@ -958,6 +958,8 @@ def run_slice(
                 music.build(level)  # a sub-level advance: no stop (§2.38.g)
             if on_frame is not None:  # the next frame is the new level's
                 captured = None
+            if perf is not None:
+                perf.loaded()
         hand_over = cursor is not None and save_session is None  # MAP-05: else back to the map
         if hand_over and state.section_end and state.has_next_section:
             # LV-02 (§2.53.d/e): the Finish lift's hand-over to sub-level 0 of the next section.
@@ -987,6 +989,8 @@ def run_slice(
                     music.build(level)
             if on_frame is not None:
                 captured = None
+            if perf is not None:
+                perf.loaded()
         # with a save session a game over ends the run after its hold, not at once
         held = save_session is not None or bonus is not None
         over = state.level_over or (state.game_over and not held)
