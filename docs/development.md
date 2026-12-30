@@ -256,7 +256,9 @@ python scripts/build_bundle.py --sdl-dll-dir DIR --windowed --smoke   # Windows
   On Windows it also calls `os.add_dll_directory` for the bundle folder.
 - **Windowed exe:** with no console, `sys.stdout`/`sys.stderr` are `None`; the entry
   replaces them (`_console.ensure_std_streams`) and writes to `launcher.log` in
-  `%LOCALAPPDATA%\lomax-modern` (`$XDG_STATE_HOME/lomax-modern` elsewhere).
+  `%LOCALAPPDATA%\lomax-modern` (`$XDG_STATE_HOME/lomax-modern` elsewhere). It is
+  appended to and is separate from the run logs
+  ([runbook](runbook.md#9-sending-a-log)).
 - **Smoke test (`--smoke`):** runs the built `lomax-modern` on synthetic fixtures
   (`build/smoke_fixtures.py`): `--version`, `launcher --report` (expects `Install: OK`),
   `cdinfo` on a generated cue/bin, and `play --seconds 2` with the `dummy` SDL video and
@@ -277,6 +279,30 @@ python scripts/build_bundle.py --sdl-dll-dir DIR --windowed --smoke   # Windows
 - Keep the CLI honest: exit code `2` for usage errors, non-zero for "nothing
   found", `0` for success.
 - Never print file contents. Print sizes, counts, offsets and hashes.
+
+## Logging rules
+
+The run log is written by `src/lomax_modern/runlog.py`; what a user sees of it is
+in the [runbook](runbook.md#9-sending-a-log).
+
+- **Use `log`, not `print`, for diagnostics.** Take
+  `log = logging.getLogger(__name__)` so the logger sits under `lomax_modern`
+  (`cli.py` names it `lomax_modern.cli`). A command's result stays a `print`. In
+  `cli.py`, send an error, warning or note through `_diag`, which logs and prints
+  it.
+- **No `print` in hot paths** (the tick, the draw, the present).
+- **No per-frame lines**, at any level. Log changes (a level start, a save) or an
+  aggregate over an interval, as `perf.py` and `logfacts.py` do.
+- **Lazy `%`-args:** `log.info("level %d", n)`, never an f-string. The writer
+  thread formats the record later, so do not mutate an argument after the call.
+- **Guard hot-path and costly calls** with `log.isEnabledFor(logging.DEBUG)`.
+- **Never log file or save contents**, or environment variables outside
+  `redact.ENV_ALLOWED` and `LOMAX_*`.
+- **Redaction also hits words:** a user name of three or more characters is
+  replaced inside them. A test of log text reads the real log file, because
+  `caplog` is not redacted.
+- After a change near the frame loop, see
+  [what the run log costs a frame](#what-the-run-log-costs-a-frame).
 
 ## Commits and PRs
 
