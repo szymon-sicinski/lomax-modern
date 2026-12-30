@@ -87,8 +87,9 @@ frame is a 60 Hz slot with no picture (the pacer re-based, or an undrawn catch-u
 tick). Level builds, the leave question, the title and the map are not frames. The
 interval is counted in frame time, so it pauses with them. Phase `draw` is the level's
 render; window conversion, upload and flip are `convert`, `upload` and `flip`.
-The §2.7 benchmark is `tests/unit/test_perf_log.py`. It skips under pytest-xdist
-(parallel load swamps a 2 % difference); `tests.yml` runs it in a serial step.
+The §2.7 benchmark is in `tests/unit/test_perf_log.py`. It is run by hand
+(`LOMAX_BENCH=1`, see [development.md](../development.md)), because a shared CI
+runner's noise is larger than 2 %. CI instead counts the work logging adds to a frame.
 
 Performance (`INFO`, one line every **10 s** and one at exit, not per frame):
 frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from
