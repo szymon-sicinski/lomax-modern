@@ -162,5 +162,7 @@ at start and end.
 runs, under other work on the host, failed in most levels; they say nothing about the
 engine. So a single clean 56 of 56 run was **not** recorded here.
 
-**5.1 at 426 px 2x stays close to the limit** (17.8 to 19.6 ms in the calmer runs after
-the fix; 19.79 in the baseline).
+**5.1 at 426 px 2x is not helped by this fix and stays at the limit.** It read 17.8 to
+19.6 ms in the calmer runs after the fix (19.79 in the baseline), but 20.3 to 22.3 ms in
+later ones. Three alternating pairs at load 7 to 12 gave, before / after: 20.24 / 21.10,
+20.60 / 20.64 and 20.56 / 20.28 ms, over the limit on both sides.
