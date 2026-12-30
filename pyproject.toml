@@ -22,7 +22,7 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pytest-xdist>=3.2"]
 
 [project.scripts]
 lomax-modern = "lomax_modern.cli:main"

@@ -1,8 +1,10 @@
 name: tests
 
 on:
+  # A branch is tested through its pull request; `push` covers what lands.
   push:
-    branches: ["**"]
+    branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -37,13 +39,17 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e . pytest
+          python -m pip install -e ".[dev]"
 
       - name: Byte-compile
         run: python -m compileall -q src tests
 
       - name: Unit tests
-        run: python -m pytest tests -m "not realgame" -q
+        run: python -m pytest tests -m "not realgame" -q -n auto --dist worksteal
+
+      - name: Logging frame-cost benchmark (serial)
+        # A 2 % timing comparison: it skips itself under `-n`, so it runs alone here.
+        run: python -m pytest tests/unit/test_perf_log.py -q -s -k within_2_percent
 
       - name: Headless render conformance (depth 16 vs 24)
         # Pure offscreen: no display, no X server, no game data, no LOMAX.EXE.

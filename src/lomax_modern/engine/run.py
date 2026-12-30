@@ -52,6 +52,7 @@ from .pot_hop import pots_report
 from .render import Frame, backdrop_report, prepare_scaled_art, render_tiles
 from .rope import ropes_report
 from .savesession import SaveSession
+from ..logfacts import LevelTrace
 from .sections import ResolvedLevel
 from .blowfish import blowfish_report
 from .boot import boot_report
@@ -877,6 +878,18 @@ def run_slice(
     if warm_up:
         render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)  # a read of the state; discarded
         _collect_now()
+    if bonus is not None:
+        reason = "bonus"
+    elif save_session is not None:
+        reason = "map"
+    else:
+        reason = "direct start (walk-in)" if walk_in else "direct start"
+    trace = LevelTrace()
+    trace.start(
+        state, reason, world_name, playfield,
+        None if cursor is None else cursor.section,
+        None if cursor is None else cursor.sublevel,
+    )  # fmt: skip
     if perf is not None:
         perf.start()
     pending = 0  # undrawn catch-up ticks still to run
@@ -894,6 +907,7 @@ def run_slice(
         if perf is not None:
             perf.lap("tick")
         ticks += 1
+        trace.tick(state)
         leave = save_session is not None and save_session.after_tick(state, cursor.section)
         leave = leave or (bonus is not None and bonus.after_tick(state))
         sound_lines.extend(event.line() for event in state.sounds)
@@ -919,7 +933,11 @@ def run_slice(
                     perf.ticks(1 + batch)
             drawn += 1
             batch = 0
-            on_frame(ticks - 1, captured)
+            try:
+                on_frame(ticks - 1, captured)
+            except BaseException:  # the caller leaves the level by raising
+                trace.leave()
+                raise
             if catch_up is not None:
                 pending = catch_up.take()
         if state.advance_due and cursor is not None:
@@ -932,6 +950,7 @@ def run_slice(
                 f"{resolved.sublevel - 1} -> {resolved.sublevel}"
             )
             playfield, world_name = resolved.playfield, resolved.world
+            trace.start(state, "exit", world_name, playfield, resolved.section, resolved.sublevel)
             if level.spawn is not None:
                 spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
             prepare_level_art(level, state)  # UPS-8: before the first frame of the new level
@@ -939,6 +958,8 @@ def run_slice(
                 music.build(level)  # a sub-level advance: no stop (§2.38.g)
             if on_frame is not None:  # the next frame is the new level's
                 captured = None
+            if perf is not None:
+                perf.loaded()
         hand_over = cursor is not None and save_session is None  # MAP-05: else back to the map
         if hand_over and state.section_end and state.has_next_section:
             # LV-02 (§2.53.d/e): the Finish lift's hand-over to sub-level 0 of the next section.
@@ -956,6 +977,7 @@ def run_slice(
                 f"{resolved.section} (world {resolved.world_file})"
             )
             playfield, world_name = resolved.playfield, resolved.world
+            trace.start(state, "finish", world_name, playfield, resolved.section, resolved.sublevel)
             if level.spawn is not None:
                 spawn_pos = (float(level.spawn[0]), float(level.spawn[1]))
             prepare_level_art(level, state)  # UPS-8: before the first frame of the new level
@@ -967,6 +989,8 @@ def run_slice(
                     music.build(level)
             if on_frame is not None:
                 captured = None
+            if perf is not None:
+                perf.loaded()
         # with a save session a game over ends the run after its hold, not at once
         held = save_session is not None or bonus is not None
         over = state.level_over or (state.game_over and not held)
@@ -976,6 +1000,7 @@ def run_slice(
             life_lost = (tick, state.hurt_by)
             break
 
+    trace.leave()
     final_frame = captured
     if final_frame is None:
         final_frame = render_tiles(state.level, state, text_box=text_box, sprite_scale=sprite_scale)

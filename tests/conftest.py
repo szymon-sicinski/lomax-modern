@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import atexit
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -16,6 +19,13 @@ for path in (str(ROOT), str(SRC)):
 #: Test package needs to be importable as ``tests.fixtures.synth``.
 (ROOT / "tests" / "__init__.py").touch(exist_ok=True)
 
+from tests.fixtures.headless import apply_headless_defaults
+
+# At import, not in a fixture: subprocesses and xdist workers inherit it.
+_runtime_dir = apply_headless_defaults(os.environ)
+if _runtime_dir:
+    atexit.register(shutil.rmtree, _runtime_dir, ignore_errors=True)
+
 
 @pytest.fixture(autouse=True)
 def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -23,6 +33,15 @@ def _dummy_audio_driver(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     # Music is on by default: no test may reach the developer's real disc image.
     monkeypatch.delenv("LOMAX_CD_IMAGE", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _private_run_logs(
+    monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    """``cli.main`` writes a run log: never into the developer's own folder."""
+    monkeypatch.setenv("LOMAX_LOG_DIR", str(tmp_path_factory.getbasetemp() / "run-logs"))
+    monkeypatch.delenv("LOMAX_LOG_LEVEL", raising=False)
 
 
 @pytest.fixture(autouse=True)

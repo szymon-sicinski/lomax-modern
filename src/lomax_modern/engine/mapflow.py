@@ -12,6 +12,7 @@ modelled section.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 
 from . import progress as rules
@@ -20,6 +21,8 @@ from .savesession import SaveSession, SectionResult
 from .savestate import progress_from_save
 
 __all__ = ["run_map_flow"]
+
+log = logging.getLogger(__name__)
 
 #: How a section run that did not quit arrives back on the map.
 _OUTCOMES = {
@@ -69,16 +72,24 @@ def run_map_flow(
     at_title = show_title is not None
     while True:
         if at_title:
+            log.info("title screen")
             if not show_title():
+                log.info("quit from the title screen")
                 return
             at_title, event = False, rules.MapEvent(rules.Outcome.START)
         progress = progress_from_save(session.data, modelled_through)
         if session.unlock_map:
             progress = rules.unlock_all(progress, modelled_through)
+        log.info(
+            "map screen: unlocked=0..%d arrival=%s", progress.furthest, event.outcome.name.lower()
+        )
         section = show_map(progress, event)
         if section is None:
+            log.info("quit from the map screen")
             return
+        log.info("map screen: section %d chosen", section)
         result = play_section(section)
+        log.info("section %d left: %s", section, result.value)
         if result is SectionResult.QUIT:
             return
         sublevel = session.take_bonus()

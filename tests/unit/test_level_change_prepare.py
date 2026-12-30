@@ -44,7 +44,9 @@ def _digest(frames: list[bytes]) -> str:
     return h.hexdigest()
 
 
-def _run_exit(tmp_path: Path, monkeypatch, k: int, warm: bool, sink=None) -> list[bytes]:
+def _run_exit(
+    tmp_path: Path, monkeypatch, k: int, warm: bool, sink=None, perf=None
+) -> list[bytes]:
     tmp_path.mkdir(exist_ok=True)
     cursor, paths = _two_level_cursor(tmp_path, monkeypatch)
     frames: list[bytes] = []
@@ -65,12 +67,15 @@ def _run_exit(tmp_path: Path, monkeypatch, k: int, warm: bool, sink=None) -> lis
         entry=False,
         warm_up=warm,
         sprite_scale=k,
+        perf=perf,
         on_frame=lambda _t, f: (frames.append(f.to_bytes()), sink and sink()),
     )
     return frames
 
 
-def _run_section(tmp_path: Path, monkeypatch, k: int, warm: bool, sink=None) -> list[bytes]:
+def _run_section(
+    tmp_path: Path, monkeypatch, k: int, warm: bool, sink=None, perf=None
+) -> list[bytes]:
     tmp_path.mkdir(exist_ok=True)
     cursor, paths = _chain(tmp_path, monkeypatch, limit=(1, 0))
     frames: list[bytes] = []
@@ -84,6 +89,7 @@ def _run_section(tmp_path: Path, monkeypatch, k: int, warm: bool, sink=None) -> 
         stop_on_end=False,
         warm_up=warm,
         sprite_scale=k,
+        perf=perf,
         on_frame=lambda _t, f: (frames.append(f.to_bytes()), sink and sink()),
     )
     return frames

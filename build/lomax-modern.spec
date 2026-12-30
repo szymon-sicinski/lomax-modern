@@ -7,6 +7,8 @@
 # ``scripts/build_bundle.py`` (it sets the environment and copies SDL2 + licences).
 # ruff: noqa
 import os
+import sys
+import tempfile
 
 from PyInstaller.utils.hooks import collect_submodules
 
@@ -19,12 +21,18 @@ EXAMPLE_DATAS = (
     [(EXAMPLES, "lomax_modern/assets/upscale-examples")] if os.path.isdir(EXAMPLES) else []
 )
 
+# The run log header names the commit; a bundle has no checkout to ask.
+sys.path.insert(0, os.path.join(ROOT, "src"))
+from lomax_modern.runlog import write_build_id
+
+BUILD_ID = str(write_build_id(tempfile.mkdtemp(prefix="lomax-build-id-"), ROOT))
+
 a = Analysis(
     [os.path.join(SPECPATH, "lomax_modern_entry.py")],
     pathex=[os.path.join(ROOT, "src")],
     # the GUI is imported lazily, so the analysis cannot see it
     hiddenimports=["lomax_modern.launcher.gui", *collect_submodules("lomax_modern")],
-    datas=EXAMPLE_DATAS,
+    datas=[*EXAMPLE_DATAS, (BUILD_ID, "lomax_modern")],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

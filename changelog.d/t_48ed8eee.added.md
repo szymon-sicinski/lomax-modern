@@ -1,0 +1,1 @@
+**Frame timing in the run log.** `play` now writes a performance line every 10 seconds of play and one at exit (frames, mean/p50/p95/p99/max frame cost, dropped frames, slow frames, worst phase), and a warning, at most one a second, for a frame over three times the 60 Hz budget.

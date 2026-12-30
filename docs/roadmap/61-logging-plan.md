@@ -1,6 +1,6 @@
 # 61 — Log files, log sharing from the launcher, richer debug logging
 
-Status: **plan, awaiting maintainer answers** (card t_77985f46). Not part of 0.8.
+Status: **plan, decided 2026-12-29** (§7); build cards L1-L7 created by card t_331fddec. Not part of 0.8.
 Maintainer request (2026-12-29): *"I want easier way of sending logs from the
 launcher, lets save all logs into the files so i can easily copy and send them.
 Consider expanding logging to make easier debugging."*
@@ -52,8 +52,11 @@ as it is (the existing `print`s are converted gradually, user-facing ones stay).
 
 - Keep the newest **10** run logs **and** at most **20 MiB** in total; delete
   oldest first at start-up (a start-up sweep, never during play).
-- One run log is capped at **5 MiB** (`RotatingFileHandler`, 1 backup
-  `.log.1`); a line that says `log truncated` is written when the cap bites.
+- One run log is capped at **5 MiB**, in one file: when the cap bites, a line
+  that says `log truncated` is written and later lines are not. The last 128 KiB
+  are held back for `RUN END` / `RUN CRASH`, so a long run is not mistaken for a
+  crash. (L1 chose this over a `RotatingFileHandler` backup, which would have
+  doubled the per-run size or lost the header.)
 - A per-line cap of 2 000 characters (long reprs are cut with `…`).
 
 ### 2.4 Content (what a log contains)
@@ -70,6 +73,23 @@ events (autosave written, load, slot, success or refusal — never the save's
 bytes); music change; pause/resume; map screen entry; the game-over and exit
 reason.
 
+As built (L3): the port uses SDL2 through ctypes, so the video line says
+`pygame-sdl2=not-used`. The audio device is the system default
+(`output=system-default`; SDL_mixer is not asked for a name). The controller GUID
+prefix is its first six bytes (bus, name CRC, vendor). There is one save, so the
+"slot" is the save file's name. DEBUG input counts cover level play only, one line
+per 60 ticks. Spawn and despawn counts cover objects with a `spawned` flag plus
+coins, lids, pot items, rising bubbles and freed lemmings.
+
+As built (L4): frame cost is every `PerfClock` phase except the pacing sleep. A slow
+frame costs more than one 60 Hz budget; the warning needs more than three. A dropped
+frame is a 60 Hz slot with no picture (the pacer re-based, or an undrawn catch-up
+tick). Level builds, the leave question, the title and the map are not frames. The
+interval is counted in frame time, so it pauses with them. Phase `draw` is the level's
+render; window conversion, upload and flip are `convert`, `upload` and `flip`.
+The §2.7 benchmark is `tests/unit/test_perf_log.py`. It skips under pytest-xdist
+(parallel load swamps a 2 % difference); `tests.yml` runs it in a serial step.
+
 Performance (`INFO`, one line every **10 s** and one at exit, not per frame):
 frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from
 `PerfClock`), and the count of slow frames over the budget. A slow frame over
@@ -77,13 +97,18 @@ frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from
 
 Problems: every `warnings.warn` and `WARNING`; every uncaught exception with the
 **full traceback** (`sys.excepthook`, `threading.excepthook`, and `faulthandler`
-enabled onto the log file for native crashes).
+for native crashes, through the side file described below).
 
 Crash marker: the first line of a run is `RUN START <id>`; a clean exit writes
 `RUN END ok exit=0 duration=…`. A log that has `RUN START` and no `RUN END` was
 a crash or a kill; the **next** start writes `PREVIOUS RUN <file> ended without
 RUN END (crash or kill)` and the launcher shows a warning mark on that file.
 The crash case also writes `RUN CRASH` and the traceback before exit where Python still can.
+
+`faulthandler` writes from C and cannot pass through the filter of §2.6, so L2
+points it at `lomax-….fault` beside the log. `runlog.recover_faults()` redacts
+that file into the log and deletes it: at the next start, or when a run closes.
+Whatever reads a log for sharing (L5) calls it first.
 
 ### 2.5 Debug level toggle
 
@@ -111,6 +136,13 @@ record, before it reaches the file:
   AGENTS.md rule 1), never contents, never extracted strings or dialogue;
 - the game folder is logged as `<game>/…` relative paths, not the full path.
 
+As built (L2, `redact.py`): a user or machine name of one or two characters is
+replaced only as a whole word. A run of 32 or more base64 characters is redacted
+when one unbroken piece is that long, or when it switches between letters and
+digits or cases as often as a random string does, so long paths and test names
+stay readable. That is a heuristic: a secret made of short, word-like pieces
+would pass.
+
 ### 2.7 No frame-time cost
 
 - Records are created with lazy `%`-args; `isEnabledFor(DEBUG)` guards every
@@ -137,7 +169,7 @@ The status line says where the log is, and flags a previous crash.
 Tests drive the toolkit-free `launcher/core.py` (functions `latest_log`,
 `log_tail_text`, `bundle_text`) and a fake clipboard; no Tk needed.
 
-## 3. Build cards (drafted, held until the questions are answered)
+## 3. Build cards (decisions in §7 apply; the cards run one at a time, see §7)
 
 | # | Card | Owner | Size | Depends on |
 |---|---|---|---|---|
@@ -196,3 +228,39 @@ goes after L1 merges. No card needs `specialist`.
    code path; `--no-log` switches it off for tests and scripts.
 8. **Start now with L1** (the base) while the other cards wait for answers 4–6?
    *Recommended: yes*, L1 does not depend on them.
+
+## 7. Decisions (maintainer, 2026-12-29)
+
+The maintainer answered **"Do as recommended"** to all eight questions of §6.
+Binding consequences:
+
+| Q | Decision | Effect on the plan |
+|---|---|---|
+| 1 | Logs in the per-user state folder, `<user_data_dir>/logs` | §2.1 as written |
+| 2 | 10 runs, 20 MiB total, 5 MiB per run | §2.3 as written |
+| 3 | INFO by default; DEBUG by flag, env or launcher checkbox saved in the config | §2.5 as written |
+| 4 | **Copy latest log** copies the newest run log: header kept, last 2 000 lines | §2.8 as written |
+| 5 | **Save log bundle...** is **in scope** (no longer optional) | belongs to L5 |
+| 6 | Redact paths and tokens **and hide the machine name and the user name everywhere** | §2.6 gains the machine name (hostname, `COMPUTERNAME`, `socket.gethostname()`) and the OS user name; they become `<host>` and `<user>` in every record, the header, tracebacks and the bundle. Acceptance item of **L2** |
+| 7 | A `play` run from a shell also writes a log; `--no-log` switches it off | §2.2; `--no-log` is part of L1 |
+| 8 | Start with L1 | L1 first |
+
+Extra requirements added with the decisions:
+
+- **Launcher fit.** The launcher was rebuilt for small screens (PR #389). The new
+  buttons (**Open log folder**, **Copy latest log**, **Save log bundle...**) and the
+  **Debug log** checkbox must fit its bottom bar at 125-200 % display scaling, and
+  the existing Windows layout test must cover them and pass.
+- **Frozen builds.** The git commit shown in the log header must also work in a
+  frozen (PyInstaller) build, where there is no `.git`: the build embeds the id and
+  the header reads it; a test covers the checkout path and the frozen path
+  (simulated with `sys.frozen`).
+- **No name leak in tests.** The privacy test of §4 also sets a unique machine-name
+  and user-name marker and requires zero hits.
+
+### Card order (one at a time, because `cli.py` is a hotspot)
+
+`L1 -> L2 -> L3 -> L4 -> L5 -> L7 -> L6`. Each card starts after its parent's PR is
+merged. Every card: the worker writes the code itself, opens a PR against `main`,
+ends with a review request to `reviewer`, uses signed commits and a merge commit,
+and does not bump the version, tag or release.

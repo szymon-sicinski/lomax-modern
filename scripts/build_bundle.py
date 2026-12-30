@@ -386,6 +386,7 @@ def smoke(bundle: Path, *, x11: bool = False) -> bool:
             **os.environ,
             "SDL_AUDIODRIVER": "dummy",
             "LOMAX_CONFIG": str(tmp_path / "cfg" / "config.json"),
+            "LOMAX_LOG_DIR": str(tmp_path / "logs"),
             "PYTHONIOENCODING": "utf-8",
         }
         if x11:

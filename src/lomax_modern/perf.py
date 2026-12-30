@@ -1,4 +1,4 @@
-"""Frame timing for ``play --perf`` and ``scripts/bench_play.py``.
+"""Frame timing for ``play --perf``, ``scripts/bench_play.py`` and the run log.
 
 :class:`PerfClock` is lap based: :meth:`PerfClock.lap` books the time since the
 previous lap to a phase, so the instrumented loop needs one call per phase.
@@ -11,18 +11,31 @@ from __future__ import annotations
 
 import cProfile
 import io
+import logging
 import math
 import pstats
 import sys
 import time
+from array import array
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+
+from .pacing import TICK_SECONDS
 
 #: The three parts of ``Window.present``.
 PRESENT_PHASES = ("convert", "upload", "flip")
 #: Every phase that is part of the frame cost.  ``pace`` (the sleep) is not.
 FRAME_PHASES = ("tick", "draw", *PRESENT_PHASES, "audio", "other")
 PACE = "pace"
+
+#: The run log's perf line (docs/roadmap/61-logging-plan.md §2.4): one per this much play.
+SUMMARY_SECONDS = 10.0
+#: A frame costing more than this many budgets (one 60 Hz tick each) is warned about.
+SLOW_FACTOR = 3
+#: At most one slow-frame warning in this many seconds.
+WARNING_SECONDS = 1.0
+
+log = logging.getLogger(__name__)
 
 Phases = Mapping[str, float]  # phase -> seconds, for one frame
 
@@ -102,11 +115,112 @@ def summarise(frames: Sequence[Phases], warmup: int = 120) -> dict:
     }
 
 
+class RateLimiter:
+    """:meth:`allow` is true at most once per ``interval`` seconds."""
+
+    def __init__(self, interval: float, clock: Callable[[], float] = time.monotonic) -> None:
+        self.interval = interval
+        self.clock = clock
+        self._last: float | None = None
+
+    def allow(self) -> bool:
+        now = self.clock()
+        if self._last is not None and now - self._last < self.interval:
+            return False
+        self._last = now
+        return True
+
+
+class _Tally:
+    """The frames of one summary line."""
+
+    def __init__(self) -> None:
+        self.costs = array("d")  # seconds; compact, a long run holds every frame
+        self.phases = dict.fromkeys(FRAME_PHASES, 0.0)
+        self.dropped = 0
+        self.slow = 0
+
+    def add(self, frame: Phases, cost: float, budget: float) -> None:
+        self.costs.append(cost)
+        for name in FRAME_PHASES:
+            self.phases[name] += frame.get(name, 0.0)
+        self.dropped += int(frame.get("dropped", 0))
+        self.slow += cost > budget
+
+    def emit(self, label: str) -> None:
+        if not self.costs:
+            return
+        costs = sorted(self.costs)
+        worst = max(self.phases, key=self.phases.__getitem__)
+        log.info(
+            "perf %s: frames=%d mean=%.2f p50=%.2f p95=%.2f p99=%.2f max=%.2f ms "
+            "dropped=%d slow=%d worst=%s %.2f ms",
+            label,
+            len(costs),
+            1000.0 * mean(costs),
+            1000.0 * percentile(costs, 50),
+            1000.0 * percentile(costs, 95),
+            1000.0 * percentile(costs, 99),
+            1000.0 * costs[-1],
+            self.dropped,
+            self.slow,
+            worst,
+            1000.0 * self.phases[worst] / len(costs),
+        )
+
+
+class PerfLog:
+    """The run log's frame timings: a line per ``interval``, one for the run, slow frames.
+
+    ``slow`` counts the frames over ``budget``; a frame over :data:`SLOW_FACTOR` budgets
+    is also a ``WARNING``, rate limited.  The interval is measured in the frames' own time
+    (every lap, the pacing sleep included), so a map screen or a question is not part of it.
+    """
+
+    def __init__(
+        self,
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        interval: float | None = None,
+        budget: float = TICK_SECONDS,
+    ) -> None:
+        self.interval = SUMMARY_SECONDS if interval is None else interval
+        self.budget = budget
+        self._limiter = RateLimiter(WARNING_SECONDS, clock)
+        self._run = _Tally()
+        self._window = _Tally()
+        self._elapsed = 0.0
+
+    def add(self, frame: Phases) -> None:
+        cost = frame_cost(frame)
+        self._run.add(frame, cost, self.budget)
+        self._window.add(frame, cost, self.budget)
+        if cost > SLOW_FACTOR * self.budget and self._limiter.allow():
+            worst = max(FRAME_PHASES, key=lambda name: frame.get(name, 0.0))
+            log.warning(
+                "slow frame: %.1f ms (budget %.1f ms), mostly %s %.1f ms",
+                1000.0 * cost,
+                1000.0 * self.budget,
+                worst,
+                1000.0 * frame.get(worst, 0.0),
+            )
+        self._elapsed += cost + frame.get(PACE, 0.0)
+        # half a microsecond: a sum of float laps may stop just short of the interval
+        if self._elapsed >= self.interval - 5e-7:
+            self._window.emit(f"last {self._elapsed:.0f}s")
+            self._window = _Tally()
+            self._elapsed = 0.0
+
+    def finish(self) -> None:
+        """The line at exit: the whole run."""
+        self._run.emit("run")
+
+
 class PerfClock:
     """Accumulates one frame's phases and emits one line per ``interval`` seconds.
 
     ``keep=True`` also stores every frame in :attr:`frames` (the bench script).
-    ``emit=None`` prints nothing.
+    ``emit=None`` prints nothing.  ``stats`` gets every frame for the run log.
     """
 
     def __init__(
@@ -116,7 +230,9 @@ class PerfClock:
         clock: Callable[[], float] = time.perf_counter,
         interval: float = 1.0,
         keep: bool = False,
+        stats: PerfLog | None = None,
     ) -> None:
+        self.stats = stats
         self.emit = emit
         self.clock = clock
         self.interval = interval
@@ -125,12 +241,19 @@ class PerfClock:
         self._current: dict[str, float] = {}
         self._window: list[dict[str, float]] = []
         self._last = self._since = clock()
+        self._loading = False  # the pending frame follows a load: it dropped nothing
 
     def start(self) -> None:
         """Forget everything up to now (loading is not part of the first frame)."""
         self._current = {}
         self._window = []
         self._last = self._since = self.clock()
+        self._loading = True
+
+    def loaded(self) -> None:
+        """A level was built between two frames: that time is no phase's."""
+        self._last = self.clock()
+        self._loading = True
 
     def lap(self, phase: str) -> None:
         now = self.clock()
@@ -141,9 +264,18 @@ class PerfClock:
         """Book ``n`` simulation ticks (the drawn one plus undrawn extras) to this frame."""
         self._current["ticks"] = n
 
+    def dropped(self, n: int) -> None:
+        """Book ``n`` 60 Hz slots that got no picture to this frame (none while loading)."""
+        if not self._loading:
+            self._current["dropped"] = n
+
     def end_frame(self) -> None:
         frame, self._current = self._current, {}
-        self._window.append(frame)
+        self._loading = False
+        if self.stats is not None:
+            self.stats.add(frame)
+        if self.emit is not None:
+            self._window.append(frame)
         if self.keep:
             self.frames.append(frame)
         if self._last - self._since >= self.interval:

@@ -42,11 +42,26 @@ Research + read-only tooling for **The Adventures of Lomax** (Psygnosis,
 - Feature branch per change; never commit to `main` directly from an agent.
 - Conventional Commits; one topic per PR.
 - Before pushing: `python -m compileall -q src tests`,
-  `python -m pytest tests -m "not realgame" -q`, `git diff --stat`, `git status`.
+  `python -m pytest tests -m "not realgame" -q -n auto --dist worksteal`,
+  `git diff --stat`, `git status`. See [Running tests](#running-tests).
 - For user-visible changes, add a fragment under `changelog.d/` (see
   `changelog.d/README.md`); do not edit `CHANGELOG.md`; the release step runs
   `scripts/changelog_assemble.py`. Update the relevant `docs/` page when
   behaviour or a format claim changes.
+
+## Running tests
+
+- Parallel is the default way to run, with `pytest-xdist` from the `dev` extra.
+  It is not in `addopts`: a one-file run is faster without it.
+- Agents on the shared 6-CPU sandbox use `-n 3` instead of `-n auto`, because
+  other cards run at the same time.
+- A sandbox without xdist: make a venv in the worktree (git ignores `.venv/`):
+  `python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"`, then run
+  `.venv/bin/python -m pytest ...`.
+- Realgame (`-m realgame` with `LOMAX_GAME_DIR`; CI has no game files): run the
+  affected files while working, and the whole suite once before the PR.
+- Reviewer: green CI on the PR head is enough for the non-realgame suite. Still
+  run the realgame tests the change touches, and review the diff.
 
 ## Where things live
 

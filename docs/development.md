@@ -3,7 +3,7 @@
 ## Requirements
 
 - Python 3.10+ (CI runs 3.10–3.13)
-- No runtime dependencies. `pytest` is the only dev requirement.
+- No runtime dependencies. The `dev` extra has `pytest` and `pytest-xdist`.
 - A C99 compiler (`cc`) is needed only to build `native/` (CI-only; the Python
   package installs and tests without one).
 - Optional: a copy of your own Lomax installation for the integration tests.
@@ -21,8 +21,8 @@ pip install -e ".[dev]"
 ## Everyday commands
 
 ```bash
-python -m pytest tests -m "not realgame" -q     # unit tests (no game files)
-python -m pytest tests -q                       # same, realgame skipped
+python -m pytest tests -m "not realgame" -q -n auto --dist worksteal   # unit tests (no game files)
+python -m pytest tests/unit/test_wldscan.py -q                         # one file: no -n
 LOMAX_GAME_DIR=/path/to/Lomax python -m pytest tests -m realgame -s
 python -m compileall -q src tests
 lomax-modern --version
@@ -33,6 +33,42 @@ lomax-modern probe-anim-nmy /path/to/Lomax        # structural probe, report onl
 lomax-modern anim-nmy /path/to/Lomax              # decode the recovered framings
 make -C native test                            # build + run the C renderer smoke
 ```
+
+## Running tests
+
+The documented default is parallel: `-n auto --dist worksteal` (`pytest-xdist`, in
+the `dev` extra). It is deliberately not in `addopts`, because starting the workers
+costs more than a one-file run saves. Drop `-n` to debug with `-s` or `--pdb`.
+
+- **Sandbox shared by several agents (6 CPUs):** use `-n 3`.
+- **Sandbox without xdist:** install it in a venv inside the worktree (`.venv/` is
+  git-ignored), and run the tests with that Python:
+
+  ```bash
+  python3 -m venv .venv
+  .venv/bin/pip install -e ".[dev]"
+  .venv/bin/python -m pytest tests -m "not realgame" -q -n 3 --dist worksteal
+  ```
+
+- **Realgame:** run the affected files while working, and the whole suite once
+  before the PR: `LOMAX_GAME_DIR=/path/to/Lomax python -m pytest tests -m realgame
+  -n 3 --dist worksteal`.
+- **Review:** a reviewer may rely on green CI for the non-realgame suite on that
+  head. They still run the realgame tests the change touches and review the diff.
+- **No desktop session (Linux):** `tests/conftest.py` sets `SDL_VIDEODRIVER=dummy`
+  when there is no `DISPLAY` or `WAYLAND_DISPLAY`, and makes a private
+  `XDG_RUNTIME_DIR` when none is set. Values you set yourself are kept.
+- **CI:** `tests.yml` runs on pull requests, and on pushes to `main` and `v*` tags.
+  A branch without a pull request gets no run, and neither does a pull request
+  that conflicts with its base: merge `main` first.
+- **Windows:** `nightly-windows.yml` runs the non-realgame suite on
+  `windows-latest`, with SDL2 and SDL2_mixer, every night (02:17 UTC) and on
+  demand (`workflow_dispatch`). A scheduled run skips the tests when `main` is
+  still at the commit of the last successful run. It publishes nothing and creates
+  no cards: the coordinator watches the runs and turns failures into fix cards.
+
+Run times and the measurements behind these rules are in
+[test-speed.md](test-speed.md).
 
 ## Testing rules
 
