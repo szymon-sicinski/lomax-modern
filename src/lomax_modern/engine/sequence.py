@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..exe_tables import SectionTable
+from ..worldcaps import MODELLED_LIMIT, WORLD_CAPS, passed_end
 from .contact import DEATH_DISSOLVE_AT
 from .entities import Player, approach, select_move_row
 from .entry import (
@@ -43,11 +44,10 @@ WALK_IN_FLOOR_PROBE_ROWS = 100  # [V] 0x42A98D: row count of the walk-in floor p
 WALK_IN_BANNER_TICK = 10  # [V] +0x90 := 10 (0x42AA88-0x42AA9F)
 
 #: LV-02: where the End-of-demo dialog appears by default (the last level the session carries
-#: through).  The ONE place: each section's verification card moves it later.
-MODELLED_THROUGH = (5, 1)
-#: LV-02: the highest value ``--modelled-through`` accepts (milestone end; sections beyond are
-#: other worlds).
-MODELLED_LIMIT = (5, 1)
+#: through): the end of the last world that passed its gates.  Move it only through
+#: :data:`~lomax_modern.worldcaps.WORLD_CAPS`.  :data:`~lomax_modern.worldcaps.MODELLED_LIMIT` is
+#: the highest value ``--modelled-through`` accepts.
+MODELLED_THROUGH = passed_end(WORLD_CAPS)
 
 
 @dataclass(frozen=True)
