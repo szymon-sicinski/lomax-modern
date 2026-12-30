@@ -1,0 +1,1 @@
+**`Onmogelijk` in 20.1 read.** `docs/research/09-reading-onmogelijk.md`: the placement is inert (flag `0x2000`, never spawned), but the record of that name holds the final boss's second and third forms and what they throw. The boss takes 3 + 5 + 5 hits, not 5. A placement whose name has no handler gets the fallback `0x434060`, and only if it is spawned.
