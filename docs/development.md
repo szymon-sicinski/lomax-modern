@@ -345,6 +345,7 @@ runbook.md        the long-form guide: manifest, config, examples, exit codes
 docs/demo.md           the alpha in seven commands, with the output each printed
 examples/demo.sh       runs those seven against your own copy, into ./demo-out
 docs/architecture.md   layering, the windowed-presenter plan, clean-room boundary
+docs/demo-replay.md    the original's recordings replayed: tolerance rules and results
 docs/file-formats.md   what is known about .WLD / CELL / TTAB / MAP / ANIM / NMY
 docs/roadmap/          milestones, releases, risks, budget
 docs/research/         the research deliverables (read in order)
