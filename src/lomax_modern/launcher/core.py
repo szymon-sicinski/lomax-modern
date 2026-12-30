@@ -25,6 +25,7 @@ from ..install import _child, check_install, is_inside_tree
 from ..redact import Redactor
 from ..rumble import DEFAULT_INTENSITY, INTENSITY, SdlRumbleSink, play_test
 from ..sdl_window import SDL2MissingError, open_pads
+from ..worldcaps import MODELLED_LIMIT
 
 __all__ = [
     "DEBUG_OPTIONS",
@@ -152,10 +153,10 @@ _LEGACY_KEYS = frozenset({"scanlines", "fps"})
 #: ``(label, section, sub-level)`` rows offered by the level picker.
 DEMO_LEVELS: tuple[tuple[str, int, int], ...] = (("MEDIEVAL level 1", 0, 0),)
 
-#: Sections whose levels the engine models (the first world, sections 0-5). The picker lists
+#: Sections a debug start reaches (up to ``worldcaps.MODELLED_LIMIT``). The picker lists
 #: the other sections the executable's table has too, marked "not modelled yet": they load,
-#: but placements and rules there are incomplete. Update this when more are modelled.
-MODELLED_SECTIONS = frozenset(range(6))
+#: but placements and rules there are incomplete.
+MODELLED_SECTIONS = frozenset(range(MODELLED_LIMIT[0] + 1))
 
 #: World the demo level needs.
 DEMO_WORLD_FILE = "MEDIEVAL.WLD"
