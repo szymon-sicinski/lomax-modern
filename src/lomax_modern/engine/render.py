@@ -1483,8 +1483,12 @@ def render_tiles(
     palettes = slot_palettes(level.palette_head, sprite_palette)
 
     # A zoom section copies two whole tile planes and four backdrops a frame, a level with 3-D
-    # towers thousands of rows of them: block copies.
-    words = bake.ENABLED and (bool(level.zoom_planes) or has_towers(level))
+    # towers thousands of rows of them: block copies.  A widescreen view too: in an array of words
+    # a fade works on byte planes and the window takes the frame unconverted, where a list costs a
+    # Python step per pixel for both (3.2 at 426 px missed the frame-rate gate with it).
+    words = bake.ENABLED and (
+        vw > VIEWPORT_WIDTH or bool(level.zoom_planes) or has_towers(level)
+    )
     fb = new_framebuffer(vw, vh, COLOUR_SKY, sprite_scale, words=words)
     if level.backdrops:
         # Backdrop planes (and their sky) go under the playfield, back to front.

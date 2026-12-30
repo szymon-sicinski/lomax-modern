@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ..anim_nmy import placement_role
+from ..renderer import derived
 from .ballon import scaled_layer
 from .boom import trunc_div
 from .confetti import MsvcRand
@@ -330,16 +331,16 @@ def scaled_xy(layer, sx: int, sy: int):
         return scaled_layer(layer, sx)
     w = max(1, layer.width * sx // 1000)
     h = max(1, layer.height * sy // 1000)
-    rows = [min(layer.height - 1, j * 1000 // sy) * layer.width for j in range(h)]
-    cols = [min(layer.width - 1, i * 1000 // sx) for i in range(w)]
     px = layer.indices
-    return (
-        tuple(px[r + c] for r in rows for c in cols),
-        w,
-        h,
-        layer.dx * sx // 1000,
-        layer.dy * sy // 1000,
-    )
+
+    def scale() -> tuple:
+        rows = [min(layer.height - 1, j * 1000 // sy) * layer.width for j in range(h)]
+        cols = [min(layer.width - 1, i * 1000 // sx) for i in range(w)]
+        return tuple(px[r + c] for r in rows for c in cols)
+
+    # once per (art, scale), as in scaled_layer: a new tuple every frame rebuilds its stamp
+    out = derived(px, ("per-mille-xy", sx, sy, layer.width, layer.height), scale)
+    return out, w, h, layer.dx * sx // 1000, layer.dy * sy // 1000
 
 
 def draw_rising_bubbles(fb, state: GameState, palettes, cam_x: int, cam_y: int) -> None:

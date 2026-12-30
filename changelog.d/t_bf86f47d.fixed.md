@@ -1,0 +1,1 @@
+**Frame time of 3.2 and of widescreen at sprite upscaling off.** Stretched bubbles are built once per size instead of on every frame, and a view wider than 320 px is composed in an array of words, so fades and the window's conversion no longer cost a Python step per pixel. The pictures and the simulation are unchanged.

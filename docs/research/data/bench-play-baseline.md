@@ -125,3 +125,42 @@ limit (failed twice, passed once).
 
 Some cells are faster at 2x than with upscaling off (for example 0.0 at 320 px). The
 reason was not investigated.
+
+## After the 3.2 fix (card t_bf86f47d)
+
+The table above is the engine **before** the fix and is kept as recorded.
+
+**Cause**, from a profile of the 45 slowest frames of 3.2 at 426 px (the last of them
+around frames 790-870, where the exit fade runs):
+
+- The fade, with upscaling off: the frame was a Python list, so every fading frame took a
+  Python step per pixel (`apply_exit_fade` with `remap`), and so did the conversion for
+  the window.
+- Stretched bubbles: a new index tuple every frame, so their stamp (and, at 2x, its EPX)
+  was rebuilt for every bubble on every frame.
+- The fade at 2x already works on byte planes (`fade_rgb`) and was left as it is.
+
+**Fix.** A stretched layer is built once per (art, scale), and a view wider than 320 px is
+composed in an array of words with upscaling off too. All 56 cells (14 levels, 320 and
+426 px, off and 2x) gave the same hash over every frame of the 900, and the same slice
+report, before and after.
+
+p99 in ms, `--matrix --levels 3.2,5.1,1.1 --ticks 900`, before and after alternating on
+the same shared host (cgroup quota 6). Both runs are given; load is the 1-minute average
+at start and end.
+
+| Cell | before 1 (5.8 to 17.2) | after 1 (16.9 to 12.9) | before 2 (12.9 to 7.7) | after 2 (7.7 to 5.3) |
+|---|---:|---:|---:|---:|
+| 3.2, 426, off | 22.53 | 10.75 | 32.02 | 6.31 |
+| 3.2, 426, 2x | 27.19 | 23.00 | 26.79 | 13.94 |
+| 5.1, 426, 2x | 47.48 | 27.44 | 20.40 | 18.67 |
+| 1.1, 426, 2x | 25.33 | 23.14 | 15.36 | 15.27 |
+
+`after 2` passed 12 of 12 cells. The full matrix that followed it (load 5.3 to 6.2) passed
+53 of 56: 2.1 failed three cells (p99 21.43, 21.53, 29.53), and 2.1 alone then passed 4 of
+4 twice, before and after the fix (after: 14.46 and 14.34 at 426 px 2x). Two later full
+runs, under other work on the host, failed in most levels; they say nothing about the
+engine. So a single clean 56 of 56 run was **not** recorded here.
+
+**5.1 at 426 px 2x stays close to the limit** (17.8 to 19.6 ms in the calmer runs after
+the fix; 19.79 in the baseline).

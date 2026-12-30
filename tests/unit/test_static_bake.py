@@ -298,6 +298,21 @@ def test_k1_is_untouched(tmp_path: Path, monkeypatch) -> None:
     assert R.render_tiles(level, state).pixels == one.pixels
 
 
+@pytest.mark.parametrize("fade", [0, 20])
+def test_a_wide_view_at_k1_is_words_and_the_same_picture(fade: int, tmp_path: Path, monkeypatch) -> None:
+    """Widescreen at k = 1: a list made the fade and the window's conversion a step per pixel."""
+    level = _plane_level(tmp_path)
+    state = new_game_state(level, spawn_x=300.0, spawn_y=150.0, view_w=426)
+    state.camera = CameraRig.snap(level, state.player, state.view_w)
+    state.fade_eval = -fade  # the exit fade, on the finished frame
+    calls = _blit_tile_calls(monkeypatch)
+    wide = R.render_tiles(level, state)
+    assert isinstance(wide.pixels, array) and calls == []
+    monkeypatch.setattr(bake, "ENABLED", False)
+    plain = R.render_tiles(level, state)
+    assert isinstance(plain.pixels, list) and list(wide.pixels) == plain.pixels
+
+
 def test_backdrop_layers_write_far_fewer_slices_than_the_plain_composite(tmp_path: Path) -> None:
     """Counting slice writes of one backdrop frame: the sky alone drops from a copy per period to one."""
     level = scale_scenes._backdrop_level(tmp_path)

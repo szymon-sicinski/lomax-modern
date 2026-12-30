@@ -323,7 +323,8 @@ public EPX description, no third-party code).
 ## 13. UPS-7 as built
 
 Static art at k = 2 and 4 is drawn once and only a camera window is copied per frame
-(`src/lomax_modern/engine/bake.py`; k = 1 and `--authentic` never reach it).
+(`src/lomax_modern/engine/bake.py`; at k = 1 only zoom sections, 3-D towers and views wider than
+320 px reach it, so the 320 px `--authentic` frame does not).
 
 - **Baked: the tile plane.** The playfield `MAP` cells are drawn through the same stamps
   `blit_tile` uses (`renderer.tile_stamp`, scaled by `_scale_stamp`) into bands of 16 cell
