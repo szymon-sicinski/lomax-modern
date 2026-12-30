@@ -587,15 +587,22 @@ filter and sprite scaling are not passed with the authentic profile (the Sprite 
 `textbox` (default `shadow`, written only when changed; passed to `play --textbox` in the modern profile, not with `--authentic`; `original` is not a modern-profile look (it is `--authentic`), so a stored `original`, such as the old build wrote, loads as `shadow`), `widescreen` (`off`, `16:9` or `16:10`), `fullscreen`,
 `filter` (`nearest` or `sharp`), `rumble` (`off`, `low`, `medium` or `high`; see [Game controllers](#game-controllers)), `sprite_scale` (`none`, `2` or `4`; default `none`, written only when not `none`), plus `debug_lives`, `debug_helmet`, `debug_spare` and
 `debug_weapons` and `unlock_map` (written only when on; see **Debug options** above), under `launcher`; a `scanlines` key in an old
-config is still read and ignored (scanlines are `play --scanlines` only). It writes `launcher.log`
-beside the config file — never inside the game folder. The launcher's `modern`
+config is still read and ignored (scanlines are `play --scanlines` only). It appends the game's
+output to a `launcher-<time>-<pid>.log` in the log folder (`LOMAX_LOG_DIR`, else `%LOCALAPPDATA%\lomax-modern\logs`
+or `~/.local/state/lomax-modern/logs`), never inside the game folder; the newest ten are kept. The launcher's `modern`
 is separate from the top-level one used by `present`.
 
 #### Sprite scaling
 
 Pick **None**, **x2** or **x4** (hint in the window: smooths sprite edges, no new colours). It passes `play --sprite-scale 2` or `4`; with **None** nothing is passed and the output is the same as before. x2 and x4 draw the art with EPX smoothing at twice or four times the size; the simulation does not change. **x4 may not reach 60 fps on slower machines.** The choice is saved as `sprite_scale` and is not passed with the authentic profile, which keeps the art untouched. The window's *what will run* summary lists it (for example `sprite scaling x2`).
 
-**Small screens.** **Play**, **Start over**, **Copy report** and **Quit** sit in an always-visible bar at the bottom of the launcher; the settings above it scroll with the mouse wheel or as **Tab** moves through them, and **Enter** starts Play.
+**Logs.** The second row of the bottom bar has **Open log folder**, **Copy latest log** (the newest run log
+that is not the launcher's own; a long one keeps its header and the last 2000 lines), **Save log bundle...**
+(report, that run log and the launcher log in `lomax-log-bundle.txt`, redacted again) and a **Debug log** check box
+(saved as `debug_log`, written only when on; adds `play --log-level debug`). The line above the bar says where the
+logs are and warns when the previous run ended without `RUN END` (a crash or a kill).
+
+**Small screens.** **Play**, **Start over**, **Copy report**, **Quit** and the log controls sit in an always-visible bar at the bottom of the launcher; the settings above it scroll with the mouse wheel or as **Tab** moves through them, and **Enter** starts Play.
 
 **Example images.** The launcher's *Examples* area (folded away until **Show examples**) shows the same scene of level 0.0 at None, x2 and x4 (shipped as `src/lomax_modern/assets/upscale-examples/none.png`, `x2.png`, `x4.png`, 640 × 480 each; the README shows all three). They are ordinary gameplay screenshots made from the maintainer's own copy. If an image is missing the launcher says "No example image available."
 

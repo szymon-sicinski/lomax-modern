@@ -114,8 +114,6 @@ def test_nothing_is_written_inside_the_game_folder(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="inside the game folder"):
         core.save_launcher(game / "config.json", settings)
     assert not (game / "config.json").exists()
-    assert core.log_path(game / "config.json", str(game)) is None
     outside = tmp_path / "cfg" / "config.json"
     core.save_launcher(outside, settings)
     assert load_launcher(outside) == settings
-    assert core.log_path(outside, str(game)) == outside.parent / "launcher.log"

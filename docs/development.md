@@ -206,7 +206,7 @@ not load tkinter (a test checks this in a clean interpreter).
 - the SDL window and audio get their own process, so a game crash or
   `SystemExit` cannot kill the launcher;
 - the tkinter and SDL event loops would conflict in one process;
-- the game's output is captured through a pipe (log pane and `launcher.log`);
+- the game's output is captured through a pipe (log pane and the launcher's session log);
 - a frozen build can do the same by re-executing its own executable.
 
 Normally the command is `sys.executable -m lomax_modern play ...`. When

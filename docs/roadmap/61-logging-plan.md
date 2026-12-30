@@ -7,6 +7,9 @@ Consider expanding logging to make easier debugging."*
 
 ## 1. What exists today (measured on `main` 38ec7fc)
 
+This table is the starting point, before L1-L5. L5 replaced `launcher.log` and `core.log_path`
+with the session log of §2.2 and added the log buttons.
+
 | Fact | Where |
 |---|---|
 | The launcher writes **one** `launcher.log` beside the config file, opened with mode `"w"`, so **every launch overwrites the last** one. It holds only what the child `play` process prints. | `launcher/core.py::log_path`, `launcher/gui.py::_open_log` |
@@ -47,6 +50,13 @@ The standard-library `logging` module is used, with a `QueueHandler` →
 `QueueListener` thread writing the file, so the game thread only enqueues a
 record (no file I/O, no formatting on the frame thread). Console output stays
 as it is (the existing `print`s are converted gradually, user-facing ones stay).
+
+As built (L5): the session log is one `launcher-YYYYMMDD-HHMMSS-<pid>.log` per launcher
+window, redacted line by line, capped and swept like the run logs. "Newest run log" leaves
+out the launcher's own run logs (`flags: (none)` or `launcher`). The crash warning is the
+`PREVIOUS RUN` rule applied by the launcher to the finished runs of other processes; it is
+re-checked when the game exits. Closing the launcher while the game runs ends the game, so
+that run is flagged too, at the next launcher start.
 
 ### 2.3 Rotation and size cap
 

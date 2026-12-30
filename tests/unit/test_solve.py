@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ from lomax_modern.engine.run import parse_input_script
 from lomax_modern.engine.solve import (
     _SETTLE,
     PAD_WAIT,
+    SolveResult,
     _dump,
     _run_plan,
     fresh_state,
@@ -167,7 +169,14 @@ def test_a_sealed_level_exhausts_with_a_furthest_x(tmp_path: Path) -> None:
 
 def test_exhaustion_with_enemies_on_skips_the_enemy_search(tmp_path: Path) -> None:
     level, _path = _level(tmp_path, [START_ENTRY, EXIT_ENTRY], **SEALED)
-    result = solve(level, enemies=True, collect=False, node_limit=20_000, time_limit=60)
+    result = solve(
+        level,
+        enemies=True,
+        collect=False,
+        plans=SMALL_PLANS,
+        node_limit=20_000,
+        time_limit=60,
+    )
     assert not result.found and result.exhausted
     assert result.cause.startswith("without enemies already: the reachable space")
     assert result.nodes == result.landing_states  # no A* nodes were spent
@@ -178,7 +187,12 @@ def test_the_cause_names_a_rope_placement(tmp_path: Path) -> None:
     far = (ROPE, 900, FLOOR_Y - 90, 0, (1,), None)
     level, _path = _level(tmp_path, [START_ENTRY, EXIT_ENTRY, rope, far], **SEALED)
     result = solve(
-        level, enemies=False, collect=False, node_limit=20_000, time_limit=60
+        level,
+        enemies=False,
+        collect=False,
+        plans=SMALL_PLANS,
+        node_limit=20_000,
+        time_limit=60,
     )
     assert result.exhausted
     assert f"Rope at (100,{FLOOR_Y - 90})" in result.cause
@@ -306,6 +320,25 @@ SMALL_PLANS = [
 ]
 
 
+#: ``_solve_small`` results, keyed by the world file's bytes: one per test process.
+_SMALL_SOLVED: dict[bytes, SolveResult] = {}
+
+
+def _solve_small(level, path: Path) -> SolveResult:
+    """The ``SMALL_PLANS`` solve with enemies off, searched once per world and process.
+
+    The route test of a level and the positive control of its mutation test ask the same
+    question and each search takes seconds.  Whichever runs first searches, so neither depends
+    on the order or on the xdist worker.  Callers get their own copy.
+    """
+    key = path.read_bytes()
+    if key not in _SMALL_SOLVED:
+        _SMALL_SOLVED[key] = solve(
+            level, enemies=False, plans=SMALL_PLANS, node_limit=20_000, time_limit=120
+        )
+    return copy.deepcopy(_SMALL_SOLVED[key])
+
+
 def _feet_y(state) -> int:
     p = state.player
     return int(p.y + p.height)
@@ -361,9 +394,7 @@ def test_rope_is_the_only_link_solve_finds_it_and_slice_replays(tmp_path: Path) 
     level, path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
     # SMALL_PLANS, not the default set: with the FL27 movement table the default plans
     # cost ~0.1 s per landing state here (89 s of the 90 s pre-check budget), a clock race.
-    result = solve(
-        level, enemies=False, plans=SMALL_PLANS, node_limit=20_000, time_limit=120
-    )
+    result = _solve_small(level, path)
     assert result.found, result.cause
     state, seen = _walk(level, result.inputs)
     assert seen["rope"] and state.complete
@@ -376,9 +407,7 @@ def test_a_jumppad_is_the_only_link_solve_finds_it_and_slice_replays(
     tmp_path: Path,
 ) -> None:
     level, path = _level(tmp_path, PAD_LEVEL, tier=PAD_TIER)
-    result = solve(
-        level, enemies=False, plans=SMALL_PLANS, node_limit=20_000, time_limit=120
-    )
+    result = _solve_small(level, path)
     assert result.found, result.cause
     state, seen = _walk(level, result.inputs)
     assert seen["pad"] and state.complete
@@ -516,15 +545,16 @@ def test_macro_pad_wait_for_the_launch_and_steer_in_flight(tmp_path: Path) -> No
 
 
 def test_mutation_ropes_off_the_rope_level_is_exhausted(tmp_path: Path) -> None:
-    level, _path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
-    kw = {
-        "enemies": False,
-        "plans": SMALL_PLANS,
-        "node_limit": 20_000,
-        "time_limit": 120,
-    }
-    assert solve(level, **kw).found  # control: the same plans do use the rope
-    result = solve(level, ropes=False, **kw)
+    level, path = _level(tmp_path, ROPE_LEVEL, tier=TIER)
+    assert _solve_small(level, path).found  # control: the same plans do use the rope
+    result = solve(
+        level,
+        enemies=False,
+        plans=SMALL_PLANS,
+        ropes=False,
+        node_limit=20_000,
+        time_limit=120,
+    )
     assert not result.found and result.exhausted
     assert "rope edges disabled" in result.cause
     assert "(R1)" not in result.cause and "no Rope behaviour" not in result.cause
@@ -532,15 +562,16 @@ def test_mutation_ropes_off_the_rope_level_is_exhausted(tmp_path: Path) -> None:
 
 
 def test_mutation_pads_off_the_pad_level_is_exhausted(tmp_path: Path) -> None:
-    level, _path = _level(tmp_path, PAD_LEVEL, tier=PAD_TIER)
-    kw = {
-        "enemies": False,
-        "plans": SMALL_PLANS,
-        "node_limit": 20_000,
-        "time_limit": 120,
-    }
-    assert solve(level, **kw).found  # control: the same plans do use the pad
-    result = solve(level, pads=False, **kw)
+    level, path = _level(tmp_path, PAD_LEVEL, tier=PAD_TIER)
+    assert _solve_small(level, path).found  # control: the same plans do use the pad
+    result = solve(
+        level,
+        enemies=False,
+        plans=SMALL_PLANS,
+        pads=False,
+        node_limit=20_000,
+        time_limit=120,
+    )
     assert not result.found and result.exhausted
     assert "pad edges disabled" in result.cause
     assert "(R1)" not in result.cause and "no Jumppad behaviour" not in result.cause
@@ -724,8 +755,13 @@ def test_cli_solve_usage_errors_exit_two(
 
 
 def test_cli_solve_collect_and_coins_options(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Three exhaustive searches of the sealed level, about the options and not the plans: the
+    # small set.  The default set through the CLI: ``test_cli_solve_no_route_exits_one``.
+    monkeypatch.setattr(solve_module, "default_plans", lambda: SMALL_PLANS)
     game = _game(tmp_path, [START_ENTRY, EXIT_ENTRY], wall=(2, 6), lid=(3, 4, 5))
     out = tmp_path / "w.json"
     argv = [

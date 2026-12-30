@@ -306,7 +306,8 @@ the title", and the level picked for "Debug: start at a level")
 in a small JSON file and remembers them
 for next time. On Windows it is `%APPDATA%\lomax-modern\config.json`; on Linux
 it is `~/.config/lomax-modern/config.json` (or under `$XDG_CONFIG_HOME`).
-`launcher.log` sits next to it. Deleting the file resets everything. Command-line
+Deleting the file resets everything. Logs are kept apart, in the log folder the
+launcher shows (**Open log folder**). Command-line
 options and the full list of settings are in [docs/usage.md](docs/usage.md).
 
 To find the game folder it looks at its saved setting, then the `LOMAX_GAME_DIR`
