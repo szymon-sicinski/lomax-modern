@@ -28,6 +28,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import ctypes.util
+import logging
 import math
 import struct
 import sys
@@ -131,6 +132,30 @@ _KEY_SCANCODE_OFFSET = 16
 #: just before ``keysym``; non-zero for a synthetic key-repeat, so a caller can
 #: keep a held key from re-edging the press set.
 _KEY_REPEAT_OFFSET = 13
+
+
+log = logging.getLogger(__name__)
+
+SDL_RENDERER_PRESENTVSYNC_FLAG = 0x00000004
+
+
+class _Version(ctypes.Structure):
+    _fields_ = [("major", ctypes.c_uint8), ("minor", ctypes.c_uint8), ("patch", ctypes.c_uint8)]
+
+
+class _Guid(ctypes.Structure):
+    _fields_ = [("data", ctypes.c_uint8 * 16)]
+
+
+class _RendererInfo(ctypes.Structure):
+    _fields_ = [
+        ("name", ctypes.c_char_p),
+        ("flags", ctypes.c_uint32),
+        ("num_texture_formats", ctypes.c_uint32),
+        ("texture_formats", ctypes.c_uint32 * 16),
+        ("max_texture_width", ctypes.c_int),
+        ("max_texture_height", ctypes.c_int),
+    ]
 
 
 class SDL2Error(RuntimeError):
@@ -241,6 +266,21 @@ class _SDL2:
                 [ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32],
                 ctypes.c_int,
             ),
+            # facts for the run log
+            ("SDL_JoystickNumButtons", [ctypes.c_void_p], ctypes.c_int),
+            ("SDL_JoystickGetGUID", [ctypes.c_void_p], _Guid),
+            ("SDL_NumJoysticks", [], ctypes.c_int),
+            ("SDL_GetVersion", [ctypes.POINTER(_Version)], None),
+            ("SDL_GetCurrentVideoDriver", [], ctypes.c_char_p),
+            ("SDL_GetWindowSize", [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_int)] * 2, None),
+            (
+                "SDL_GetRendererOutputSize",
+                [ctypes.c_void_p] + [ctypes.POINTER(ctypes.c_int)] * 2,
+                ctypes.c_int,
+            ),
+            ("SDL_GetRendererInfo", [ctypes.c_void_p, ctypes.POINTER(_RendererInfo)], ctypes.c_int),
+            ("SDL_GetWindowDisplayIndex", [ctypes.c_void_p], ctypes.c_int),
+            ("SDL_GetCurrentDisplayMode", [ctypes.c_int, ctypes.c_void_p], ctypes.c_int),
         ):
             function = getattr(lib, name, None)
             if function is not None:
@@ -301,6 +341,51 @@ class _SDL2:
 
     def pad_rumble(self, pad: int, low: int, high: int, ms: int) -> bool:
         return self._lib.SDL_GameControllerRumble(pad, low, high, ms) == 0
+
+    def pad_buttons(self, pad: int) -> int:
+        joystick = self._lib.SDL_GameControllerGetJoystick(pad)
+        return int(self._lib.SDL_JoystickNumButtons(joystick))
+
+    def pad_guid_prefix(self, pad: int) -> str:
+        """Bus, name CRC and vendor of the joystick GUID; no serial number is read."""
+        joystick = self._lib.SDL_GameControllerGetJoystick(pad)
+        return bytes(self._lib.SDL_JoystickGetGUID(joystick).data)[:6].hex()
+
+    # -- facts for the run log -----------------------------------------------
+
+    def joystick_count(self) -> int:
+        return int(self._lib.SDL_NumJoysticks())
+
+    def video_facts(self, window: int, renderer: int) -> dict[str, str]:
+        """What SDL says about the open window; ``unknown`` for what it cannot say."""
+        lib = self._lib
+        facts = dict.fromkeys(
+            ("sdl", "driver", "renderer", "window", "surface", "vsync", "refresh"), "unknown"
+        )
+        version = _Version()
+        lib.SDL_GetVersion(ctypes.byref(version))
+        if version.major:
+            facts["sdl"] = f"{version.major}.{version.minor}.{version.patch}"
+        driver = lib.SDL_GetCurrentVideoDriver()
+        if driver:
+            facts["driver"] = driver.decode("utf-8", "replace")
+        width, height = ctypes.c_int(), ctypes.c_int()
+        lib.SDL_GetWindowSize(window, ctypes.byref(width), ctypes.byref(height))
+        if width.value:
+            facts["window"] = f"{width.value}x{height.value}"
+        rc = lib.SDL_GetRendererOutputSize(renderer, ctypes.byref(width), ctypes.byref(height))
+        if rc == 0 and width.value:
+            facts["surface"] = f"{width.value}x{height.value}"
+        info = _RendererInfo()
+        if lib.SDL_GetRendererInfo(renderer, ctypes.byref(info)) == 0 and info.name:
+            facts["renderer"] = info.name.decode("utf-8", "replace")
+            facts["vsync"] = "on" if info.flags & SDL_RENDERER_PRESENTVSYNC_FLAG else "off"
+        # SDL_DisplayMode: u32 format, int w, int h, int refresh_rate, void* data.
+        mode = (ctypes.c_int * 8)()
+        display = lib.SDL_GetWindowDisplayIndex(window)
+        if lib.SDL_GetCurrentDisplayMode(max(0, display), mode) == 0 and mode[3] > 0:
+            facts["refresh"] = f"{mode[3]}Hz"
+        return facts
 
     # -- creation ------------------------------------------------------------
 
@@ -718,6 +803,8 @@ class PadInfo:
     name: str
     layout: str  # "xbox" | "ps" | "switch" | "unknown"
     rumble: str  # "yes" | "no" | "unknown"
+    guid: str = ""  # a prefix only
+    buttons: int = 0
 
 
 def _clamped(value: int, top: int) -> int:
@@ -805,6 +892,8 @@ class _PadSet:
                 {True: "yes", False: "no", None: "unknown"}[
                     self._ask(self._sdl.pad_has_rumble, handle, None)
                 ],
+                self._ask(self._sdl.pad_guid_prefix, handle, ""),
+                self._ask(self._sdl.pad_buttons, handle, 0),
             )
         except Exception:  # noqa: BLE001
             self._close(handle)
@@ -812,6 +901,14 @@ class _PadSet:
         self._pads[instance] = (handle, info)
         self._last_used = instance
         self._changed = True
+        log.info(
+            "controller: name=%s guid=%s buttons=%d layout=%s rumble=%s",
+            info.name,
+            info.guid or "unknown",
+            info.buttons,
+            info.layout,
+            info.rumble,
+        )
 
     @staticmethod
     def _ask(question: Callable, handle: int, otherwise):
@@ -825,6 +922,7 @@ class _PadSet:
         if entry is None:
             return
         self._close(entry[0])
+        log.info("controller removed: name=%s", entry[1].name)
         if self._last_used == instance:
             self._last_used = next(reversed(self._pads), None)
         # Its queued input goes; other pads' input of this poll stays.
@@ -1116,6 +1214,34 @@ class Window:
         )
         self._sync_target()
         self._sync_overlay()
+        self._log_video()
+
+    def _log_video(self) -> None:
+        """The run log's ``video:`` and ``controllers:`` lines; never fails the window."""
+        try:
+            facts = self._sdl.video_facts(self._window, self._renderer)
+            log.info(
+                "video: sdl=%s pygame-sdl2=not-used driver=%s renderer=%s window=%s surface=%s "
+                "source=%dx%d scale_mode=%s scale=%s filter=%s fullscreen=%s vsync=%s refresh=%s",
+                facts["sdl"],
+                facts["driver"],
+                facts["renderer"],
+                facts["window"],
+                facts["surface"],
+                *self.source_size,
+                self.scale_mode,
+                self.layout.scale,
+                self.filter_mode,
+                self.fullscreen,
+                facts["vsync"],
+                facts["refresh"],
+            )
+        except Exception as exc:  # noqa: BLE001 - facts for the log only
+            log.info("video: details unavailable (%s)", exc)
+        try:
+            log.info("controllers: %d joystick(s) connected", self._sdl.joystick_count())
+        except Exception:  # noqa: BLE001
+            log.info("controllers: unavailable")
 
     def _fills(self) -> bool:
         """True when the picture fills the screen at any scale (fullscreen).
@@ -1297,6 +1423,7 @@ class Window:
     def _toggle_fullscreen(self) -> None:
         self.fullscreen = not self.fullscreen
         self._sdl.set_fullscreen(self._window, self.fullscreen)
+        log.info("window: fullscreen=%s", self.fullscreen)
         # A window already at the display size gets no SIZE_CHANGED to re-fit on.
         self._relayout()
 

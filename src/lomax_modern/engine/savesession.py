@@ -18,6 +18,7 @@ anything on disk: a ``Finish`` keeps the carried state in memory only.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, replace
 from enum import Enum
 from pathlib import Path
@@ -29,6 +30,8 @@ from .savestate import capture, restore, restore_after_game_over
 from .state import GameState
 
 __all__ = ["GAME_OVER_HOLD_TICKS", "SaveSession", "SectionResult"]
+
+log = logging.getLogger(__name__)
 
 #: [H] ticks the run goes on after a game over, so its jingle is heard.  The engine draws no
 #: game-over banner and the original's length is not read.
@@ -100,7 +103,11 @@ class SaveSession:
         self._saved = False
         self._over_ticks = 0
         if self.data is None:
+            log.debug("save read: nothing to restore, a new game")
             return
+        log.debug(
+            "save read: restore carried state%s", " after a game over" if self._lost else ""
+        )
         if self._lost:
             restore_after_game_over(self.data, state)
         else:
@@ -149,6 +156,7 @@ class SaveSession:
 
     def _write(self) -> None:
         if self.unlock_map:
+            log.info("save refused: unlock-map run, nothing is written")
             return
         try:
             write_save(self.path, self.data, self.game_dir)
