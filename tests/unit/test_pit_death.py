@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from lomax_modern.engine import Input
+from lomax_modern.engine.contact import PIT_VY
 from lomax_modern.engine.sound import SND_OHNO
 from tests.unit.test_contact import FLOOR_Y, _enemy, _park, _state
 
@@ -60,9 +63,34 @@ def test_pit_starts_the_death_sequence_not_the_respawn(tmp_path: Path) -> None:
     assert state.death_timer == 300  # the timer of §2.22.b, started by the fall
     assert state.lives == 3 and not state.rebuilds  # no life taken, no rebuild yet
     assert state.player.vy == -6.0  # the hop of §2.22.d
-    assert state.player.knockback_vx == 0.0  # a pit has no knockback
+    assert state.player.knockback_vx == 0.0  # a pit has no knockback of its own
     assert [e for e in state.sounds if e.id == SND_OHNO]
     assert state.hurt_by == -1
+
+
+@pytest.mark.parametrize("vx", [2.5, -2.5])
+def test_the_body_keeps_its_speed_and_slows_down(tmp_path: Path, vx: float) -> None:
+    """Q128: the pit writes vy only; physics row 9 then takes 0.09375 a tick off vx."""
+    state = _fall(tmp_path)
+    p = state.player
+    p.knockback_vx, p.x, p.y = vx, 100.0, 200.0  # inside the plane: below it is solid (Q128)
+    seen = []
+    for _ in range(49):
+        state.tick(Input())
+        seen.append(p.vx)
+    sign = 1 if vx > 0 else -1
+    assert seen == [sign * max(0.0, 2.5 - 0.09375 * n) for n in range(1, 50)]
+    assert p.x == 100.0 + sum(seen) and abs(p.x - 100.0) == 32.09375
+
+
+def test_the_pit_takes_the_speed_of_the_fall(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    p = state.player
+    p.vx = 2.0
+    state._begin_plain_death(PIT_VY)
+    x = p.x
+    state.tick(Input())
+    assert p.vx == 2.0 - 0.09375 and p.x == x + p.vx
 
 
 def test_pit_burst_plays_fully_before_the_respawn(tmp_path: Path) -> None:

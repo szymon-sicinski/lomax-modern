@@ -1,7 +1,7 @@
 # Demo replay: how far the engine agrees with the original (gate G4)
 
-> **Status: partly proven.** 2.1 and 3.0 pass all three checks. **5.0 passes only "alive"**: its
-> progress and end checks fail at a `Barrel` (Q127) and are marked as strict expected failures.
+> **Status: proven on the three.** 2.1, 3.0 and 5.0 pass all three checks. 5.0 failed two of them until
+> 2026-12-30, when the walkers' look-ahead was corrected (Q127).
 
 Roadmap 62 §5.3 asks for three checks per recording, without any original frame. The test is
 `tests/integration/test_demo_replay_real.py` (opt-in, `LOMAX_GAME_DIR` with `DEMOS/`):
@@ -38,8 +38,8 @@ are in [`research/data/demo-replay.csv`](research/data/demo-replay.csv).
 | Constant | Value | Check | Why this value |
 |---|---:|---|---|
 | `DEATH_TICK_TOLERANCE` | 6 ticks | the hero dies when the original's does, or not at all | measured difference 0; 6 ticks are a tenth of a second |
-| `END_TOLERANCE_PX` | 16 px per axis | feet at the last tick the hero is alive | one map cell; measured 2 on 2.1 and 3.0 |
-| `PROGRESS_TOLERANCE_PX` | 16 px per side | the box (min x, max x, min y, max y) the feet sweep while alive | one map cell; measured at most 4 on 2.1 and 3.0 |
+| `END_TOLERANCE_PX` | 16 px per axis | feet at the last tick the hero is alive | one map cell; measured at most 2 |
+| `PROGRESS_TOLERANCE_PX` | 16 px per side | the box (min x, max x, min y, max y) the feet sweep while alive | one map cell; measured at most 4 |
 
 "Progress" is the swept box and not the largest x, because 3.0 and 5.0 are climbed, and their
 recordings run both ways. "End" is the last tick alive: on 2.1 that is where the recording's run
@@ -54,17 +54,18 @@ recording that fails them is a finding; the values are not to be widened to make
 |---|---|---|---|---|---|---|
 | 2.1 | 2,616 / 2,616 | (224, 413) | (222, 411) | 43, 836, 90, 413 | 40, 834, 89, 411 | 8, 9 |
 | 3.0 | none / none | (504, 1299) | (505, 1297) | 58, 572, 1283, 2048 | 62, 573, 1284, 2048 | 4, 9 |
-| 5.0 | none / none | (238, 1152) | (243, 1322) | 99, 709, 1152, 2640 | 96, 708, 1278, 2640 | 56, 170 |
+| 5.0 | none / none | (238, 1152) | (237, 1151) | 99, 709, 1152, 2640 | 96, 708, 1151, 2640 | 10, 6 |
 
-## Where they part
+## Where they parted
 
-- **5.0, a `Barrel` (Q127).** Up to tick 1,464 the hero is within 10 px in x and 6 px in y. At about
-  tick 1,466 the engine's `Barrel` (placed at (394, 1392)) turns round at x 386; the original's walks
-  on to the left and up the slope (x 313, y 1,346 at tick 1,600). The engine's barrel therefore
-  stays where the hero later passes, and at tick 1,599 he bounces off it; the original's hero does
-  not. From there the run is another run. The test still asserts agreement at tick 1,400.
-- **2.1, the body after a pit death (Q128).** The death tick agrees. The original's body keeps its
-  horizontal speed and comes to rest at x 257; the engine stops it at x 225. No check looks at it.
+- **5.0, a `Barrel` (Q127, fixed).** The engine's `Barrel` (placed at (394, 1392)) turned round at the foot of a
+  slope, about tick 1,466; the original's walks up it (x 313, y 1,346 at tick 1,600). The hero bounced off ours at
+  tick 1,599. The original's look-ahead compares each column with the floor of the column before, ours compared it with
+  the walker's own y ([`file-formats.md`](file-formats.md) §2.57.o). Our barrel is now on the same pixel at all
+  eight ticks of the table, and a test checks four of them.
+- **2.1, the body after a pit death (Q128, fixed here).** The original's body keeps its horizontal speed, slows down
+  and rests at x 257; ours stopped at 225 and now rests at 255. Where the camera stops at the plane's
+  bottom the hero is below the plane when he dies, and there ours still stops (Q128).
 
 ## What this does not prove
 

@@ -251,6 +251,24 @@ def test_look_ahead_flat_gap_step_slope_and_edge():
     assert not look_ahead_turns(FakeLevel(width=1117), right)
 
 
+def test_look_ahead_compares_each_column_with_the_one_before():
+    """``0x41455C``: the floor a column finds is the y of the next one."""
+    e = _enemy(x=500)  # left: columns 500, 484, 468, 452
+
+    def turns(*ys):
+        floors = dict(zip((500, 484, 468, 452), ys))
+        return look_ahead_turns(FakeLevel(lambda x: (floors[x], 1, False)), e)
+
+    # 8 px a column, up and down: 24 px from the walker's own y, no step anywhere
+    assert not turns(FLOOR, FLOOR - 8, FLOOR - 16, FLOOR - 24)
+    assert not turns(FLOOR, FLOOR + 8, FLOOR + 16, FLOOR + 24)
+    # the last floor is above the rows seen from y 100: it is looked for from the column before
+    assert not turns(FLOOR, FLOOR - 15, FLOOR - 30, FLOOR - 45)
+    # 16 px between two columns turns although both are 8 px from the walker's y
+    assert turns(FLOOR, FLOOR + 8, FLOOR - 8, FLOOR - 8)
+    assert not turns(FLOOR, FLOOR + 8, FLOOR - 7, FLOOR - 7)
+
+
 def test_blocked_on_both_sides_still_hops_once():
     level = FakeLevel(lambda x: (FLOOR, 0, False) if 495 <= x < 505 else None)
     e = _enemy(x=500)

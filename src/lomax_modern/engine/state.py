@@ -2585,13 +2585,13 @@ class GameState:
                 self.bonus_pit_tick = self.tick_count
             return
         # FIX-T: the pit starts the same death sequence as a contact death (§2.22.b/d:
-        # timer 300, vy -6.0, no knockback, sound 0x20 at 0x410238); ``step_dying`` plays the
+        # timer 300, vy -6.0, vx kept, sound 0x20 at 0x410238); ``step_dying`` plays the
         # hop, the burst and the life loss; ``step_exit_run`` then dissolves the view and
         # calls ``respawn`` (FIX-T2: a pit death only; ``hurt_by`` -1 marks it).
         self._begin_plain_death(PIT_VY)
 
     def _begin_plain_death(self, vy: float) -> None:
-        """The shared death start of the pit and of the crush (no knockback, sound OHNO)."""
+        """The shared death start of the pit and of the crush (keeps vx, sound OHNO)."""
         self.emit_sound(SND_OHNO, 0)  # pit death, 0x410238
         player = self.player
         player.cancel_spin()
@@ -2603,7 +2603,7 @@ class GameState:
         player.on_ground = False
         player.in_water = False  # a death clears state 0x200 (0x412E9F, §2.41.f)
         player.hurt_clip, player.hurt_phase = HURT_CLIP_DEATH, 0
-        player.knockback_vx = 0.0
+        player.knockback_vx = player.vx  # Q128: not written there; ``step_dying`` slows it down
 
     def _lock_y(self) -> int | None:
         """LV-30: the ``Lock``'s camera y (hero state ``0x40``), or ``None``."""
