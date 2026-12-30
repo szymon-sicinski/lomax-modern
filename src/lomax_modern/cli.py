@@ -14,7 +14,18 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, anim_clip, audio, cdaudio, gif, launcher, music, png, runlog
+from . import (
+    __version__,
+    anim_clip,
+    audio,
+    cdaudio,
+    gif,
+    launcher,
+    music,
+    png,
+    replay,
+    runlog,
+)
 from . import art as _art_mod
 from . import scaler as _scaler_mod
 from . import sdl_window as _sdl_window_mod
@@ -3415,6 +3426,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="GIF playback rate in frames per second (default: %(default)s)",
     )
     p_clip.set_defaults(func=_cmd_anim_clip)
+
+    p_replay = sub.add_parser(
+        "replay", help="play a DEMOS recording through the engine and print integers (read-only)"
+    )
+    replay.add_arguments(p_replay)
+    p_replay.set_defaults(func=replay.run)
 
     # hotspot: cli.py — launcher subcommand and no-arg dispatch
     p_launch = sub.add_parser(

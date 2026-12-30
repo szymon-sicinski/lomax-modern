@@ -715,6 +715,7 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 | `present <dir>` | Present the frame at an integer scale; writes a PNG. |
 | `window <dir>` | Run the 60 Hz slice in a live SDL2 window (letterboxed, HUD, scripted input). |
 | `play <dir>` | Play a level live: the keyboard drives the 60 Hz tick (arrows/WASD to move, Space to jump, ↓ to duck, `E` to throw the helmet, `S` to drop the spare helmet, `Tab` for the weapon wheel; `--keys original` for the retail layout; `--debug-input` reports keys; a [game controller](#game-controllers) works too, `--rumble` sets vibration). Runs until Esc or window close; `--seconds N` is an optional cap. |
+| `replay [<dir>] --demo NAME` | Play a [demo recording](#demo-recordings-replay) through the engine, headless, and print integers. |
 | `cdinfo [<dir>]` | List the tracks of your own cue/bin disc image (`--cd-image`); reads no audio data. |
 | `gif <frame-dir> --out PATH` | Fold a directory of frame PNGs into one looping animated GIF89a; `--fps` sets the delay, `--max-frames` samples evenly. |
 | `probe-anim-nmy <dir>` | Structural probe of `ANIM`/`NMY`/`GNMY`: offsets and hypotheses scored by coverage, never a claimed parse. |
@@ -722,6 +723,37 @@ the other writers (`present --frame`, `slice --frame/--frames`, `export --out`,
 
 Exit codes: `0` success · `1` a run failed (for example the PNG could not be
 written) · `2` usage error or a refused install.
+
+### Demo recordings (`replay`)
+
+Some installs have a `DEMOS/` folder with the original's recorded play. It is optional:
+nothing else needs it.
+
+```text
+lomax-modern replay <dir> --list
+lomax-modern replay <dir> --demo DEMO04N1
+lomax-modern replay <dir> --demo DEMO04N1 --seconds 30 --gif /tmp/demo.gif
+```
+
+`--demo` takes a name in `DEMOS/` (`.DAT` optional) or the path of a recording file. The
+level comes from the name `DEMOxxNy` (section `xx - 1`, sub-level `y - 1`); for another
+name give `--section N` and, if not 0, `--sublevel N`. The whole recording is run unless
+`--seconds N` (60 ticks each) or `--max-ticks N` says otherwise, and the run stops
+earlier at the hero's death or the level's end. The original's own demo may end earlier,
+by its clock (see [demo replay](demo-replay.md)).
+
+| Line | Meaning |
+|---|---|
+| `ticks run` | ticks simulated |
+| `alive until tick` | the last tick the hero was alive |
+| `furthest x` | the largest x of his feet while alive, in pixels |
+| `final: x .. y .. plane ..` | his feet at the last tick alive, and the playfield plane |
+| `result` | `died`, `level complete` or `alive at the end` |
+
+The engine is not proven to follow the original on every level. `--gif PATH` also writes
+the run as a GIF of at most 300 frames; it holds the game's art, so keep it to yourself
+(a path inside the game folder is refused). Without a `DEMOS/` folder `--list` says so
+and exits 0, and `--demo NAME` exits 2.
 
 ## Troubleshooting (command-line tools)
 
