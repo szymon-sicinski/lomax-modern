@@ -131,14 +131,28 @@ Two findings for later cards:
   which is plane depth + 8 or + 10. The hero is at + 6, so they cover him [derived from
   §2.11.a; data M]. The engine draws every `Foreground` behind him, which is right only for
   index 0 (§2.42.f). None of 0.x–5.x has an index above 0 [M].
-- **Flag `0x2000` with no link to the placement.** 16 placements in sections 6–20 have it
-  and no extra word in their plane names them: 12.1 `Zombie`, `Shark`, `Coffin`,
-  `Pinball`, `Obstacle`, `EndSpikes`; 17.1 `Cowboy`, `Spitze`, `Pinball`, `Obstacle`;
-  16.0 (plane 8) `Pots`; 20.1 `Lorock`, `Onmogelijk`, `Fragile`, `Smoke` ×2 [M]. By §2 none
-  of them ever spawns [derived].
+- **Flag `0x2000` and no `Generator` that leads to the placement: 17 placements never spawn.**
+  The flag alone does not say that. 371 placements in sections 6–20 carry `0x2000`, and 354
+  of them are left to path 3c: a `Generator` names them in its extra word, or they come later
+  in the chain that starts there [M]. The other 17 are in no `Generator`'s chain, so by
+  §2 none of them ever spawns [derived]:
+
+  | Level (plane) | Placements | Number |
+  |---|---|---:|
+  | 12.1 (24) | `Zombie`, `Shark`, `Coffin`, `Pinball`, `Obstacle`, `EndSpikes` | 6 |
+  | 16.0 (8) | `Pots` ×2: the first names the second, nothing names the first | 2 |
+  | 17.1 (11) | `Cowboy`, `Spitze`, `Pinball`, `Obstacle` | 4 |
+  | 20.1 (13) | `Lorock`, `Onmogelijk`, `Fragile`, `Smoke` ×2 | 5 |
+
+  The filter, per plane: flag `0x2000` set, and the placement's index not reached by starting
+  at the extra word of a `Generator` and following extra words. Flag `0x8000` on the
+  placement *itself* is a different test: it says that the placement names a successor, not
+  that something names it. 308 of the 371 have it clear, and a
+  `Generator`'s chain reaches 292 of those 308 [M].
 
 ```python
-# PYTHONPATH=src; G = the game folder. Active placements whose name has no table entry.
+# PYTHONPATH=src; G = the game folder. (a) Active placements whose name has no table entry;
+# (b) placements with flag 0x2000 that no Generator's chain of extra words reaches.
 from collections import Counter
 from pathlib import Path
 from lomax_modern import exe_tables, wld
@@ -148,6 +162,7 @@ exe = (G / "LOMAX.EXE").read_bytes()
 at = 0x464650 - 0x461000 + 0x5FA00  # the 89 names, four letters each, reversed
 known = {exe[at + 4 * i : at + 4 * i + 4][::-1].decode("latin1") for i in range(89)}
 table, count = exe_tables.read_section_table(G / "LOMAX.EXE"), Counter()
+flagged, never = 0, Counter()
 for section in range(6, 21):
     for sub, active in enumerate(table.entries[section].sublevels):
         name = resolve_level(table, section, sub).world
@@ -158,11 +173,21 @@ for section in range(6, 21):
         for c in chunks:
             plane += c.tag == "HEAD"
             if c.tag == "GNMY" and plane in active:
-                for e in decode_gnmy(c.payload, k_of)[0]:
+                entries, reached = decode_gnmy(c.payload, k_of)[0], set()
+                for e in entries:
+                    if records[e.type_index].name == "Generator":
+                        while e.extra is not None and e.extra not in reached:
+                            reached.add(e.extra)
+                            e = entries[e.extra]
+                for i, e in enumerate(entries):
                     n = records[e.type_index].name
+                    if e.flags & 0x2000:
+                        flagged += 1
+                        never[section, sub, plane, n] += i not in reached
                     if n[:4].ljust(4, "\0") not in known:
                         count[n, bool(e.flags & 0x2000), (e.flags >> 10) & 7] += 1
 print(count)  # (name, flag 0x2000, depth index): placements
+print(flagged, sum(never.values()), +never)  # 371, 17, (section, sub-level, plane, name)
 ```
 
 ## 7. What the build card must do for 20.1
@@ -187,7 +212,7 @@ print(count)  # (name, flag 0x2000, depth index): placements
 | ON-1 | How each form moves, how a thrown `ROCK` is turned back by the hero, and which of the boss's parts can be hit in play. Only the record's users and the hit counters were read closely here | the fight | the `Evil` reading cards of M4 |
 | ON-2 | Do the 13 hits hold in play? They were forced, one flag each, never two in one invulnerable phase | length of the fight | play it by input in the original code, or a recording |
 | ON-3 | The 110 `Foreground`s with depth index 2 or 3 were not looked at in a frame, and the depth in the zoom levels' deeper planes was not computed | they hide the hero | render one per world and compare |
-| ON-4 | Is the 16.0 `Pots` in plane 8 a leftover, or can another rule spawn it? The three spawn paths say it never appears; 16.0 was not run | one pot | run 16.0, plane 8 |
+| ON-4 | Are the two linked 16.0 `Pots` in plane 8 (§6) leftovers, or can another rule spawn them? The three spawn paths say they never appear; 16.0 was not run | two pots | run 16.0, plane 8 |
 
 ## 9. Statements elsewhere that this contradicts (for the fold card)
 
@@ -202,3 +227,7 @@ print(count)  # (name, flag 0x2000, depth index): placements
 - Roadmap 50 §4.2 "Handlers with no table entry": for `Onmogelijk` (as for `Obstacle` and
   `EndSpikes`) the fallback is never reached. `first-world-census.csv` has the same
   "fallback `0x434060`" for it.
+- §2.42.f and roadmap 50 §4.2: "70 placements in 21 levels" of `Foreground` game-wide. That
+  counts the playfield planes only: 7 in seven levels of 0.x–5.x and 63 in fourteen levels of
+  6–20. The deeper active planes of 8.0 (21), 10.0 (21), 14.0 (2) and 16.0 (9) hold 53 more, so
+  the full count is **123 in the same 21 levels** [M]. The 116 of §6 is 63 + 53.
