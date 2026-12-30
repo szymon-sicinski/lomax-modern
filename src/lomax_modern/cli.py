@@ -101,13 +101,27 @@ from .wldscan import scan_file
 SLICE_CAPTURE_SETTINGS = PresentSettings(modern=False).with_profile(False)
 
 
-log = logging.getLogger(__name__)
+# Named, not __name__: under ``python -m lomax_modern.cli`` that is "__main__", outside the
+# run log's logger.
+log = logging.getLogger("lomax_modern.cli")
+
+
+def _diag(
+    line: str, level: int = logging.ERROR, *, stdout: bool = False, flush: bool = False
+) -> None:
+    """A diagnostic line: into the run log, and on the console as it always was.
+
+    For errors, warnings and notes.  A command's result stays a plain ``print``; nothing
+    that runs every frame may come here (roadmap 61 §2.7).
+    """
+    log.log(level, "%s", line)
+    print(line, file=sys.stdout if stdout else sys.stderr, flush=flush)
 
 
 def _cmd_export(args: argparse.Namespace) -> int:
     source = Path(args.wld_file)
     if not source.is_file():
-        print(f"error: not a file: {source}", file=sys.stderr)
+        _diag(f"error: not a file: {source}")
         return 2
     try:
         report = export_world(
@@ -121,7 +135,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
             map_channel=args.map_field,
         )
     except (ArtError, OSError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     print(report.format())
     return 0
@@ -131,7 +145,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     try:
         entries = inventory(args.game_dir)
     except NotADirectoryError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     print(format_report(entries, find_world_files(args.game_dir)))
     return 0
@@ -140,7 +154,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 def _cmd_wldscan(args: argparse.Namespace) -> int:
     path = Path(args.wld_file)
     if not path.is_file():
-        print(f"error: not a file: {path}", file=sys.stderr)
+        _diag(f"error: not a file: {path}")
         return 2
     result = scan_file(path)
     print(format_wld_report(result))
@@ -168,12 +182,12 @@ def _cmd_measure(args: argparse.Namespace) -> int:
     try:
         report = measure_install(args.game_dir)
     except NotADirectoryError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     try:
         json_path = _checked_json_path(args.json)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     if json_path is not None:
         json_path.write_text(to_json(report), encoding="utf-8")
@@ -183,13 +197,13 @@ def _cmd_measure(args: argparse.Namespace) -> int:
 
 def _cmd_probe_anim_nmy(args: argparse.Namespace) -> int:
     if not Path(args.game_dir).is_dir():
-        print(f"error: not a directory: {args.game_dir}", file=sys.stderr)
+        _diag(f"error: not a directory: {args.game_dir}")
         return 2
     report = probe_anim_nmy(args.game_dir)
     try:
         json_path = _checked_json_path(args.json)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     if json_path is not None:
         json_path.write_text(to_json(report), encoding="utf-8")
@@ -199,7 +213,7 @@ def _cmd_probe_anim_nmy(args: argparse.Namespace) -> int:
 
 def _cmd_probe_tiles(args: argparse.Namespace) -> int:
     if not Path(args.game_dir).is_dir():
-        print(f"error: not a directory: {args.game_dir}", file=sys.stderr)
+        _diag(f"error: not a directory: {args.game_dir}")
         return 2
     # Same rule as every other writer: a derived report never lands inside an
     # install. Checked before the probe runs, so the refusal does not depend on
@@ -207,7 +221,7 @@ def _cmd_probe_tiles(args: argparse.Namespace) -> int:
     try:
         json_path = _checked_json_path(args.json)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     report = probe_tiles(args.game_dir)
     if json_path is not None:
@@ -227,20 +241,19 @@ def _cmd_wld_roundtrip(args: argparse.Namespace) -> int:
     if args.wld_file:
         files = [Path(args.wld_file)]
         if not files[0].is_file():
-            print(f"error: not a file: {files[0]}", file=sys.stderr)
+            _diag(f"error: not a file: {files[0]}")
             return 2
     else:
         game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
         if not game_dir:
-            print(
+            _diag(
                 "error: pass a WLD file, or set LOMAX_GAME_DIR (or --game-dir) "
                 "to a Lomax installation",
-                file=sys.stderr,
             )
             return 2
         files = find_world_files(game_dir)
         if not files:
-            print(f"error: no *.WLD found under {game_dir}", file=sys.stderr)
+            _diag(f"error: no *.WLD found under {game_dir}")
             return 2
 
     any_diff = False
@@ -250,7 +263,7 @@ def _cmd_wld_roundtrip(args: argparse.Namespace) -> int:
             world = parse_file(path)
             rebuilt = world.to_bytes()
         except (OSError, WLDError) as exc:
-            print(f"{path.name}: ERROR ({exc})", file=sys.stderr)
+            _diag(f"{path.name}: ERROR ({exc})")
             any_diff = True
             continue
         ok = rebuilt == source
@@ -293,13 +306,10 @@ def _sequence_summary(out_dir: Path, count: int) -> str:
 def _check_capture_args(args: argparse.Namespace) -> int | None:
     """Validate the ``--frames``/``--out`` pair; return an exit code when invalid."""
     if args.frames is not None and args.out is None:
-        print(
-            "error: --frames N needs --out DIR (where the PNG sequence goes)",
-            file=sys.stderr,
-        )
+        _diag("error: --frames N needs --out DIR (where the PNG sequence goes)")
         return 2
     if args.out is not None and args.frames is None:
-        print("error: --out DIR is only used with --frames N", file=sys.stderr)
+        _diag("error: --out DIR is only used with --frames N")
         return 2
     return None
 
@@ -329,14 +339,11 @@ def _check_selection_args(args: argparse.Namespace) -> int | None:
     """Usage rules for ``--section``/``--sublevel`` (exit 2 on violation)."""
     if args.section is None:
         if args.sublevel is not None:
-            print("error: --sublevel needs --section", file=sys.stderr)
+            _diag("error: --sublevel needs --section")
             return 2
         return None
     if getattr(args, "world_given", False) or getattr(args, "playfield_given", False):
-        print(
-            "error: --section cannot be combined with --world or --playfield",
-            file=sys.stderr,
-        )
+        _diag("error: --section cannot be combined with --world or --playfield")
         return 2
     return None
 
@@ -348,9 +355,9 @@ def _resolve_section_arg(root: Path, args: argparse.Namespace) -> ResolvedLevel 
         table = _read_exe_table(root)
         return resolve_level(table, args.section, args.sublevel or 0)
     except IndexError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
     except (ExeLayoutError, OSError) as exc:
-        print(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)), file=sys.stderr)
+        _diag(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)))
     return None
 
 
@@ -393,11 +400,10 @@ def _planes_present(world_path: Path, resolved: ResolvedLevel) -> bool:
         return True
     for plane in (resolved.playfield, *resolved.backdrop):
         if plane >= count:
-            print(
+            _diag(
                 _SECTION_EXE_ERROR.format(
                     check=f"plane {plane} is missing from {resolved.world_file}"
                 ),
-                file=sys.stderr,
             )
             return False
     return True
@@ -490,9 +496,11 @@ def _map_table(root: Path) -> SectionTable | None:
         if _child(worlds, MAP_WORLD_NAME) is None:
             raise FileNotFoundError(f"{MAP_WORLD_NAME} not found")
     except (LookupError, ValueError, OSError) as exc:
-        print(
+        _diag(
             f"note: no level map ({_exe_reason(exc)}); starting at the first level, "
             "the save is not used",
+            logging.WARNING,
+            stdout=True,
         )
         return None
     return table
@@ -551,22 +559,16 @@ def _cmd_slice(args: argparse.Namespace) -> int:
         return usage
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass GAME_DIR or set LOMAX_GAME_DIR to a Lomax installation",
-            file=sys.stderr,
-        )
+        _diag("error: pass GAME_DIR or set LOMAX_GAME_DIR to a Lomax installation")
         return 2
     if not Path(game_dir).is_dir():
-        print(f"error: not a directory: {game_dir}", file=sys.stderr)
+        _diag(f"error: not a directory: {game_dir}")
         return 2
     if args.frame:
         out = Path(args.frame).resolve()
         root = Path(game_dir).resolve()
         if out == root or root in out.parents:
-            print(
-                "error: --frame must not be written inside the game folder",
-                file=sys.stderr,
-            )
+            _diag("error: --frame must not be written inside the game folder")
             return 2
     script = None
     script_len: int | None = None
@@ -574,10 +576,9 @@ def _cmd_slice(args: argparse.Namespace) -> int:
     input_file = getattr(args, "input", None)
     debug = _debug_options(args)
     if input_file and debug.any():
-        print(
+        _diag(
             f"error: --input replays a witness of the faithful game and cannot be combined "
             f"with {_debug_flag_names(debug)}",
-            file=sys.stderr,
         )
         return 2
     if input_file:
@@ -588,7 +589,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             script = parse_input_script(text)
             script_mode = "legacy" if witness_mode is None else witness_mode
         except (OSError, ValueError) as exc:
-            print(f"error: --input {input_file}: {exc}", file=sys.stderr)
+            _diag(f"error: --input {input_file}: {exc}")
             return 2
     # --input replays the whole script unless --ticks/--frames says otherwise.
     max_ticks = args.frames
@@ -619,7 +620,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
                 world_path or Path(game_dir) / "WORLDS" / f"{world_name}.WLD",
             )
         except ArtError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
     if resolved is not None:
         assert world_path is not None
@@ -659,10 +660,10 @@ def _cmd_slice(args: argparse.Namespace) -> int:
             walk_in=resolved is not None and resolved.sublevel > 0,  # FIX-Y
         )
     except WLDError as exc:
-        print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_name}.WLD: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     if resolved is not None:
         report = dataclasses.replace(report, next_level=_next_level_label(Path(game_dir), resolved))
@@ -674,7 +675,7 @@ def _cmd_slice(args: argparse.Namespace) -> int:
         if out_dir is not None:
             print(_sequence_summary(out_dir, report.ticks))
     except (OSError, png.PNGError) as exc:
-        print(f"error: cannot write frame: {exc}", file=sys.stderr)
+        _diag(f"error: cannot write frame: {exc}")
         return 1
     return 0
 
@@ -700,25 +701,21 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         return usage
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass GAME_DIR or set LOMAX_GAME_DIR to a Lomax installation",
-            file=sys.stderr,
-        )
+        _diag("error: pass GAME_DIR or set LOMAX_GAME_DIR to a Lomax installation")
         return 2
     root = Path(game_dir)
     if not root.is_dir():
-        print(f"error: not a directory: {game_dir}", file=sys.stderr)
+        _diag(f"error: not a directory: {game_dir}")
         return 2
     out = Path(args.out).expanduser()
     if is_inside_tree(out, root):
-        print("error: --out must not be written inside the game folder", file=sys.stderr)
+        _diag("error: --out must not be written inside the game folder")
         return 2
     checkout = _repo_checkout()
     if checkout is not None and is_inside_tree(out, checkout):
-        print(
+        _diag(
             "error: --out must not be written inside the repository checkout "
             f"({checkout}); witnesses are derived from the game and stay outside it",
-            file=sys.stderr,
         )
         return 2
     prefix = None
@@ -729,7 +726,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             loaded = json.loads(text)
             prefix = loaded["ticks"] if isinstance(loaded, dict) else loaded
         except (OSError, ValueError) as exc:
-            print(f"error: --prefix {args.prefix}: {exc}", file=sys.stderr)
+            _diag(f"error: --prefix {args.prefix}: {exc}")
             return 2
     world_name, playfield, backdrop = args.world, args.playfield, ()
     world_path: Path | None = None
@@ -758,10 +755,10 @@ def _cmd_solve(args: argparse.Namespace) -> int:
             ),
         )
     except WLDError as exc:
-        print(f"error: cannot read {world_name}.WLD: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_name}.WLD: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     enemies = args.enemies == "on"
     collect = args.collect
@@ -812,7 +809,7 @@ def _cmd_solve(args: argparse.Namespace) -> int:
         witness = {"mode": "skip-entry" if skip_entry else "entry", "ticks": result.inputs}
         out.write_text(json.dumps(witness, separators=(",", ":")) + "\n", encoding="utf-8")
     except OSError as exc:
-        print(f"error: cannot write witness: {exc}", file=sys.stderr)
+        _diag(f"error: cannot write witness: {exc}")
         return 1
     print(f"witness written: {out}")
     return 0
@@ -870,17 +867,17 @@ def _cmd_gif(args: argparse.Namespace) -> int:
     """Encode a directory of frame PNGs as one looping animated GIF89a."""
     frame_dir = Path(args.frame_dir)
     if not frame_dir.is_dir():
-        print(f"error: not a directory: {frame_dir}", file=sys.stderr)
+        _diag(f"error: not a directory: {frame_dir}")
         return 2
     paths = _frame_paths(frame_dir)
     if not paths:
-        print(f"error: no *.png frames in {frame_dir}", file=sys.stderr)
+        _diag(f"error: no *.png frames in {frame_dir}")
         return 2
     out = Path(args.out)
     try:
         refuse_into_game_folder(out.parent)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     try:
         width, height, frames = _read_frames(paths)
@@ -893,7 +890,7 @@ def _cmd_gif(args: argparse.Namespace) -> int:
             max_frames=args.max_frames,
         )
     except (gif.GIFError, png.PNGError, OSError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     sampled = (
         f"{report.frames} of {report.frames_seen} (step {report.step})"
@@ -1102,15 +1099,12 @@ def _cmd_present(args: argparse.Namespace) -> int:
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
-        print(manifest.format(), file=sys.stderr)
-        print(
-            f"error: not an unpacked Lomax game directory: {requested}",
-            file=sys.stderr,
-        )
-        print(
+        _diag(manifest.format(), logging.WARNING)
+        _diag(f"error: not an unpacked Lomax game directory: {requested}")
+        _diag(
             "hint: present expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). It never reads a disc image.",
-            file=sys.stderr,
+            logging.INFO,
         )
         return 2
     print(manifest.format())
@@ -1119,10 +1113,9 @@ def _cmd_present(args: argparse.Namespace) -> int:
         Path(args.config).expanduser() if args.config else default_config_path()
     )
     if is_inside_tree(config_path, manifest.root):
-        print(
+        _diag(
             f"error: refusing to write the config inside the game folder "
             f"({manifest.root}); pass --config elsewhere",
-            file=sys.stderr,
         )
         return 2
 
@@ -1130,10 +1123,9 @@ def _cmd_present(args: argparse.Namespace) -> int:
     if args.frame:
         frame_path = Path(args.frame).expanduser()
         if is_inside_tree(frame_path, manifest.root):
-            print(
+            _diag(
                 f"error: --frame must not be written inside the game folder "
                 f"({manifest.root}); choose a path outside it",
-                file=sys.stderr,
             )
             return 2
 
@@ -1147,7 +1139,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
             scale=UNSET if args.scale is None else args.scale,
         )
     except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
 
     state = "created with modern defaults" if created else "existing"
@@ -1156,7 +1148,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
     try:
         world_path = resolve_world(manifest, args.world)
     except LookupError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
 
     out_dir: Path | None = None
@@ -1165,7 +1157,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
         try:
             check_output_dir(out_dir, world_path)
         except ArtError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
 
     try:
@@ -1183,13 +1175,13 @@ def _cmd_present(args: argparse.Namespace) -> int:
         plan = plan_presentation(settings, frame.width, frame.height)
         presentation = present_frame(frame, plan)
     except PresentationError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_path.name}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
 
     print(f"world: {world_path.name}")
@@ -1205,7 +1197,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
         try:
             write_config(config_path, settings)
         except ConfigError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
         print(f"saved: {config_path}")
 
@@ -1214,7 +1206,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
         try:
             write_presentation_png(frame_path, presentation)
         except (OSError, png.PNGError) as exc:
-            print(f"error: cannot write frame: {exc}", file=sys.stderr)
+            _diag(f"error: cannot write frame: {exc}")
             return 1
         print(f"frame: {frame_path} ({surface.width}x{surface.height})")
     elif out_dir is not None:
@@ -1264,7 +1256,7 @@ def _cmd_window_selftest(args: argparse.Namespace) -> int:
     try:
         steps = _sdl_window_mod.run_selftest()
     except (SDL2MissingError, SDL2Error) as exc:
-        print(f"window-selftest: {exc}", file=sys.stderr)
+        _diag(f"window-selftest: {exc}")
         return 1
     print("window-selftest: ok (" + ", ".join(steps) + ")")
     return 0
@@ -1282,12 +1274,12 @@ def _cmd_window(args: argparse.Namespace) -> int:
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
-        print(manifest.format(), file=sys.stderr)
-        print(f"error: not an unpacked Lomax game directory: {requested}", file=sys.stderr)
-        print(
+        _diag(manifest.format(), logging.WARNING)
+        _diag(f"error: not an unpacked Lomax game directory: {requested}")
+        _diag(
             "hint: window expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). It never reads a disc image.",
-            file=sys.stderr,
+            logging.INFO,
         )
         return 2
     print(manifest.format())
@@ -1295,7 +1287,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
     try:
         world_path = resolve_world(manifest, args.world)
     except LookupError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
 
     # The modern/authentic toggle is a profile: surface (1920x1080 / 320x240)
@@ -1362,10 +1354,10 @@ def _cmd_window(args: argparse.Namespace) -> int:
     try:
         window = Window(source_size, surface_size)
     except SDL2MissingError as exc:
-        print(str(exc))
+        _diag(str(exc), stdout=True)
         return 1
     except SDL2Error as exc:
-        print(f"error: cannot open the window: {exc}", file=sys.stderr)
+        _diag(f"error: cannot open the window: {exc}")
         return 1
 
     try:
@@ -1382,10 +1374,10 @@ def _cmd_window(args: argparse.Namespace) -> int:
     except _WindowQuit:
         pass
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_path.name}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     finally:
         window.close()
@@ -1468,12 +1460,12 @@ def _cmd_cdinfo_levels(args: argparse.Namespace) -> int:
     """The section -> cue -> disc track table, decoded from the user's WLDs (§2.34)."""
     game_dir = args.game_dir_option or args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print("cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR", file=sys.stderr)
+        _diag("cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR")
         return 2
     try:
         rows = section_music(Path(game_dir).expanduser())
     except (OSError, ValueError, LookupError) as exc:
-        print(f"cdinfo: {exc}", file=sys.stderr)
+        _diag(f"cdinfo: {exc}")
         return 1
     print("world section sublevel -> plane p1 track [fade]")
     for level, cue in rows:
@@ -1494,10 +1486,7 @@ def _cmd_cdinfo(args: argparse.Namespace) -> int:
         return _cmd_cdinfo_levels(args)
     cue = cdaudio.find_cd_image(args.game_dir, args.cd_image)
     if cue is None:
-        print(
-            "cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)",
-            file=sys.stderr,
-        )
+        _diag("cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)")
         return 1
     try:
         disc = cdaudio.load_disc(cue)
@@ -1506,7 +1495,7 @@ def _cmd_cdinfo(args: argparse.Namespace) -> int:
             for t in disc.tracks
         ]
     except cdaudio.CdAudioError as exc:
-        print(f"cdinfo: {exc}", file=sys.stderr)
+        _diag(f"cdinfo: {exc}")
         return 1
     print("track  type        start(sector)  start(mm:ss:ff)  length(mm:ss)")
     for track, (start, end) in zip(disc.tracks, ranges):
@@ -1591,100 +1580,95 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if on
         ]
         if others:
-            print(f"error: --bonus cannot be combined with {' '.join(others)}", file=sys.stderr)
+            _diag(f"error: --bonus cannot be combined with {' '.join(others)}")
             return 2
     usage = _check_selection_args(args)
     if usage is not None:
         return usage
     if args.modern is False and getattr(args, "filter", None) == "sharp":
-        print("error: --authentic cannot be combined with --filter sharp", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --filter sharp")
         return 2
     # ``--authentic`` keeps its whole-number picture in fullscreen too.
     integer_scale = args.modern is False or getattr(args, "integer_scale", False)
     if getattr(args, "integer_scale", False) and getattr(args, "filter", None) == "sharp":
-        print("error: --integer-scale cannot be combined with --filter sharp", file=sys.stderr)
+        _diag("error: --integer-scale cannot be combined with --filter sharp")
         return 2
     if args.modern is False and getattr(args, "scanlines", False):
-        print("error: --authentic cannot be combined with --scanlines", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --scanlines")
         return 2
     sprite_choice = getattr(args, "sprite_scale", "none")
     if args.modern is False and sprite_choice != "none":
-        print("error: --authentic cannot be combined with --sprite-scale", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --sprite-scale")
         return 2
     sprite_scale = 1 if sprite_choice == "none" else int(sprite_choice)
     widescreen = getattr(args, "widescreen", None)
     if args.modern is False and widescreen is not None:
-        print("error: --authentic cannot be combined with --widescreen", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --widescreen")
         return 2
     vibration = getattr(args, "rumble", None)
     if args.modern is False and vibration not in (None, "off"):
-        print("error: --authentic cannot be combined with --rumble", file=sys.stderr)
+        _diag("error: --authentic cannot be combined with --rumble")
         return 2
     if vibration is None:
         vibration = "off" if args.modern is False else DEFAULT_INTENSITY
     qa = _debug_options(args)
     if args.modern is False and qa.any():
-        print(
+        _diag(
             f"error: --authentic cannot be combined with {_debug_flag_names(qa)} "
             "(debug options are never a faithful run)",
-            file=sys.stderr,
         )
         return 2
     unlock_map = getattr(args, "unlock_map", False)
     if args.modern is False and unlock_map:
-        print(
+        _diag(
             "error: --authentic cannot be combined with --unlock-map "
             "(debug options are never a faithful run)",
-            file=sys.stderr,
         )
         return 2
     level_options = _level_options(args)
     new_game = getattr(args, "new_game", False)
     if new_game and unlock_map:
-        print(
+        _diag(
             "error: --new-game cannot be combined with --unlock-map "
             "(an unlocked run never writes the save)",
-            file=sys.stderr,
         )
         return 2
     if unlock_map and level_options:
-        print(
+        _diag(
             f"error: --unlock-map cannot be combined with {' '.join(level_options)} "
             "(a direct level start has no map)",
-            file=sys.stderr,
         )
         return 2
     suffix = title_suffix(qa, ("unlock-map",) if unlock_map else ())
     if new_game and level_options:
-        print(
+        _diag(
             f"error: --new-game cannot be combined with {' '.join(level_options)} "
             "(a direct level start never touches the save)",
-            file=sys.stderr,
         )
         return 2
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
-        print(manifest.format(), file=sys.stderr)
-        print(f"error: not an unpacked Lomax game directory: {requested}", file=sys.stderr)
-        print(
+        _diag(manifest.format(), logging.WARNING)
+        _diag(f"error: not an unpacked Lomax game directory: {requested}")
+        _diag(
             "hint: play expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). A disc image is not an install "
             "(play reads one only for the music).",
-            file=sys.stderr,
+            logging.INFO,
         )
         return 2
     print(manifest.format())
     if qa.any():
-        print(
+        _diag(
             f"debug: {' '.join(qa.names())} (QA options, not a faithful run)",
-            file=sys.stderr,
+            logging.INFO,
             flush=True,
         )
     if unlock_map:
-        print(
+        _diag(
             "debug: unlock-map (every modelled section is open; the save is not written)",
-            file=sys.stderr,
+            logging.INFO,
             flush=True,
         )
 
@@ -1693,14 +1677,13 @@ def _cmd_play(args: argparse.Namespace) -> int:
         perf_out = Path(perf_out).expanduser()
         targets = (perf_out, Path(f"{perf_out}.txt"))
         if any(is_inside_tree(target, manifest.root) for target in targets):
-            print(
+            _diag(
                 f"error: --perf-out must not be written inside the game folder "
                 f"({manifest.root}); choose a path outside it",
-                file=sys.stderr,
             )
             return 2
         if not perf_out.parent.is_dir() or perf_out.is_dir():
-            print(f"error: --perf-out cannot write {perf_out}", file=sys.stderr)
+            _diag(f"error: --perf-out cannot write {perf_out}")
             return 2
 
     playfield = args.playfield
@@ -1710,28 +1693,30 @@ def _cmd_play(args: argparse.Namespace) -> int:
         try:
             parse_modelled_through(modelled_through)
         except ValueError as exc:
-            print(f"error: --modelled-through {exc}", file=sys.stderr)
+            _diag(f"error: --modelled-through {exc}")
             return 2
     table = None if level_options else _map_table(manifest.root)
     if new_game and table is None:
-        print("error: --new-game needs the level map; the save was not reset", file=sys.stderr)
+        _diag("error: --new-game needs the level map; the save was not reset")
         return 1
     if unlock_map and table is None:
-        print("note: --unlock-map ignored (no level map); the save is not used", file=sys.stderr)
+        _diag("note: --unlock-map ignored (no level map); the save is not used", logging.WARNING)
     world_path = cursor = bonus_table = None
     if bonus is not None:  # BON-B6: a debug start; no map, no cursor, no save
         if modelled_through is not None:
-            print("note: --modelled-through ignored (a bonus level has no next level)",
-                  file=sys.stderr)
+            _diag(
+                "note: --modelled-through ignored (a bonus level has no next level)",
+                logging.WARNING,
+            )
         try:
             bonus_table = _read_exe_table(manifest.root)
             resolved = resolve_level(bonus_table, BONUS_SECTION, bonus - 1)
             world_path = resolve_world(manifest, resolved.world)
         except (ExeLayoutError, OSError) as exc:
-            print(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)), file=sys.stderr)
+            _diag(_SECTION_EXE_ERROR.format(check=_exe_reason(exc)))
             return 2
         except LookupError as exc:  # no section 21 in the table, or no such world
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
         if not _planes_present(world_path, resolved):
             return 2
@@ -1740,12 +1725,12 @@ def _cmd_play(args: argparse.Namespace) -> int:
         try:
             cursor, default_start = _play_cursor(manifest, args)
         except _ModelledThroughError as exc:
-            print(f"error: --modelled-through {exc}", file=sys.stderr)
+            _diag(f"error: --modelled-through {exc}")
             return 2
         if modelled_through is not None and cursor is None:
-            print(
+            _diag(
                 "note: --modelled-through ignored (no readable section table for this install)",
-                file=sys.stderr,
+                logging.WARNING,
             )
         if args.section is not None:
             resolved = _resolve_section_arg(manifest.root, args)
@@ -1756,7 +1741,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             try:
                 world_path = resolve_world(manifest, resolved.world)
             except LookupError as exc:
-                print(f"error: {exc}", file=sys.stderr)
+                _diag(f"error: {exc}")
                 return 2
             if not _planes_present(world_path, resolved):
                 return 2
@@ -1770,7 +1755,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             try:
                 world_path = resolve_world(manifest, args.world)
             except LookupError as exc:
-                print(f"error: {exc}", file=sys.stderr)
+                _diag(f"error: {exc}")
                 return 2
             print(_world_level_line(manifest.root, world_path.stem, playfield))
 
@@ -1783,7 +1768,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
     if sprite_scale > 1:
         print(f"sprite scale: {sprite_scale} (EPX)")
     if sprite_scale == 4:  # measured gate not met in the sandbox (UPS-3): say so, never silently
-        print("sprite scale 4 may not reach 60 fps on this machine", file=sys.stderr)
+        _diag("sprite scale 4 may not reach 60 fps on this machine", logging.WARNING)
     textbox_style = resolve_text_box_style(args.modern, args.textbox)
     log.info(
         "settings: profile=%s scale=%s filter=%s scanlines=%s integer_scale=%s fullscreen=%s "
@@ -2009,7 +1994,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
 
     if getattr(args, "debug_input", False):
         debug = InputDebugger(window.key_name)
-        print("debug-input: on (stderr)", file=sys.stderr, flush=True)
+        _diag("debug-input: on (stderr)", logging.INFO, flush=True)
 
     sound, director, close_audio = _open_play_audio(args, manifest.root)
     if getattr(args, "no_music", False):
@@ -2115,15 +2100,15 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if new_game:
                 notice = reset_save(save_path, manifest.root)
                 if notice:
-                    print(f"save: {notice}", file=sys.stderr)
+                    _diag(f"save: {notice}", logging.WARNING)
                 print("new game: the save was reset")
         except SaveError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 1
         session, notice = SaveSession.load(save_path, manifest.root, unlock_map=unlock_map)
         session_cell[0] = session
         if notice:
-            print(f"save: {notice}", file=sys.stderr)
+            _diag(f"save: {notice}", logging.WARNING)
 
         def map_presented() -> None:
             nonlocal map_frames, started
@@ -2144,7 +2129,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
                     title["art"] = (scene, load_title_art(scene))
                 except TitleSceneError as exc:
                     title["missing"] = True
-                    print(f"note: no title screen ({exc}); opening the map")
+                    _diag(
+                        f"note: no title screen ({exc}); opening the map",
+                        logging.WARNING,
+                        stdout=True,
+                    )
                     return True
             scene, art = title["art"]
             window.perf = None
@@ -2167,7 +2156,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
             if outcome is TitleOutcome.NEW_GAME and session.data is not None:
                 notice = session.new_game()
                 if notice:
-                    print(f"save: {notice}", file=sys.stderr)
+                    _diag(f"save: {notice}", logging.WARNING)
                 print("new game: the save was reset")
             return outcome is not TitleOutcome.QUIT
 
@@ -2267,7 +2256,7 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 # Confirmed Esc, or Esc / the dialog's key after the section ended: the map.
             finally:
                 if session.error:
-                    print(f"save: {session.error}", file=sys.stderr)
+                    _diag(f"save: {session.error}", logging.WARNING)
                 if sound is not None:
                     sound.stop_loops()
             return session.result
@@ -2342,11 +2331,11 @@ def _cmd_play(args: argparse.Namespace) -> int:
                 play_section,
                 play_bonus=play_bonus_level,
                 show_end=show_end,
-                save_failed=lambda error: print(f"save: {error}", file=sys.stderr),
+                save_failed=lambda error: _diag(f"save: {error}", logging.WARNING),
                 show_title=None if no_title else show_title,
             )
         except SaveError as exc:  # "New game" could not reset the save: nothing is overwritten
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 1
         return 0
 
@@ -2427,14 +2416,11 @@ def _cmd_anim_nmy(args: argparse.Namespace) -> int:
     """Decode the recovered ANIM/NMY framings and report per-world counts."""
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass a game dir, or set LOMAX_GAME_DIR",
-            file=sys.stderr,
-        )
+        _diag("error: pass a game dir, or set LOMAX_GAME_DIR")
         return 2
     files = find_world_files(game_dir)
     if not files:
-        print(f"error: no *.WLD found under {game_dir}", file=sys.stderr)
+        _diag(f"error: no *.WLD found under {game_dir}")
         return 2
     try:
         report = probe_recovered_framings(files)
@@ -2443,10 +2429,10 @@ def _cmd_anim_nmy(args: argparse.Namespace) -> int:
         # container is a refused input -- one diagnostic line, no traceback.
         # The parse error carries no path, so name the folder, as ``no *.WLD``
         # above does.
-        print(f"error: cannot read a .WLD under {game_dir}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read a .WLD under {game_dir}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     print(format_anim_nmy_report(report))
     return 0
@@ -2456,22 +2442,19 @@ def _cmd_gnmy(args: argparse.Namespace) -> int:
     """Decode every ``GNMY`` entry and report the placement correlation."""
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass a game dir, or set LOMAX_GAME_DIR",
-            file=sys.stderr,
-        )
+        _diag("error: pass a game dir, or set LOMAX_GAME_DIR")
         return 2
     files = find_world_files(game_dir)
     if not files:
-        print(f"error: no *.WLD found under {game_dir}", file=sys.stderr)
+        _diag(f"error: no *.WLD found under {game_dir}")
         return 2
     try:
         report = probe_gnmy(files)
     except WLDError as exc:
-        print(f"error: cannot read a .WLD under {game_dir}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read a .WLD under {game_dir}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     print(format_gnmy_report(report))
     return 0
@@ -2490,10 +2473,7 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
     """
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass a game dir, or set LOMAX_GAME_DIR",
-            file=sys.stderr,
-        )
+        _diag("error: pass a game dir, or set LOMAX_GAME_DIR")
         return 2
     world_path: Path | None = None
     for candidate in find_world_files(game_dir):
@@ -2501,30 +2481,24 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
             world_path = candidate
             break
     if world_path is None:
-        print(
-            f"error: no {args.world}.WLD under {game_dir}",
-            file=sys.stderr,
-        )
+        _diag(f"error: no {args.world}.WLD under {game_dir}")
         return 2
     out_dir = Path(args.out).expanduser()
     try:
         refuse_into_game_folder(out_dir)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     try:
         world = parse_file(world_path)
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_path.name}: {exc}")
         return 1
     anim = anim_clip.find_animation(
         world, record_name=args.record, clip_tag=args.name
     )
     if anim is None:
-        print(
-            f"error: no animation {args.record}.{args.name} in {world_path.name}",
-            file=sys.stderr,
-        )
+        _diag(f"error: no animation {args.record}.{args.name} in {world_path.name}")
         return 1
     keyframes = anim_clip.resolve_clip(
         world, record_name=args.record, clip_tag=args.name
@@ -2533,21 +2507,18 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
         world, record_name=args.record, clip_tag=args.name
     )
     if not poses:
-        print(
-            f"error: {args.record}.{args.name} has no compositable poses",
-            file=sys.stderr,
-        )
+        _diag(f"error: {args.record}.{args.name} has no compositable poses")
         return 1
     head = next((c for c in world.chunks if c.tag == "HEAD"), None)
     if head is None:
-        print(f"error: {world_path.name} has no HEAD chunk (no palette)", file=sys.stderr)
+        _diag(f"error: {world_path.name} has no HEAD chunk (no palette)")
         return 1
     palette = head_palette(head, SPRITE_PALETTE_SLOT)
     try:
         width, height, rgba_frames = anim_clip.pose_rgba_frames(poses, palette)
         strip = anim_clip.pose_strip(poses, palette)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2560,7 +2531,7 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
             out_dir / f"{stem}.gif", width, height, rgba_frames, fps=args.fps
         )
     except (gif.GIFError, OSError) as exc:
-        print(f"error: cannot write GIF: {exc}", file=sys.stderr)
+        _diag(f"error: cannot write GIF: {exc}")
         return 1
 
     unresolved = sorted({f.sprite_index for f in keyframes if not f.resolved})
