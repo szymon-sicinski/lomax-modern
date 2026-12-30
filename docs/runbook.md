@@ -64,7 +64,7 @@ archive, a URL, or a compressed copy:
 
 `LOMAX.HLP`, `LOMAX.CNT` and `LOMAX.GID` (Windows help) may also be there; they
 are ignored. A `MUSIC/` folder does **not** exist in an installed copy — it lives
-on the CD only, which is the whole reason for [§7](#7-audio-ambience-jingles-and-sfx--and-no-music).
+on the CD only, which is the whole reason for [§7](#7-audio-sfx-and-optional-cd-music).
 
 ### Which entries are required, and which the engine actually reads
 
@@ -338,7 +338,120 @@ Other cases:
 | `--frames` together with `--frame` | usage error from the parser, exit 2 |
 | A `*.WLD` that is not a world container | `error: cannot read VILLAGE.WLD: offset 0: empty input: no chunk header`, exit 1 — caught, no traceback (also on `slice` and `anim-nmy`) |
 
-## 9. Platforms and packaging
+## 9. Sending a log
+
+Every command, including a `play` you start from a shell, writes its own log
+file. To report a problem, send that log: from the launcher the easiest way is
+**Save log bundle...**, which gives one file to attach.
+
+### Where the logs are
+
+| Platform | Log folder |
+|---|---|
+| Windows | `%LOCALAPPDATA%\lomax-modern\logs` |
+| Linux / other | `$XDG_STATE_HOME/lomax-modern/logs`, else `~/.local/state/lomax-modern/logs` |
+
+`LOMAX_LOG_DIR` moves the folder. Logs are never written inside a game folder:
+if the folder would be inside one, the command says `no log written` and runs
+without a log.
+
+| File | What it is |
+|---|---|
+| `lomax-YYYYMMDD-HHMMSS-<pid>.log` | one run of one command (the *run log*) |
+| `latest.log` | a text file holding the name of the newest run log, of any command |
+| `launcher-YYYYMMDD-HHMMSS-<pid>.log` | one launcher window: what each game it started printed |
+| `lomax-….fault` | a native crash dump **not yet redacted**: do not send it. A later run, or the launcher's copy and bundle buttons, redacts it into the run log and deletes it |
+
+A windowed (frozen) build also appends what it prints itself to `launcher.log`,
+one level above the default log folder (`LOMAX_LOG_DIR` does not move it). That
+file is not redacted or capped, so read it before you send it.
+
+### From the launcher
+
+The second row of the bottom bar has:
+
+- **Open log folder** creates the folder if needed and opens it.
+- **Copy latest log** puts the newest run log on the clipboard, leaving out the
+  launcher's own runs. A long log keeps its header and the last 2000 lines, with
+  a `[... N earlier lines omitted]` line between them. The newest run may be a
+  tool such as `doctor`, so copy right after the run you want to report.
+- **Save log bundle...** writes one `lomax-log-bundle.txt`: the settings report,
+  that run log (whole) and the newest launcher log, redacted again. It cannot be
+  saved inside a game folder.
+- **Debug log** (check box) adds `--log-level debug` to the games the launcher
+  starts. The choice is saved as `debug_log` in the config.
+
+The line above the bar shows the log folder.
+
+### From a shell
+
+```sh
+lomax-modern play "$LOMAX_GAME_DIR" --log-level debug   # more detail
+lomax-modern play "$LOMAX_GAME_DIR" --no-log            # write no run log
+```
+
+Both options go **after** the command name and work on every command.
+`LOMAX_LOG_LEVEL=debug` does the same as `--log-level debug`; the option wins.
+The default is `info`. `debug` adds counts of input events per second (never
+which keys), entity spawn and despawn counts, the audio queue, every argument
+and the save-file read decisions.
+
+### What is hidden, and what is not
+
+Each line is redacted before it is written:
+
+| In the log | Instead of |
+|---|---|
+| `<game>/…` | the game folder (`GAME_DIR`, `--game-dir` or `LOMAX_GAME_DIR`) |
+| `~`, `%LOCALAPPDATA%` | your home folder and, on Windows, the local app data folder |
+| `<user>` | your user name, anywhere |
+| `<host>` | the machine name, anywhere |
+| `<redacted>` | GitHub tokens, `Bearer …`, `x-access-token:…`, and long random-looking base64 or hex strings |
+
+Names are matched without regard to case. A user or machine name of three or
+more characters is also replaced inside other words (a user `dev` turns
+`device` into `<user>ice`); shorter names only as whole words. Of the
+environment, only `DISPLAY`, `XDG_SESSION_TYPE`, `SDL_VIDEODRIVER` and
+`LOMAX_*` are logged. The log never holds the contents of game files or saves.
+
+It does hold your system and hardware facts (OS, Python, video and audio setup,
+controller names), your settings, and paths outside the folders above, such as a
+disc image on another drive. Token detection is a heuristic. **Read the file
+before you post it.** What a command prints on the console is not redacted.
+
+### How much is kept
+
+The newest **10** run logs and at most **20 MiB** of them; the oldest are
+deleted when a run starts, never during play. Launcher logs are counted
+separately, with the same limits. One log is capped at **5 MiB**: after
+`log truncated` only the closing lines are written. A line longer than 2000
+characters is cut with `…`, and `dropped N log lines` means the writer could not
+keep up.
+
+### Reading a run log
+
+A line is `date time LEVEL logger: message`. The first is `RUN START <id>`,
+followed by the header (version and commit, OS, Python, log level, command line,
+config path, allowed environment). `play` adds video, audio, controller and
+settings lines, level changes, save events, and a `perf` line every 10 seconds
+of play and at exit. Errors and warnings are `ERROR` and `WARNING` lines.
+
+| Last lines | Meaning |
+|---|---|
+| `RUN END ok exit=0 duration=…` | a clean exit |
+| `RUN END failed exit=N` | the command refused or failed; look for `ERROR` above |
+| `RUN END interrupted exit=130` | stopped with Ctrl-C |
+| `RUN CRASH (…)` and a traceback | an uncaught exception; on the main thread no `RUN END` follows |
+| no `RUN END` | a crash or a kill, or the run is still going |
+
+After a run without `RUN END`, the next run logs
+`PREVIOUS RUN <file> ended without RUN END (crash or kill)` and the launcher
+shows a `⚠` warning with the file name. **Send the file it names**, not the newer
+one: copy it from the log folder, because **Copy latest log** and the bundle
+take the newest run. Closing the launcher while a game runs ends the game, so
+that run is flagged too.
+
+## 10. Platforms and packaging
 
 | Host | This build (M2/M4 scope) | Planned |
 |---|---|---|
@@ -352,7 +465,7 @@ the file-by-file manifest above when it is missing. A Windows binary is built by
 CI; it has not been executed on a Linux development box, so treat "runs on
 Windows" as CI-verified only until someone runs it there.
 
-## 10. Where the rest is documented
+## 11. Where the rest is documented
 
 - [`docs/architecture.md`](architecture.md) — module boundaries, clean-room rule,
   and why the presenter is C while the reference is Python.
