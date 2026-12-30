@@ -346,6 +346,36 @@ The windows are bounded by the specialist reading cards, which cost most (roadma
 ladder*: each world is a shippable stop (D2), so a plan-limit stop or a hard unread leaves a playable build
 up to the world before it, never a half world.
 
+### 6.1 Cards created for M0 and M1 (card `t_5eaec7f3`, 2026-12-30)
+
+15 cards plus the chain card (16 in all), by D19–D21. `L7` (PR #405) is merged, so the `replay` command is not held back. Hot
+files are serialised by parent links: `cli.py` (M0-3 then M0-9), `docs/file-formats.md` (only M1-5 edits it; the
+four readings write their own `docs/research/09-reading-*.md`). The reading cards run in parallel from the start
+(the early hard unknowns first: Superpad, the end of 8.0/10.0/19.0). The test-speed work (`docs/test-speed.md` §8)
+asks no extra card: each card states the `-n 3` rule and the "whole realgame suite once before the PR" rule.
+
+| Card | Id | Owner | Parent | Gate or product |
+|---|---|---|---|---|
+| M0-1 demo replayer core (`engine/demo.py`) | `t_983ba015` | builder | — | G4 tool |
+| M0-2 prove the replayer on 2.1, 3.0, 5.0; tolerance rules | `t_9f56be83` | builder | M0-1 | G4 |
+| M0-3 CLI `replay` | `t_5c2849f7` | builder | M0-1 | tool (`cli.py`) |
+| M0-4 tape format and runner (`engine/tape.py`) | `t_83b97fb3` | builder | — | G3 tool |
+| M0-5 tapes for the built traversal kinds | `t_8a671830` | builder | M0-4 | G3 on 0.0–5.1 |
+| M0-6 draw audit (`engine/drawaudit.py`) | `t_2637728f` | builder | — | G2 |
+| M0-7 census CSV, 47 levels, roles | `t_2ddc3ea0` | builder | — | G1 |
+| M0-8 `bench_play` matrix, baseline of the 14 done levels | `t_ef267d8e` | builder | — | G5 |
+| M0-9 per-world cap table (no cap raised) | `t_00678bd8` | builder | M0-3 | D17 (`cli.py`) |
+| M0-10 one gate command, proved on 2.1, 3.0, 5.0 | `t_b2dde8fb` | builder | M0-2, 5, 6, 7, 8, 9 | M0 exit gate |
+| M1-1 Superpad handler | `t_e86fd1dd` | specialist | — | R1 |
+| M1-2 the end of 8.0, 10.0, 19.0 | `t_c8865d6f` | specialist | — | R1, D4 |
+| M1-3 `Onmogelijk` and the no-handler rule | `t_fc10f3d1` | specialist | — | §3.1 |
+| M1-4 zoom-plane rule, five levels | `t_e0e5a4a2` | specialist | — | R4 |
+| M1-5 fold M1 into `file-formats.md` and the open questions | `t_7fde0838` | builder | M1-1…4 | M1 exit |
+| B1 create M2's cards, then B2 | `t_93151790` | lead | M0-10, M1-5 | the chain |
+
+If an M1 reading ends "unread", the world blocks and the maintainer is asked (D4); no end rule is invented.
+`B1` creates the M2 cards and the next `B` card, which does the same for M3 and so on up to M6.
+
 ## 7. The map screen with more sections
 
 What exists [M, `engine/mapscreen.py`, `engine/progress.py`; roadmap 57]: **21 stops are already in the

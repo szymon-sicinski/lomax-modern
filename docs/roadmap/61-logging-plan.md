@@ -1,6 +1,9 @@
 # 61 — Log files, log sharing from the launcher, richer debug logging
 
-Status: **plan, decided 2026-12-29** (§7); build cards L1-L7 created by card t_331fddec. Not part of 0.8.
+Status: **implemented** (cards L1-L7; decisions of 2026-12-29 in §7). Not part of 0.8.
+How to use it: [runbook, "Sending a log"](../runbook.md#9-sending-a-log); rules for code:
+[development.md](../development.md#logging-rules). The text below is the plan as decided; the
+"As built" notes say where the code differs.
 Maintainer request (2026-12-29): *"I want easier way of sending logs from the
 launcher, lets save all logs into the files so i can easily copy and send them.
 Consider expanding logging to make easier debugging."*
