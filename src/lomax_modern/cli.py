@@ -1097,15 +1097,12 @@ def _cmd_present(args: argparse.Namespace) -> int:
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
-        print(manifest.format(), file=sys.stderr)
-        print(
-            f"error: not an unpacked Lomax game directory: {requested}",
-            file=sys.stderr,
-        )
-        print(
+        _diag(manifest.format(), logging.WARNING)
+        _diag(f"error: not an unpacked Lomax game directory: {requested}")
+        _diag(
             "hint: present expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). It never reads a disc image.",
-            file=sys.stderr,
+            logging.INFO,
         )
         return 2
     print(manifest.format())
@@ -1114,10 +1111,9 @@ def _cmd_present(args: argparse.Namespace) -> int:
         Path(args.config).expanduser() if args.config else default_config_path()
     )
     if is_inside_tree(config_path, manifest.root):
-        print(
+        _diag(
             f"error: refusing to write the config inside the game folder "
             f"({manifest.root}); pass --config elsewhere",
-            file=sys.stderr,
         )
         return 2
 
@@ -1125,10 +1121,9 @@ def _cmd_present(args: argparse.Namespace) -> int:
     if args.frame:
         frame_path = Path(args.frame).expanduser()
         if is_inside_tree(frame_path, manifest.root):
-            print(
+            _diag(
                 f"error: --frame must not be written inside the game folder "
                 f"({manifest.root}); choose a path outside it",
-                file=sys.stderr,
             )
             return 2
 
@@ -1142,7 +1137,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
             scale=UNSET if args.scale is None else args.scale,
         )
     except ConfigError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
 
     state = "created with modern defaults" if created else "existing"
@@ -1151,7 +1146,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
     try:
         world_path = resolve_world(manifest, args.world)
     except LookupError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
 
     out_dir: Path | None = None
@@ -1160,7 +1155,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
         try:
             check_output_dir(out_dir, world_path)
         except ArtError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
 
     try:
@@ -1178,13 +1173,13 @@ def _cmd_present(args: argparse.Namespace) -> int:
         plan = plan_presentation(settings, frame.width, frame.height)
         presentation = present_frame(frame, plan)
     except PresentationError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_path.name}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
 
     print(f"world: {world_path.name}")
@@ -1200,7 +1195,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
         try:
             write_config(config_path, settings)
         except ConfigError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            _diag(f"error: {exc}")
             return 2
         print(f"saved: {config_path}")
 
@@ -1209,7 +1204,7 @@ def _cmd_present(args: argparse.Namespace) -> int:
         try:
             write_presentation_png(frame_path, presentation)
         except (OSError, png.PNGError) as exc:
-            print(f"error: cannot write frame: {exc}", file=sys.stderr)
+            _diag(f"error: cannot write frame: {exc}")
             return 1
         print(f"frame: {frame_path} ({surface.width}x{surface.height})")
     elif out_dir is not None:

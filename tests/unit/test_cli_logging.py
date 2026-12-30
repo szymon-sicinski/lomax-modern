@@ -98,3 +98,20 @@ def test_a_section_without_the_exe_is_logged(logs: Path, tmp_path: Path, capsys)
     out, err = capsys.readouterr()
     assert out == "" and err.startswith("error: LOMAX.EXE does not have the expected")
     assert _line("ERROR", err[:-1]) in _logged(logs)
+
+
+# -- present -----------------------------------------------------------------
+
+
+def test_present_of_a_non_install_is_logged(logs: Path, tmp_path: Path, capsys) -> None:
+    folder = tmp_path / "empty"
+    folder.mkdir()
+    assert main(["present", str(folder)]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"error: not an unpacked Lomax game directory: {folder}\nhint: present " in err
+    text = _logged(logs)
+    assert _line("ERROR", "error: not an unpacked Lomax game directory: <game>") in text
+    assert _line("WARNING", "install: <game>") in text  # the manifest
+    assert _line("INFO", "hint: present expects the retail layout") in text
+    assert str(folder) not in text
