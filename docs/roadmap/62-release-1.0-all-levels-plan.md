@@ -89,10 +89,10 @@ the engine draws it, **hidden** = hidden by design (`Start`, `Music`, `Pots`, ge
 | **6.1** | 4000 × 640 | 63 | 13 / 26 / **24** | Zombie 9, Mindbender 8, Bats 3, Wall 3, Werewolf 1 | `HAUNTED1` | `Finish` lift |
 | **7.0** | 7120 × 384 | 68 | 2 / 33 / **33** | Shark 10, Zombie 8, Mutant 3, Whale 3, Doodskist 6, Trireme 2, Skylift 1 | 5→6 `HAUNTED2` | `Exit` |
 | **7.1** | 7024 × 480 | 77 | 6 / 39 / **32** | Zombie 8, Coffin 6, Doodskist 4, Mutant 5, Skylift 5, Whale 3, Shark 1 | `HAUNTED2` | `Finish` lift |
-| **8.0** | 5600 × 480 | 57 | 13 / 20 / **24** | Pirat 12, Mast 5, Bret 3, Skylift 2, Shark 1, Superpad 1 | 6→7 `HAUNTED3` | **none in the plane** [H] |
+| **8.0** | 5600 × 480 | 57 | 13 / 20 / **24** | Pirat 12, Mast 5, Bret 3, Skylift 2, Shark 1, Superpad 1 | 6→7 `HAUNTED3` | `Finish` lift in plane 6 [V + M, §2.72] |
 | **9.0** | 7200 × 560 | 102 | 21 / 34 / **47** | Zombie 12, Bats 12, Rotator 11, Dracula 5, Doodskist 3, Wall 2, Werewolf 2 | `HAUNTED1` (fade) | `Exit` |
 | **9.1** | 1280 × 2000 *tall* | 88 | 33 / 28 / **27** | Rotator 9, Bats 7, Zombie 6, Doodskist 3, Dracula 1, Werewolf 1 | `HAUNTED2` | `Finish` lift |
-| **10.0** | 1280 × 480 | 24 | 5 / 12 / **7** | Pirat 4, Shark 2, Superpad 1 | `HAUNTED3` | **none in the plane** [H] |
+| **10.0** | 1280 × 480 | 24 | 5 / 12 / **7** | Pirat 4, Shark 2, Superpad 1 | `HAUNTED3` | `Finish` lift in plane 18 [V + M, §2.72] |
 | **11.0** | 3760 × 400 | 42 | 1 / 18 / **23** | Bats 10, Zombie 8, Mutant 3, Doodskist 2 | `HAUNTED1` (fade) | `Exit` |
 | **11.1** | 3360 × 800 | 70 | 8 / 26 / **36** | Mindbender 12, Bats 7, Rotator 6, Zombie 6, Doodskist 2, Werewolf 2, Wall 1 | `HAUNTED2` | `Finish` lift |
 | **12.0** | 2400 × 352 | 28 | 1 / 17 / **10** | Shark 3, Mindbender 3, Whale 2, Zombie 1, Doodskist 1 | `HAUNTED2` (fade) | `Exit` |
@@ -107,9 +107,9 @@ the engine draws it, **hidden** = hidden by design (`Start`, `Music`, `Pots`, ge
 | **17.1** | 896 × 384 | 11 | 0 / 9 / **2** | Cowboy 1, Spitze 1 | 14→15 `EOL3` | **the `Airship`, kind 3 (4 hits)** [V] |
 | **18.0** | 3744 × 720 | 99 | 11 / 32 / **56** | Smoke 29, Slimer 18, Spitze 7, Pile 2 | 10→11 `EDWRLD1` | `Exit` |
 | **18.1** | 960 × 1760 *tall* | 51 | 3 / 17 / **31** | Slimer 17, Smoke 12, Pile 2 | `EDWRLD1` | `Finish` lift |
-| **19.0** | 1424 × 560 | 22 | 2 / 9 / **11** | Smoke 6, Slimer 4, Superpad 1 | 11→12 `EDWRLD2` | **none in the plane** [H] |
+| **19.0** | 1424 × 560 | 22 | 2 / 9 / **11** | Smoke 6, Slimer 4, Superpad 1 | 11→12 `EDWRLD2` | `Finish` lift in plane 11 [V + M, §2.72] |
 | **20.0** | 2640 × 384 | 43 | 2 / 7 / **34** | Smoke 19, Slimer 15 | `EDWRLD2` (fade) | `Exit` |
-| **20.1** | 416 × 384 | 8 | 1 / 2 / **5** | `Eviled` 1, `Onmogelijk` 1, Fragile 1, Smoke 2 | 19→20 `SHOWDOWN` | **the `Evil` boss's 5th hit** → the ending [V, §2.70.f] |
+| **20.1** | 416 × 384 | 8 | 1 / 2 / **5** | `Eviled` 1, `Onmogelijk` 1, Fragile 1, Smoke 2 | 19→20 `SHOWDOWN` | **the `Evil` boss's 13th hit** (3 + 5 + 5) → the ending [V + M, §2.70.f, §2.73.e] |
 
 **Totals [derived from the rows]:** 25 levels, **1,500 placements: 235 drawn, 615 hidden, 650 missing
 (43 %)**. By world: `HAUNTED` 12 levels, 713 placements, **310 missing**; `WEST` 8 levels, 564, **203**;
@@ -121,10 +121,12 @@ ambiences `HAUNTD`, `CANYON`, `EDWORL` exist as `AMBIENT/*.WAV` [M].
 where roadmap 56 found the most unread behaviour in `VILLAGE` (§2.58, §2.69; Q110, Q111). **None of 6–20
 has a `Bridge`** [M]; the 23 `Bridge` placements of the game are all in 0.x–5.x.
 
-**Three levels have no `Exit`, `Finish` or boss object in the playfield plane: 8.0, 10.0 and 19.0**, each
-holds exactly one `Superpad` [M]. What ends them is **unread [H]** (a `Superpad` is a launcher of some kind
-[H]; 14.0 and 16.0 have four each and also a `Finish`). This is the largest single unknown of the plan and
-the first thing the reading cards of §6 must settle.
+**Three levels have no `Exit`, `Finish` or boss object in the playfield plane: 8.0, 10.0 and 19.0**
+[M]. They are **read** (M1): each ends by the ordinary `Finish` lift in a deeper plane (6, 18 and 11),
+reached through `Superpad` and, in 8.0 and 10.0, `Bret` portals
+([file-formats.md](../file-formats.md) §2.72 [V + M]). §2 and §3 count the playfield plane only: the
+further planes the hero can reach in the five zoom levels hold 482 more placements (§2.72.c [M]), so the
+work of those levels is larger than the rows above.
 
 ## 3. What is not built: objects, roles, undrawn things
 
@@ -133,8 +135,9 @@ the first thing the reading cards of §6 must settle.
 Counted over sections 6–20 [M]: **650 placements of 29 names**. The handler size is the distance from
 the handler's VA to the next handler's VA in the table at `0x4647B8` — an **upper bound** [M, derived];
 `Zombie`'s (11,472 B) is the last handler of its block and certainly includes other code; read it as
-"unknown, large". `Onmogelijk` has **no entry in the 89-name table** (`0x464650`): by the rule of
-§2.10.a the record is then not given a handler at all (index `0xFFFF`) [V for the rule, M for the miss].
+"unknown, large". `Onmogelijk` has **no entry in the 89-name table** (`0x464650`): its index is `0xFFFF`, and a
+placement that is spawned gets the fallback `0x434060` ([file-formats.md](../file-formats.md) §2.73.b [V]).
+The one in 20.1 is never spawned.
 
 | Object | Placements (levels) | Handler VA, ≤ bytes | First world | Role (name only; behaviour **unread [H]**) |
 |---|---|---|---|---|
@@ -144,7 +147,7 @@ the handler's VA to the next handler's VA in the table at `0x4647B8` — an **up
 | Slimer | 54 (4) | `0x41F6B0`, 480 | ED | enemy (name) |
 | Bats | 53 (6) | `0x42D9A0`, 976 | HAUNTED | enemy |
 | Spitze | 36 (7) | `0x41E9F0`, 1,936 | WEST | enemy; also the Airship's (§2.63.i) |
-| Hangover | 33 (2) | `0x41D8B0`, 1,728 | WEST | draws through the 3-D quad primitive (`Hang`, §2.65) |
+| Hangover | 33 (2) | `0x41D8B0`, 1,728 | WEST | plane portal (§2.71.g [V + M]); draws through the 3-D quad primitive (`Hang`, §2.65) |
 | Mindbender | 29 (4) | `0x422C90`, 2,240 | HAUNTED | enemy / hazard (name) |
 | Doodskist | 26 (8) | `0x422990`, 768 | HAUNTED | coffin-like spawner (name) |
 | Rotator | 26 (3) | `0x41F180`, 1,328 | HAUNTED | rotating hazard or platform (name) |
@@ -153,7 +156,7 @@ the handler's VA to the next handler's VA in the table at `0x4647B8` — an **up
 | Buzzard | 17 (3) | `0x41F930`, 1,568 | WEST | flying enemy |
 | Pirat | 16 (2) | `0x421520`, 880 | HAUNTED | enemy |
 | Fragile | 16 (4) | `0x41E8E0`, 272 | WEST | breakable (name) |
-| Superpad | 11 (5) | `0x420BC0`, 816 | HAUNTED | launcher; **the unread end of 8.0 / 10.0 / 19.0** |
+| Superpad | 11 (5); 33 with the deeper planes | `0x420BC0`, 816 | HAUNTED | springboard that moves the hero one plane (§2.71 [V + M]); ends no level |
 | Maja | 9 (3) | `0x41E730`, 432 | WEST | unknown (name) |
 | Whale | 8 (3) | `0x424730`, 672 | HAUNTED | sea creature (name) |
 | Skylift | 8 (3) | `0x423550`, 1,296 | HAUNTED | a **lift**: a traversal object |
@@ -163,10 +166,10 @@ the handler's VA to the next handler's VA in the table at `0x4647B8` — an **up
 | Dracula | 6 (2) | `0x4204D0`, 1,776 | HAUNTED | enemy, **a mid-boss candidate** [H] (6 placements in 9.0, 9.1) |
 | Pile | 6 (3) | `0x41F890`, 160 | WEST | pile (name) |
 | Mast | 5 (1) | `0x4312A0`, 464 | HAUNTED | ship mast (name) |
-| Bret | 3 (1) | `0x4332D0`, 1,296 | HAUNTED | draws through the 3-D quad primitive (§2.65) |
+| Bret | 3 (1); 9 with the deeper planes | `0x4332D0`, 1,296 | HAUNTED | plane portal like the `Bridge` (§2.71.g [V + M]); draws through the 3-D quad primitive (§2.65) |
 | Trireme | 2 (1) | `0x432450`, 464 | HAUNTED | ship (the title has one [M]) |
-| `Eviled` | 1 (20.1) | `0x4180C0`, 8,976 | ED | **the final boss**, handler `Evil` (index 5), five hits (§2.70.f) |
-| `Onmogelijk` | 1 (20.1) | none | ED | no handler: an inert record [H] |
+| `Eviled` | 1 (20.1) | `0x4180C0`, 8,976 | ED | **the final boss**, handler `Evil` (index 5), three forms of 3, 5 and 5 hits (§2.73.e) |
+| `Onmogelijk` | 1 (20.1) | none | ED | the placement is inert (never spawned); the record holds the boss's forms 2 and 3 (§2.73 [V + M]) |
 
 Shared between worlds (built once, used again): `Smoke` (WEST 4, ED 68), `Spitze` (WEST 29, ED 7), `Superpad`
 (HAUNTED 2, WEST 8, ED 1), `Pile` (WEST 2, ED 4), `Fragile` (WEST 15, ED 1) [M]. New per world:
@@ -180,13 +183,14 @@ large numbers (`Magic box` 28, `Pinball` 28, `Swing` 21 in 6–20) [M].
 | Kind | In 6.0–20.1 (placements) [M] | Built? |
 |---|---|---|
 | `Exit` zones | 10 | yes (since 0.0) |
-| `Finish` lifts | 9 | yes |
+| `Finish` lifts | 12 (3 of them in deeper planes, §2.72) | yes (the planes are not loaded yet, §2.72.i) |
 | `Skylift` | 8 (7.0, 7.1, 8.0) | **no** |
-| `Superpad` | 11 (8.0 1, 10.0 1, 14.0 4, 16.0 4, 19.0 1) | **no** |
+| `Superpad` | 33 (8.0 2, 10.0 7, 14.0 6, 16.0 7, 19.0 11; §2.71.f) | **no** |
+| `Bret` | 9 (8.0 4, 10.0 5; §2.72.c) | **no** |
 | `Magic box` cannons | 28 (11.0, 13.1, 15.0, 15.1) | yes (LV-22) |
 | `Jumppad` | 7 | yes |
 | `Pinball` | 28 | yes (LV-30) |
-| `Bridge` portals | **0** | yes (LV-12) |
+| `Bridge` portals | **0** (`Bret` and `Hangover` are portals too, §2.71.g) | yes (LV-12) |
 | Airship levels (end by a boss, no plane object) | 12.1, 17.1 | the Airship is built for kind 0 (5.1); kinds 2 and 3 are **data only** (§2.63, §2.64.e) |
 
 ### 3.3 Undrawn things and [H] placeholders (to be ledgered)
@@ -197,10 +201,10 @@ draw. Known today [M, from the open questions]:
 - **The 3-D quad users `Hang` (`Hangover`: 33 placements in 14.0, 16.0), `Flue` (the `HAUNTED` `Fluegel`:
   none found in the census, §2.65 lists it as a handler) and `Bret` (3 in 8.0)** — §2.65 gives the camera and
   a software formula, `engine/quad.py` exists, and the handlers do not use it yet (§2.65 "not used").
-  These are **36 placements** that need the quad primitive in the engine, as the `Bridge` and `Turm` got it.
-- **`Zoom Colors`** (8.0, 10.0, 14.0, 16.0, 19.0): stored and applied to nothing (Q111 b: three dead stores,
-  meaning unread). **`ScrollMap` in the same five levels**: the VILLAGE rule exists (§2.58); whether the
-  other worlds' planes follow it is unread.
+  These are **36 placements** in the playfield planes (more `Bret`s are in deeper planes, §2.72.c) that need the quad primitive in the engine, as the `Bridge` and `Turm` got it.
+- **`Zoom Colors`** (8.0, 10.0, 14.0, 16.0, 19.0): stored and applied to nothing (§2.74.f; what it was
+  meant for is Q142). **The planes of the same five levels** follow the `VILLAGE` rule (§2.74 [V + M]);
+  what differs is their content, among it the spelling `Scrollmap` (§2.74.e).
 - **The `Clock`** is placed in 2.0 only; no new level has one.
 - Anything the **25 reading cards find** to be a drawn effect with no sprite we can name.
 
@@ -215,9 +219,9 @@ hurts, helps or blocks) is a placeholder.
 |---|---|---|
 | **Airship kind 0** | 5.1 | done (LV-29..32) |
 | **Airship kind 2** (3 hits), **kind 3** (4 hits) | 12.1, 17.1 | the hit counts are [V] (§2.64.e); "`BIG`(1) ring", "variants 1 and 2's `h ≥ 3`/`4`" are **data only** and the handler's spawns for those kinds (`Zombie`/`Coffin` in 12.1, `Cowboy`/`Spitze` in 17.1) need the objects of §3.1 |
-| **`Evil` boss** | 20.1 (`SHOWDOWN`) | handler `0x4180C0` ≤ 8,976 B, the **largest in the game** (the Airship's two cards were ≤ 7,712 B); **unread**; five hits [V]; "no bonus after that fight" (§2.67) |
+| **`Evil` boss** | 20.1 (`SHOWDOWN`) | handler `0x4180C0` ≤ 8,976 B, the **largest in the game** (the Airship's two cards were ≤ 7,712 B); **unread** but for the record's users and hit counts (§2.73); 3 + 5 + 5 hits [V]; "no bonus after that fight" (§2.67) |
 | Mid-bosses | `Dracula` (9.0, 9.1) | **unread [H]** whether it is one |
-| **The ending** | the 5th hit on `Evil` | **[V; M with forced flags] §2.70.f:** it clears the title, map and bonus flags, sets the demo flag and writes playlist index 7. The game's end **is a 155-second replay of `DEMOS/DEMO17N1.DAT` on level 16.0** with 22 credit cards over it (first card after 480 ticks, none in the last 780), the sprite `TheEnd` centred 300 ticks before the end, then the title; music cue 21 `TRAINING` (disc track 22) |
+| **The ending** | the 13th hit on `Evil` (the 5th of form 3) | **[V; M with forced flags] §2.70.f:** it clears the title, map and bonus flags, sets the demo flag and writes playlist index 7. The game's end **is a 155-second replay of `DEMOS/DEMO17N1.DAT` on level 16.0** with 22 credit cards over it (first card after 480 ticks, none in the last 780), the sprite `TheEnd` centred 300 ticks before the end, then the title; music cue 21 `TRAINING` (disc track 22) |
 | Credits text | the table at `0x464AD0` of the `.EXE` | the cards are text from the user's own install: **read at run time, never committed** (rule 1) |
 | Level / world jingles | `LEVELEND`, `WORLDEND`, `GAMEOVER` | built for 5.1 (the banner of kinds 4 and 6); the world-end byte is 2 at sections 5, 12, 17 (so `WORLDEND` after 12.1 and 17.1), section 20 is kind 6 [V, §2.64.e] |
 | Music | disc tracks 5–15, 20 (`HAUNTED1-3`, `WESTWLD1-3`, `EDWRLD1-2`, `EOL1`, `EOL3`, `SHOWDOWN`) + tracks 21 and 22 | cues are [V]; the engine already plays any cue by `p1`. Ambience `HAUNTD`, `EDWORL`, `CANYON` stems exist. Unused tracks 15, 17, 24, 25 stay unused (Q83) |
@@ -273,8 +277,8 @@ L5 (launcher: open, copy and bundle the log) is merged (#401); L6 and L7 are sti
 
 ### 5.2 Traversal inventory (G3's work list) [M, §3.2]
 
-10 `Exit` + 9 `Finish` (one route per level except the three with none and the two Airship levels), 8
-`Skylift`, 11 `Superpad`, 28 `Magic box`, 7 `Jumppad`, 28 `Pinball` — about **60 tapes** if each *kind* is
+10 `Exit` + 12 `Finish` (one route per level except the two Airship levels), 8
+`Skylift`, 33 `Superpad`, 9 `Bret`, 28 `Magic box`, 7 `Jumppad`, 28 `Pinball` — about **60 tapes** if each *kind* is
 crossed once per world and each level's end once [H]; per object would be 100+.
 
 ### 5.3 The original demo recordings as an oracle [V for the format, M for names, H for use]
@@ -328,7 +332,7 @@ nothing else; `builder` builds, wires, tests and verifies; `reviewer` reviews ev
 | # | Milestone | Content | Owner mix | Cards [H] | Order / blockers | Main risk |
 |---|---|---|---|---:|---|---|
 | **M0** | Foundations | the **demo replayer** (read `DEMOS/`, feed the held word to the engine's input as the original's poll does, §2.70.f); the **traversal tape runner** and the **differential-render audit** (G2, G3); `bench_play` for 4 configurations (G5); the census CSV for all 47 levels with the roles column; lift the engine's cap (`MODELLED_LIMIT`, `--modelled-through`) world by world; prove G2–G4 on **2.1, 3.0, 5.0** | builder (the format is read already, §2.70.f), reviewer | **~12** | first; nothing else is verifiable without it. **`cli.py` is a hotspot until L7 merges** (L7 converts its `print`s per command): the replayer's CLI entry (`replay`) and any `bench` option wait for L7, the engine-side replayer and tape runner do not | the replayer disagrees with the original early (RNG, the weapon wheel): tolerance rules decided on known levels |
-| **M1** | Reading wave 1: the unread ends (**Superpad, the three Exit-less levels 8.0 / 10.0 / 19.0, `Onmogelijk`**) and the zoom-plane rule for the 5 levels | specialist | **~4** | parallel with M0 | if `Superpad`'s end is a new global mechanic it changes M2–M4 order |
+| **M1** | Reading wave 1: the unread ends (**Superpad, the three Exit-less levels 8.0 / 10.0 / 19.0, `Onmogelijk`**) and the zoom-plane rule for the 5 levels | specialist | **~4** | parallel with M0 | **read**: no new end rule (§2.72), M2–M4 order unchanged |
 | **M2** | `HAUNTED` (6.0–12.1): 18 new objects, `Skylift`, `Wall`, the 3-D `Bret`, 12 levels, Airship kind 2 | read specialist ~9 (batched), build builder ~20, level wiring + gates builder 12, hand-play fixes ~8 | **~50** | after M0 and M1 | `Zombie` / `Mindbender` / `Rotator` unread; zoom levels 8.0 and 10.0; the sea levels (7.x) are the first levels with `Shark`/`Whale`/`Trireme` |
 | **M3** | `WEST` (13.0–17.1): 8 new objects (`Cowboy` 86 placements is the largest family), `Hangover` through the quad primitive, 8 levels, Airship kind 3 | read ~6, build ~14, wiring 8, fixes ~6 | **~35** | after M2 | 14.0 and 16.0 are zoom levels with 12 / 21 `Hangover`; 16.0 doubles as the ending level, so it must also run under the replayer |
 | **M4** | `ED` (18.0–20.1) and the ending: `Slimer`, the `Evil` boss, the ending (replay of 16.0 + credits overlay + `TheEnd`), the last jingles | read **3 on `Evil` alone** + ~2, build ~10, wiring 5, fixes ~5 | **~25** | after M3; the ending needs M0's replayer | the `Evil` handler is 9 KB, the biggest unread block; 19.0 is a zoom level with 11 backdrop planes |
@@ -422,10 +426,10 @@ What 1.0 adds *(decided, D11)*:
 
 | # | Risk | Why | Mitigation |
 |---|---|---|---|
-| R1 | **Three levels (8.0, 10.0, 19.0) with no known end** | no `Exit`/`Finish`; one `Superpad` each [M] | M1 reads it before M2 builds; ship-blocking until read |
+| R1 | ~~Three levels (8.0, 10.0, 19.0) with no known end~~ **closed** | a `Finish` lift in plane 6 / 18 / 11 (§2.72 [V + M]); D4 is not needed for them | left: that a player can walk there (Q129) |
 | R2 | **The `Evil` boss** is 9 KB of unread code | the Airship took 2 reading + 3 build cards for ≤ 7.7 KB | 3 reading cards in M4 start early, in parallel with M2 (reading is cheap to start, build waits) |
 | R3 | **The ending needs the demo replayer to be exact** for 155 s on 16.0 | the credits and `TheEnd` are timed on it | build the replayer in M0, prove it on 3.0 / 5.0 before 16.0 |
-| R4 | **Five zoom-plane levels** | `VILLAGE`'s zoom rules were read with open items (Q110 c, i; Q111 b, c) | M1 reads `+0x36` / `+0x40` for those worlds' planes; budget two extra fix rounds there |
+| R4 | **Five zoom-plane levels** | `VILLAGE`'s zoom rules were read with open items (Q110 c, i; Q111 b, c) | **read** (§2.74): the `VILLAGE` rule holds; what remains is the content of §2.74.e; budget two extra fix rounds there |
 | R5 | **Frame time** | 1.0 and 1.1 (mean) and 3.2 (p99) were over budget in the sandbox; 7,200-px levels with 100 placements and 14 generators will cost more | G5 per level from M0; profile before M2 ends; the draw phase is the known cost |
 | R6 | **Unknown roles** (`Smoke`, `Maja`, `Pile`, `Wall`) | 72 placements of `Smoke` and nothing in the docs | read first; if unread after one card, the ledger of §3.3 |
 | R7 | **Hand-play volume**: 25 levels | the maintainer's time is the critical path | per-world checklist, one session a world; defects as cards |

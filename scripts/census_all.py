@@ -64,8 +64,8 @@ SCREEN_NOTE = "driven by their screens, not a gap"
 #: The sections of the 25 levels still to build (§2.2): 6.0 … 20.1.
 TODO_SECTIONS = range(6, 21)
 
-#: §3.1, from the object's name only.  Superpad and Bret have been read since
-#: (docs/research/09-reading-superpad.md §2, §7), so they carry no ``[H]``.
+#: §3.1, from the object's name only.  Superpad, Bret, Hangover and Onmogelijk have been
+#: read since (docs/file-formats.md §2.71, §2.73), so they carry no ``[H]``.
 ROLES = {
     "Bats": "enemy [H]",
     "Bret": "plane bridge",
@@ -76,12 +76,12 @@ ROLES = {
     "Dracula": "enemy, mid-boss candidate [H]",
     "Eviled": "final boss [H]",
     "Fragile": "breakable [H]",
-    "Hangover": "3-D quad object [H]",
+    "Hangover": "plane bridge, 3-D quad",
     "Maja": "unknown [H]",
     "Mast": "ship mast [H]",
     "Mindbender": "enemy or hazard [H]",
     "Mutant": "enemy [H]",
-    "Onmogelijk": "no handler, inert record [H]",
+    "Onmogelijk": "inert placement, final boss record",
     "Pile": "pile [H]",
     "Pirat": "enemy [H]",
     "Rotator": "rotating hazard or platform [H]",
