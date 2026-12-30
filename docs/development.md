@@ -61,6 +61,11 @@ costs more than a one-file run saves. Drop `-n` to debug with `-s` or `--pdb`.
 - **CI:** `tests.yml` runs on pull requests, and on pushes to `main` and `v*` tags.
   A branch without a pull request gets no run, and neither does a pull request
   that conflicts with its base: merge `main` first.
+- **Windows:** `nightly-windows.yml` runs the non-realgame suite on
+  `windows-latest`, with SDL2 and SDL2_mixer, every night (02:17 UTC) and on
+  demand (`workflow_dispatch`). A scheduled run skips the tests when `main` is
+  still at the commit of the last successful run. It publishes nothing and creates
+  no cards: the coordinator watches the runs and turns failures into fix cards.
 
 Run times and the measurements behind these rules are in
 [test-speed.md](test-speed.md).
