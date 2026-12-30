@@ -1,0 +1,1 @@
+**Census of all 47 sub-levels.** `scripts/census_all.py` writes `docs/research/data/all-levels-census.csv` (names and integers only: per-plane object counts, missing names and their roles, traversal objects in every active plane), and an opt-in realgame test holds the missing count of each of the 25 levels still to build.
