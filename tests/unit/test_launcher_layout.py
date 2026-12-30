@@ -17,11 +17,22 @@ from tests.unit.test_launcher_core import _install
 
 REQUIRED = os.environ.get("LOMAX_REQUIRE_TK") == "1"
 
-# `tk scaling` of 100, 125, 150 and 200 % screens.
-SCALINGS = [96 / 72 * percent / 100 for percent in (100, 125, 150, 200)]
+# `tk scaling` of 100, 125, 150, 175 and 200 % screens.
+PERCENTS = (100, 125, 150, 175, 200)
+SCALINGS = [96 / 72 * percent / 100 for percent in PERCENTS]
+SCALING_IDS = tuple(str(percent) for percent in PERCENTS)
 # Window sizes left by small work areas: 1366x768 and 1920x1080 at 150 % (logical 1280x680).
 SIZES = [(1366, 720), (1280, 680)]
-BAR_BUTTONS = ("Play", "Start over", "Copy report", "Quit")
+BAR_CONTROLS = (
+    "Play",
+    "Start over",
+    "Copy report",
+    "Quit",
+    "Open log folder",
+    "Copy latest log",
+    "Save log bundle...",
+    "Debug log",
+)
 
 
 def _new_tk(tk):
@@ -92,6 +103,12 @@ def _descendants(widget):
         yield from _descendants(child)
 
 
+def _bar_controls(app) -> dict:
+    """The bottom bar's buttons and checkbox by label, in creation (tab) order."""
+    kinds = ("TButton", "TCheckbutton")
+    return {w.cget("text"): w for w in _descendants(app.bar) if w.winfo_class() in kinds}
+
+
 def _assert_in_view(app, widget) -> None:
     canvas = app.canvas
     top = widget.winfo_rooty() - canvas.winfo_rooty()
@@ -99,21 +116,29 @@ def _assert_in_view(app, widget) -> None:
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
-@pytest.mark.parametrize("scaling", SCALINGS, ids=("100", "125", "150", "200"))
-def test_button_bar_is_inside_a_small_window(open_launcher, scaling, size) -> None:
+@pytest.mark.parametrize("scaling", SCALINGS, ids=SCALING_IDS)
+def test_button_bar_is_inside_a_small_window(open_launcher, monkeypatch, scaling, size) -> None:
+    from lomax_modern.launcher import gui
+
+    # the minimum width is clamped to the work area: not the test host's screen
+    monkeypatch.setattr(gui, "work_area", lambda root: (0, 0, *size))
     app = open_launcher(scaling)
     app.toggle_examples()  # the worst case: everything open, a long exit message
     app.message.set("\n".join(["Game exited with code 1."] + ["a traceback line"] * 5))
     _resize(app, *size)
     assert app.root.winfo_height() <= size[1]
-    bar = {w.cget("text"): w for w in app.bar.winfo_children()}
-    assert tuple(bar) == BAR_BUTTONS
+    bar = _bar_controls(app)
+    assert tuple(bar) == BAR_CONTROLS
     assert bar["Play"] is app.play_button
-    for button in bar.values():
-        _assert_inside_window(app, button)
+    for control in bar.values():
+        _assert_inside_window(app, control)
+    # and at the narrowest size the window can be dragged to
+    _resize(app, app.root.minsize()[0], size[1])
+    for control in bar.values():
+        _assert_inside_window(app, control)
 
 
-@pytest.mark.parametrize("scaling", SCALINGS, ids=("100", "125", "150", "200"))
+@pytest.mark.parametrize("scaling", SCALINGS, ids=SCALING_IDS)
 def test_the_window_opens_inside_the_work_area(open_launcher, monkeypatch, scaling) -> None:
     from lomax_modern.launcher import gui
 
@@ -121,7 +146,8 @@ def test_the_window_opens_inside_the_work_area(open_launcher, monkeypatch, scali
     app = open_launcher(scaling)
     assert app.root.winfo_width() <= 1280
     assert app.root.winfo_height() <= 680
-    _assert_inside_window(app, app.play_button)
+    for control in _bar_controls(app).values():
+        _assert_inside_window(app, control)
 
 
 def test_keyboard_focus_scrolls_every_setting_into_view(open_launcher) -> None:

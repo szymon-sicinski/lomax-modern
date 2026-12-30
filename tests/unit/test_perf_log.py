@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import collections
+import functools
+import gc
 import itertools
 import logging
 import os
+import sys
 import time
 from pathlib import Path
 from typing import ClassVar
@@ -168,13 +172,17 @@ class _TimedWindow(_FakeWindow):
     """Stamps each presented frame; ``stall`` seconds are spent in the third one.
 
     ``work`` adds that much fixed computation to every frame (the benchmark).
+    ``presented_hook`` is told of each presented frame (the count guard).
     """
 
     stamps: ClassVar[list[float]] = []
     stall = 0.0
     work = 0
+    presented_hook = None
 
     def present(self, frame) -> None:
+        if self.presented_hook is not None:
+            self.presented_hook()
         self.stamps.append(time.perf_counter())
         for _ in itertools.repeat(None, self.work):  # allocates nothing: steady timing
             pass
@@ -224,6 +232,128 @@ def test_play_without_a_log_times_nothing(play, monkeypatch) -> None:
     assert text == ""
 
 
+# -- what logging adds to a frame, counted -------------------------------------
+
+#: Calls (Python and C) that the run log adds to one frame on the frame thread, and
+#: executed Python lines (a loop that calls nothing shows up here).  These are the
+#: measured values, the same on Python 3.10 to 3.14, with no slack: whoever adds work
+#: to the logged frame raises them on purpose and runs the timing benchmark.
+_ADDED_CALLS = 70
+_ADDED_LINES = 101
+_WARMUP = 30
+_RECORD_CALLS = frozenset({"makeRecord"})
+_FORMAT_CALLS = frozenset({"getMessage", "format", "format_map", "formatException"})
+_IO_CALLS = frozenset({"open", "print", "write", "writelines", "flush", "fsync", "fdatasync"})
+
+
+class _FrameCounter:
+    """Counts what this thread does between one presented frame and the next."""
+
+    def __init__(self) -> None:
+        self.frames: list[collections.Counter] = []
+        self._now: collections.Counter = collections.Counter()
+
+    def presented(self) -> None:
+        self.frames.append(self._now)
+        self._now = collections.Counter()
+
+    def _call(self, name: str) -> None:
+        self._now["calls"] += 1
+        for kind, names in (("records", _RECORD_CALLS), ("formats", _FORMAT_CALLS)):
+            if name in names:
+                self._now[kind] += 1
+        if name in _IO_CALLS:
+            self._now["io"] += 1
+
+    def _profile(self, frame, event: str, arg) -> None:
+        if event == "call":
+            self._call(frame.f_code.co_name)
+        elif event == "c_call":
+            self._call(arg.__name__)
+
+    def _trace(self, frame, event: str, arg):
+        if event == "line":
+            self._now["lines"] += 1
+        return self._trace
+
+    def __enter__(self):
+        self._before = sys.gettrace(), sys.getprofile()
+        gc.collect()
+        gc.disable()  # a collection may run finalisers inside any frame
+        sys.settrace(self._trace)
+        sys.setprofile(self._profile)
+        return self
+
+    def __exit__(self, *exc) -> None:
+        trace, profile = self._before
+        sys.setprofile(profile)
+        sys.settrace(trace)
+        gc.enable()
+
+
+@pytest.fixture
+def counted(play, monkeypatch):
+    """Run ``play`` on step clocks (no result depends on the machine) and count it."""
+
+    def run(interval: float, *extra: str) -> tuple[list[collections.Counter], str]:
+        ticks = itertools.count()
+
+        def clock() -> float:
+            return next(ticks) * 0.001
+
+        monkeypatch.setattr(
+            cli, "PerfClock", functools.partial(perf.PerfClock, clock=clock, interval=1e9)
+        )
+        monkeypatch.setattr(
+            cli, "PerfLog", functools.partial(perf.PerfLog, clock=clock, interval=interval)
+        )
+        monkeypatch.setattr(
+            cli, "_pacer_for", lambda _k: FramePacer(clock=lambda: 0.0, sleep=lambda _s: None)
+        )
+        monkeypatch.setattr(cli, "_WINDOW_HUD_INTERVAL", 1e9)
+        counter = _FrameCounter()
+        monkeypatch.setattr(_TimedWindow, "presented_hook", counter.presented)
+        with counter:
+            # no sound: the synthetic install's missing WAVs warn, which is not per frame
+            _stamps, text = play(3, "--no-sound", "--no-music", *extra)
+        frames = counter.frames[_WARMUP:]
+        assert len(frames) == 3 * 60 - _WARMUP
+        return frames, text
+
+    return run
+
+
+def test_logging_adds_only_bounded_bookkeeping_to_a_frame(counted) -> None:
+    """The default suite's guard for roadmap 61 §2.7: counts, not wall time.
+
+    Between two summary lines a logged frame creates no record, formats nothing,
+    does no I/O, and makes a fixed number of extra calls and lines over the same
+    frame with ``--no-log``.  Work inside one C call (a longer ``sorted``) is not
+    seen: the opt-in benchmark below is for that.
+    """
+    on, text = counted(1e9)
+    off, _ = counted(1e9, "--no-log")
+    assert "perf run: frames=180 " in text and "perf last " not in text
+    for kind in ("records", "formats", "io"):
+        assert sum(f[kind] for f in on) == 0, kind
+    for kind, budget in (("calls", _ADDED_CALLS), ("lines", _ADDED_LINES)):
+        added = [a[kind] - b[kind] for a, b in zip(on, off, strict=True)]
+        print(f"{kind} added per frame: {min(added)}..{max(added)} (budget {budget})")
+        assert min(added) > 0, f"{kind}: the logged side is not being counted"
+        assert max(added) <= budget, f"{kind} added per frame: {max(added)} > {budget}"
+
+
+def test_a_summary_frame_only_enqueues_one_record(counted) -> None:
+    """The frame that completes an interval hands one record to the writer thread."""
+    frames, text = counted(0.3)
+    lines = text.count("perf last ")
+    assert lines >= 3
+    # the first line may be in the warm-up that the counts leave out
+    assert lines - 1 <= sum(f["records"] for f in frames) <= lines
+    assert max(f["records"] for f in frames) == 1
+    assert sum(f["formats"] + f["io"] for f in frames) == 0
+
+
 #: Ticks dropped from the start of every benchmark run: caches filling.
 _BENCH_WARMUP = 30
 _BENCH_ROUNDS = 5
@@ -233,11 +363,12 @@ _BENCH_WORK = 200_000
 
 
 @pytest.mark.skipif(
-    "PYTEST_XDIST_WORKER" in os.environ,
-    reason="timing: needs the machine to itself; run without -n (CI has its own step)",
+    not os.environ.get("LOMAX_BENCH") or "PYTEST_XDIST_WORKER" in os.environ,
+    reason="timing benchmark, run by hand: LOMAX_BENCH=1, without -n (docs/development.md)",
 )
 def test_frame_cost_with_logging_on_is_within_2_percent(play, monkeypatch) -> None:
-    """The acceptance measurement of roadmap 61 §2.7.
+    """The acceptance measurement of roadmap 61 §2.7, opt-in: wall time on a shared
+    runner varies by more than the 2 % looked for.
 
     What is measured: the real ``play`` loop on the synthetic level, headless, with the
     pacer's sleep switched off.  A frame's cost is the time from one ``present`` to the
@@ -286,5 +417,7 @@ def test_frame_cost_with_logging_on_is_within_2_percent(play, monkeypatch) -> No
         f"p99 on {1000 * min(p99s):.3f} ms"
     )
     print(report)
+    added = 1000 * (min(means[True]) - min(means[False]))
+    print(f"logging adds {added:+.3f} ms to a frame")
     assert difference < 0.02, report
     assert min(p99s) <= TICK_SECONDS, report

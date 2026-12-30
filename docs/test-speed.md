@@ -298,7 +298,7 @@ from the CI rows, which are medians over 14 runs.
 | 7 | Windows nightly (H) | done: `nightly-windows.yml`, trial in section 9 |
 | 8 | Yes: `tests/conftest.py` fills in `SDL_VIDEODRIVER=dummy` (only with no display) and `XDG_RUNTIME_DIR` when unset (I) | done |
 | 9 | Agents use `-n 3` on the shared 6-CPU sandbox | written in `AGENTS.md` |
-| 10 | Profiling card for the slow tests (F) | later, TS-3 |
+| 10 | Profiling card for the slow tests (F) | done (section 10) |
 
 Trial in the sandbox, non-realgame suite (Python 3.14.11, other cards running on the
 same machine, so the times are noisy). [measured]
@@ -336,3 +336,44 @@ The four jobs ran side by side, each on its own runner. [measured]
 | `-n auto --dist worksteal`, three jobs | 6,927 passed, 3 skipped each | 217, 219, 347 s |
 
 Three of three xdist runs were clean, so the nightly workflow uses xdist.
+
+## 10. The two slowest test files (option F)
+
+Sandbox, Python 3.14, on `main` at `1a59959` before and with the change after. [measured]
+
+**Profile.** `test_solve`: the time is the searches themselves (`GameState.tick` and
+`step_player`); building a synthetic level costs next to nothing. The bridge sweep: at sprite
+scale 1 about 60 % of the time was the test's frame check (a second render without the backdrop
+and per-pixel Python loops in `tests/fixtures/bridge_sweep.py`); loading the level is under 1 s
+per run.
+
+**Changes (tests only; no assertion changed).**
+
+- The route test and the mutation test's positive control of the rope level, and of the pad
+  level, asked for the same search: it now runs once per test process (`_solve_small`).
+- Three tests whose subject is not the plan set use `SMALL_PLANS` on the sealed level:
+  `test_cli_solve_collect_and_coins_options`, `test_the_cause_names_a_rope_placement`,
+  `test_exhaustion_with_enemies_on_skips_the_enemy_search`. This is a smaller search than
+  before. The default set stays on the sealed level in
+  `test_a_sealed_level_exhausts_with_a_furthest_x` and `test_cli_solve_no_route_exits_one`.
+- The sweep's per-pixel loops moved into C (`compress`, `map`, `count`, slices).
+
+| Run | Before | After |
+|---|---|---|
+| `test_solve`, serial | 167 s, 172 s | 110 s |
+| `test_solve`, `-n 3 --dist worksteal` | 70 s, 69 s | 54, 55, 56 s |
+| `test_bridge_backdrop_real`, serial | 1,121 s | 716 s |
+| its case `2.0-1`, run back to back | 77 s | 41 s |
+| its case `2.0-4`, run back to back | 155 s | 96 s |
+
+Under xdist the shared search saves time only when both tests land on the same worker.
+
+**Not done.** The nine sweep cases are nine different pictures (3 levels x 3 sprite scales), so
+none can stand in for another. What is left in the sweep is mostly rendering, which is product
+code.
+
+**Checks.** The old and the new sweep, fed the same frames, gave equal coverage, open-pixel
+counts and frame counts for all nine cases. Deliberately broken copies of the source still fail
+the tests: ropes or pads ignored when switched off, no rope plans, no usable pad, the CLI
+collect flag dropped or forced, the rope listing missing from the cause, the enemy search not
+skipped, rope statistics not counted, and no backdrop during a crossing or on odd ticks.

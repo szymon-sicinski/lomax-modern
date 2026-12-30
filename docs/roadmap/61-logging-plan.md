@@ -7,6 +7,9 @@ Consider expanding logging to make easier debugging."*
 
 ## 1. What exists today (measured on `main` 38ec7fc)
 
+This table is the starting point, before L1-L5. L5 replaced `launcher.log` and `core.log_path`
+with the session log of §2.2 and added the log buttons.
+
 | Fact | Where |
 |---|---|
 | The launcher writes **one** `launcher.log` beside the config file, opened with mode `"w"`, so **every launch overwrites the last** one. It holds only what the child `play` process prints. | `launcher/core.py::log_path`, `launcher/gui.py::_open_log` |
@@ -48,6 +51,13 @@ The standard-library `logging` module is used, with a `QueueHandler` →
 record (no file I/O, no formatting on the frame thread). Console output stays
 as it is (the existing `print`s are converted gradually, user-facing ones stay).
 
+As built (L5): the session log is one `launcher-YYYYMMDD-HHMMSS-<pid>.log` per launcher
+window, redacted line by line, capped and swept like the run logs. "Newest run log" leaves
+out the launcher's own run logs (`flags: (none)` or `launcher`). The crash warning is the
+`PREVIOUS RUN` rule applied by the launcher to the finished runs of other processes; it is
+re-checked when the game exits. Closing the launcher while the game runs ends the game, so
+that run is flagged too, at the next launcher start.
+
 ### 2.3 Rotation and size cap
 
 - Keep the newest **10** run logs **and** at most **20 MiB** in total; delete
@@ -87,8 +97,9 @@ frame is a 60 Hz slot with no picture (the pacer re-based, or an undrawn catch-u
 tick). Level builds, the leave question, the title and the map are not frames. The
 interval is counted in frame time, so it pauses with them. Phase `draw` is the level's
 render; window conversion, upload and flip are `convert`, `upload` and `flip`.
-The §2.7 benchmark is `tests/unit/test_perf_log.py`. It skips under pytest-xdist
-(parallel load swamps a 2 % difference); `tests.yml` runs it in a serial step.
+The §2.7 benchmark is in `tests/unit/test_perf_log.py`. It is run by hand
+(`LOMAX_BENCH=1`, see [development.md](../development.md)), because a shared CI
+runner's noise is larger than 2 %. CI instead counts the work logging adds to a frame.
 
 Performance (`INFO`, one line every **10 s** and one at exit, not per frame):
 frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from

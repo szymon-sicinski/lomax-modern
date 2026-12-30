@@ -70,6 +70,31 @@ costs more than a one-file run saves. Drop `-n` to debug with `-s` or `--pdb`.
 Run times and the measurements behind these rules are in
 [test-speed.md](test-speed.md).
 
+### What the run log costs a frame
+
+The limit is 2 % of the frame cost (roadmap 61 §2.7). Two tests in
+`tests/unit/test_perf_log.py` cover it:
+
+- **In every run (CI too):** `test_logging_adds_only_bounded_bookkeeping_to_a_frame`
+  counts what the frame thread does, with logging on and with `--no-log`. A frame
+  may create no log record, format nothing and do no I/O, and the calls and Python
+  lines that logging adds are pinned to the measured numbers.
+  `test_a_summary_frame_only_enqueues_one_record` covers the frame that writes a
+  summary. No result depends on the machine's speed. If you add work to the logged
+  frame on purpose, run the benchmark below, then raise `_ADDED_CALLS` or
+  `_ADDED_LINES` in the same change.
+- **By hand:** the timing benchmark. Run it on an otherwise idle machine, without
+  `-n`, after any change to `perf.py`, `runlog.py` or the frame loop:
+
+  ```bash
+  LOMAX_BENCH=1 python -m pytest tests/unit/test_perf_log.py -q -s -k within_2_percent
+  ```
+
+  It prints both frame costs, the difference in percent and in ms. It is not in CI:
+  a shared runner's noise is larger than 2 % of a 1.5 ms frame (about 30 us).
+  It also sees what the counts cannot, such as one C call that got slower, or the
+  writer thread competing for the interpreter.
+
 ## Testing rules
 
 1. **Synthetic fixtures only** in unit tests. `tests/fixtures/synth.py` builds
@@ -181,7 +206,7 @@ not load tkinter (a test checks this in a clean interpreter).
 - the SDL window and audio get their own process, so a game crash or
   `SystemExit` cannot kill the launcher;
 - the tkinter and SDL event loops would conflict in one process;
-- the game's output is captured through a pipe (log pane and `launcher.log`);
+- the game's output is captured through a pipe (log pane and the launcher's session log);
 - a frozen build can do the same by re-executing its own executable.
 
 Normally the command is `sys.executable -m lomax_modern play ...`. When
