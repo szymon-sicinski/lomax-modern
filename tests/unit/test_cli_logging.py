@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from lomax_modern import cli, sdl_window
 from lomax_modern.cli import main
 from tests.fixtures.install import build_install
 
@@ -115,3 +116,38 @@ def test_present_of_a_non_install_is_logged(logs: Path, tmp_path: Path, capsys) 
     assert _line("WARNING", "install: <game>") in text  # the manifest
     assert _line("INFO", "hint: present expects the retail layout") in text
     assert str(folder) not in text
+
+
+# -- window, window-selftest -------------------------------------------------
+
+
+def test_a_failed_selftest_is_logged(logs: Path, capsys, monkeypatch) -> None:
+    def fail() -> list[str]:
+        raise sdl_window.SDL2Error("no video")
+
+    monkeypatch.setattr(sdl_window, "run_selftest", fail)
+    assert main(["window-selftest"]) == 1
+    out, err = capsys.readouterr()
+    assert (out, err) == ("", "window-selftest: no video\n")
+    assert _line("ERROR", "window-selftest: no video") in _logged(logs)
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_a_window_that_cannot_open_is_logged(
+    logs: Path, tmp_path: Path, capsys, monkeypatch, missing: bool
+) -> None:
+    def refuse(*_args, **_kwargs):
+        if missing:
+            raise sdl_window.SDL2MissingError(sdl_window.MISSING_SDL2_MESSAGE)
+        raise sdl_window.SDL2Error("no video")
+
+    monkeypatch.setattr(cli, "Window", refuse)
+    assert main(["window", str(build_install(tmp_path / "game"))]) == 1
+    out, err = capsys.readouterr()
+    if missing:  # on stdout, as before
+        message = sdl_window.MISSING_SDL2_MESSAGE
+        assert out.endswith(f"\n{message}\n") and err == ""
+    else:
+        message = "error: cannot open the window: no video"
+        assert err == message + "\n"
+    assert _line("ERROR", message.splitlines()[0]) in _logged(logs)

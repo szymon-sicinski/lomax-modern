@@ -1254,7 +1254,7 @@ def _cmd_window_selftest(args: argparse.Namespace) -> int:
     try:
         steps = _sdl_window_mod.run_selftest()
     except (SDL2MissingError, SDL2Error) as exc:
-        print(f"window-selftest: {exc}", file=sys.stderr)
+        _diag(f"window-selftest: {exc}")
         return 1
     print("window-selftest: ok (" + ", ".join(steps) + ")")
     return 0
@@ -1272,12 +1272,12 @@ def _cmd_window(args: argparse.Namespace) -> int:
     requested = Path(args.game_dir).expanduser()
     manifest = check_install(requested)
     if not manifest.ok:
-        print(manifest.format(), file=sys.stderr)
-        print(f"error: not an unpacked Lomax game directory: {requested}", file=sys.stderr)
-        print(
+        _diag(manifest.format(), logging.WARNING)
+        _diag(f"error: not an unpacked Lomax game directory: {requested}")
+        _diag(
             "hint: window expects the retail layout (WORLDS/ with *.WLD, SFX/, "
             "AMBIENT/, JINGLES/, DEMOS/, LOMAX.EXE). It never reads a disc image.",
-            file=sys.stderr,
+            logging.INFO,
         )
         return 2
     print(manifest.format())
@@ -1285,7 +1285,7 @@ def _cmd_window(args: argparse.Namespace) -> int:
     try:
         world_path = resolve_world(manifest, args.world)
     except LookupError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
 
     # The modern/authentic toggle is a profile: surface (1920x1080 / 320x240)
@@ -1352,10 +1352,10 @@ def _cmd_window(args: argparse.Namespace) -> int:
     try:
         window = Window(source_size, surface_size)
     except SDL2MissingError as exc:
-        print(str(exc))
+        _diag(str(exc), stdout=True)
         return 1
     except SDL2Error as exc:
-        print(f"error: cannot open the window: {exc}", file=sys.stderr)
+        _diag(f"error: cannot open the window: {exc}")
         return 1
 
     try:
@@ -1372,10 +1372,10 @@ def _cmd_window(args: argparse.Namespace) -> int:
     except _WindowQuit:
         pass
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_path.name}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     finally:
         window.close()
