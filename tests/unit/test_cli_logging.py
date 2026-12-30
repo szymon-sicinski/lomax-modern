@@ -170,3 +170,19 @@ def test_cdinfo_refusals_are_logged(
     out, err = capsys.readouterr()
     assert (out, err) == ("", message + "\n")
     assert _line("ERROR", message) in _logged(logs)
+
+
+# -- anim-nmy, gnmy, anim-clip -----------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "argv", [["anim-nmy"], ["gnmy"], ["anim-clip", "--name", "WALK", "--out", "o"]]
+)
+def test_animation_commands_without_a_game_dir_are_logged(
+    logs: Path, capsys, argv: list[str]
+) -> None:
+    assert main(argv) == 2
+    out, err = capsys.readouterr()
+    message = "error: pass a game dir, or set LOMAX_GAME_DIR"
+    assert (out, err) == ("", message + "\n")
+    assert _line("ERROR", message) in _logged(logs)

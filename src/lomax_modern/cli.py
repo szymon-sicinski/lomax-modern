@@ -2414,14 +2414,11 @@ def _cmd_anim_nmy(args: argparse.Namespace) -> int:
     """Decode the recovered ANIM/NMY framings and report per-world counts."""
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass a game dir, or set LOMAX_GAME_DIR",
-            file=sys.stderr,
-        )
+        _diag("error: pass a game dir, or set LOMAX_GAME_DIR")
         return 2
     files = find_world_files(game_dir)
     if not files:
-        print(f"error: no *.WLD found under {game_dir}", file=sys.stderr)
+        _diag(f"error: no *.WLD found under {game_dir}")
         return 2
     try:
         report = probe_recovered_framings(files)
@@ -2430,10 +2427,10 @@ def _cmd_anim_nmy(args: argparse.Namespace) -> int:
         # container is a refused input -- one diagnostic line, no traceback.
         # The parse error carries no path, so name the folder, as ``no *.WLD``
         # above does.
-        print(f"error: cannot read a .WLD under {game_dir}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read a .WLD under {game_dir}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     print(format_anim_nmy_report(report))
     return 0
@@ -2443,22 +2440,19 @@ def _cmd_gnmy(args: argparse.Namespace) -> int:
     """Decode every ``GNMY`` entry and report the placement correlation."""
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass a game dir, or set LOMAX_GAME_DIR",
-            file=sys.stderr,
-        )
+        _diag("error: pass a game dir, or set LOMAX_GAME_DIR")
         return 2
     files = find_world_files(game_dir)
     if not files:
-        print(f"error: no *.WLD found under {game_dir}", file=sys.stderr)
+        _diag(f"error: no *.WLD found under {game_dir}")
         return 2
     try:
         report = probe_gnmy(files)
     except WLDError as exc:
-        print(f"error: cannot read a .WLD under {game_dir}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read a .WLD under {game_dir}: {exc}")
         return 1
     except (OSError, ValueError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
     print(format_gnmy_report(report))
     return 0
@@ -2477,10 +2471,7 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
     """
     game_dir = args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print(
-            "error: pass a game dir, or set LOMAX_GAME_DIR",
-            file=sys.stderr,
-        )
+        _diag("error: pass a game dir, or set LOMAX_GAME_DIR")
         return 2
     world_path: Path | None = None
     for candidate in find_world_files(game_dir):
@@ -2488,30 +2479,24 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
             world_path = candidate
             break
     if world_path is None:
-        print(
-            f"error: no {args.world}.WLD under {game_dir}",
-            file=sys.stderr,
-        )
+        _diag(f"error: no {args.world}.WLD under {game_dir}")
         return 2
     out_dir = Path(args.out).expanduser()
     try:
         refuse_into_game_folder(out_dir)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 2
     try:
         world = parse_file(world_path)
     except WLDError as exc:
-        print(f"error: cannot read {world_path.name}: {exc}", file=sys.stderr)
+        _diag(f"error: cannot read {world_path.name}: {exc}")
         return 1
     anim = anim_clip.find_animation(
         world, record_name=args.record, clip_tag=args.name
     )
     if anim is None:
-        print(
-            f"error: no animation {args.record}.{args.name} in {world_path.name}",
-            file=sys.stderr,
-        )
+        _diag(f"error: no animation {args.record}.{args.name} in {world_path.name}")
         return 1
     keyframes = anim_clip.resolve_clip(
         world, record_name=args.record, clip_tag=args.name
@@ -2520,21 +2505,18 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
         world, record_name=args.record, clip_tag=args.name
     )
     if not poses:
-        print(
-            f"error: {args.record}.{args.name} has no compositable poses",
-            file=sys.stderr,
-        )
+        _diag(f"error: {args.record}.{args.name} has no compositable poses")
         return 1
     head = next((c for c in world.chunks if c.tag == "HEAD"), None)
     if head is None:
-        print(f"error: {world_path.name} has no HEAD chunk (no palette)", file=sys.stderr)
+        _diag(f"error: {world_path.name} has no HEAD chunk (no palette)")
         return 1
     palette = head_palette(head, SPRITE_PALETTE_SLOT)
     try:
         width, height, rgba_frames = anim_clip.pose_rgba_frames(poses, palette)
         strip = anim_clip.pose_strip(poses, palette)
     except ArtError as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        _diag(f"error: {exc}")
         return 1
 
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2547,7 +2529,7 @@ def _cmd_anim_clip(args: argparse.Namespace) -> int:
             out_dir / f"{stem}.gif", width, height, rgba_frames, fps=args.fps
         )
     except (gif.GIFError, OSError) as exc:
-        print(f"error: cannot write GIF: {exc}", file=sys.stderr)
+        _diag(f"error: cannot write GIF: {exc}")
         return 1
 
     unresolved = sorted({f.sprite_index for f in keyframes if not f.resolved})
