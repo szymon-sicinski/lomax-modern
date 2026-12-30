@@ -16,6 +16,12 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   only (no objects, no enemies); says whether `Start` reaches `Exit` on geometry
   alone. Read-only; prints counts and coordinates only.
 
+- `draw_audit.py --game-dir <dir> --section N [--sublevel M]` — gate G2 of
+  [roadmap 62](../docs/roadmap/62-release-1.0-all-levels-plan.md) for one level: renders each
+  placement with and without it, prints the ones not seen (pixel counts) and the
+  sprite clips no draw call used (an upper bound: only the first ticks are drawn).
+  Read-only; writes nothing; exit status 1 if a placement is not seen.
+
 - `changelog_assemble.py [--check | --dry-run | --write --version X --date YYYY-MM-DD]`
   — validates the `changelog.d/` fragments and, at release, folds them into
   `CHANGELOG.md`. See [`changelog.d/README.md`](../changelog.d/README.md).
