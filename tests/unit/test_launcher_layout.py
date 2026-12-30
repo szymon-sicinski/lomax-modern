@@ -117,7 +117,11 @@ def _assert_in_view(app, widget) -> None:
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda s: f"{s[0]}x{s[1]}")
 @pytest.mark.parametrize("scaling", SCALINGS, ids=SCALING_IDS)
-def test_button_bar_is_inside_a_small_window(open_launcher, scaling, size) -> None:
+def test_button_bar_is_inside_a_small_window(open_launcher, monkeypatch, scaling, size) -> None:
+    from lomax_modern.launcher import gui
+
+    # the minimum width is clamped to the work area: not the test host's screen
+    monkeypatch.setattr(gui, "work_area", lambda root: (0, 0, *size))
     app = open_launcher(scaling)
     app.toggle_examples()  # the worst case: everything open, a long exit message
     app.message.set("\n".join(["Game exited with code 1."] + ["a traceback line"] * 5))

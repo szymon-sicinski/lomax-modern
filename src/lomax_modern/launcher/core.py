@@ -542,7 +542,7 @@ def log_status(folder: Path | None, crashed: Path | None) -> str:
     text = f"Logs: {folder}"
     if crashed is not None:
         text += (
-            f"\n\u26a0 The previous run ended without RUN END (crash or kill): {crashed.name}"
+            f"\n\u26a0 PREVIOUS RUN ended without RUN END (crash or kill): {crashed.name}"
         )
     return text
 

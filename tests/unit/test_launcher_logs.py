@@ -233,7 +233,8 @@ def test_a_run_without_an_end_is_flagged_until_a_later_clean_run(tmp_path: Path)
     # the launcher's own, still open run log is not evidence of anything
     _run_log(tmp_path, "110000", flags="(none)", end=False, pid=os.getpid())
     assert core.crashed_run(tmp_path) == crashed
-    assert crashed.name in core.log_status(tmp_path, crashed)
+    flagged = core.log_status(tmp_path, crashed)
+    assert "PREVIOUS RUN" in flagged and crashed.name in flagged
     _run_log(tmp_path, "120000")
     assert core.crashed_run(tmp_path) is None
     assert core.log_status(tmp_path, None) == f"Logs: {tmp_path}"
