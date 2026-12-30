@@ -123,6 +123,9 @@ A path may also be a folder (its `*.json`, not its subfolders). Exit code: 0 all
 failed, 2 a tape could not run. `tape.solve_tape` writes an `Exit` route from the `solve` search
 (enemies off), and `tape.tape_from_witness` converts a `solve --out` file.
 
+Recordings of real play (`play --record-tape`), replayed with the enemies on as full level
+tests, are in [recordings.md](recordings.md). The same command lists and runs them.
+
 ## Testing controllers
 
 No test needs a controller. Three layers, all without game data:

@@ -95,6 +95,7 @@ def play_bonus(
         raise ValueError(f"bonus sub-level {sublevel} is outside 0..{BONUS_LEVELS - 1}")
     resolved = resolve_level(table, BONUS_SECTION, sublevel)
     run_options.setdefault("max_ticks", None)
+    run_options.setdefault("level_id", f"{BONUS_SECTION}.{sublevel}")
     session = BonusSession(carried)
     log.info("bonus level: sublevel=%d", sublevel)
     report, frame = run_slice(

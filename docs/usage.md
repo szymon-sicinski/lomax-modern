@@ -501,6 +501,13 @@ capability in seven commands with the output they really printed, and
 *your* copy — `bash examples/demo.sh "<install>"` — stopping at the first
 failure and writing only to `./demo-out`.
 
+## Recording a level
+
+`play --record-tape` writes one file per level attempt (the keys you held on each tick, no
+game data) to a per-user recordings folder and shows `REC` in the bottom right corner. It
+is off by default. Listing, replaying and committing recordings:
+[recordings.md](recordings.md).
+
 ## Performance
 
 If `play` is slow or stutters, measure it. The `fps=` in the window title covers
