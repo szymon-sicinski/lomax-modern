@@ -1,13 +1,21 @@
 # 62. Plan — "1.0: every level of the original is done"
 
-> **Status: plan, awaiting maintainer answers** (card `t_1737b6e4`, 2026-12-29). Documents and questions
-> only: **no build card exists or is created until the answers in [§11](#11-questions-for-the-maintainer)
-> are in.** No code, no version bump, no tag, no release.
+> **Status: plan, decided** (card `t_1737b6e4`, revised 2026-12-30). The maintainer answered 1–17 of the
+> first draft on 2026-12-29 ("Do recommended", Q4 = **no**); they are recorded as **Decisions** in
+> [§11](#11-decisions-and-open-questions). Documents only: **no build card is created by this page**; the
+> build cards for the first milestone are created by card `t_5eaec7f3` (1.0-B0) from this page once it is
+> merged. No code, no version bump, no tag, no release.
 > Maintainer request (2026-12-29): *"after the logging expansion let lead prepare plan for 1.0 release so
 > all levels need to be done."*
-> Written against `main` = `ede964d` (0.8.0 in `pyproject.toml`; the logging plan, roadmap 61, is merged;
-> its build cards wait for the maintainer's answers, so none is open: they are not a dependency of this
-> page). Grades as in [`56`](56-levels-0.3-to-5.1-milestone.md): **[V]** read from `LOMAX.EXE` (cited in
+> Written against `main` = `b52e1eb` (0.8.0 in `pyproject.toml`). **State of the logging work (roadmap 61)
+> on that `main`:** L1 (PR #394), L2 (#395), L3 (#397) and L4 (#400) are **merged**; **L5 (launcher log
+> buttons, `t_f73072dc`) is running, L7 (`print` → `log.*`, `t_7c0675fe`) and L6 (docs, `t_f2b413bd`) are
+> not started.** The card's start-up check ("the logging build cards are merged") is therefore **not met in
+> full**; the coordinator released this card on the maintainer's instruction (the three open cards were
+> unlinked as parents and the card promoted, 2026-12-30), so this page is written with that **override**
+> stated, not hidden. The override is safe because the page changes no code; what the open cards still
+> touch (`cli.py`, the launcher) is a hotspot for the plan's first build cards, handled in §6 and Q19.
+> An earlier draft was PR #393 (closed unmerged, kept as branch history). Grades as in [`56`](56-levels-0.3-to-5.1-milestone.md): **[V]** read from `LOMAX.EXE` (cited in
 > [`../file-formats.md`](../file-formats.md)), **[M]** measured by a command in [§12](#12-reproduce-every-number)
 > on the maintainer's install (names and integers only), **[derived]** arithmetic on those, **[H]** a
 > judgement or **unread** (the rule of this repository: *unread = [H]*). Card counts, sizes and windows
@@ -25,7 +33,7 @@
 8. [Save format impact](#8-save-format-impact)
 9. [Risks](#9-risks)
 10. [Not in 1.0](#10-not-in-10)
-11. [Questions for the maintainer](#11-questions-for-the-maintainer)
+11. [Decisions and open questions](#11-decisions-and-open-questions)
 12. [Reproduce every number](#12-reproduce-every-number)
 
 ---
@@ -50,7 +58,7 @@ So **25 playable levels (6.0 … 20.1) are left**, **39 story levels in 21 secti
 The original map has **21 stops** for them, sections 0–20 (§2.66.b); section 21 (`BONUS`) is entered only
 from the selector, never from a stop.
 
-**Proposed definition of 1.0** *(a decision, Q1)*: the 39 story levels play from 0.0 to the end of 20.1;
+**Definition of 1.0** *(decided, D1)*: the 39 story levels play from 0.0 to the end of 20.1;
 beating the last boss runs the original's ending; the map offers all 21 stops as the player reaches them; the
 save keeps that progress; the verification gates of §5 pass for every level; **and the maintainer has
 hand-played every world** (the same last step as roadmaps 53, 56 and 58). Not a release by itself: the
@@ -59,7 +67,9 @@ version bump, tag and release stay the maintainer's act.
 ## 2. Inventory: every level of the game files
 
 Source: `cdinfo --levels` (section table, music) joined with `load_level(...).placement_report` for **all 47
-sub-levels** on `main` = `ede964d` [M, §12]. Sizes are the playfield plane's pixels (w × h). **drawn** =
+sub-levels** on `main` = `ede964d` [M, §12]. Re-checked for this revision: from `ede964d` to `b52e1eb` no
+object handler, level loader or level data changed (`git diff --stat ede964d b52e1eb -- src` touches the
+logging module, log calls in the run loop, the perf clock and the save writer only), so **every count in §2 and §3 stands**. Sizes are the playfield plane's pixels (w × h). **drawn** =
 the engine draws it, **hidden** = hidden by design (`Start`, `Music`, `Pots`, generator-spawned things …),
 **missing** = no handler, so nothing is drawn or run (the census of roadmap 56). *Tall* = height above
 1,000 px, so the vertical camera carries it. The cue is `p1` → disc track → stem (§2.34.c [V]).
@@ -195,7 +205,7 @@ draw. Known today [M, from the open questions]:
 - **The `Clock`** is placed in 2.0 only; no new level has one.
 - Anything the **25 reading cards find** to be a drawn effect with no sprite we can name.
 
-Rule proposed for the plan (Q5): **no invented art.** A thing whose original draw is unread is either
+Rule of the plan (decided, D5): **no invented art.** A thing whose original draw is unread is either
 hidden with a ledger line (`docs/levels-playtest.md`, "not drawn: …") or drawn with the original clip at the
 placement and labelled [H] in the checklist; the level is not "done" while a *gameplay* object (one that
 hurts, helps or blocks) is a placeholder.
@@ -242,6 +252,26 @@ drawn, not that it is the right picture; a demo replay proves the engine's physi
 goes*, which is a few minutes of one level. They cut the defect rate; **the hand-play stays the proof**
 (rule 7: no claim without the command output; a claim here is labelled "scripted", never "plays").
 
+### 5.1a What the gates cost in test time (refreshed 2026-12-30)
+
+Measured in [`../test-speed.md`](../test-speed.md) §8–9 on the tree after the speed-up [M]: the non-realgame
+suite is **6,897 tests, 169–222 s** with `-n 6 --dist worksteal` in the sandbox (811 s serial); the realgame
+suite is **835 tests, about 1,064 s** with `-n 3`. Consequences for this plan [derived/H]: the new gates are
+**opt-in realgame tests** and follow the rule `AGENTS.md` now states (affected files while working, the whole
+realgame suite once before the PR); one differential-render pass (G2) over a 100-placement level must stay
+in seconds, so it renders each placement once at low size, not per frame; the unit suite stays under four
+minutes in CI, which the gates must not push back to 12 minutes. The card TS-3 of the test-speed plan
+(profile the slowest realgame files) is a *soft* prerequisite of M0's audit tooling, not a blocker.
+
+### 5.1b What the logs add to the hand-play (logging work L1–L4, merged)
+
+Every `play` run now writes a redacted run log with a header, transitions, saves, music and a perf summary
+every 10 s and at exit, plus a slow-frame warning (roadmap 61; `runlog.py`, `perf.py`). So **G5 and G7 gain
+a second source**: a world's hand-play report arrives with the real frame times of the maintainer's machine,
+not only a verdict, and a crash or a stuck level shows as `RUN CRASH` or a missing `RUN END`. This does not
+replace `bench_play` (a log has no fixed route to compare); it makes G7's "holds 60 fps" line checkable.
+L5 (launcher: open, copy and bundle the log) is the cards still running; the hand-play does not need it.
+
 ### 5.2 Traversal inventory (G3's work list) [M, §3.2]
 
 10 `Exit` + 9 `Finish` (one route per level except the three with none and the two Airship levels), 8
@@ -277,18 +307,27 @@ and ends near where the original's clock ran out. **3 of the 12 recordings are o
 (7.0, 8.0, 9.0, 10.0, 11.0, 13.1, 14.0, 16.0, 19.0). Caveats [H]: the original's random numbers are not
 reproduced by the engine (the title's tick counts were the same for three seeds, §2.70.f, but an enemy's
 random move in a demo may differ), so a tolerance, not equality, is the gate; the recordings are **read
-from the user's own install at test time**, never committed.
+from the user's own install at test time**, never committed (decided, D7).
+
+**The maintainer's install has no `DEMOS/` folder** (his game report lists it as missing; the sandbox's copy
+has all 14 files [M]). G4 and the attract rotation (D12) need it. The engine runs without it (an expected
+folder, §architecture "P5 gate"), so nothing breaks, but those two features then stay off. **How to add it
+[H: the disc layout is not verified here]:** open your own disc or image (`Lomax.cue`/`.bin`, or the
+`LOMAX95` image) in your OS or a disc tool, copy its `DEMOS` folder (14 files named `DEMOnnNn.DAT`) into the
+folder that holds `LOMAX.EXE`, next to `WORLDS`, and run `python -m lomax_modern doctor`: the `DEMOS/` row
+must read *present* with 14 files. The engine never reads the image itself (no ISO handling, `usage.md`). If
+the disc has no such folder, tell us (open question Q20): the gate then falls back to the sandbox copy only.
 
 ## 6. Milestones: order, owners, risks, size
 
 **Owners follow the team's routing table:** `scout` reads docs and locates code; `specialist` reads
 `LOMAX.EXE` machine code (reason 1 of the specialist rule: behaviour that exists only in machine code) and
 nothing else; `builder` builds, wires, tests and verifies; `reviewer` reviews every behaviour-changing PR;
-`lead` merges by the gate. **Every card ends in `kanban_request_review`; none starts before the answers.**
+`lead` merges by the gate. **Every card ends in `kanban_request_review`; the first cards are created by card `t_5eaec7f3` after this page is merged.**
 
 | # | Milestone | Content | Owner mix | Cards [H] | Order / blockers | Main risk |
 |---|---|---|---|---:|---|---|
-| **M0** | Foundations | the **demo replayer** (read `DEMOS/`, feed the held word to the engine's input as the original's poll does, §2.70.f); the **traversal tape runner** and the **differential-render audit** (G2, G3); `bench_play` for 4 configurations (G5); the census CSV for all 47 levels with the roles column; lift the engine's cap (`MODELLED_LIMIT`, `--modelled-through`) world by world; prove G2–G4 on **2.1, 3.0, 5.0** | builder (the format is read already, §2.70.f), reviewer | **~12** | first; nothing else is verifiable without it | the replayer disagrees with the original early (RNG, the weapon wheel): tolerance rules decided on known levels |
+| **M0** | Foundations | the **demo replayer** (read `DEMOS/`, feed the held word to the engine's input as the original's poll does, §2.70.f); the **traversal tape runner** and the **differential-render audit** (G2, G3); `bench_play` for 4 configurations (G5); the census CSV for all 47 levels with the roles column; lift the engine's cap (`MODELLED_LIMIT`, `--modelled-through`) world by world; prove G2–G4 on **2.1, 3.0, 5.0** | builder (the format is read already, §2.70.f), reviewer | **~12** | first; nothing else is verifiable without it. **`cli.py` is a hotspot until L7 merges** (L7 converts its `print`s per command): the replayer's CLI entry (`replay`) and any `bench` option wait for L7, the engine-side replayer and tape runner do not | the replayer disagrees with the original early (RNG, the weapon wheel): tolerance rules decided on known levels |
 | **M1** | Reading wave 1: the unread ends (**Superpad, the three Exit-less levels 8.0 / 10.0 / 19.0, `Onmogelijk`**) and the zoom-plane rule for the 5 levels | specialist | **~4** | parallel with M0 | if `Superpad`'s end is a new global mechanic it changes M2–M4 order |
 | **M2** | `HAUNTED` (6.0–12.1): 18 new objects, `Skylift`, `Wall`, the 3-D `Bret`, 12 levels, Airship kind 2 | read specialist ~9 (batched), build builder ~20, level wiring + gates builder 12, hand-play fixes ~8 | **~50** | after M0 and M1 | `Zombie` / `Mindbender` / `Rotator` unread; zoom levels 8.0 and 10.0; the sea levels (7.x) are the first levels with `Shark`/`Whale`/`Trireme` |
 | **M3** | `WEST` (13.0–17.1): 8 new objects (`Cowboy` 86 placements is the largest family), `Hangover` through the quad primitive, 8 levels, Airship kind 3 | read ~6, build ~14, wiring 8, fixes ~6 | **~35** | after M2 | 14.0 and 16.0 are zoom levels with 12 / 21 `Hangover`; 16.0 doubles as the ending level, so it must also run under the replayer |
@@ -306,7 +345,7 @@ windows of 6 working days) — a wide range that I cannot narrow from the board'
 The windows are bounded by the specialist reading cards, which cost most (roadmap 56 §10).
 
 **Where the time goes if it must be cut [H]:** the order M0 → M1 → M2 → M3 → M4 is also the *release
-ladder*: each world is a shippable stop (Q2), so a plan-limit stop or a hard unread leaves a playable build
+ladder*: each world is a shippable stop (D2), so a plan-limit stop or a hard unread leaves a playable build
 up to the world before it, never a half world.
 
 ## 7. The map screen with more sections
@@ -337,14 +376,14 @@ spare_helmet, weapon_select, weapon_counts[6], furthest_section, bonus_cursor` (
 change and no migration** [M]. The save is written at a section's end only (Q17 of roadmap 57), so the
 longer levels need no mid-level state.
 
-What 1.0 adds *(Q12)*:
+What 1.0 adds *(decided, D11)*:
 
 - **`completed` (bool)** — the game's ending has been seen. Needs `SAVE_VERSION = 3` and the migration
   `{2: {"completed": False}}`; a version-2 file loads as "not completed", a version-3 file read by an older
   build is set aside by the existing "newer version" rule (never rewritten). A test per old version is the
   existing pattern (`_MIGRATIONS`).
 - Nothing else: no per-level best, no checkpoints, no password. What the ending does to `furthest_section`
-  is Q9: leave it at 20, set `completed`, let New Game (`--new-game`, launcher "Start over") clear both.
+  is D9: leave it at 20, set `completed`, let New Game (`--new-game`, launcher "Start over") clear both.
 - The **weapon counts' ceiling (99)** and the six slots are the original's; the new worlds' weapon pots
   (the flag-bit-0 `Pots` census: 22 in `HAUNTED`, 9 in `WEST`, 8 in `ED` [M, `file-formats.md`]) use the same
   six. No change.
@@ -371,60 +410,51 @@ saves; any bonus level change; `Zoom Colors` meaning beyond what the original co
 tracks; multi-language text beyond what the install provides; any asset or art not read from the user's
 install; a release, tag or version bump (the maintainer's).
 
-## 11. Questions for the maintainer
+## 11. Decisions and open questions
 
-Each has a recommended answer; **nothing is built until you answer**. "All recommended" is a valid answer.
+### 11.1 Decisions (maintainer, 2026-12-29: "Do recommended"; Q4 = **no**)
 
-1. **What is 1.0?** All 39 story levels (0.0–20.1) play, the last boss runs the original ending, the map and
-   save cover all 21 stops, gates G1–G6 pass and you hand-play every world. *Recommended: yes.* Alternative:
-   1.0 = the same without the ending (ending in 1.1).
-2. **Release ladder.** Ship the worlds one at a time (`HAUNTED`, then `WEST`, then `ED` + ending), each a
-   pre-1.0 release you tag yourself, so a stop never leaves half a world? *Recommended: yes, in story order
-   with M0/M1 first.* Alternative: one release at the end.
-3. **Order.** Story order `HAUNTED → WEST → ED`, with the reading of the three Exit-less levels and the
-   `Evil` boss started early in parallel? *Recommended: yes.* Alternative: strictly by world, reading
-   included.
-4. **The three levels with no `Exit`/`Finish` (8.0, 10.0, 19.0).** If one reading card cannot find what ends
-   them, may a level end by a documented [H] rule (for example the `Superpad`'s launch past the plane's end)
-   marked in the checklist? *Recommended: no — block the world and ask you,* because a wrong end strands
-   the player.
-5. **Undrawn things.** No invented art: an object with no readable original draw is hidden and listed, and a
-   *gameplay* object is never a placeholder when a level is called done? *Recommended: yes.*
-6. **Frame-rate gate.** I read "60 fps at none and 2x widescreen" as **sprite upscaling off and at 2×, at 16:9
-   (426 px), per level**, measured by `bench_play` (mean ≤ 14 ms, p99 ≤ 20 ms in the sandbox) and then on
-   your machine. Is that what you mean (and 320 px too)? *Recommended: yes, both widths, both upscale
-   settings.* Alternative: only the 2× widescreen case.
-7. **The demo recordings as an oracle.** The 12 `DEMOS/` files of playable levels are read from your install
-   at test time (opt-in tests, never committed) to check the engine against the original's own play?
-   *Recommended: yes*, proved first on 2.1, 3.0 and 5.0.
-8. **Input tapes.** Our own played-through tapes (integers, one per traversal kind per world, about 60) are
-   committed as test data? *Recommended: yes* (they contain no game data).
-9. **After the ending.** Reproduce the original (the ending replay and credits, then the title), set
-   `completed` in the save, keep `furthest_section = 20` and let New Game reset both? *Recommended: yes.*
-   Alternative: also show the map once more.
-10. **Credits text.** Drawn from the user's own `LOMAX.EXE` at run time, never copied into the repository?
-    *Recommended: yes.* (The only alternative is to leave the credits out.)
-11. **Save version 3.** Add the one field `completed` with a migration from version 2 and nothing else (no
-    checkpoints, no per-level data, no password)? *Recommended: yes.*
-12. **Attract mode.** Once the replayer exists, switch on the original's idle-title rotation of demos (28 s of
-    idling, entries 0–6 of §2.70.f) as a by-product? *Recommended: yes, after M4, switchable in the config.*
-    Alternative: never.
-13. **Map picture end.** At sections 15–20 clamp the camera to the painted 716 px (no black bar) at both
-    widths? *Recommended: yes.*
-14. **Specialist cards.** About 24 machine-code reading cards go to `specialist` (the one justified reason:
-    behaviour only in machine code), everything else to `builder`; batched per object family. Accept?
-    *Recommended: yes.* Alternative: `builder` reads first and hands back only on failure, which adds a
-    bounce.
-15. **Hand-play rhythm.** One checklist block per world, one play session per world, defects filed as fix
-    cards (about 15 % of PRs, plan 56)? *Recommended: yes.* Alternative: per level, which doubles your
-    sessions.
-16. **Pace.** The plan is ~140 cards, ~14–16 windows. Is that acceptable, or should it be cut to `HAUNTED`
-    + `WEST` first? *Recommended: keep the whole plan; the ladder of Q2 is the cut line.*
-17. **Debug flags.** `--modelled-through` and the launcher's "Debug: start at a level" extend to 20.1 world by
-    world as each passes its gates, while a normal `play` stops at the last passed world (the Q27 rule of
-    roadmap 57)? *Recommended: yes.*
-18. **Logging.** The logging plan (roadmap 61) is still waiting for your answers; should its base card (L1) go
-    first so that every later hand-play report arrives with a log? *Recommended: yes.*
+The first draft of this page (PR #393) asked 18 questions. The maintainer answered **"Do recommended"** to 1–17
+(the recommended answer was *yes* in every case except Q4, whose recommended answer was *no*); 18 (logging)
+was settled with the logging decisions (roadmap 61 §7). They bind the milestones of §6.
+
+| D | Decision | Effect |
+|---|---|---|
+| D1 | **1.0 = all 39 story levels (0.0–20.1) play, the last boss runs the original ending, the map and save cover all 21 stops, gates G1–G6 pass, and the maintainer hand-plays every world** | §1 |
+| D2 | Worlds ship one at a time as pre-1.0 releases **the maintainer tags** (`HAUNTED`, `WEST`, then `ED` + ending), M0/M1 first | the ladder of §6 is the cut line |
+| D3 | Order `HAUNTED → WEST → ED`; the reading of the three Exit-less levels and of the `Evil` boss starts early, in parallel | M1, M4 reading cards |
+| D4 | **If the end of 8.0, 10.0 or 19.0 cannot be read, no invented [H] end rule: the world blocks and the maintainer is asked** | R1; the first reading card of M1 |
+| D5 | No invented art; an object with no readable draw is hidden and ledgered; a *gameplay* object is never a placeholder in a level called done | §3.3 |
+| D6 | Frame gate: 60 fps with sprite upscaling **off and 2×**, at **16:9 (426 px) and 320 px**, mean ≤ 14 ms and p99 ≤ 20 ms in the sandbox, then on the maintainer's machine | G5 |
+| D7 | The 12 `DEMOS/` recordings of playable levels are read from the maintainer's install at test time (opt-in, never committed), proved first on 2.1, 3.0, 5.0 | G4; needs `DEMOS/` in his install, §5.3 |
+| D8 | Our own input tapes (integers, about 60) are committed as test data | G3 |
+| D9 | After the ending: the original ending replay and credits, then the title; `completed` is set; `furthest_section` stays 20; New Game resets both | §8 |
+| D10 | Credits text is read from the maintainer's `LOMAX.EXE` at run time, never committed | §4 |
+| D11 | Save version 3 adds only `completed`, with a migration from version 2 | §8 |
+| D12 | The original idle-title demo rotation is switched on after M4, switchable in the config | M4; needs `DEMOS/` |
+| D13 | Map: at sections 15–20 the camera is clamped to the painted 716 px at both widths | §7 |
+| D14 | About 24 machine-code reading cards go to `specialist`; everything else to `builder` | §6 |
+| D15 | One checklist block and one hand-play session per world | G7 |
+| D16 | Keep the whole plan (~140 cards); the world ladder is the cut line | §6 |
+| D17 | `--modelled-through` and the launcher's debug start extend to 20.1 world by world as each passes its gates; normal play stops at the last passed world | M5 |
+| D18 | Logging first, so hand-play reports arrive with logs (settled by roadmap 61 §7) | §5.1b |
+
+### 11.2 Open questions (recommended answer first)
+
+19. **Q19 — when may M0 build cards start, with L7 and L6 still open?** `cli.py` is the hotspot L7 sweeps
+   command by command. *Recommended:* the engine-side M0 cards (replayer core, tape runner, draw audit) start at
+   once, in parallel with L5–L7, because they touch `engine/` and new modules; the one M0 card that adds a CLI
+   command (`replay`) waits for L7. *Alternative:* all M0 waits for L6, about a day longer.
+20. **Q20 — your `DEMOS/` folder.** Your install has none (§5.3), and D7 and D12 need the 14 files. May you
+   copy the folder from your disc as described in §5.3 and tell us the `doctor` line? *Recommended: yes, before
+   the first G4 card runs.* If the disc has no `DEMOS` folder, the gate and the attract rotation use the
+   sandbox copy only, and D12 stays off in your own install.
+21. **Q21 — card ids and the milestone cut.** Card `t_5eaec7f3` (1.0-B0) creates the build cards of the first
+   milestone from this page. *Recommended:* B0 creates **M0 and M1 together** (about 16 cards: the foundations
+   and the four reading cards), and M2's cards only after M1's findings are merged, because the `Superpad`
+   reading can change M2's order (§6, M1). *Alternative:* B0 creates M0–M2 at once.
+
+Nothing else is open. Everything in §6 that says "owner" or "order" is now the working plan.
 
 ## 12. Reproduce every number
 
