@@ -47,6 +47,10 @@ jobs:
       - name: Unit tests
         run: python -m pytest tests -m "not realgame" -q -n auto --dist worksteal
 
+      - name: Logging frame-cost benchmark (serial)
+        # A 2 % timing comparison: it skips itself under `-n`, so it runs alone here.
+        run: python -m pytest tests/unit/test_perf_log.py -q -s -k within_2_percent
+
       - name: Headless render conformance (depth 16 vs 24)
         # Pure offscreen: no display, no X server, no game data, no LOMAX.EXE.
         # Renders synthetic scenes through the renderer and asserts pixels at

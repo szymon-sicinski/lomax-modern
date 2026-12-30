@@ -167,7 +167,9 @@ class Flow:
         monkeypatch.setattr(
             cli, "load_map_assets", lambda root, view_w: loop.MapAssets(nodes, art, None)
         )
-        monkeypatch.setattr(cli, "_pacer_for", lambda _k: SimpleNamespace(wait=lambda: None))
+        monkeypatch.setattr(
+            cli, "_pacer_for", lambda _k: SimpleNamespace(wait=lambda: None, take_dropped=lambda: 0)
+        )
         monkeypatch.setattr(loop, "FramePacer", lambda: SimpleNamespace(wait=lambda: None))
         monkeypatch.setattr(time, "sleep", lambda *_: None)
 

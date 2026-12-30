@@ -1,0 +1,82 @@
+name: nightly-windows
+
+# The non-realgame suite on Windows, every night and on demand. It publishes
+# nothing: no artifacts, no releases, and no write permission.
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # UTC; scheduled runs use the default branch only
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changed:
+    # A scheduled run is skipped when main is still at the commit of the last
+    # successful run. A dispatched run always tests. If the lookup fails, test.
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly-windows.yml/runs?branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // ""') || last=""
+            if [ "$last" = "$GITHUB_SHA" ]; then
+              run=false
+              echo "::notice::Tests skipped: $GITHUB_SHA already passed."
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: test (windows-latest)
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The official SDL2 / SDL2_mixer Windows x64 zips and digests that
+      # build.yml bundles. Without them the window and audio tests skip.
+      SDL2_URL: https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10-win32-x64.zip
+      SDL2_SHA256: 6cf9706eefd0a4a06dc764007934d428afaf029fabdd408a9e646048c91e18fb
+      MIXER_URL: https://github.com/libsdl-org/SDL_mixer/releases/download/release-2.8.2/SDL2_mixer-2.8.2-win32-x64.zip
+      MIXER_SHA256: 35ce438e9925a5a037f541528ebf1dd24e1d012b427c550b0963cc77b5f76c07
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Download and verify SDL2 and SDL2_mixer
+        run: |
+          set -euo pipefail
+          dl="$RUNNER_TEMP/sdl-zips"
+          dlls="$RUNNER_TEMP/sdl-dlls"
+          mkdir -p "$dl" "$dlls"
+          curl -fsSL -o "$dl/sdl2.zip" "$SDL2_URL"
+          curl -fsSL -o "$dl/mixer.zip" "$MIXER_URL"
+          echo "$SDL2_SHA256  $dl/sdl2.zip" | sha256sum -c -
+          echo "$MIXER_SHA256  $dl/mixer.zip" | sha256sum -c -
+          # Extract exactly one named member from each zip.
+          python -I -c "import sys,zipfile; z,n,d=sys.argv[1:]; open(d+'/'+n,'wb').write(zipfile.ZipFile(z).read(n))" "$dl/sdl2.zip" SDL2.dll "$dlls"
+          python -I -c "import sys,zipfile; z,n,d=sys.argv[1:]; open(d+'/'+n,'wb').write(zipfile.ZipFile(z).read(n))" "$dl/mixer.zip" SDL2_mixer.dll "$dlls"
+          cygpath -w "$dlls" >> "$GITHUB_PATH"
+
+      - name: Unit tests
+        run: python -m pytest tests -m "not realgame" -q -rfEs -n auto --dist worksteal

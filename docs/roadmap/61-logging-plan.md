@@ -81,6 +81,15 @@ prefix is its first six bytes (bus, name CRC, vendor). There is one save, so the
 per 60 ticks. Spawn and despawn counts cover objects with a `spawned` flag plus
 coins, lids, pot items, rising bubbles and freed lemmings.
 
+As built (L4): frame cost is every `PerfClock` phase except the pacing sleep. A slow
+frame costs more than one 60 Hz budget; the warning needs more than three. A dropped
+frame is a 60 Hz slot with no picture (the pacer re-based, or an undrawn catch-up
+tick). Level builds, the leave question, the title and the map are not frames. The
+interval is counted in frame time, so it pauses with them. Phase `draw` is the level's
+render; window conversion, upload and flip are `convert`, `upload` and `flip`.
+The §2.7 benchmark is `tests/unit/test_perf_log.py`. It skips under pytest-xdist
+(parallel load swamps a 2 % difference); `tests.yml` runs it in a serial step.
+
 Performance (`INFO`, one line every **10 s** and one at exit, not per frame):
 frames, mean/p50/p95/p99/max frame cost, dropped frames, the worst phase (from
 `PerfClock`), and the count of slow frames over the budget. A slow frame over

@@ -35,6 +35,12 @@ class FramePacer:
         self._tick = tick
         self._max_lag = (max_catch_up + extra_ticks) * tick
         self._next: float | None = None
+        self._dropped = 0  # ticks that got no picture, since the last take_dropped()
+
+    def take_dropped(self) -> int:
+        """The 60 Hz slots without a picture since the last call (re-based or undrawn)."""
+        count, self._dropped = self._dropped, 0
+        return count
 
     def wait(self) -> None:
         """Call once per presented frame: sleep to the next 60 Hz slot."""
@@ -44,6 +50,7 @@ class FramePacer:
         self._next += self._tick
         lag = now - self._next
         if lag > self._max_lag:
+            self._dropped += int(lag / self._tick)
             self._next = now  # stalled: resume at 60 Hz from now
             return
         if lag < 0:
@@ -60,4 +67,5 @@ class FramePacer:
         while count < limit and self._clock() - self._next >= self._tick:
             self._next += self._tick
             count += 1
+        self._dropped += count
         return count

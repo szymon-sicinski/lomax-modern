@@ -70,6 +70,9 @@ class _NoWait:
     def wait(self) -> None:
         pass
 
+    def take_dropped(self) -> int:
+        return 0
+
 
 class Play:
     """One ``play`` session.  ``choices``: per map, a section to start or ``None`` to close.
