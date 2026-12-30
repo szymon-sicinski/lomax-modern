@@ -1705,7 +1705,8 @@ different type.)
   16-px cells (`0x414E4B`, `0x414E64`); `+0x30`/`+0x32` maximum scroll x/y
   (`0x40ECC2`, `0x40ECD4`); `+0x38` depth (`0x40F49D`); `+0x3C` zoom flag
   (`0x414ECF`/`0x414ED8`).
-- **Depth** [V]: `0x40F420` gives every plane whose `+0x3C` is 0 the next value
+- **Depth** [V]: `0x40F420` gives every plane whose `+0x3C` is 0 the next value (zoom planes set the
+  index to 1, §2.74.b)
   of the `u16` table at `0x464B28` (`0x40F494`–`0x40F49D`) = **144, 64, 32,
   16**, 0, 0, 0, 0 [M, initialised data], in load order. The zoom flag is set
   only when the section entry's byte `+0x0B` is non-zero
@@ -1781,7 +1782,8 @@ different type.)
   (`0x42B748`–`0x42B74F`); p6 = the key above.
 - Tick `0x42B790` [V]: `+0x80 -= +0x84`, `+0x8C -= +0x90`
   (`0x42B797`–`0x42B7B9`), and appends the entity to the list
-  `0x52C4CC[++0x52C55C]` (`0x42B7C0`–`0x42B7CD`; the list's purpose is [H]).
+  `0x52C4CC[++0x52C55C]` (`0x42B7C0`–`0x42B7CD`). The draw pass draws this list first
+  (`0x40F112`–`0x40F14E`), so every plane is placed before any other object is drawn [V, §2.74].
 - Draw `0x42B7E0` [V]: unless the entity's plane is the hero's plane
   (`0x42B802`), **plane.x = cam.x · p1 / 100 + offset_x**
   (`0x42B80A`–`0x42B82A`) and **plane.y = cam.y · p3 / 100 + offset_y**
@@ -2026,7 +2028,7 @@ different type.)
   (1 px/tick) [M]; **L1 has no `ForceScrolling`, so no autoscroll** [M].
 
 **What stays open.** [H]: (`Parallax` p6 = the blend byte and what plane 0's
-`Parallax` shows: answered in §2.42.g); the purpose of the `ScrollMap` list `0x52C4CC`;
+`Parallax` shows: answered in §2.42.g); ~~the purpose of the `ScrollMap` list `0x52C4CC`~~ (drawn first, §2.74);
 whether the backdrop draw (which reads the camera) runs before or after the
 camera update within a frame (a one-frame lag); who sets hero bits
 `0x20`/`0x40`/`0x80`/`0x2000000` besides `ForceScrolling`, and the shake
@@ -8683,14 +8685,14 @@ All other clip words are the filler (−20, −20, 20, 10) of §2.40.b; `Water`'
 | 0.2 | `Vissekop` × 5 | (2878, 682), (3028, 681), (3576, 684), (4249, 670), (4480, 669) | all `0x0000` (not mirrored: swim right) | **695** = 669 + 26 for all five (the placement y is overwritten) |
 | 0.3 (6400 × 368) | `Water` | (6, 334) | `0x4000` | 314 (not section 0's card; recorded for the census) |
 
-No placement carries parameters (`K` = 0). **Flags**: `Water` bit `0x4000` → spawned at level build (§2.12.a); bit 0 → `+0x11C` := 1, a second pair of crests (§2.41.g, unplaced in section 0 [H]). `Vissekop` bit 0 → mirrored (`+0x58 |= 8`), which makes it swim **left** (`0x42878E`–`0x428794`, `0x4289A1`).
+No placement carries parameters (`K` = 0). **Flags**: `Water` bit `0x4000` → spawned at level build (§2.12.a); bit 0 → `+0x11C` := 1, a second pair of crests (§2.41.g; none in section 0, placed in 10.0, §2.74.e). `Vissekop` bit 0 → mirrored (`+0x58 |= 8`), which makes it swim **left** (`0x42878E`–`0x428794`, `0x4289A1`).
 **Wake windows**: `Water` sets `+0x62` := 3 (`0x431865`) = never released by the despawn window (§2.13.f: classes 0–2 only); the 5 fish keep the placement's 2-bit field (0 here) → spawn window (80, 80) beyond the camera, despawn at the same margin, **and re-born at their home position when they re-enter** (the placement's spawned bit is cleared by the release, `0x412C2E`), which re-arms the one-shot. A fish that dives leaves the despawn window at y > camera bottom + 80 (704 + 80 = 784 in 0.2 [derived]), i.e. ≈ 235 ticks after the dive starts.
 
 #### §2.41.d `Water` init (`0x4317F0`–`0x431A13`) [V; M]
 
 1. `e := 0x412B50(placement entity)` — the entity is **re-created in a dynamic slot**: `0x4129B0(old, 0)` clones record, x, y, plane, `+0x60`, `+0x62`, `+0x74` and **zeroes the flags `+0x58`**, the clone takes over the placement back-pointer `+0x4`, and the old one is released with `0x412C50` (release **without** clearing the placement's spawned bit, unlike `0x412B80`) (`0x412B50`–`0x412B7B`). Consequences: **flags `+0x58` = 0** and the update runs **after** every placement entity (platforms, fish) in the same tick (slot banks in order, §2.39.c; the dynamic bank is slots 66+).
 2. `blk := 0x412D10(e)` — one block of the 32-block global pool (264 bytes, bitmask `0x52C5AC`; the block is chained at `e+0xC`); **if the pool is full the handler releases itself** (`0x412B80`) and nothing exists (`0x431811`–`0x43181E`). The block keeps the per-pose copies of the layer pointers (below).
-3. Fields: `+0x80` := blk, `+0x84` := 0 (**tick counter**), `+0xF8` := 0 (**splash cooldown**), `+0xEC` := 0 (not read by the code read), **`+0xE8` := 138 (`0x8A`, the blend byte of `WAV3`)**, `+0x11C` := `placement flags & 1`, `+0x62` := 3, **`+0x40` −= 20** (the surface), `+0x74` := 1 (meaning [H], copied by `0x4129B0`), update `+0x18` := `0x431A20`, draw `+0x1C` := `0x431D80` (`0x43182A`–`0x431888`).
+3. Fields: `+0x80` := blk, `+0x84` := 0 (**tick counter**), `+0xF8` := 0 (**splash cooldown**), `+0xEC` := 0 (not read by the code read), **`+0xE8` := 138 (`0x8A`, the blend byte of `WAV3`)**, `+0x11C` := `placement flags & 1`, `+0x62` := 3, **`+0x40` −= 20** (the surface), `+0x74` := 1 (drawn also after its plane has passed the hero, §2.74.e; copied by `0x4129B0`), update `+0x18` := `0x431A20`, draw `+0x1C` := `0x431D80` (`0x43182A`–`0x431888`).
 4. **Layer cache** (`0x43188F`–`0x431A05`): clip `WAV1`, `+0x60` := 10, `key1 := 0x416920(e) << 24` (+`0x114`); for each of its 12 poses (`0x4163A0`, `+0x6A += 0x100`): pointer → `e+0x88+8i`, keyframe flags `0x59F1E8` → `e+0x8C+8i`, dy `0x59F16C` → the block (`0x4318D2`–`0x431913`). Clip `BACK`: pointer `+0xFC`, `+0x100` := `key1 | flags` (`0x431915`–`0x431948`; if the clip does not resolve `+0xFC` := −1 and nothing is drawn). Clip `WAV2`, `+0x60` := 5, `key2` (+`0x118`); 12 poses → the block (`0x431954`–`0x4319C8`). Clip `WAV3`: pointer `+0xF0`, `+0xF4` := `key2 | flags | 0xA0000` (`0x4319CE`–`0x4319FF`). With plane 0 of depth 144 [V rule §2.11.a, plane list per sub-level not read]: `key1` = 144 − 10 = **134**, `key2` = 144 + 14 = **158** (`0x416920`: for `+0x60` ≥ 8 it returns plane depth − `+0x60`; for 5 it adds the table `0x464B48[5]` = 14).
 5. **Publishes the surface**: `0x59F1C4 := e.y` (`0x431A05`–`0x431A0A`) and again at the start of every update (`0x431A30`–`0x431A33`). The clip left selected is `WAV3`.
 
@@ -8801,7 +8803,7 @@ W4. **The hero hooks**: the `DROW` clip (selector row 6), the bubbles every 8th 
 W5. **The draw** of §2.41.g: 6 + 6 + 6 + 6 queued layers at the two depths; **tile count from `state.view_w`**; the `BACK` parallax `sx · 75 / 100`; the blend: **default = the stipple of the software path** (keeps the 8-bit pipeline), the alpha factor 138/255 behind a documented flag (Q94 a); default and `--authentic` output at 320 byte-identical except where the original differs.
 W6. **The children** of §2.41.h (`SPL2`, `SPLA`, `BUBL`) with their lifetimes and the sound `0x2C`; `SPL4` and `BUB ` belong to S0-11.
 W7. **Tests (synthetic)**: the tables of §2.41.e/f (entity loop, the three blocks, capture edges, jump-out, drowning, breath bookkeeping), the draw positions of §2.41.g at three scrolls, the stub-hero trace (capture tick 32, death tick 204). Mutation checks, each must fail a test: `≥` for `>` in block 1, drop the cooldown, drop block 3's breath reset, capture at `S + 31`, keep the hurt timer positive, forget the lock re-derivation, drop the landing's breath reset, `+ 14` for `− 10` in the depth. A `realgame` test: the 0.2 and 0.3 placements decode to §2.41.c's table and a frame of 0.2 at the bottom shows the crest and body.
-W8. **Not in S0-10**: `Vissekop` (S0-11); the `+0x11C` pair (unplaced); the other readers of `0x59F1C4` (`0x41ACB2`, `0x41CE60`, `0x421F9F`, `0x42275A`–`0x422963`, `0x4246EF`, `0x4261B8`–`0x426D75`, `0x431636`, `0x43168F`, `0x4322C6`, `0x4323E6`: handlers of other names, e.g. 3.2's `Blowfish`/`Bubble`, not placed in section 0 [H] — **corrected by §2.55.h: `0x426AA5`–`0x426D75` are `Tonnetje`'s water state, `0x4322C6` is `Boot`'s splash test and `0x4323E6` its cork; `Blowfish` reads no water level**).
+W8. **Not in S0-10**: `Vissekop` (S0-11); the `+0x11C` pair (placed in 10.0, §2.74.e); the other readers of `0x59F1C4` (`0x41ACB2`, `0x41CE60`, `0x421F9F`, `0x42275A`–`0x422963`, `0x4246EF`, `0x4261B8`–`0x426D75`, `0x431636`, `0x43168F`, `0x4322C6`, `0x4323E6`: handlers of other names, e.g. 3.2's `Blowfish`/`Bubble`, not placed in section 0 [H] — **corrected by §2.55.h: `0x426AA5`–`0x426D75` are `Tonnetje`'s water state, `0x4322C6` is `Boot`'s splash test and `0x4323E6` its cork; `Blowfish` reads no water level**).
 
 **Built by S0-10b (W1–W7, `Water`).** `engine/water.py` (`Water`, `new_water`, `step_water` = entity pass, then counters, then the hero part, `entity_rule`, the draws, `water_report`, snapshot), hooked in `state.py` (`step_water` after the entity updates and before the ropes and the hero; `Player.in_water` / `breath` / `water_lock` / `water_age`; the landing refills the breath; `rebuild_level` resets breath and lock and keeps the bubble stream; a pit death clears `in_water`), `render.py` (`WAV1`+`BACK` before the tiles, `SPLA` behind the hero, bubbles + `SPL2` + `WAV2`+`WAV3` after it; `DROW` when the clip resolves), `platforms.py` (step 13), `contact.py` (hurt exceptions), `level.py` (`water_art`: the clips of the `Water` record, each layer with its chunk's slot). Known answers of §2.41.e/f and the stub traces (splash 25, capture 32, breath 0 at 151, bounce 32; death 204 and 112 with the stub's own 270 threshold and the lockout) are pinned by `tests/unit/test_water.py`, the draw by `tests/unit/test_water_draw.py`, the real install by `tests/integration/test_water_real.py` (the hero is teleported over 0.2's water; the real clips have 12 / 12 / 1 / 1 poses, `dx` 0, slots 5 / 5 / 5 / 6 and the `dy` list of §2.41.b). **Discrepancy:** the engine's pit rule (`PIT_BELOW_VIEW` = 300, §2.10.d) is not the water branch's 270 (§2.41.f, §2.22.d "Water" row: the life is taken at once, no death hop, no burst); the drowned hero dies through the pit rule (the doc's "do not add a new death path"), so the death comes ≈ 48 ticks later than "capture + 172" and with the pit hop and burst — kept, reported, not changed. **FL103 (§2.50.a) corrects this note: the engine is wrong, not "kept" — the original has no hop, burst or `OHNO` after a drowning, and its level restarts at capture + 235 against the engine's capture + 432; builder card DROWN-BRANCH.** **FL107 built it (`GameState._check_drown`, `contact.WATER_PIT_BELOW_VIEW` = 270, `sequence._step_pit_dissolve`): life lost at capture + 172 and rebuild at capture + 235, no hop, burst, `OHNO` or hidden hero; pinned by `tests/unit/test_water.py` and, on the real 0.2 water, `tests/integration/test_water_real.py`.** **[H] or not built:** every item of `water.RULES_LINE` (the stipple default and no alpha flag, the wake, same-depth order, `WAV3`/`BACK` `y` for every layer, child timing, one rand per bubble and its seed, no pool limit, the `DROW` pose step and its fallback, the skip of the hero part in the exit run / Finish rise / entry freeze, no hurt immunity under the lock), the hero's own press in state `0x200` (§2.17.f; Water's branch covers every reachable case), the `+0x11C` pair, the splash pool limit; `Vissekop`, `SPL4` and `BUB ` belong to S0-11.
 
@@ -8890,7 +8892,7 @@ The hero's own box for the contact tests: `STA1` (−9, −41, 9, −1), `WALK` 
 
 #### §2.42.f `Foreground` (`0x434060`, update `0x434090`) [V; M]
 
-- **How it gets there [V]:** the spawn `0x4126A0`/`0x412712` calls `[0x4647B8 + index · 4]` for the record's handler index at record `+0x16` and `0x434060` for −1 (`0x4127E2`). `Foreground` is −1 because its 4-byte name is not among the 89 names (§2.8; names `Fore`… absent) [M by `names.py`]. 70 placements in 21 levels of the game use it (roadmap 50 §4.2).
+- **How it gets there [V]:** the spawn `0x4126A0`/`0x412712` calls `[0x4647B8 + index · 4]` for the record's handler index at record `+0x16` and `0x434060` for −1 (`0x4127E2`). `Foreground` is −1 because its 4-byte name is not among the 89 names (§2.8; names `Fore`… absent) [M by `names.py`]. 123 placements in 21 sub-levels of the game use it, counting every active plane (§2.73.f; 70 in the playfield planes). The depth index is not always 0: 110 of the 116 in sections 6–20 have 2 or 3, in front of the hero (§2.73.f).
 - **Init `0x434060`–`0x434080` [V]:** update := `0x434090`; if the record has a clip list, the entity's clip := **the first clip of the record** (`0x416140` with the head clip's tag, `0x434073`–`0x434078`: the record's first `NMY` clip, here `NONE`); if the record has no clip at all, record := 0 and `+0x58` |= `0x4` (hidden) (`0x434081`–`0x43408C`). Nothing else: not the placement's parameters (it has none: K = 0), not the flags (the spawn copies `flags & 0xFF00` = 0 into `+0x58`, `(flags & 0x1C00) >> 10` = 0 into the depth index and `(flags >> 8) & 3` = 0 into the despawn class, §2.12.a).
 - **Update `0x434090`:** `0x4161B0(self)` if the entity has a record: it only advances the clip (rate word 64 → one pose, which it wraps to itself every 4th tick). **Measured: 40 updates leave the clip `NONE`, pose 0, keyframe 0 and the position unchanged** [M].
 - **Draw [V rule]:** no draw pointer → the default draw (`0x40C270(e, 1000, 0, 0)`, §2.19.b) at depth index 0 → plane depth + 3 = **147** in the plane the placement belongs to (the playfield, [M]: the placements come from the playfield's list). So the sign is drawn **after the tiles (144) and before the hero (150)**, at the placement as its feet origin: the sprite's rectangle is (x − 18, y − 40)–(x + 22, y + 1): 0.1 (172, 277)–(212, 318); 0.2 (18, 197)–(58, 238) [M].
@@ -10253,7 +10255,7 @@ There is **no branch on the world file** anywhere in this path. Consequences for
 | 3.2 → 4.0 | 3 → 4 | MEDIEVAL → **VILLAGE** | `0x7800` / 2048 | 11 + 12, 13, 14 | 0 `MEDIEV` | 1 | 2 (`0x4000`) | (69, 2753, `0x4000`) |
 | 4.0 → 5.0 | 4 → 5 | VILLAGE → **MEDIEVAL** | `0x1FE00` / 1536 | 9 + 11, 12, 13 | 0 `MEDIEV` | **2 `WORLDEND`** | 3 (`0x4001`, fade) | (416, 2547, `0x4000`) |
 
-[M, section table and placements]; the cues are §2.34.c's (`p1` + 1 = disc track). The sections' `+0x0B` byte is 12 (section 2), 3 (section 4) and 0 for sections 0, 1, 3, 5 [M]; the HEAD reader stores `plane+0x3C` := 1 for every plane of a section whose `+0x0B` is non-zero and 0 otherwise (`0x414E9C`–`0x414ED8`), and the window spawn reads that field (`0x4125A…`–`0x41262B`), so **VILLAGE planes carry a flag MEDIEVAL planes do not** [V structure, effect H, Q106 c].
+[M, section table and placements]; the cues are §2.34.c's (`p1` + 1 = disc track). The sections' `+0x0B` byte is 12 (section 2), 3 (section 4) and 0 for sections 0, 1, 3, 5 [M]; the HEAD reader stores `plane+0x3C` := 1 for every active plane but the last of a section whose `+0x0B` is non-zero (§2.69.b) and 0 otherwise (`0x414E9C`–`0x414ED8`), and the window spawn reads that field (`0x4125A…`–`0x41262B`), so **VILLAGE planes carry a flag MEDIEVAL planes do not** [V structure, effect H, Q106 c].
 
 What the loader therefore has to rebuild on every load, VILLAGE or MEDIEVAL alike: the plane list (HEAD palette(s), `TTAB`, `MAP`, `GNMY` of the active planes), the cell/sprite banks of the file, the per-plane scroll bases `0x40ECB7`–`0x40ED3B`, the `NMY` records; the HUD is **not** a bank but an entity spawned by every `Start`'s init (`0x42A2F0`, §2.12.b), so it is rebuilt from the carried counters by the same call that builds the entry. Every level object is re-created from the new plane list (§2.38.f last rows).
 
@@ -10274,7 +10276,7 @@ The `Start` of a section-start level is the **first** `Start` with the lifetime 
 
 - The ten placements of plane 2 are `Start` (flags `0x4000`), `Music`, `ScrollMap`, `Flower` ×2, `Foreground`, `Zoom Colors`, `Pots`, `Generator`, `Bridge` ×1 [M]. Their handlers (`Music` `0x423A60`, `ScrollMap` `0x42B670`, `Flower` `0x424F30`, `Zoom` `0x427640`, `Pots` `0x42BEE0`, `Generator` `0x42D0D0`, `Bridge` `0x432C20`, the unknown-name fallback `0x434060` for `Foreground`) contain **no** write to `0x52C59C`, `0x59E958`, `0x49C4B0`, `0x52C5F4` or the story section and **no** call of `0x427940` [V by the write-site scan: the writers lie in the `Start`/`Finish` object, the hero code, the banner routine, `Time`, `Lang`/`Evil`/`Copy`/`Titl`/`MapT` screens, `Cont`, `Map` and the Airship]. The census reading "no `Exit` and no `Finish`" was right for plane 2 and wrong for the level.
 - **Plane 10 of `VILLAGE.WLD` (896 × 416 px) holds a `Finish` at (574, 145), placement flags `0x0000` (lift role), plus `ScrollMap` and `Barrel` ×2** [M]; the section table activates planes 2 … 10, 13, 14 for sub-level 2.1 (word `0x1FFC` over the section mask `0x67FF`) [M], so plane 10 **is loaded** and its placements are spawned: the window spawn `0x412450` loops over **every active plane** (`0x4699FC`…`0x46A844`) with that plane's own scroll window (`0x412479`–`0x412682`), not only the playfield. The placements of planes 2 … 10 are 10, 6, 7, 5, 8, 5, 4, 7, 4 = **56** [M, derived sum]; 2.0's planes 0 and 1 hold 32 + 10 = 42 and 4.0's planes 11 and 12 hold 74 + 40 = 114 [M].
-- **The lift acts only for a hero in its plane.** `0x42AFF2`–`0x42AFFC` compare the object's plane (`+0x5E`, copied from the placement's `+0x16` at the spawn, `0x412759`) with the hero's plane `0x59F25E`; the `Exit` does the same (`0x4276E7`–`0x4276F1`). `0x59F25E` is written at the hero build (`0x40F856`–`0x40F85E`, the playfield plane: the active plane holding a `Start`, `0x40ED7C`–`0x40ED85`) and by the `Bridge`.
+- **The lift acts only for a hero in its plane.** `0x42AFF2`–`0x42AFFC` compare the object's plane (`+0x5E`, copied from the placement's `+0x16` at the spawn, `0x412759`) with the hero's plane `0x59F25E`; the `Exit` does the same (`0x4276E7`–`0x4276F1`). `0x59F25E` is written at the hero build (`0x40F856`–`0x40F85E`, the playfield plane: the active plane holding a `Start`, `0x40ED7C`–`0x40ED85`), by the `Start` at a respawn and by the `Bridge`, `Bret`, `Superpad` and `Hangover` (§2.72.b).
 - **`Bridge` (name 77, handler `0x432C20`; update `0x432D30`, draw `0x4330F0`) is a portal between plane P and plane P + 1** [V]. Init: update := `0x432D30`, despawn class ≥ 1 (`0x432C51`–`0x432C5A`), `+0x40` −= 4, three signed words of the placement's parameters to `+0x88`/`+0x8C`/`+0x90`, `+0xF4` := ¬(flags & 1), the record `SURF`, the clip `EINS`. Update, when the object is idle (`+0x80` = 0): the hero within |Δx| < 8 and |Δy| < 10 of it, not airborne (state bit 1), the lock `0x52C52C` = 0, then **(IN)** hero plane = the object's plane and a fresh **Up** press (`0x464439` & `0x10` = `0x1000`): `0x498F1C` := plane P + 1's record (`0x49B91C` + 0x9C·P), `0x59F25E` := that plane's own index (`+0x34`), hero speed `0x59F24C` := 0, hero state `|= 0x10` (frozen), hero clip `IN  `, `+0x80` := 1000, `+0x84` := −2; or **(OUT)** the object's plane = hero plane − 1 (`0x432E43`–`0x432E54`) and a fresh **Down** press (`0x464439` & `0x40` = `0x4000`): the same with plane P, clip `OUT `, `+0x80` := 750, `+0x84` := +2. The counter runs 2 per tick: **125 ticks** between 1000 and 750 in either direction (`0x432F99`–`0x432FAD`), the hero is frozen (`0x52C568` := the counter), the camera offset of the hero's own plane interpolates over its last stretch (`0x432FB7`–`0x432FDF`); at 750 or 1000 the lock and the freeze clear and the hero plays `STAY` (`0x4330AB`–`0x4330DB`). While the counter runs, the opposite key reverses it (`0x43300E`–`0x4330A7`) [V, re-read by LV-12 in §2.57.d: it tests the *held* keys, Down first, and does nothing while the lock is set]. **The hero keeps his x and y** across the portal (neither is written) [V by absence]. A death restores the hero's plane from the respawn plane `0x59E918` (`0x42AB10`–`0x42AB2B`), which the `Start`'s entry (`0x42A9D6`, `0x42AC0A`) and a touched `Revive` (`0x427892`) write: before any `Revive` the respawn is in the playfield plane, after the `Revive` of plane 5 it is in plane 5 [V].
 - **The chain in 2.1** [M]: `Bridge` ×1 in each of planes 2 (774, 272), 3 (140, 208), 4 (837, 208), 5 (68, 240), 6 (783, 208), 7 (556, 240), 8 (809, 272) and (134, 240), 9 (374, 272) — nine objects for eight steps up to plane 10 — then the `Finish` (574, 145) in plane 10. Plane 5 also holds a `Revive` (661, 240) and plane 8 a `Ballon` (497, 113). So 2.1 is **eight chained rooms and a lift**, the same mechanism as 2.0's ten `Bridge`s in plane 0 (into plane 1: `Barrel` ×7, `Boulders` ×2) and 4.0's twelve in plane 11 (into plane 12: `Pots`, `Generator`, `Henchlemming`, `Mega platform`, `Swing`, `Flower`, `Ballon`, `Rope`, `Jumppad`, `Ufos`).
 - **What happens after the lift launches**: §2.38.e verbatim (launch rule `|Δx| < 32`, lift y < hero y < lift y + 120, not airborne, lock clear, Up held, hero plane = 10; rise; banner when lift y − 50 > hero y), then §2.53.b: the story section 2 → 3, `LEVELEND`, 184 ticks, the selector, **section 3, sub-level 0 (3.0)**.
@@ -10530,7 +10532,7 @@ K7. **Not in LV-04:** the Direct3D camera, any look of `Turm`/`Tumble` beyond K5
 
 **Correction to §2.58.f.** The table there is not in draw order: the draw calls `0x465960`, `0x465A08`, `0x465AF0`, `0x465BF8`, `0x465CA0`, `0x465D48`, `0x465DF0` (`0x43390B`–`0x43398B`). It matters because the first quad sets the bucket.
 
-**Where they are** (census of every world): `Turm` 3 and `Tumble` 2 in 1.0, `Tumble` 1 in 1.1, `Clock` 1 in 2.0. 1.2 has none. The `Bridge` is §2.69; `Bret`, `Fluegel` (HAUNTED) and `Hangover` (WEST) are in worlds that are not played yet.
+**Where they are** (census of every world): `Turm` 3 and `Tumble` 2 in 1.0, `Tumble` 1 in 1.1, `Clock` 1 in 2.0. 1.2 has none. The `Bridge` is §2.69; `Bret`, `Fluegel` (HAUNTED) and `Hangover` (WEST) are in worlds that are not played yet; `Bret` and `Hangover` are also plane portals (§2.71.g).
 
 **Behaviour.** Unchanged at 320 px: §2.54.e's fall is what the original does, and no collision was added, because the original has none (§2.54.a). In a wider view the trigger now uses the camera a 320 px screen would have, `clamp(hero x, 160, width − 160)`, instead of `cam_x + 160`. With the old rule the last `Tumble` of 1.0, 147 px before the end of the level, could not fall at 426 px, and the others fell off centre.
 
@@ -11295,11 +11297,11 @@ The original's rule, written independently of the engine and run on every plane 
 | 5.0 (61) | 11 → keyed (176, 147) 50 / 2 / 0 / 0; 12 → keyed (127, 75) 25 / 0 / 0 / +48 |
 | 5.1 (62) | 15 → keyed (214, 79) **33** / 0 / 0 / −6; 16 → keyed (228, 84) 16 / 0 / 0 / 0 |
 
-The 3.0, 3.1 and 5.0 rows are §2.59.f's. The totals check: MEDIEVAL has 14 `ScrollMap` placements (planes 11 and 12: 4 + 4; plane 14: 3; plane 15: 2; plane 16: 1), VILLAGE 15 (one per plane 0…14) [M, every plane of both files, not only the active ones]. `WEST`, `HAUNTED`, `MAP` and `MAIN` have none; `ED` and `TITLE`/`BONUS` have some and are not part of the milestone.
+The 3.0, 3.1 and 5.0 rows are §2.59.f's. The totals check: MEDIEVAL has 14 `ScrollMap` placements (planes 11 and 12: 4 + 4; plane 14: 3; plane 15: 2; plane 16: 1), VILLAGE 15 (one per plane 0…14) [M, every plane of both files, not only the active ones]. `MAP` and `MAIN` have none; `WEST` and `HAUNTED` spell the record `Scrollmap` (44 and 75 placements in active planes, §2.74.e); `ED` and `TITLE`/`BONUS` have some. None of these four worlds is part of the milestone.
 
 #### §2.58.d The `ScrollMap` draw (`0x42B7E0`) and its zoom branch [V]
 
-§2.11.b has the first half (plane.x = cam.x · p1 / 100 + p4, plane.y = cam.y · p3 / 100 + p5, truncating, cam = the hero's plane record, **nothing at all when the entity's plane is the hero's**). The part §2.11.b left as "only runs when plane `+0x3C` ≠ 0" (`0x42B84C`–`0x42B8FD`) is read here. It runs for a non-hero plane whose zoom flag is set — **every plane of VILLAGE's sections 2 and 4** (§2.53.d; the `HEAD` reader's test, `0x414E9C`–`0x414ED6`, sets the flag for each plane of a section whose byte `+0x0B` is non-zero):
+§2.11.b has the first half (plane.x = cam.x · p1 / 100 + p4, plane.y = cam.y · p3 / 100 + p5, truncating, cam = the hero's plane record, **nothing at all when the entity's plane is the hero's**). The part §2.11.b left as "only runs when plane `+0x3C` ≠ 0" (`0x42B84C`–`0x42B8FD`) is read here. It runs for a non-hero plane whose zoom flag is set — **every active plane but the last of VILLAGE's sections 2 and 4** (§2.53.d, §2.69.b; the `HEAD` reader's test, `0x414E9C`–`0x414ED6`, sets the flag for each plane of a section whose byte `+0x0B` is non-zero):
 
 ```
 d    = word plane+0x40 + word 0x52C5C4          # 0x42B857-0x42B85B (16-bit add)
@@ -13324,7 +13326,7 @@ A key held since before the level does not count until it is released and presse
 
 **Texts over a demo (`0x41CA00`, `0x41C4A0`) [V; M].** Cards of two to seven lines from the table `0x464A48` / `0x464A78` / `0x464AD0`: the credits. First card after 480 ticks of play; the next after (2 · lines + 20) · 15 ticks; none in the last 300 ticks. The card index runs on from demo to demo, 19 cards in rotation.
 
-**The ending [V; M for the run with forced flags].** The fifth hit on the `Evil` boss (`0x419DCB`–`0x419E1F`) clears the title, map and bonus flags, sets the demo flag and writes **playlist index 7**. So the game's end is a 155-second demo of 16.0 with the credits: the level requests its own cue 9 and the overlay, built after it, cue 21 (`0x41C9C4`) — **21 (`TRAINING`, disc track 22) is what plays**. 22 cards, none in the last 780 ticks; 300 ticks before the end the centred sprite `TheEnd` (`0x41CAEC`–`0x41CB36`); then the title. Afterwards the rotation is at entry 0.
+**The ending [V; M for the run with forced flags].** The fifth hit on the third form of the `Evil` boss, the 13th in all (§2.73.e; `0x419DCB`–`0x419E1F`), clears the title, map and bonus flags, sets the demo flag and writes **playlist index 7**. So the game's end is a 155-second demo of 16.0 with the credits: the level requests its own cue 9 and the overlay, built after it, cue 21 (`0x41C9C4`) — **21 (`TRAINING`, disc track 22) is what plays**. 22 cards, none in the last 780 ticks; 300 ticks before the end the centred sprite `TheEnd` (`0x41CAEC`–`0x41CB36`); then the title. Afterwards the rotation is at entry 0.
 
 **The recording format (§5, Q6) [V; M].** A `DEMOS` file is a list of 4-byte records, two little-endian `u16`: the held-key word (bits of §2.28.a) and a count n; the word is held for **n + 1 ticks**, from tick 1 of the level. Word `0x7FFF` ends it (`0x416837`–`0x4168A9`). 950 of 950 compared title ticks agree with a decoder written from this sentence; all 14 files end with the mark. The poll replaces the *game's* held word `0x464434` / `0x464438` and leaves the keyboard's own `0x46443C` / `0x464440` alone: that is how a demo can be interrupted. The poll does not feed the record while the hero has state `0x4000000` (language menu) or the game is paused.
 
@@ -13400,3 +13402,1103 @@ Method: the run of §2.70 for 8 random seeds, this time with the **real** `0x40D
 So the recording has the PC's samples, ticks and cry rates [M], and **no difference in the effects was found**. The random cries fall on other ticks, as they do between two runs of the PC code. Cries later than 348 lie under the music and were not found; whether there are any is unread [H].
 
 **In this project** (`TitleModel` cries, `TitleSounds`, `run_title(sound=…)`): the cries, `0x2F`, `0x45`, `0x0C` and `0x1A`, with the distance measured from the centre of the view in a wider one. Not played: **the pot's two sounds, because the title does not draw the pot** (its bounce would also repeat every second for ever behind the menu), and **the ambience, which no part of the engine plays yet**. A key that skips the scene skips its sounds. In the run a lemming moves and cries in the tick it is made; the model's first moves one tick later (§2.70.b), at most 3 px.
+
+### 2.71 The `Superpad` (`0x420BC0`): a springboard that moves the hero one plane (2026-12-30, 1.0-M1-1)
+
+Handler name `Supe`, index 27; in `HAUNTED`, `WEST` and `ED`. Open items: Q129–Q134 in
+[`research/05-open-questions.md`](research/05-open-questions.md).
+
+Grades: **[V]** read in the instructions of `LOMAX.EXE` at the cited addresses, **[M]** measured
+(on the world files or by running the original code in an emulator), **[derived]** computed from
+those, **[H]** hypothesis. Addresses are virtual addresses of the retail executable.
+
+**Contents:** [a Verdict](#271a-verdict) · [b Method](#271b-method) · [c Init](#271c-placement-and-init-0x420bc00x420c3d) · [d Update](#271d-update-0x420c600x420eec-in-order) · [e Ticks](#271e-tick-table-m-padpy-identical-for-all-33-pads) · [f Placements](#271f-where-the-pads-are-and-landing-m) · [g Bret and Hangover](#271g-bret-and-hangover-also-change-the-plane) · [h Globals](#271h-globals-and-who-else-touches-them) · [i Builder](#271i-what-the-build-card-needs)
+
+#### §2.71.a Verdict
+
+**The `Superpad` does not end a level** [V; M]: neither the handler nor any routine it calls writes
+a level-end, section or map word; it throws the hero into the next or the previous plane. What ends
+8.0, 10.0 and 19.0 is in §2.72.
+
+1. A `Superpad` (name `Supe`, index 27) is a springboard with the `Jumppad`'s timing
+   and launch speed that also **moves the hero one plane**: into the picture (clip
+   `IN`, plane P + 1) or out of it (clip `OUT`, plane P − 1) [V].
+2. The direction and the camera slide are the placement's flag bits 0 and 1. There are
+   no parameters [V; M].
+3. The plane change happens in the launch tick. The picture follows over 50 ticks [V; M].
+4. It creates no object. It writes 12 globals, all of the hero, the camera or the
+   crossing; none is a level-end word [V].
+5. In 8.0, 10.0 and 19.0 the pads (and in 10.0 also the `Bret` bridges) form the chain
+   from the `Start` plane to the plane of the `Finish` lift (§2.72.d) [M].
+
+#### §2.71.b Method
+
+- **Reading**: a linear disassembly of the code section (`capstone`), outside the
+  repository. A walk from the three entry points `0x420BC0`, `0x420C60` and `0x420C40`
+  that follows every branch reaches **178 of 178** instructions between `0x420BC0` and
+  `0x420EEC` (padding excluded) [M, `xref.py`]. No branch was skipped.
+- **Placements**: the recipe below, over *every* active plane.
+- **Runs**: the original's loader, level build, spawn, update, hero, draw and selector
+  code under Unicorn, with the user's own files (the method of §2.69 and §2.70). Sound start, textures and file reads are stubbed.
+  `pad.py <section>` rides every pad and prints one line per tick, `chain.py` logs
+  each write to a level-end word with the address of the writer, and `seq.py` plays
+  each level's planes in order.
+- **What the runs do not prove**: the hero was *carried* between the objects of a
+  plane and kept from dying. That a player can walk the route is **not** shown (Q129).
+
+```python
+# PYTHONPATH=src; G = the game folder. Prints every Superpad and Finish of an active plane.
+from pathlib import Path
+from lomax_modern import exe_tables, wld
+from lomax_modern.anim_nmy import decode_gnmy, decode_nmy
+from lomax_modern.engine.sections import resolve_level
+table = exe_tables.read_section_table(G / "LOMAX.EXE")
+for section, entry in enumerate(table.entries):
+    for sub, active in enumerate(entry.sublevels):
+        name = resolve_level(table, section, sub).world
+        chunks = wld.parse_file(G / "WORLDS" / f"{name}.WLD").chunks
+        records, _ = decode_nmy(next(c for c in chunks if c.tag == "NMY").payload)
+        k_of = {i: (r.flags >> 4) & 15 for i, r in enumerate(records)}
+        plane = -1
+        for c in chunks:
+            plane += c.tag == "HEAD"
+            if c.tag == "GNMY" and plane in active:
+                for e in decode_gnmy(c.payload, k_of)[0]:
+                    if records[e.type_index].name in ("Superpad", "Finish"):
+                        print(section, sub, plane, records[e.type_index].name, e.x, e.y, hex(e.flags), e.params)
+```
+
+#### §2.71.c Placement and init (`0x420BC0`–`0x420C3D`)
+
+| Item | Rule | VA | Grade |
+|---|---|---|---|
+| Parameters | none: the record's count `K` is 0 in `HAUNTED`, `WEST` and `ED`, the init reads none, and no placement has the extra word | `0x420BC0`–`0x420C3D` | [V]; data [M] |
+| Flag bit 0 | set → clip `OUT`, clear → clip `IN`. The clip *is* the direction: the update tests the clip's tag, not the flag | `0x420BD1`–`0x420BE4`; `0x420D28`–`0x420D34` | [V] |
+| Flag bit 1 | `+0xF4` := 1 when clear, 0 when set: does the camera offset slide on the way **in**? An `OUT` pad stores it and never reads it | `0x420C2C`–`0x420C36`; `0x420D3E` | [V] |
+| Flag bits 8–9 | despawn class `+0x62`, raised to at least 1 | `0x420BEC`–`0x420BF3` | [V] |
+| Flag bits 10–12 | depth index `+0x60`, as for every object. Only the pad in plane 13 of 10.0 has it (7) | `0x412761`–`0x41276D` | [V]; [M] |
+| Update, draw | update := `0x420C60`. `+0x1C` stays 0, so the default draw is used: the pad has no draw code of its own | `0x420BCA`; `0x4127B5` | [V] |
+| `+0x80`, `+0x84`, `+0xA8` | animating, sound done and slide counter, all := 0 | `0x420BF9`–`0x420C1C` | [V] |
+| `+0x88` | launch pose := poses − 2 = **3** (both clips have 5 poses; `0x4160E0` counts the pose ends). The `Jumppad`'s special case for more than 5 poses is absent | `0x420C0D`–`0x420C26` | [V]; [M] |
+
+Both clips have the box (−15, −17, 16, −1). The rate is 64 for `IN` and 68 for `OUT`,
+the same in all three worlds [M].
+
+#### §2.71.d Update (`0x420C60`–`0x420EEC`), in order
+
+```text
+if +0x80:                                         # 0x420C65
+    advance the pose; on the wrap: +0x80 := 0, pose := 0, layers rebuilt   # 0x420C70-0x420C92
+if claim(self, surface):                          # 0x413510 with 0x420C40
+    +0x80 := 1 ; 0x59E94C := 0                    # no normal jump from a pad
+    if +0x84 == 0: sound 0x3F at the pad ; +0x84 := 1      # 0x420CBF-0x420CD1
+    if pose == +0x88:                             # 0x420CDE-0x420CF1
+        hero state |= 0x403 ; hero vy := -6.0 ; 0x59E94C := 0xA000 ; sound 0x35 (hero, lock 40)
+        +0xF8 := 0x52C5C4 (W) ; +0xA8 := 1000 ; 0x59F164 := 0 ; 0x498F70 := 0
+        if clip is IN:                            # 0x420D3A-0x420DBA, P = the pad's plane
+            slide := +0xF4 ; 0x59E774 := record P ; 0x498F1C := record P+1 ; +0xAC := -5
+        else:                                     # 0x420DBF-0x420E38
+            slide := (the hero plane's scale +0x42 == 1000) ; 0x59E774, 0x498F1C := record P-1 ; +0xAC := +5
+        0x59F25E := the new record's index (+0x34)
+else:
+    +0x84 := 0                                    # 0x420E3A
+if +0xA8 != 0:                                    # 0x420E44, runs in the launch tick too
+    +0xA8 += +0xAC                                # A
+    0x52C568 := A          (IN)  or  A - 250  (OUT)        # 0x420E5A-0x420E7D
+    0x4777C4 := 0 ; 0x471B20 := 50
+    if slide: W := +0xF8 + trunc((A - 1000) * 134 / 100)   # 0x420E82-0x420EB5
+    if A in (750, 1000, 1250): 0x52C568 := 0 ; +0xA8 := 0  # 0x420EBC-0x420EE1
+```
+
+All of it is [V]. `slide` is the field `+0x11C`. Notes:
+
+- **The claim** is the shared platform test of §2.39.d: same plane, `x − 15 < hero x <
+  x + 16`, from above only, refused in helicopter flight and death. The surface is
+  `y − 17 + h(pose)`. `h` is the word table `0x466800` = 0, 2, −15, −17, −17, … [M],
+  the same values as the `Jumppad`'s table `0x466870` [M].
+- **`A = 1000` can never be met** after the first step: it starts at 995 or 1005 and
+  moves away [derived].
+- **Not tested**: any key, the lock `0x52C52C`, the hurt timer. The hero needs no
+  input [V by absence, `0x420CA5`–`0x420CF1`].
+- **Not frozen**: unlike the `Bridge`, the pad writes neither the freeze bit `0x10`
+  nor vx. The hero steers in flight [V]; holding a direction from the launch moved
+  him 115 to 116 px in the 50 ticks (plane 5 of 8.0) [M].
+- **While `0x52C568` ≠ 0** the hero takes no contact damage (`0x40FEC2`), the `Finish`
+  lift does not take him (`0x42B002`), and his clip is `JPAD` as long as state
+  `0x400` is set (`0x411480`–`0x4114A1`) [V].
+- **The slide lives in the pad.** If the pad is released while it runs, the counter
+  and W stay where they are and the `Finish` lift then refuses the hero [M: hero
+  teleported away at launch + 42, counter left at 765]. Play cannot do that by
+  running: 116 px is less than the 160 px margin of despawn class 1 [derived].
+
+#### §2.71.e Tick table [M, `pad.py`: identical for all 33 pads]
+
+Tick 0 is the first tick the claim holds.
+
+| Tick | Event |
+|---:|---|
+| 0 | sound `0x3F`; the pose starts to advance on tick 1 |
+| 0–3, 4–7, 8–11 | poses 0, 1, 2; feet at pad y − 17, − 15, − 32 |
+| 12 | pose 3: launch, plane change, first step of the slide |
+| 19 (`OUT`), 20 (`IN`) | the clip wraps and stops at pose 0 |
+| 42 | highest point, 148 px above the launch height (pad y − 180); the tick is from the trace of 8.0's first pad |
+| 61 | step 50: `0x52C568` := 0, W at its final value |
+
+| Step `u` (1 at the launch) | 1 | 2 | 10 | 25 | 49 | 50 |
+|---|---:|---:|---:|---:|---:|---:|
+| `0x52C568`, `IN` | 995 | 990 | 950 | 875 | 755 | 0 |
+| `0x52C568`, `OUT` | 755 | 760 | 800 | 875 | 995 | 0 |
+| W change, `IN` with slide | −6 | −13 | −67 | −167 | −328 | −335 |
+| W change, `OUT` with slide | 6 | 13 | 67 | 167 | 328 | 335 |
+
+[derived] from §2.71.d; the run agrees.
+
+**Without a slide** W does not move and the hero is played at 75 % in the far plane
+until he comes back. Measured [M, `seq.py`]:
+
+| Sequence | hero plane (0 = playfield), W, scale |
+|---|---|
+| 14.0: pad (2771, 480) `0x2`, then pad (2790, 416) `0x3` | 1, 0, 750 → 0, 0, 1000 |
+| 14.0: pad (376, 480) `0x0`, then pad (2790, 416) `0x3` | 1, −335, 1000 → 0, 0, 1000 |
+| 10.0: pads (1031, 352), (936, 352) `0x2`, (645, 336) `0x3` | 1, −335, 1000 → 2, −335, 750 → 1, −335, 1000 |
+| 10.0: pads (1031, 352), (936, 352) `0x2`, then `Bret` (233, 352), pad (1145, 400) | … → 3, −670, 750 → 4, −1005, 750 |
+
+In the last row the hero goes on one step too small: slides are relative. A touched
+`Revive` or a respawn sets W afresh (`0x427869`, `0x42AB15`) [V].
+
+#### §2.71.f Where the pads are, and landing [M]
+
+33 pads in five levels. Roadmap 62's first count of 11 was the playfield planes only. "Plane"
+is the world file's plane number; the engine of the original numbers the *active*
+planes 0, 1, 2 … and "next plane" means the next active one (`0x59F25E` holds that index, §2.72.c). All pads have
+`params = ()`.
+
+| Level | Plane: pad (x, y) flags |
+|---|---|
+| **8.0** | **4: (2325, 352) `0x0000`** · 5: (3755, 336) `0x0000` |
+| **10.0** | **9: (1031, 352) `0x0000`** · 10: (936, 352) `0x0002` · 11: (645, 336) `0x0003` · 12: (1145, 400) `0x0000` · 13: (96, 352) `0x1C00` · 14: (1196, 384) `0x0000` · 15: (125, 368) `0x0000` |
+| **14.0** | **2: (376, 480) `0x0000`, (2771, 480) `0x0002`, (3283, 448) `0x0002`, (3859, 432) `0x0002`** · 3: (2790, 416) `0x0003`, (4124, 464) `0x0003` |
+| **16.0** | **7: (430, 704) `0x0000`, (1831, 752) `0x0002`, (5427, 880) `0x0002`, (5813, 640) `0x0002`** · 8: (2108, 752) `0x0003`, (5468, 832) `0x0003`, (5964, 576) `0x0003` |
+| **19.0** | **2: (1240, 320) `0x0000`** · 3: (106, 416) `0x0000` · 4: (1306, 384) `0x0000` · 5: (969, 320) `0x0002`, (132, 272) `0x0000` · 6: (343, 320) `0x0003`, (106, 240) `0x0000` · 7: (1285, 304) `0x0000` · 8: (168, 384) `0x0000` · 9: (562, 384) `0x0000` · 10: (1200, 432) `0x0000` |
+
+Bold = the playfield plane. For the card's three levels: **no parameters, flags
+`0x0000`**, so each leads one plane inwards with a slide [M; V].
+
+- Riding each of the 33 pads gave **no** write to `0x52C59C`, `0x59E958`, `0x49C4B0`,
+  `0x52C5F4`, `0x4645BC`, `0x4645C0`, `0x4645C4`, `0x4645C8`, `0x59C718` or `0x59E918`
+  [M, `chain.py`]. By reading, the same for the handler and all it calls
+  (`0x416140`, `0x4160E0`, `0x4161B0`, `0x416210`, `0x413510`, `0x40D5F0`, `0x40D570`):
+  one *read* of `0x52C5F4` in `0x40D5F0` and nothing else [V by scan, `xref.py`].
+
+**Landing** [M, `chain.py`]. Without input the hero lands in the arrival plane from 18
+pads. From the other 15 there is no floor straight below, and he must steer. Holding one
+direction from the launch landed him every time:
+
+- left: 10.0 (645, 336), (1145, 400), (1196, 384); 19.0 (1240, 320), (1306, 384),
+  (343, 320), (1285, 304), (1200, 432)
+- right: 14.0 (4124, 464); 16.0 (1831, 752); 19.0 (106, 416), (132, 272), (106, 240),
+  (168, 384), (562, 384)
+
+#### §2.71.g `Bret` and `Hangover` also change the plane
+
+Only the plane-changing part of the two neighbours was read.
+
+**`Bret`** (index 72, `0x4332D0`, update `0x4333D0`) is the `Bridge` of `HAUNTED` [V]: grounded,
+|Δx| < 8, |Δy| < 10, lock clear (`0x4333E4`–`0x433428`); a fresh **Up** press goes P → P + 1
+(`0x43343F`–`0x4334A0`), a fresh **Down** press in P + 1 goes back (`0x4334F7`–`0x43356E`); x and y
+stay; 2 per tick between 1000 and 750, 125 updates [V; both directions M]. Up at each of the nine
+`Bret`s of 8.0 and 10.0 moved the hero one plane inwards [M]. Its differences from the `Bridge`
+(§2.57.d) [V, comparing the two instruction listings]:
+
+| | `Bridge` | `Bret` |
+|---|---|---|
+| y offset at init | −4 | **−5** (`0x43331C`) |
+| Reversing during a crossing reads | the held word `0x464435` | the **pressed** word `0x464439` (`0x43365D`, `0x4336AB`) |
+| Value `0x4777C4` for the blit | ramp up, plateau, ramp down (§2.57.d) | (c − 750) / 20 (`0x4335F1`–`0x4335F9`) |
+| Draw | three quad lists and two marker sprites | **one** quad list, `0x465E98`, no marker (`0x433730`) |
+
+**`Hangover`** (update `0x41D9D0`, `0x41D9D0`–`0x41DD81`) has the same two branches, Up
+(`0x41DA31`–`0x41DADE`) and Down (`0x41DAE3`–`0x41DBAB`) [V]. In a run, Up goes in, Down comes
+back, and flag bit 0 = no slide, as for the `Bridge` [M, §2.74.c].
+
+So all of these are **traversal objects**, not only pictures. 10.0 cannot be finished without
+`Bret` [M: plane 11 holds no `IN` pad, planes 16 and 17 hold no pad].
+
+#### §2.71.h Globals, and who else touches them
+
+[M, `xref.py`]. One address per owner; "+n" = n more places. "Engine" is code below
+the first handler `0x417E60`. Owners are the nearest handler start below the address
+[derived], so a shared routine is counted under the handler before it. "Block
+`0x42E440`" is `Zombie` and the shared routines after it (helmet, bursts, weapon
+wheel). `Lang`, `Copy`, `TitT`, `MapT` and `Mapf` are names of the handler table.
+A register-held access would not show.
+
+Written or read by the handler itself:
+
+| Global | Superpad | Other writers | Other readers |
+|---|---|---|---|
+| `0x49C4C4` | R `0x420CF7`, W `0x420D07` | engine `0x40EEB4` +42; `Lang` `0x417EA8`; Evil `0x41847A` +2; Lock `0x41A3FE` +1; Airship `0x41B10C` +3; ForceScrolling `0x41C2CB` +1; `TitT` `0x41D5F9`; TitleControl `0x41D6A1`; Hangover `0x41DAAF` +2; Buzzard `0x41FBF1` +5; Wall `0x421229`; Bubble `0x421E9F` +4; Magic box `0x4223AB` +4; Coffin `0x4228AE`; `MapT` `0x423C3E` +1; Map `0x424136`; Continue `0x42456C`; Smoke `0x426814` +1; Rope `0x42A012` +8; Start/Finish `0x42AC56` +4; block `0x42E440` `0x42ECB4` +12; Water `0x431C84` +3; Bridge `0x432E0F` +2; Bret `0x4334AC` +2; Jumppad `0x433FC5` | engine `0x40EE6F` +102; `Lang` `0x417E96`; Evil `0x41816E` +5; Lock `0x41A3F5` +1; Airship `0x41A521` +8; ForceScrolling `0x41C2BF` +1; `TitT` `0x41D5CE`; TitleControl `0x41D697` +1; Hangover `0x41DA17` +3; Buzzard `0x41FB44` +3; Wall `0x4211E2` +1; Bubble `0x421E6A` +4; Magic box `0x422360` +3; Coffin `0x42289E`; `MapT` `0x423C17` +2; Map `0x424369` +1; Continue `0x424558` +1; Smoke `0x42677F` +3; Exit `0x4276F8`; Falling tree `0x4293A2`; Rope `0x42A001` +6; Start/Finish `0x42AC35` +5; block `0x42E440` `0x42ECA5` +15; Water `0x431B0C` +4; Bridge `0x432D77` +3; Bret `0x433414` +3; Jumppad `0x433FB5` |
+| `0x59F250` | W `0x420D0C` | engine `0x40F8EB` +25; Airship `0x41BE76` +3; ForceScrolling `0x41C3F7`; `TitT` `0x41D5DC`; TitleControl `0x41D792`; Buzzard `0x41FBE7` +2; Bubble `0x422002` +1; Magic box `0x42257A`; Coffin `0x4228B3`; `MapT` `0x423E1C` +1; Smoke `0x4267B2` +1; Start/Finish `0x42AF89` +2; block `0x42E440` `0x42EE21` +5; Water `0x431C1D` +3; Jumppad `0x433FCA` | engine `0x40EF1F` +41; Airship `0x41BE6B` +1; Magic box `0x422369` +1; `MapT` `0x423E00`; Map `0x424385`; Smoke `0x42679C`; Start/Finish `0x42AF6D`; Water `0x431C02` +1 |
+| `0x59E94C` | W `0x420CB5`, W `0x420D16` | engine `0x40F996` +12; Buzzard `0x41FD7E` +1; Bubble `0x42200C` +1; Magic box `0x42259C`; Coffin `0x4228BD`; block `0x42E440` `0x42EFC7` +1; Water `0x431C5A` +1; Jumppad `0x433F96` +1 | engine `0x4105BC` +1 |
+| `0x59F164` | W `0x420DA6`, W `0x420E2E` | engine `0x40F9B4` +6; Airship `0x41BED9` +1; ForceScrolling `0x41C423`; Hangover `0x41DBB1`; Buzzard `0x41FC04`; Bubble `0x421E99`; Magic box `0x422540`; Water `0x431CDC`; Bridge `0x432F11`; Bret `0x4335AE` | engine `0x410ED8` +2; Wall `0x421206`; Thief `0x424A78` |
+| `0x498F70` | W `0x420DB0`, W `0x420E33` | engine `0x40F9BA` +7; Airship `0x41BEDE` +1; ForceScrolling `0x41C428`; Hangover `0x41DBB7`; Buzzard `0x41FC09`; Bubble `0x421EA4`; Magic box `0x422546`; Water `0x431CF6`; Bridge `0x432F17`; Bret `0x4335B4` | engine `0x4116DB` +2; Wall `0x421214`; Thief `0x424A85` |
+| `0x59F25E` | W `0x420D7F`, W `0x420E05` | engine `0x40F85E`; Hangover `0x41DAA3` +3; Start/Finish `0x42AB2B`; Bridge `0x432E03` +3; Bret `0x4334A0` +3 | engine `0x40FF10` +8; Hangover `0x41DA35` +1; Buzzard `0x41FB76`; Bubble `0x421E15`; Magic box `0x42237E`; Smoke `0x4266EB` +1; Exit `0x4276E7`; Revive `0x4277DF`; Boulders `0x428B79` +1; Ballon `0x429750`; Start/Finish `0x42AEEA` +1; Generator `0x42D16F`; Bats `0x42DA8C`; Barrel `0x42E140`; Bridge `0x432D95` +1; Bret `0x433432` +1 |
+| `0x498F1C` | W `0x420D75`, R `0x420DBF`, W `0x420DF5` | engine `0x40F87C`; Hangover `0x41DA9A` +3; Start/Finish `0x42AB22`; Bridge `0x432DFA` +3; Bret `0x433497` +3 | engine `0x40DB3C` +34; Evil `0x4184FB` +5; Lock `0x41A40C` +1; Airship `0x41A753` +19; ForceScrolling `0x41C2AD` +3; `TitT` `0x41D58F`; TitleControl `0x41D76F` +2; Hangover `0x41DB07`; Fluegel `0x41E07A`; Map `0x424158` +4; Exit `0x427701`; Revive `0x427886`; Start/Finish `0x42A971` +8; ScrollMap `0x42B7F5` +1; Generator `0x42D2DC` +1; block `0x42E440` `0x430BCC`; Bridge `0x432E67`; Bret `0x433504` |
+| `0x59E774` | W `0x420D5B`, W `0x420DFB` | Hangover `0x41DA6D` +1; Bridge `0x432DCD` +1; Bret `0x43346A` +1 | engine `0x40C372` +3 |
+| `0x52C5C4` | R `0x420D99`, R `0x420E21`, W `0x420EB5` | engine `0x40FA42`; Hangover `0x41DC7F`; `MapT` `0x423E5C`; Map `0x4241A3` +2; Revive `0x427874` +1; Start/Finish `0x42A9B8` +4; Bridge `0x432FDF`; Bret `0x43362E` | engine `0x40C0E7` +3; Hangover `0x41DACE` +1; Little Hero `0x423BAF`; `MapT` `0x423CE5`; `Mapf` `0x42407D`; Revive `0x427898`; Start/Finish `0x42A9EF` +1; ScrollMap `0x42B85B`; Bridge `0x432E2E` +1; Bret `0x4334CB` +1 |
+| `0x52C568` | W `0x420E7D`, W `0x420ED7` | engine `0x40F9F5`; Hangover `0x41DBCB` +1; Bridge `0x432F2B` +1; Bret `0x4335DB` +1 | engine `0x40C365` +8; Hangover `0x41DBE6` +2; Fluegel `0x41E0A9`; Buzzard `0x41FB86`; Thief `0x424A8E`; Smoke `0x4266F8` +1; Boulders `0x428E1D`; Start/Finish `0x42AEF6` +1; Barrel `0x42E156`; Bridge `0x432F46` +2 |
+| `0x471B20` | W `0x420E73` | engine `0x40FA19`; Hangover `0x41DBD5`; Bridge `0x432F35`; Bret `0x4335E7` | engine `0x40C476` |
+| `0x4777C4` | W `0x420E69` | Hangover `0x41DBF6` +3; Bridge `0x432F56` +3; Bret `0x4335F9` | engine `0x40C448`; Hangover `0x41DC2C`; Bridge `0x432F87` |
+
+What they are: `0x49C4C4` hero state, `0x59F250` hero vy, `0x59E94C` jump-hold
+counter, `0x59F164` / `0x498F70` `SPIN` in the air / on the ground, `0x59F25E` hero
+plane, `0x498F1C` hero's plane record, `0x59E774` nearer record of a crossing,
+`0x52C5C4` camera distance W, `0x52C568` crossing counter, `0x471B20` depth bias of
+the crossing hero, `0x4777C4` his lift in px (0 on a pad).
+
+Touched through the claim `0x413510`:
+
+| Global | Superpad | Other writers | Other readers |
+|---|---|---|---|
+| `0x52C704` | (callee) | engine `0x40EF16` +3 | engine `0x40EEDF` +10 |
+| `0x59C744` | (callee) | engine `0x40FAA8` +4 | engine `0x410C7C` +5; Shark `0x426233` +1; block `0x42E440` `0x42FCBC` |
+| `0x59C710` | (callee) | engine `0x40EF3F` +2 | engine `0x413661` +3; Water `0x431B23` +3 |
+| `0x59F23C` | (callee) | engine `0x40F8B9` +14; Airship `0x41A7B6`; ForceScrolling `0x41C381` +1; `TitT` `0x41D5B5`; Buzzard `0x41FC50`; Bubble `0x421F33`; Magic box `0x4224E4`; `MapT` `0x423BFF` +1; Continue `0x424567`; Whale `0x424983`; Tonnetje `0x426BDB` +5; Seesaw tree `0x4291F9`; Loose tree `0x42968C`; Start/Finish `0x42AA15` +2; block `0x42E440` `0x42EF27` +1 | engine `0x40D6F1` +29; Airship `0x41A7A9` +1; ForceScrolling `0x41C362`; TitleControl `0x41D7BF`; Hangover `0x41D9E7`; Fluegel `0x41E08A`; Slimer `0x41F75F` +1; Buzzard `0x41F9F9` +4; Cowboy `0x4201B9` +2; Dracula `0x420671` +6; Wall `0x421145` +1; Pirat `0x421846`; Werewolf `0x421974` +1; Bubble `0x421D60` +3; Magic box `0x422348` +1; Doodskist `0x422A13`; Skylift `0x423946`; `MapT` `0x423C0A` +1; Whale `0x42491F` +2; Thief `0x424B40` +3; Swing `0x425AEE`; Blowfish `0x426042` +3; Shark `0x4261CA` +1; Smoke `0x4266C9`; Tonnetje `0x426BEF` +3; Exit `0x427706`; Revive `0x4277A0` +1; Moneybag `0x428586`; Boulders `0x428E38`; Seesaw tree `0x4291C7`; Loose tree `0x429636`; Ballon `0x4297D5` +2; Start/Finish `0x42ADBE` +3; Generator `0x42D195` +1; Bats `0x42DA70`; Henchlemming `0x42DE7C`; Barrel `0x42E030` +1; Mutant `0x42E36B` +1; block `0x42E440` `0x42E646` +6; Bridge `0x432D47`; Bret `0x4333E4`; Lorock `0x433D4A` |
+| `0x59F246` | (callee) | engine `0x40F940` +10; Airship `0x41A7B0`; ForceScrolling `0x41C37B` +1; `TitT` `0x41D5BE`; Buzzard `0x41FC5F`; Bubble `0x421F47`; `MapT` `0x423C10` +1; Continue `0x424551`; Whale `0x42498D`; Tonnetje `0x426C06` +1; Start/Finish `0x42AA09` +2; block `0x42E440` `0x42F283` | engine `0x40FE3F` +2; Magic box `0x4224D7`; Tonnetje `0x426BD4` +3; Seesaw tree `0x4291F2`; Loose tree `0x429685`; block `0x42E440` `0x42EF1D` |
+| `0x59C750` | (callee) | engine `0x40EEEB` | engine `0x413556` +1 |
+| `0x52C6CC` | (callee) | engine `0x40EEF8` | engine `0x413658` +1; Water `0x431B31` +2 |
+| `0x59C708` | (callee) | engine `0x40F9D2` +3; Airship `0x41BE99` +1; ForceScrolling `0x41C3E3` | engine `0x407FCC` +15; Airship `0x41B3A8` +2; ForceScrolling `0x41C306` +1; `Copy` `0x41CA87`; Fluegel `0x41E097`; Buzzard `0x41FB5C`; Bubble `0x421E25`; Thief `0x424A6B` +1; Smoke `0x426772`; Revive `0x4277D1`; Time `0x427F7C`; Boulders `0x428DEE`; block `0x42E440` `0x42E8AF` +5; Water `0x431C43` |
+| `0x59E764` | (callee) | engine `0x40F9A0` +11; Water `0x431CFB` | engine `0x4105C6` +10 |
+
+These are: best surface this tick, rider platform, predicted feet y, hero x (integer,
+and its 16.16 high word), last tick's surface, hero y at tick start, death timer,
+jump lockout. It also reads `0x49C4C4`, `0x59F250` and `0x59F25E`. The sound requests
+`0x40D5F0` and `0x40D570` read `0x461C78`, `0x461CEC`, `0x59F1DC`, `0x52C5F4`,
+`0x464578`, `0x464424` and the sound table, and write the
+sound's lock word in that table and a bit at `0x52C530`; their users are in §2.21.
+
+#### §2.71.i What the build card needs
+
+- **Placement**: x, y, plane, `out = flags & 1`, `slide_in = not flags & 2`. No parameters.
+- **State per pad**: animating, pose position (8.8), sound armed, slide counter A
+  (0 = idle), direction, slide on/off, W at the launch. All of it goes in snapshots.
+- **Constants**: box (−15, −17, 16, −1); surface offsets 0, 2, −15, −17, −17; rate 64
+  `IN`, 68 `OUT`; launch pose 3 (tick 12); vy −6.0; hold counter `0xA000`; state
+  `0x403`; sounds `0x3F` at the pad, `0x35` at the hero (lock 40); A 1000 ± 5 per
+  tick, 50 steps; W ± 335 as in §2.71.d (truncate toward zero); depth bias 50, lift 0.
+- **Reuse**: `Jumppad` for the claim, the forced rise and the `JPAD` clip; `Bridge`
+  (§2.69, §2.74) for the planes in depth and the hero drawn between them. **Different from
+  the `Bridge`**: no key, no freeze, 50 ticks instead of 125, a straight-line W, no
+  way to turn back, hero lift 0.
+- **Order**: the plane changes in the launch tick, before that tick's hero step.
+  The slide's first step is in the same tick.
+- **While the counter runs**: no contact damage, no lift; landing early (8.0's second
+  pad, 42 ticks after the launch) does not end it.
+- **The slide must finish** even if the engine would release the pad.
+- **`Bret` comes with it**: 10.0 needs both. 8.0 and 19.0 need only pads [M].
+- **The level end needs no new rule**: the `Finish` lift, in the last hero plane (§2.72).
+- **Known answers**: the tables of §2.71.e and the chains of §2.72.d.
+
+### 2.72 How 8.0, 10.0 and 19.0 end: a `Finish` lift in a deeper plane (2026-12-30, 1.0-M1-2)
+
+Risk R1 and decision D4 of [roadmap 62](roadmap/62-release-1.0-all-levels-plan.md). One line per
+level: [`research/09-m1-summary.md`](research/09-m1-summary.md). Open items: Q129, Q135, Q136.
+
+Grades: **[V]** read in the instructions of `LOMAX.EXE` at the cited addresses, **[M]** measured
+(on the world files or by running the original code in an emulator), **[derived]** computed from
+those, **[H]** hypothesis. Addresses are virtual addresses of the retail executable.
+
+**Contents:** [a Verdicts](#272a-verdicts) · [b Mechanism](#272b-the-mechanism) · [c Planes](#272c-every-active-plane) · [d Chains](#272d-the-routes-by-plane) · [e End sequence](#272e-the-end-sequence-as-run) · [f Normal levels](#272f-100-and-190-are-normal-levels) · [g Demos](#272g-the-demo-recordings) · [h Reproduce](#272h-how-to-reproduce) · [i Builder](#272i-what-the-build-card-needs)
+
+#### §2.72.a Verdicts
+
+- **8.0 ends by the `Finish` lift at (223, 237) in plane 6, two planes behind the playfield plane 4** [V + M].
+- **10.0 ends by the `Finish` lift at (96, 233) in plane 18, nine planes behind the playfield plane 9** [V + M].
+- **19.0 ends by the `Finish` lift at (234, 172) in plane 11, nine planes behind the playfield plane 2** [V + M].
+
+No new end rule exists: it is the ordinary lift of §2.38.e, with banner kind 4. A census that looks
+only at the playfield plane misses it, as it did for 2.1 (§2.53.g). The hero gets to the lift's plane
+through portals, `Superpad` and `Bret` (§2.71). The end was run in the original code for each level,
+with the hero's position forced on the way to each portal and to the lift. That a player can reach
+the lift on foot is **not** shown (Q129).
+
+#### §2.72.b The mechanism
+
+1. **Who can complete a story level [V].** `0x52C59C` ("level ended") has 16 setting instructions
+   (§2.67.b, scan repeated here). The others belong to menus, the title, demos, the map, bonus
+   levels, game over and the `Evil` boss. Three are left: banner kind 4 (`0x427B50`), and the
+   Airship's two (`0x41B47E`, `0x427BDD`). Banner kind 4 has one caller, `0x42AFE5`, in the lift.
+   An `Exit` ends a sub-level without that flag (§2.10.b). None of the three levels has an
+   `Exit`, `Airship`, `Timer`, `ForceScrolling` or boss object **in any active plane**, and each
+   has exactly one `Finish` [M, §2.72.c].
+2. **The lift's condition [V, §2.38.e].** All of: hero plane = the lift's plane
+   (`0x42AFF2`–`0x42AFFC`), |hero x − lift x| < 32, lift y < hero y < lift y + 120, not airborne,
+   no input lock, no crossing running (`0x52C568` = 0), Up held. All three placements have flags
+   `0x0000`, so bit `0x4000` is clear: the lift role [M].
+3. **How the hero changes plane [V].** The hero's plane `0x59F25E` has 16 writers: the level
+   build (`0x40F85E`), the `Start` (respawn, `0x42AB2B`), and four objects: `Hangover`
+   (4 writes, in the handler at `0x41D8B0`), `Superpad` (2), `Bridge` (4) and `Bret` (4). Of these
+   four objects the three levels hold only `Superpad` and `Bret` [M].
+
+#### §2.72.c Every active plane
+
+Read with `load_level(playfield=<plane>)` per plane [M]. "Run-time index" is what `0x59F25E`
+holds: the active planes counted from 0 (the loader packs them; seen in every run). "Forward"
+means P → P + 1, "back" P → P − 1. Every `Bret` works both ways.
+
+##### 8.0 (section 8, `HAUNTED`): 169 placements, 163 in the three hero planes
+
+| File plane (run-time index) | Size px | n | Objects (count) | Portals, respawn, end (x, y) |
+|---|---|---:|---|---|
+| 4 (0) | 5600 × 480 | 57 | Bret 3, Bubble 4, Foreground 12, Generator 4, Mast 5, Music 1, Parallax 3, Pirat 12, Pots 4, Revive 1, Scrollmap 1, Shark 1, Skylift 2, Start 1, Superpad 1, Water 1, Zoom Colors 1 | `Bret` (1928, 352); `Bret` (2969, 352); `Bret` (5097, 352); `Revive` (3525, 349); `Start` (245, 255); `Superpad` forward (2325, 352) |
+| 5 (1) | 5600 × 480 | 43 | Bret 1, Coffin 5, Foreground 9, Generator 4, Mast 1, Parallax 4, Pirat 9, Pots 5, Rope 3, Scrollmap 1, Superpad 1 | `Bret` (4905, 352); `Superpad` forward (3755, 336) |
+| 6 (2) | 5600 × 480 | 63 | Finish 1, Foreground 12, Generator 12, Jumppad 2, Mast 3, Moneybag 1, Parallax 3, Pirat 15, Pots 3, Revive 1, Scrollmap 1, Shark 5, Skylift 1, Tonnetje 3 | **`Finish` (223, 237), flags `0x0000`**; `Revive` (2233, 396) |
+| 19 (3), scenery | 1120 × 480 | 3 | Parallax 2, Scrollmap 1 | — |
+| 27 (4), scenery | 320 × 240 | 3 | Parallax 2, Scrollmap 1 | — |
+
+Two ways lead from plane 5 to plane 6: the `Superpad` at x 3755 and the `Bret` at x 4905. Both
+were run [M]. The lift is at the **left** end of plane 6.
+
+##### 10.0 (section 10, `HAUNTED`): 167 placements, 164 in the ten hero planes
+
+| File plane (run-time index) | Size px | n | Objects (count) | Portals, respawn, end (x, y) |
+|---|---|---:|---|---|
+| 9 (0) | 1280 × 480 | 24 | Foreground 4, Generator 3, Moneybag 1, Music 1, Parallax 3, Pirat 4, Pots 1, Scrollmap 1, Shark 2, Start 1, Superpad 1, Water 1, Zoom Colors 1 | `Start` (113, 231); `Superpad` forward (1031, 352) |
+| 10 (1) | 1280 × 480 | 10 | Bret 1, Generator 1, Parallax 2, Pirat 3, Scrollmap 1, Shark 1, Superpad 1 | `Bret` (136, 352); `Superpad` forward (936, 352) |
+| 11 (2) | 1280 × 480 | 15 | Bret 1, Foreground 3, Generator 1, Parallax 2, Pirat 4, Pots 2, Scrollmap 1, Superpad 1 | `Bret` (233, 352); `Superpad` back (645, 336) |
+| 12 (3) | 1280 × 480 | 15 | Foreground 3, Generator 2, Parallax 2, Pirat 2, Pots 1, Revive 1, Scrollmap 1, Shark 1, Skylift 1, Superpad 1 | `Revive` (303, 349); `Superpad` forward (1145, 400) |
+| 13 (4) | 1280 × 480 | 18 | Foreground 3, Generator 3, Parallax 4, Pirat 2, Pots 1, Scrollmap 1, Shark 2, Superpad 1, Tonnetje 1 | `Superpad` forward (96, 352) |
+| 14 (5) | 1280 × 480 | 20 | Foreground 2, Generator 5, Moneybag 1, Parallax 3, Pirat 2, Revive 1, Scrollmap 1, Shark 3, Superpad 1, Tonnetje 1 | `Revive` (185, 348); `Superpad` forward (1196, 384) |
+| 15 (6) | 1280 × 480 | 17 | Boot 3, Foreground 1, Generator 4, Parallax 2, Pirat 1, Scrollmap 1, Shark 3, Superpad 1, Tonnetje 1 | `Superpad` forward (125, 368) |
+| 16 (7) | 1280 × 480 | 22 | Bret 2, Foreground 5, Generator 2, Parallax 4, Pirat 5, Pots 3, Scrollmap 1 | `Bret` (665, 352); `Bret` (857, 352) |
+| 17 (8) | 1280 × 480 | 6 | Bret 1, Parallax 3, Pirat 1, Scrollmap 1 | `Bret` (760, 352) |
+| 18 (9) | 1280 × 480 | 17 | Finish 1, Foreground 4, Generator 1, Parallax 4, Pirat 5, Pots 1, Scrollmap 1 | **`Finish` (96, 233), flags `0x0000`** |
+| 27 (10), scenery | 320 × 240 | 3 | Parallax 2, Scrollmap 1 | — |
+
+##### 19.0 (section 19, `ED`): 170 placements, 136 in the ten hero planes
+
+| File plane (run-time index) | Size px | n | Objects (count) | Portals, respawn, end (x, y) |
+|---|---|---:|---|---|
+| 2 (0) | 1424 × 560 | 22 | Generator 1, Music 1, Pinball 3, Pots 1, ScrollMap 1, Slimer 4, Smoke 6, Spikes 2, Start 1, Superpad 1, Zoom Colors 1 | `Start` (143, 237); `Superpad` forward (1240, 320) |
+| 3 (1) | 1424 × 512 | 13 | Generator 5, Pinball 1, ScrollMap 1, Slimer 3, Smoke 2, Superpad 1 | `Superpad` forward (106, 416) |
+| 4 (2) | 1424 × 512 | 28 | Generator 5, Pinball 1, Pots 1, ScrollMap 1, Slimer 3, Smoke 11, Spikes 5, Superpad 1 | `Superpad` forward (1306, 384) |
+| 5 (3) | 1424 × 512 | 3 | ScrollMap 1, Superpad 2 | `Superpad` forward (132, 272); `Superpad` forward (969, 320) |
+| 6 (4) | 1424 × 512 | 17 | ScrollMap 1, Slimer 1, Smoke 8, Spikes 5, Superpad 2 | `Superpad` back (343, 320); `Superpad` forward (106, 240) |
+| 7 (5) | 1424 × 512 | 14 | Generator 3, Pinball 4, Pots 1, Revive 1, ScrollMap 1, Spitze 2, Superpad 1, Tonnetje 1 | `Revive` (312, 288); `Superpad` forward (1285, 304) |
+| 8 (6) | 1424 × 512 | 18 | Generator 3, Pinball 3, ScrollMap 1, Slimer 1, Smoke 9, Superpad 1 | `Superpad` forward (168, 384) |
+| 9 (7) | 800 × 512 | 4 | ScrollMap 1, Smoke 2, Superpad 1 | `Superpad` forward (562, 384) |
+| 10 (8) | 1600 × 512 | 11 | Generator 1, ScrollMap 1, Slimer 7, Smoke 1, Superpad 1 | `Superpad` forward (1200, 432) |
+| 11 (9) | 1600 × 512 | 6 | Finish 1, ScrollMap 1, Slimer 2, Smoke 2 | **`Finish` (234, 172), flags `0x0000`** |
+| 14 (10), scenery | 320 × 256 | 23 | Parallax 19, ScrollMap 4 | — |
+| 15 (11), scenery | 320 × 256 | 11 | Flash 8, Parallax 3 | — |
+
+Ten forward pads for nine steps, and no `Bret`. Plane 5 has two forward pads, (132, 272) and
+(969, 320); the pad (343, 320) in plane 6 leads back.
+
+The zoom levels 14.0 and 16.0 have their `Finish` in the playfield plane [M]. The census
+(`first-world-census.csv`, roadmap 62 §2) counts the playfield plane only; the further planes the
+hero can reach in the five zoom levels hold **482** more placements: 8.0 106 (planes 5, 6), 10.0 140
+(10–18), 14.0 40 (3), 16.0 82 (8), 19.0 114 (3–11) [M].
+
+#### §2.72.d The routes by plane
+
+[M, `seq.py`; `Bret` = Up at the bridge, §2.71.g]
+
+| Level | Route by plane | Lift | Result of the run |
+|---|---|---|---|
+| **8.0** | 4 → 5 → 6, both by pad. Also by `Bret`: 4 → 5 at x 1928, 2969, 5097; 5 → 6 at x 4905 | `Finish` (223, 237), flags `0x0000`, plane 6 | banner 4; story section 8 → 9; `MAP` loaded |
+| **10.0** | 9 → 10 pad; 10 → 11 `Bret` (136, 352) or the pad; 11 → 12 **`Bret` (233, 352) only**; 12 → 13 → 14 → 15 → 16 pads; 16 → 17 **`Bret`** (665 or 857, 352); 17 → 18 **`Bret`** (760, 352) | `Finish` (96, 233), flags `0x0000`, plane 18 | banner 4; 10 → 11; `MAP` loaded |
+| **19.0** | 2 → 3 → … → 11, nine pads. The no-slide pad (969, 320) of plane 5 and the `OUT` pad (343, 320) of plane 6 are a side trip | `Finish` (234, 172), flags `0x0000`, plane 11 | banner 4; 19 → 20; `MAP` loaded |
+
+The pad (936, 352) in plane 10 also leads to 11, and the pad in 11 leads back to 10: a detour, which
+the demo recording takes [M]. In 8.0 the lift is at the **left** end of plane 6.
+
+- The lift is the ordinary one of §2.38.e: hero in the lift's plane
+  (`0x42AFF2`–`0x42AFFC`), `0x52C568` = 0 (`0x42B002`), \|Δx\| < 32, lift y < hero y <
+  lift y + 120, standing, Up held [V]. It alone wrote the end: map flag `0x427B4A`,
+  level ended `0x427B50`, story section `0x427B62`, 32 to 35 ticks after Up [M].
+
+#### §2.72.e The end sequence, as run
+
+The original loader, selector, tick loop, input poll and draw handlers were run. Forced: the
+hero's position on the way to each portal and to the lift, and immunity to hurt. Not forced: the
+plane, the crossings, the launch, or anything after it. T = the tick of the launch.
+
+| | 8.0 | 10.0 | 19.0 |
+|---|---:|---:|---:|
+| Hero standing under the lift (x, y) | 223, 336 | 96, 336 | 234, 256 |
+| Launch: `0x59F174` := 1, vy −4.0, state `0x43` | T | T | T |
+| Banner kind 4, jingle slot 1 (`LEVELEND`) | T + 34 | T + 34 | T + 30, 31 |
+| Story section `0x4645C8`, written in the banner's tick | 8 → **9** | 10 → **11** | 19 → **20** |
+| Black fill and selector, ticks after the banner | 182 | 182 | 182 |
+| Loaded next | `MAP` (22.0) | `MAP` | `MAP` |
+| Loaded after a key press on the map | **9.0** | **11.0** | **20.0** |
+
+[M; random seeds 1 and 2. The two launch-to-banner values of 19.0 are the two seeds; 8.0 by its
+second `Superpad` gave T + 33.] The 182 ticks equal §2.67.c.
+
+- **Banner and jingle:** kind 4, `LEVEL COMPLETE`, `LEVELEND`. The jingle byte (`+0x08`) is 5 for
+  sections 8, 10 and 19: bit 0 is set (`LEVELEND` is loaded) and bit 1 is clear (no `WORLDEND`)
+  [M; rule V §2.34.f]. **None of the three is a world end.**
+- **`furthest_section`:** the original's counterpart is the story section. It is raised by 1 at
+  `0x427B62` because the world indices are 2, 2 and 4, all ≤ 4 [V, M]. These sections have one
+  sub-level each, so there is no sub-level advance [M].
+- **With the bonus flag set** the selector loads `BONUS` before `MAP` (§2.67.b) [V, not run here].
+- **Negative control [M]:** Up held for 60 ticks at the lift's x, inside its y window, but in the
+  playfield plane: no launch in 8.0 (223, 352) and 10.0 (96, 336). 19.0 has no valid control: the
+  playfield's floor there (y 341) is below the window (172 to 292). The plane test at `0x42AFF2`
+  is the same code.
+- **Second control [M]:** in 8.0, the hero at the same x one plane before the lift's (plane 5), Up held
+  for 400 ticks, gave no banner and no level-end write. In 10.0 and 19.0 there is no floor at that place
+  one plane earlier, so this control says nothing there.
+
+#### §2.72.f 10.0 and 19.0 are normal levels
+
+They are small because each is **ten rooms, one behind the other**, not one wide map: ten planes
+of 1280 × 480 in 10.0; in 19.0 one of 1424 × 560, six of 1424 × 512, one of 800 × 512 and two of
+1600 × 512 [M]. Nothing found in them is like a cut-scene:
+
+- The `Start` has flags `0x4000`: the fresh trapdoor entry. `LET'S GO!` (banner kind 1) comes at
+  tick 266 (10.0), 263 (19.0) and 265 (8.0), and the recordings steer the hero after it [M].
+- There is no `Timer`, `ForceScrolling` or boss [M]. Enemies, pots and checkpoints are placed as
+  in other levels.
+- A `Revive` in an inner plane respawns the hero **in that plane**. In 10.0, touching the one in
+  plane 12 and then falling into a pit cost one life and rebuilt the hero at (303, 352) in
+  plane 12 [M]. The same try in plane 7 of 19.0 produced no death, so it shows nothing (Q136).
+
+#### §2.72.g The demo recordings
+
+Played by the original's own input poll, with the playlist entry changed in emulator memory. Hero
+planes are given as file planes.
+
+| Recording | Length, ticks | Plane changes: tick → plane (x, y) | Last state | What it shows |
+|---|---:|---|---|---|
+| `DEMO11N1` (10.0) | 2,813 | 760 → 10 (1026, 314); 903 → 11 (927, 314); 1233 → 10 (649, 297); 1783 → 11 (131, 352); 2045 → 12 (237, 352) | its 40 s clock ends at tick 2585 (§2.70.f): plane 12, (518, 276), alive | pads both ways, `Bret` twice; **not the end** |
+| `DEMO09N1` (8.0) | 10,178 | 1615 → 5 (1924, 352); 2531 → 4 (2968, 352); 3521 → 5 (2327, 314); 3862 → 4 (2972, 352) | first pit death at tick 5045, plane 4, (3961, 512) | `Bret` in and out, one pad; **not the end** |
+| `DEMO20N1` (19.0) | 6,821 | 1162 → 3 (1237, 281); 1868 → 4 (113, 378); 2651 → 5 (1308, 346); 2811 → 6 (971, 281) | dying at tick 3141, plane 6, (582, 398) | four pads; **not the end** |
+
+[M; weapon selection 1, all counts and helmets 0, seeds 1 to 3 alike.] The recordings of 8.0 and
+19.0 are not in the attract rotation, and here the hero dies long before their end mark. A grid of
+72 start states per level (weapon selection 0–5, worn and spare helmet 0/1, weapon counts
+0/3/20, seed 1) did not get any of the three to a lift. So **the recordings confirm the portals
+and say nothing about the end**. The end rests on §2.72.b and §2.72.e.
+
+#### §2.72.h How to reproduce
+
+Read-only on a retail install. The scripts are kept outside the repository, because they load the
+user's `LOMAX.EXE`; only integers and names were copied from them.
+
+- **Objects:** `exe_tables.read_section_table` → `sections.resolve_level(table, s, 0)` →
+  `load_level(world, playfield=p).gnmy` for the playfield and every backdrop plane `p`.
+- **Code:** capstone over `0x401000`–`0x459000`; writers of `0x59F25E`, `0x498F1C`, `0x52C59C`,
+  `0x4645C8`; callers of `0x427940`; then `0x420BC0`–`0x420EEC` and `0x4332D0`–`0x4337DB`.
+  The scan finds direct addresses only; the runs of §2.72.e are the check on it.
+
+#### §2.72.i What the build card needs
+
+1. **No new end rule.** `engine/finish.py` implements it (§2.38.e). What is missing is that the
+   lift's plane is not a hero plane: `bridge_planes` (`engine/level.py`) follows only names starting
+   with `Brid`, so today `Level.hero_planes` is `(4,)`, `(9,)` and `(2,)` [M].
+2. **Hero planes to load:** 8.0 → 4…6, 10.0 → 9…18, 19.0 → 2…11. `load_level(hero_planes=…)`
+   already accepts these three lists [M]. Rule [derived]: P + 1 joins while plane P holds a
+   `Bridge`, a `Bret` or a `Superpad` with flag bit 0 clear. (`Hangover` also writes the hero's
+   plane; it matters for 14.0 and 16.0, §2.74.g.)
+3. **`Superpad`** as a portal (§2.71.i); **`Bret`** = `engine/bridge.py` with the four differences of
+   §2.71.g.
+4. **Portals in a row:** up to nine crossings, and back.
+5. **Respawn plane** from an inner `Revive` (8.0: planes 4, 6; 10.0: 12, 14; 19.0: 7).
+6. **Known answers for tests:** the table of §2.72.e (lift positions, story section, 182 ticks, next
+   level); no launch from another plane at the same x and y.
+7. **Scenery planes** 19 and 27 (8.0), 27 (10.0), 14 and 15 (19.0) are not hero planes.
+8. **Census:** count missing objects in all hero planes.
+
+### 2.73 `Onmogelijk` in 20.1 and the placements without a handler (2026-12-30, 1.0-M1-3)
+
+The *record* `Onmogelijk` is **not** inert: it holds the pictures and boxes of the final boss's
+second and third forms and of everything they throw; the `Evil` handler looks it up by name in four
+places. Open items: Q137–Q140.
+
+Grades: **[V]** read in the instructions of `LOMAX.EXE` at the cited addresses, **[M]** measured
+(on the world files or by running the original code in an emulator), **[derived]** computed from
+those, **[H]** hypothesis. Addresses are virtual addresses of the retail executable.
+
+**Contents:** [a Verdict](#273a-verdict) · [b Fallback rule](#273b-what-a-record-without-a-table-entry-gets) · [c Placement](#273c-the-placement-in-201) · [d Record users](#273d-who-uses-the-record) · [e Hit count](#273e-the-hit-count-3--5--5-not-5) · [f Sections 6 to 20](#273f-the-same-rule-elsewhere-in-sections-620) · [g Builder](#273g-what-the-build-card-must-do-for-201) · [h Method](#273h-method)
+
+#### §2.73.a Verdict
+
+**Inert: yes** for the *placement* in 20.1. It never becomes an object: not drawn, not updated, not
+hit-tested, and no script reads it.
+
+**But the *record* `Onmogelijk` is not inert.** It holds the pictures and boxes of the
+final boss's second and third forms and of everything they throw. The `Evil` handler looks
+it up by name in four places. Roadmap 62's first reading, "no handler: an inert record", was right
+for the placement and wrong for the record.
+
+#### §2.73.b What a record without a table entry gets
+
+"Index `0xFFFF`" does not mean "no handler". It means the **fallback handler** `0x434060`, and only
+if the placement is spawned at all.
+
+| Step | What happens | VA | Grade |
+|---|---|---|---|
+| 1. `NMY` reader | the type index `+0x16` is set to `0xFFFF`, then the first four letters are compared with the 89 names at `0x464650`; a match overwrites it. The record is kept in the record table either way | `0x415353`–`0x415396` | [V] |
+| 2. `GNMY` reader | the placement node is built from the record (K, x, y, flags). The type index is not looked at | `0x414D16`–`0x414DDB` | [V] |
+| 3a. Spawn at level build | only placements with flag `0x4000` | `0x41241C`–`0x412423` | [V] |
+| 3b. Spawn by the camera window | skipped if the 2-bit class does not match this tick's class, **if flag `0x2000` is set** (`0x4125A0`), or if already spawned | `0x412594`–`0x41265B` | [V] |
+| 3c. Spawn by a `Generator` | follows the chain of extra words (flag `0x8000`) from the generator | `0x42D1E0`–`0x42D263` | [V] |
+| 4. Dispatch | `0x4126A0` makes the entity. Index ≥ 0 calls the table at `0x4647B8`, a negative index calls `0x434060` | `0x4127C6`–`0x4127E2` | [V] |
+| 5. Fallback init | update := `0x434090`; clip := the record's **first** clip. A record without clips is hidden (`+0x58` bit `0x4`) | `0x434060`–`0x43408C` | [V] |
+| 6. Fallback update | advances the clip, nothing else | `0x434090`–`0x4340A4` | [V] |
+| 7. Draw | the draw pointer stays 0, so the default draw is used | `0x4127B5` | [V], §2.42.f |
+
+`0x4126A0` has five callers [V by scan]: 3a (`0x412423`), three in 3b (`0x4125FA`,
+`0x41261D`, `0x41264F`, all behind the same flag test) and 3c (`0x42D22F`).
+
+So a spawned object without a table entry is **drawn, animated and never hit**: its only
+flags are the placement's bits 8 to 15, and neither the contact bit `0x20` nor the
+hittable bit `0x10000` is among them [V; derived].
+
+#### §2.73.c The placement in 20.1
+
+One placement, playfield plane 13, at (210, 248): **flags `0x2000`**, no parameters, no
+extra word [M]. Type index −1, K = 0 [M].
+
+- 3a does not take it: flag `0x4000` is clear. 3b does not: flag `0x2000` is set. 3c does
+  not: 20.1 has no `Generator` and no placement of its three active planes has an extra
+  word [M].
+- **Run** [M]: from the level load through all three boss forms to the level's end (8,414
+  ticks, two random seeds), `0x4126A0` was never called for it and `0x434060` was never
+  entered. The only code that read the placement was the reader, the two loops over all
+  placements at level build (`0x40ED7C`, `0x412416`) and the class and flag test of 3b.
+  **Nothing in the `Evil` handler read it.**
+- **Counter-test** [M]: with flag `0x2000` cleared in memory, 3b spawned it on tick 1
+  through `0x434060`. It stood at (210, 248) with the clip `MEGA`, flags 0 and the default
+  draw for all 700 ticks. So the flag, not the missing name, is what keeps it away.
+
+#### §2.73.d Who uses the record
+
+The name occurs once in the program, at `0x466914`, and four instructions refer to it.
+All four are in the `Evil` handler [V by scan]:
+
+| Use | VA | Grade |
+|---|---|---|
+| Boss form 2, init: the boss entity's record pointer := `Onmogelijk`, clip `MEGA` | `0x418CA3`–`0x418CCA` | [V; M] |
+| Boss form 3, init: the same swap, clip `MEGA` | `0x419AD3`–`0x419AFA` | [V; M] |
+| Spawner of a `ROCK`: from form 1 (`0x418B8D`, `0x418BCF`) and form 3 (`0x41A221`, `0x41A288`) | `0x419710` | [V; M] |
+| Spawner of a `BOMB`: from form 3 (`0x41A22B`, `0x41A29B`) | `0x4192E0` | [V; M] |
+
+The lookup `0x4162D0` compares the whole name and searches the record table, `MAIN` first.
+In the run it returned the same record the placement points to [M]. The children of forms 2
+and 3 are made without a name, so they take the boss's record, `Onmogelijk` [V].
+
+All six clips are used [V for the clip choice, M for the run]:
+
+| Clip | Poses, rate | User (update, draw) |
+|---|---|---|
+| `MEGA` | 2, 64 | the boss: form 2 (`0x418F20`, `0x419150`), form 3 (`0x419D40`, `0x419150`) |
+| `DOLL` | 2, 64 | two children of form 2, one with the mirror bit (`0x419510`, `0x4196E0`) |
+| `ARMS` | 2, 64 | two children of form 3, one with the mirror bit (`0x41A2B0`, default draw) |
+| `ROCK` | 1, 64 | thrown rocks (`0x4197E0`, `0x419AA0`); also held by `DOLL` |
+| `BOMB` | 1, 64 | thrown bombs (`0x4193D0`, `0x419480`); also held by `DOLL` |
+| `ROOK` | 8, 76 | small puffs from the boss's four clip events (`0x4183E0`, `0x418430`) |
+
+Only form 1 uses the record `Eviled`. Its rocks already need `Onmogelijk`: the first one
+came at tick 375 [M, the run in which no hit is forced, `nohit`].
+
+#### §2.73.e The hit count: 3 + 5 + 5, not 5
+
+This came out of finding where the record is swapped, and it changes the size of the boss.
+The boss keeps its state in its placement's word `+0x14`: bits 0–3 count hits, bits 4–5
+hold the form [V `0x4180ED`–`0x41811D`].
+
+| Form | Record | Hits | Then | VA |
+|---|---|---:|---|---|
+| 1 | `Eviled` | 3 | he falls; below y 1000 form 2 starts, count 0 | `0x418971`, `0x4188F0`–`0x418905` |
+| 2 | `Onmogelijk` | 5 | 240 ticks later form 3 starts, count 0 | `0x418FA3`, `0x4190EA`–`0x4190FB` |
+| 3 | `Onmogelijk` | 5 | the level-end flag and playlist index 7 are set; the scene runs on to the fade | `0x419DCB`–`0x419E1F` |
+
+[V], and the run needed exactly **13** hits in both seeds [M]. The "fifth hit" of §2.70.f is
+the fifth hit *of form 3*.
+
+The form survives a death: the rebuild keeps the low byte (`0x412416`) and the init clears
+only the hit count (`0x4180C8`) [V]. Forced rebuild in form 2 with 2 hits: form 2, 0 hits [M].
+
+#### §2.73.f The same rule elsewhere in sections 6–20
+
+**Four names in sections 6–20 have no table entry. `Obstacle` (2: 12.1, 17.1), `EndSpikes`
+(1: 12.1) and `Onmogelijk` (1: 20.1) all carry flag `0x2000` and never spawn, while
+`Foreground` (116 placements in 14 levels: 63 in playfield planes, 53 in deeper active
+planes; the **playfield plane** is the lowest active plane of the sub-level) never carries it, is spawned, and is drawn by the fallback** [M; V].
+
+Two findings for later cards (game-wide, `Foreground` has 123 placements in 21 sub-levels: 7 in
+seven of 0.x–5.x and 116 in fourteen of 6–20 [M]):
+
+- **`Foreground` in front of the hero.** 110 of the 116 have depth index 2 (106) or 3 (4),
+  which is plane depth + 8 or + 10. The hero is at + 6, so they cover him [derived from
+  §2.11.a; data M]. The engine draws every `Foreground` behind him, which is right only for
+  index 0 (§2.42.f). None of 0.x–5.x has an index above 0 [M].
+- **Flag `0x2000` and no `Generator` that leads to the placement: 17 placements never spawn.**
+  The flag alone does not say that. 371 placements in sections 6–20 carry `0x2000`, and 354
+  of them are left to path 3c: a `Generator` names them in its extra word, or they come later
+  in the chain that starts there [M]. The other 17 are in no `Generator`'s chain, so by
+  §2.73.b none of them ever spawns [derived]:
+
+  | Level (plane) | Placements | Number |
+  |---|---|---:|
+  | 12.1 (24) | `Zombie`, `Shark`, `Coffin`, `Pinball`, `Obstacle`, `EndSpikes` | 6 |
+  | 16.0 (8) | `Pots` ×2: the first names the second, nothing names the first | 2 |
+  | 17.1 (11) | `Cowboy`, `Spitze`, `Pinball`, `Obstacle` | 4 |
+  | 20.1 (13) | `Lorock`, `Onmogelijk`, `Fragile`, `Smoke` ×2 | 5 |
+
+  The filter, per plane: flag `0x2000` set, and the placement's index not reached by starting
+  at the extra word of a `Generator` and following extra words. Flag `0x8000` on the
+  placement *itself* is a different test: it says that the placement names a successor, not
+  that something names it. 308 of the 371 have it clear, and a
+  `Generator`'s chain reaches 292 of those 308 [M].
+
+```python
+# PYTHONPATH=src; G = the game folder. (a) Active placements whose name has no table entry;
+# (b) placements with flag 0x2000 that no Generator's chain of extra words reaches.
+from collections import Counter
+from pathlib import Path
+from lomax_modern import exe_tables, wld
+from lomax_modern.anim_nmy import decode_gnmy, decode_nmy
+from lomax_modern.engine.sections import resolve_level
+G = Path("...")  # the game folder
+exe = (G / "LOMAX.EXE").read_bytes()
+at = 0x464650 - 0x461000 + 0x5FA00  # the 89 names, four letters each, reversed
+known = {exe[at + 4 * i : at + 4 * i + 4][::-1].decode("latin1") for i in range(89)}
+table, count = exe_tables.read_section_table(G / "LOMAX.EXE"), Counter()
+flagged, never = 0, Counter()
+for section in range(6, 21):
+    for sub, active in enumerate(table.entries[section].sublevels):
+        name = resolve_level(table, section, sub).world
+        chunks = wld.parse_file(G / "WORLDS" / f"{name}.WLD").chunks
+        records, _ = decode_nmy(next(c for c in chunks if c.tag == "NMY").payload)
+        k_of = {i: (r.flags >> 4) & 15 for i, r in enumerate(records)}
+        plane = -1
+        for c in chunks:
+            plane += c.tag == "HEAD"
+            if c.tag == "GNMY" and plane in active:
+                entries, reached = decode_gnmy(c.payload, k_of)[0], set()
+                for e in entries:
+                    if records[e.type_index].name == "Generator":
+                        while e.extra is not None and e.extra not in reached:
+                            reached.add(e.extra)
+                            e = entries[e.extra]
+                for i, e in enumerate(entries):
+                    n = records[e.type_index].name
+                    if e.flags & 0x2000:
+                        flagged += 1
+                        never[section, sub, plane, n] += i not in reached
+                    if n[:4].ljust(4, "\0") not in known:
+                        count[n, bool(e.flags & 0x2000), (e.flags >> 10) & 7] += 1
+print(count)  # (name, flag 0x2000, depth index): placements
+print(flagged, sum(never.values()), +never)  # 371, 17, (section, sub-level, plane, name)
+```
+
+#### §2.73.g What the build card must do for 20.1
+
+1. **The placement: hide it, with a ledger line.** Spawn nothing and draw nothing. It
+   belongs with `Geld`, `Obstacle` and `EndSpikes` in the hidden-by-design list: "inert
+   placement (flag `0x2000`); the boss uses the record by name". Today the engine counts it as
+   missing [M].
+2. **The record: keep it.** The boss cards load `Onmogelijk` by name from `ED`, all six
+   clips, with their boxes. It is needed from form 1 on, because of the rocks.
+3. **The other `0x2000` placements of 20.1** (`Lorock`, `Fragile`, `Smoke` ×2): the same
+   treatment. The boss makes these by name himself: `Smoke` `0x418648`, `Fragile`
+   `0x4187AF`, `Lorock` `0x41A0DA` [V; M]. Today the engine draws the `Lorock` at (248, 115)
+   from the start [M]; the original makes it only 360 ticks after the last hit [V; M].
+4. **The `Evil` cards**: plan for three forms with 3, 5 and 5 hits, two records, and a form
+   that survives a death.
+
+#### §2.73.h Method
+
+- **Reading**: a linear disassembly (`capstone`), outside the repository. Read: the `NMY`
+  and `GNMY` readers, the three spawn paths, the fallback, and the `Evil` handler from
+  `0x4180C0` to `0x41A2AA`, the last only for its uses of the record.
+- **Placements**: the census of §2.73.f, over every *active* plane.
+- **Runs**: the original's loader, level build, spawn, update and draw code for 20.1
+  under Unicorn, with the user's own files (the method of §2.70). Sound start, textures
+  and file reads are stubbed. The hooks were live from the level load on. They saw the
+  spawn of `Eviled` and of the other placements, so an empty result is a real one.
+- **What was forced**: the hero was kept alive, and the boss was "hit" by setting its
+  pending-hit bit (`+0x58` bit `0x20000`), not by play.
+
+### 2.74 Zoom planes of 8.0, 10.0, 14.0, 16.0 and 19.0: the `VILLAGE` rule, with other content (2026-12-30, 1.0-M1-4)
+
+Extends §2.69 to the five other zoom levels (risk R4 of roadmap 62). No recording of these levels was
+compared. Open items: Q132, Q134, Q141–Q144.
+
+Grades: **[V]** read in the instructions of `LOMAX.EXE` at the cited addresses, **[M]** measured
+(on the world files or by running the original code in an emulator), **[derived]** computed from
+those, **[H]** hypothesis. Addresses are virtual addresses of the retail executable.
+
+**Contents:** [a Verdicts](#274a-verdicts) · [b Rule](#274b-the-rule-with-addresses) · [c Measurements](#274c-measurements) · [d Planes](#274d-the-planes-of-each-level) · [e Differences](#274e-what-differs) · [f Village items](#274f-the-open-items-of-village) · [g Builder](#274g-what-the-build-cards-need) · [h Reproduce](#274h-how-to-reproduce)
+
+#### §2.74.a Verdicts
+
+**The rule that places, scales and orders the planes is the `VILLAGE` rule, unchanged, in all five
+levels** [V + M]. It is one piece of code with no test of the world, and
+`engine/zoomplane.py` gives its numbers exactly: 33,942 plane records of the original compared over
+the eight zoom sub-levels, **0 differences** (§2.74.c). What differs is the content of the planes, and
+the engine does not handle that content yet.
+
+| Level | Plane rule | What differs from `VILLAGE` |
+|---|---|---|
+| **8.0** | **same** | the scroll record is spelled `Scrollmap` (§2.74.e); blended `Parallax` layers in the hero planes (§2.74.e); a `Water` seen from every plane (§2.74.e) |
+| **10.0** | **same** | as 8.0, and the `Water` has a second row for the next plane; **no scenery plane**: behind the last room there is only the sky |
+| **14.0** | **same** | `Scrollmap`; pads and `Hangover`s that leave the hero at 75 % |
+| **16.0** | **same** | as 14.0 |
+| **19.0** | **same** | the farthest zoom plane has no tiles, only 19 `Parallax` layers, and a **keyed** `ScrollMap` with y offset +256 (§2.74.e) |
+
+`Zoom Colors` does nothing in any of them (§2.74.f).
+
+#### §2.74.b The rule, with addresses
+
+Let the active planes of the sub-level be numbered 0, 1, 2 … in file order, `last` the highest
+number, and `W` the word `0x52C5C4`.
+
+1. **Which planes zoom.** The section's byte `+0x0B` must not be 0. Then every active plane but
+   `last` gets the flag `+0x3C` = 1 (`0x414E9C`–`0x414EDB`) [V; M in all eight]. Only "not 0" is
+   tested. The value is 12, 3, 4, 10, 3, 3, 10 for sections 2, 4, 8, 10, 14, 16, 19 and 1 for the
+   map (22), 0 elsewhere [M]. It is not the number of zoom planes: 19.0 has 11.
+2. **Distance and depth word.** The `n`-th zoom plane gets `+0x40` = 1000 + 335 n and `+0x36` =
+   180 n (`0x40ED25`–`0x40ED41`) [V, M].
+3. **Scroll.** `plane.x = cam.x * p1 / 100 + p4`, `plane.y = cam.y * p3 / 100 + p5` from the
+   plane's `ScrollMap` (`0x42B80A`–`0x42B849`); the hero's plane is the camera itself [V]. All zoom
+   planes of the eight sub-levels have `(p1, p3)` = (100, 100), and `(p4, p5)` = (0, 0) except
+   plane 14 of 19.0 [M]. **So there is no scroll factor per plane.** `+0x36` and `+0x40` do not
+   enter the scroll: the parallax comes from the scale alone. The `x, y` of the `ScrollMap`
+   placement are not read [V].
+4. **Scale** per mille = `1,000,000 / (+0x40 + W)`; 2500 at 400 or less; 748–752 → 750, 998–1002 →
+   1000. **Screen offset** x = `(320 s / 1000 - 320) / 2 + plane.x * s / 1000`, y =
+   `(240 s / 1000 - 240) / 3 + plane.y * s / 1000`. The same code stands twice: `0x4122B9`–`0x41238F`
+   for the hero's plane, `0x42B84C`–`0x42B8FD` for the others [V, M].
+5. **Bucket** (draw order, low = behind) = `trunc((trunc(-180 W / 335) - +0x36) * 100 / 360) + 144`
+   (`0x4168E0`) [V, M]. Tiles are drawn for 77 … 176, objects strictly between. **At most two** zoom
+   planes are drawn: a third one in range gets bucket 74 (`0x40F476`–`0x40F47B`) [V, M]. The plane
+   `last` always has bucket 64 (`0x40F494`) [V, M]. The reason is the index into the bucket table of
+   §2.11 (144, 64, 32, 16): each zoom plane takes no entry but sets the index to 1 (`0x40F481`,
+   `0x40F48D`), so the first plane without the flag after them reads entry 1 = 64, not 144 [V].
+6. **Camera y** is held in 32 … `min(height - 240)` over the zoom planes **without the farthest** (the farthest is the last *zoom* plane, not the sky, which is not a zoom plane)
+   (`0x412286`–`0x4122B7`, `0x40EC8A`–`0x40ECE9`). One value serves all zoom planes [V, M]. Camera
+   x is held in 0 … width − 320 of the hero's own plane [V, M].
+7. **`W` at rest** = 1000 − `+0x40` of the hero's plane = −335 n: at the level start and at a touched
+   `Revive` (`0x427869`, `0x42A9AD`, `0x42ABE1`); a respawn restores the saved value (`0x42AB15`) [V].
+
+##### What the hero sees at rest
+
+The same table for all eight sub-levels [V rule, M]. `d` = the plane's number minus the hero's.
+
+| d | Scale | Bucket | Drawn | Objects |
+|---:|---:|---:|---|---|
+| −2 | 2500 | 244 | no | released |
+| −1 | 1503 | 194 | no | alive |
+| **0** | **1000** | **144** | yes (he stands here) | alive |
+| +1 | 750 | 94 | yes | alive, wide windows |
+| +2 | 598 | 44 | no | released |
+
+A portal with "no slide" leaves `W` where it was. The hero is then in the row `d = +1`: he is
+played at 75 % with his old plane in front of him, and the plane after his own is **not** drawn.
+
+**The crossings** [M, §2.74.c]: `Bridge`, `Bret` and `Hangover` move the hero one plane in 125 updates,
+`Superpad` in 50. With a slide `W` changes by −335 inwards and +335 outwards; without one it stays.
+In no tick were more than two zoom planes drawn. So ten stacked rooms look like two, his own
+and the next one.
+
+#### §2.74.c Measurements
+
+##### Plane records, forced sweep
+
+Original code. Each hero plane was made the hero's plane and the hero put at places along it, with
+14 values of `W` around the plane's rest value (rest, small steps, mid-slide, one step too far).
+Compared after every tick, for every plane: `+0x4`, `+0x8`, `+0xC`, `+0xE`, `+0x36`, `+0x38`,
+`+0x3C`, `+0x40`, `+0x42` with `plane_distance`, `zoom_word`, `plane_depth`, `plane_offsets` and
+`visible_planes` of `engine/zoomplane.py`.
+
+| Sub-level | Plane records | Differences | Whole tiles at 1000 / 750: same / different |
+|---|---:|---:|---|
+| 2.0 | 1,656 | 0 | 3,836 / 0 |
+| 2.1 | 7,788 | 0 | 13,785 / 0 |
+| 4.0 | 1,656 | 0 | 3,328 / 0 |
+| 8.0 | 2,280 | 0 | 3,867 / 0 |
+| 10.0 | 8,250 | 0 | 10,894 / 0 |
+| 14.0 | 1,656 | 0 | 2,317 / 0 |
+| 16.0 | 1,656 | 0 | 1,974 / 0 |
+| 19.0 | 9,000 | 0 | 8,494 / 0 |
+| rows added up | 33,942 | **0** | 48,495 / 0 |
+
+Control: with `PLANE_STEP` changed from 335 to 334 every sub-level reports more than 1,300
+differences, so the comparison can fail.
+
+"Tiles" are the tile sprites of the original's draw queue that lie whole inside the view, against
+the placement of `draw_zoom_tiles`. **At other scales, that is during a slide, some tiles differ**,
+almost all by 1 px. The original starts the rounding of a tile column from the column number
+**after** the wrap at the plane's width (`0x40CF55`–`0x40D01F`), the engine from the number before
+it. In a second sweep the engine's placement missed on 9,403 set entries and the wrapped one on
+143. It shows mostly in the narrow scenery planes. `VILLAGE` has it too, so it is not new (Q141).
+
+##### Plane records, real portals
+
+Only the hero's place was forced; the portal did the rest. Same comparison on every tick: 0
+differences in all runs.
+
+| Sub-level | Portals run (file plane, x, y, flags) | `W` in → out | Hero's scale after |
+|---|---|---|---|
+| 2.0 | `Bridge` 0 (665, 288) `0x0`, both ways | 0 → −335 → 0 | 1000, 1000 |
+| 2.0 | `Bridge` 0 (1633, 256) `0x1`, both ways | 0 → 0 → 0 | **750**, 1000 |
+| 2.1, 4.0 | `Bridge` 2 (774, 272) and 11 (117, 2608), both ways | 0 → −335 → 0 | 1000, 1000 |
+| 8.0 | `Bret` 4 (1928, 352), both ways; `Superpad` 5 (3755, 336) | 0 → −335 → 0; −335 → −670 | 1000 |
+| 10.0 | `Superpad` 9 (1031, 352); `Bret` 10 (136, 352), both ways | 0 → −335; −335 → −670 → −335 | 1000 |
+| 14.0 | `Superpad` 2 (376, 480) `0x0`; (2771, 480) `0x2` | 0 → −335; 0 → 0 | 1000; **750** |
+| 14.0 | `Hangover` 2 (480, 368) `0x0`; (3657, 464) `0x1`, both ways | 0 → −335 → 0; 0 → 0 → 0 | 1000; **750**, then 1000 |
+| 16.0 | `Superpad` 7 (430, 704) `0x0`; `Hangover` 7 (3919, 304) `0x0`, both ways | 0 → −335; 0 → −335 → 0 | 1000 |
+| 19.0 | `Superpad` 2 (1240, 320); 10 (1200, 432) | 0 → −335; −2680 → −3015 | 1000 |
+
+**`Hangover` was run here** (§2.71.g): Up goes in,
+Down comes back, flag bit 0 = no slide, as the `Bridge` (`0x41D9D0`–`0x41DD81`) [V, M].
+
+##### The three `VILLAGE` levels as the regression guard
+
+The rule of §2.74.b gives the engine's present behaviour. These existing tests pin it:
+
+- `tests/unit/test_zoom_planes.py`: `test_scale_and_depth_of_three_planes`, `test_plane_offsets`,
+  `test_two_planes_are_drawn_and_a_passed_one_is_not`, `test_one_camera_range_for_all_playfields`,
+  `test_the_view_slides_to_the_arrival_plane_only_without_the_flag`;
+- `tests/unit/test_plane_life.py` (life on the other planes);
+- on the user's files: `test_plane_life_real.py`, `test_bridge_backdrop_real.py`,
+  `test_place_changes_real.py`, and `test_tall_levels_real.py::test_entry_camera_and_clamp_ends`
+  (camera floor 32 in 4.0).
+
+Run for 1.0-M1-4: 159 unit tests of the zoom, plane and `Zoom Colors` files and 37 real-install tests
+(`plane_life`, `bridge_backdrop`, `tall_levels`), all passed.
+
+#### §2.74.d The planes of each level
+
+All words [M] (read from the running original; the sizes from the world files). `n` is the plane's
+number, which is what `0x59F25E` holds. "W" is the value that shows the plane 1 : 1. The planes the
+hero can be in are those of §2.72.c and §2.71.f. He starts in `n = 0`, always.
+
+##### 8.0 (`HAUNTED`), camera y 32 … 240
+
+| n | File plane | Role | Size | `+0x40` | `+0x36` | W | Max camera x |
+|---:|---:|---|---|---:|---:|---:|---:|
+| 0 | 4 | hero, start | 5600 × 480 | 1000 | 0 | 0 | 5280 |
+| 1 | 5 | hero | 5600 × 480 | 1335 | 180 | −335 | 5280 |
+| 2 | 6 | hero, lift | 5600 × 480 | 1670 | 360 | −670 | 5280 |
+| 3 | 19 | scenery: tiles and 2 `Parallax` | 1120 × 480 | 2005 | 540 | −1005 | – |
+| 4 | 27 | sky, no zoom, bucket 64 | 320 × 240 | – | – | – | – |
+
+The scenery plane is seen only while the hero is in plane 6, or on his way there.
+
+##### 10.0 (`HAUNTED`), camera y 32 … 240
+
+Every room is 1280 × 480, max camera x 960.
+
+| n | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| File plane | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 27 |
+| `+0x40` | 1000 | 1335 | 1670 | 2005 | 2340 | 2675 | 3010 | 3345 | 3680 | 4015 | sky, |
+| `+0x36` | 0 | 180 | 360 | 540 | 720 | 900 | 1080 | 1260 | 1440 | 1620 | no zoom, |
+| W | 0 | −335 | −670 | −1005 | −1340 | −1675 | −2010 | −2345 | −2680 | −3015 | bucket 64 |
+
+Of roadmap 62's "10 backdrop planes" nine are rooms and one is the sky. The farthest zoom plane is
+itself a hero plane, with the lift. In it one zoom plane is drawn, not two [M].
+
+##### 14.0 and 16.0 (`WEST`)
+
+| Level, camera y | n | File plane | Role | Size | `+0x40` | `+0x36` | W | Max camera x |
+|---|---:|---:|---|---|---:|---:|---:|---:|
+| 14.0, 32 … 304 | 0 | 2 | hero, start, lift | 6400 × 544 | 1000 | 0 | 0 | 6080 |
+| | 1 | 3 | hero | 6400 × 608 | 1335 | 180 | −335 | 6080 |
+| | 2 | 4 | scenery, tiles only | 640 × 608 | 1670 | 360 | −670 | – |
+| | 3 | 13 | sky, bucket 64 | 320 × 256 | – | – | – | – |
+| 16.0, 32 … 720 | 0 | 7 | hero, start, lift | 6720 × 960 | 1000 | 0 | 0 | 6400 |
+| | 1 | 8 | hero | 6720 × 1024 | 1335 | 180 | −335 | 6400 |
+| | 2 | 9 | scenery, tiles only | 640 × 1024 | 1670 | 360 | −670 | – |
+| | 3 | 13 | sky, bucket 64 | 320 × 256 | – | – | – | – |
+
+The scenery plane is seen from plane 3 (8) only when the hero came by a portal **with** a slide.
+After one without, he is at 75 % and only the sky is behind him [derived from §2.74.b]. In both levels the
+lowest 64 px of the farther hero plane are below the camera's range [derived].
+
+##### 19.0 (`ED`), camera y 32 … 272
+
+| n | File plane | Role | Size | `+0x40` | `+0x36` | W | Max camera x |
+|---:|---:|---|---|---:|---:|---:|---:|
+| 0 | 2 | hero, start | 1424 × 560 | 1000 | 0 | 0 | 1104 |
+| 1 | 3 | hero | 1424 × 512 | 1335 | 180 | −335 | 1104 |
+| 2 | 4 | hero | 1424 × 512 | 1670 | 360 | −670 | 1104 |
+| 3 | 5 | hero | 1424 × 512 | 2005 | 540 | −1005 | 1104 |
+| 4 | 6 | hero | 1424 × 512 | 2340 | 720 | −1340 | 1104 |
+| 5 | 7 | hero | 1424 × 512 | 2675 | 900 | −1675 | 1104 |
+| 6 | 8 | hero | 1424 × 512 | 3010 | 1080 | −2010 | 1104 |
+| 7 | 9 | hero | 800 × 512 | 3345 | 1260 | −2345 | 480 |
+| 8 | 10 | hero | 1600 × 512 | 3680 | 1440 | −2680 | 1280 |
+| 9 | 11 | hero, lift | 1600 × 512 | 4015 | 1620 | −3015 | 1280 |
+| 10 | 14 | scenery: no tiles, 19 `Parallax` | 320 × 256 | 4350 | 1800 | −3350 | – |
+| 11 | 15 | sky, bucket 64, **no `ScrollMap`** | 320 × 256 | – | – | – | – |
+
+Plane 15 stays at scroll (0, 0) [M]. Its three `Parallax` have ratio 0, so its place has no effect on
+them [derived]. Its eight `Flash` were not looked at.
+
+##### The three `VILLAGE` levels, for comparison
+
+`+0x40`, `+0x36` and W follow the same steps: 2.0 → file planes 0, 1, 13 (camera y 32 … 144); 2.1 →
+2 … 10, 13 (32 … 112); 4.0 → 11, 12, 13 (32 … 2688); plane 14 is the sky in all three [M].
+
+#### §2.74.e What differs
+
+##### The scroll record's name: `Scrollmap`
+
+In `HAUNTED` and `WEST` the record is spelled `Scrollmap`, with a small m. The original looks at the
+first four letters (§2.5), so its handler runs, and the planes follow the camera [M, §2.74.c]. The engine
+compares the whole name (`BACKDROP_SCROLL_NAMES` in `engine/level.py`, and
+`select_scroll_variants` and `scroll_map_params` in `engine/backdrop_geom.py`). It finds no
+`ScrollMap` in 8.0, 10.0, 14.0 and 16.0 and would keep their planes at (0, 0) [M].
+
+**This is not only about zoom levels:** all 12 `HAUNTED` and all 8 `WEST` sub-levels have the small
+m (75 and 44 placements in active planes); `MEDIEVAL`, `VILLAGE`, `ED`, `BONUS` and `TITLE` have the
+capital one [M].
+
+##### `Parallax` in a zoom plane is not scaled
+
+- **The rule** [V, M]. The `Parallax` draw works out a **screen** place from the plane's scroll
+  before any scale (`0x42D721`–`0x42D7A5`) and sets the entity flag `0x40`. The sprite blit then
+  takes place and size as they are (`0x40C508`–`0x40C52F`). In 285 draw calls in 8.0, 10.0, 14.0 and
+  19.0 (the sky planes included), at rest and with W = −160, every one was at the unscaled place and at size 1000, in planes
+  at 750, 851, 1000 and 1190.
+- The **bucket** does follow the zoom: the plane's own plus the depth table (3, 4, 8, 10, 12, 14, 6, 2)
+  of §2.11.a [V, M].
+- In a plane with a bucket below 128 the window for the copies is wider: x −50 … 370, y −50 … 290
+  instead of −10 … 330, −10 … 250 (`0x42D7A9`–`0x42D7F2`) [V].
+- **Where** [M]: each hero plane of 8.0 and 10.0 has 2 to 4 of them, plane 19 of 8.0 has 2. All have
+  depth index 4 in the hero planes (3 in plane 19), so bucket + 12: **in front of the hero** (+ 6). They
+  drift in x and have a blend byte of 80 to 120. Plane 14 of 19.0 has 19 with depth indices 0, 1, 2,
+  3, 4 and 5; eleven of them are blended (50 to 90).
+- **`VILLAGE` has none in a zoom plane** [M], so the present engine was never asked: it draws a zoom
+  plane's `Parallax` through the scaling view, knows only depth indices 0 to 3
+  (`engine/parallax_fg.py`), draws scenery planes as tiles only (`engine/zoomrender.py`), and
+  `ZoomFramebuffer.blit_sprite_alpha` draws a blended sprite opaque.
+
+The three ways a sprite is placed in a zoom plane [V, `0x40C4C3`–`0x40C5B9`]:
+
+| Entity | Place | Size |
+|---|---|---|
+| ordinary | plane place × scale − offset | × scale |
+| flag `0x40` (`Parallax`) | screen place | unscaled |
+| flag `0x80` | screen place | × scale |
+| `+0x60` = −1 or less | plane place − scroll | unscaled |
+
+##### `Water`: seen from every plane, never scaled
+
+8.0 (plane 4, flags `0x4000`) and 10.0 (plane 9, flags `0x4001`) have one `Water` each, in the start
+plane [M].
+
+- It sets `+0x74` = 1 (`0x43187A`). A thing with that word is drawn while its plane's bucket is above
+  77, with no upper limit (`0x40F36C`–`0x40F378`) [V]. So the sea of the start plane is drawn **in every
+  room**, also in plane 18 of 10.0, nine planes farther in [M].
+- Its buckets are computed once, at the level build: back row 134, front row 158 [V, M]. They do not
+  move with `W`. The art is drawn at 1 : 1 [V, M].
+- **Flag bit 0 = a second pair of rows for the next plane** (`0x431E8A`–`0x431FD8`), set only in 10.0.
+  It stands where a plane at 750 per mille would have its surface, 49 buckets farther back: 85 and
+  109, around that plane's tiles (94) [V, M]. The 750 is a constant, not the plane's present scale.
+  Its x is `-((cam x * 750 / 1000 + 24) & 63)`. This closes the "`+0x11C` pair, unplaced" of §2.41.
+- The water's update does not test the hero's plane [V by scan].
+
+The things that set `+0x74`, and so stay visible after their plane has passed the hero: `Hangover`,
+`Bridge`, `Bret`, `Water`, the HUD, the `Timer` and the credits [V by scan].
+
+##### The keyed `ScrollMap` of 19.0
+
+Plane 14 has four: keys 192, 201, 212 (18.1, 19.0, 20.1) and a default. 19.0 takes
+`(0, 100, 0, 100, 0, 256, 201)`: **plane.y = cam.y + 256** [V rule, M]. The engine's
+`select_scroll_variants` already picks it [M], but `zoomrender` gives every zoom plane the plain camera,
+which was right for `VILLAGE`. The plane has no tiles, so only its `Parallax` with a y ratio see the
+difference [derived].
+
+##### Which handlers know about zoom [V by scan]
+
+Readers of a plane's zoom words outside the shared draw, spawn and camera code: `Bridge`, `Bret` and
+`Hangover` (`+0x36` as the z of the model; scale = 1000 decides the slide back), `Superpad` (same test),
+`Swing` (scales its chain, `0x425EFF`), `Generator` (the live windows, `0x42D387`), `Revive` and
+`Start` (W), `Parallax` (§2.74.e) and the weapon ring (16 px higher when the hero's plane is at 750,
+`0x430BD2`). Everything else goes through the shared blit and needs no zoom code of its own.
+
+#### §2.74.f The open items of `VILLAGE`
+
+| Item | State | Answer |
+|---|---|---|
+| **Q110 c**, the flag `+0x3C` | **closed** [V, M] | §2.74.b item 1 |
+| **Q110 c**, the spawn and release branch of a zoom plane | **closed** [V; M] | Spawn `0x4124AC`–`0x41257F`: flag set and bucket < 128 → the wide windows of `0x464550`, else `0x464540`. Buckets 68–71 and 202–205: no keep-out box (`0x4125E9`–`0x412629`). Release `0x40F29D`–`0x40F348`: bucket > 216 or < 67 → at once; < 128 → wide windows; class 3 never, because the pass counter runs 0 to 2 (`0x40F3FE`). §2.69.f, now also run in the five levels |
+| **Q110 i**, the camera's top | **closed** [V, M] | 32 in every zoom plane (`0x412286`–`0x412298`), 16 elsewhere. Measured 32 at the top in all eight sub-levels. The engine has it (`zoomplane.CAM_MIN_Y`) |
+| **Q111 b**, a reader of `Zoom Colors` | **closed: none** [V by scan, M] | The three words have no reader by address. Every table and address taken in the 1,024 bytes below them ends before them, as far as the variables between bound them [derived]. A read watch on the three words during all runs of §2.74.c saw **0 reads** (the same kind of watch on `W` counted thousands), and each word was written. The Direct3D code was stubbed in the runs, so for it only the scan speaks |
+| **Q111 b**, what the name means | **restated** [H], Q142 | No effect in this build. The engine must not invent one |
+| **Q111 c**, values of `+0x36`, `+0x40`, scale and bucket | **closed** [V, M] | §2.74.b, §2.74.d |
+| **Q111 c**, the branch plane 0 of 2.0 takes | **closed** [V, M] | Its bucket is 144 at `W` = 0, so not below 128: the normal windows, (80, 80) for the `Clock`. While the hero is in plane 1 it is 194: still the normal windows |
+| **Q111 c**, the "slot limiter" `0x4126A0` | **closed** [V] | It is no limiter. It is the ordinary routine that makes an object; it returns 0 when no slot is free. In the two bucket ranges above it is reached without the keep-out test |
+
+The `Zoom Colors` words, stored and unused [M]: 8.0 (−40, −20, 20), 10.0 (−40, −30, −20), 14.0
+(50, 45, 55), 16.0 (−25, −30, −20), 19.0 (−40, −40, −30). Negative values make "percentages" an
+unlikely reading [derived].
+
+**One cost of ten planes** [M]: a plane out of range still *makes* objects (the spawn pass has no
+lower limit), and they are released within 1 or 2 ticks. In 240 ticks, in the three rooms tried
+of each, 19.0 made about 570 to 910 such objects and 10.0 about 310 to 620; 14.0 and 16.0 made none. They run their first update and draw random
+numbers. The object pool of 19.0 held 50 to 84 objects at a time (2.1: 24 to 34). The engine keeps far
+planes empty; whether a full pool ever hides something is Q143.
+
+#### §2.74.g What the build cards need
+
+**Loader**
+
+1. Match the scroll record by its first four letters (`Scro`), in all three places of §2.74.e. Needed by
+   every `HAUNTED` and `WEST` level.
+2. Read the section byte `+0x0B` and derive `Level.zoom_planes` from it. Today it stands for
+   "several hero planes", which is empty for these five levels, because `bridge_planes` follows only
+   `Bridge`. With `hero_planes` given by hand, `load_level` already returns the zoom planes of §2.74.d and
+   the camera limits 240, 240, 304, 720 and 272 [M].
+3. Hero planes: 8.0 → 4–6, 10.0 → 9–18, 14.0 → 2–3, 16.0 → 7–8, 19.0 → 2–11. The chain rule of
+   §2.72.i must also count `Hangover`; in 14.0 and 16.0 the `Superpad`s
+   alone would do.
+4. Resolve the `Parallax` of the scenery zoom planes (8.0 plane 19, 19.0 plane 14).
+
+**Draw order**
+
+5. Keep the bucket sort. Per zoom plane: tiles + 0, the things behind + 3 and + 4, the hero + 6, in front
+   + 8 to + 14; the blended layers at + 12 come after the hero and before the water's front.
+6. `Parallax` of a zoom plane: screen place from the **unscaled** scroll, size 1 : 1, bucket from the
+   plane, real blending. Not through `ZoomFramebuffer`. All depth indices 0 to 7.
+7. `Water`: one screen layer for the whole level, not part of plane `n = 0`. Buckets 134 and 158,
+   and 85 and 109 with flag bit 0.
+8. No change to `zoomplane.py`. The 1 px rounding of Q141 is optional.
+
+**Camera**
+
+9. No change: one camera, y 32 … the limit of §2.74.d, x inside the hero's plane. Use the plane's own
+   `ScrollMap` offsets for its `Parallax` (19.0).
+10. No portal of the five levels moves the camera x by its own place, neither at 320 nor at 426 px
+    [derived; the hero's steering in a pad's flight is not counted]. So the wide-view jump of 2.1
+    (§2.69.g) does not come back, though plane 9 of 19.0 is only 800 px wide.
+11. The hero stays at 75 % after a no-slide portal, until he comes back or a `Revive` sets W.
+
+**Known answers for tests**: §2.74.b; the tables of §2.74.d; W after each portal in §2.74.c; the buckets of the
+blended layers of 8.0 and 10.0 (156 in the hero's plane, 106 in the next one, 67 for the sky's index 0).
+
+#### §2.74.h How to reproduce
+
+Read-only on a retail install. The scripts stay outside the repository (`artifacts/zp1/`), because they
+load the user's `LOMAX.EXE`; only integers and names were copied from them.
+
+- **Code**: a capstone listing; `0x414E18`–`0x414EE2`, `0x40EC40`–`0x40EDB0`, `0x40F040`–`0x40F41A`,
+  `0x40F420`–`0x40F521`, `0x4168E0`–`0x416982`, `0x40CE80`–`0x40D560`, `0x40C270`–`0x40C5F7`,
+  `0x41226B`–`0x41239A`, `0x4123A0`–`0x41275D`, `0x42B670`–`0x42B904`, `0x42D460`–`0x42D8CF`,
+  `0x4317F0`–`0x431A13`, `0x431D80`–`0x4320D6`, `0x41D8B0`–`0x41DF64`.
+- **Runs**: Unicorn with the original loader, level build, spawn, update, hero, camera and draw code
+  (the harness of §2.69). File reads, textures, sound, CD and random numbers are stubs. `rule.py` = the forced sweep of §2.74.c,
+  `cross.py` = its real portals, `phase.py` = the rounding, `par.py` = the `Parallax` and `Water` of §2.74.e, `churn.py` = the last
+  paragraph of §2.74.f, `table.py` = §2.74.d and the camera limits.
+- **Placements**: `exe_tables.read_section_table` → `sections.resolve_level` → `anim_nmy.decode_gnmy` over
+  every active plane.
+- **Not done**: no frame was composed or compared, and no recording was looked at (Q134).
