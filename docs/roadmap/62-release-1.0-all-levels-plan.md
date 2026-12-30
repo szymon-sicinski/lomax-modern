@@ -303,7 +303,9 @@ Replaying a recording from tick 1 gives, **without any original frame**, three c
 the tick the original's was (or dies at the recorded early tick, 2.1 and 14.0), he progresses along the level
 and ends near where the original's clock ran out. **3 of the 12 recordings are on levels we already have
 (2.1, 3.0, 5.0)**, so the method can be proved on known ground before it is trusted on 9 new levels
-(7.0, 8.0, 9.0, 10.0, 11.0, 13.1, 14.0, 16.0, 19.0). Caveats [H]: the original's random numbers are not
+(7.0, 8.0, 9.0, 10.0, 11.0, 13.1, 14.0, 16.0, 19.0). **Result on the three (1.0-M0-2): 2.1 and 3.0
+agree; 5.0 does not after tick 1,464 (Q127); rules and numbers in
+[`../demo-replay.md`](../demo-replay.md).** Caveats [H]: the original's random numbers are not
 reproduced by the engine (the title's tick counts were the same for three seeds, §2.70.f, but an enemy's
 random move in a demo may differ), so a tolerance, not equality, is the gate; the recordings are **read
 from the user's own install at test time**, never committed (decided, D7).
