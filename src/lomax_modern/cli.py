@@ -1458,12 +1458,12 @@ def _cmd_cdinfo_levels(args: argparse.Namespace) -> int:
     """The section -> cue -> disc track table, decoded from the user's WLDs (§2.34)."""
     game_dir = args.game_dir_option or args.game_dir or os.environ.get("LOMAX_GAME_DIR")
     if not game_dir:
-        print("cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR", file=sys.stderr)
+        _diag("cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR")
         return 2
     try:
         rows = section_music(Path(game_dir).expanduser())
     except (OSError, ValueError, LookupError) as exc:
-        print(f"cdinfo: {exc}", file=sys.stderr)
+        _diag(f"cdinfo: {exc}")
         return 1
     print("world section sublevel -> plane p1 track [fade]")
     for level, cue in rows:
@@ -1484,10 +1484,7 @@ def _cmd_cdinfo(args: argparse.Namespace) -> int:
         return _cmd_cdinfo_levels(args)
     cue = cdaudio.find_cd_image(args.game_dir, args.cd_image)
     if cue is None:
-        print(
-            "cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)",
-            file=sys.stderr,
-        )
+        _diag("cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)")
         return 1
     try:
         disc = cdaudio.load_disc(cue)
@@ -1496,7 +1493,7 @@ def _cmd_cdinfo(args: argparse.Namespace) -> int:
             for t in disc.tracks
         ]
     except cdaudio.CdAudioError as exc:
-        print(f"cdinfo: {exc}", file=sys.stderr)
+        _diag(f"cdinfo: {exc}")
         return 1
     print("track  type        start(sector)  start(mm:ss:ff)  length(mm:ss)")
     for track, (start, end) in zip(disc.tracks, ranges):

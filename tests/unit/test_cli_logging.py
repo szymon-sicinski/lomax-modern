@@ -151,3 +151,22 @@ def test_a_window_that_cannot_open_is_logged(
         message = "error: cannot open the window: no video"
         assert err == message + "\n"
     assert _line("ERROR", message.splitlines()[0]) in _logged(logs)
+
+
+# -- cdinfo ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("argv", "code", "message"),
+    [
+        (["cdinfo"], 1, "cdinfo: no CD image found (pass --cd-image PATH or set LOMAX_CD_IMAGE)"),
+        (["cdinfo", "--levels"], 2, "cdinfo: --levels needs --game-dir or LOMAX_GAME_DIR"),
+    ],
+)
+def test_cdinfo_refusals_are_logged(
+    logs: Path, capsys, argv: list[str], code: int, message: str
+) -> None:
+    assert main(argv) == code
+    out, err = capsys.readouterr()
+    assert (out, err) == ("", message + "\n")
+    assert _line("ERROR", message) in _logged(logs)
