@@ -14,7 +14,7 @@
 > full**; the coordinator released this card on the maintainer's instruction (the three open cards were
 > unlinked as parents and the card promoted, 2026-12-30), so this page is written with that **override**
 > stated, not hidden. The override is safe because the page changes no code; what the open cards still
-> touch (`cli.py`, the launcher) is a hotspot for the plan's first build cards, handled in §6 and Q19.
+> touch (`cli.py`, the launcher) is a hotspot for the plan's first build cards, handled in §6 and D19.
 > An earlier draft was PR #393 (closed unmerged, kept as branch history). Grades as in [`56`](56-levels-0.3-to-5.1-milestone.md): **[V]** read from `LOMAX.EXE` (cited in
 > [`../file-formats.md`](../file-formats.md)), **[M]** measured by a command in [§12](#12-reproduce-every-number)
 > on the maintainer's install (names and integers only), **[derived]** arithmetic on those, **[H]** a
@@ -310,13 +310,12 @@ random move in a demo may differ), so a tolerance, not equality, is the gate; th
 from the user's own install at test time**, never committed (decided, D7).
 
 **The maintainer's install has no `DEMOS/` folder** (his game report lists it as missing; the sandbox's copy
-has all 14 files [M]). G4 and the attract rotation (D12) need it. The engine runs without it (an expected
-folder, §architecture "P5 gate"), so nothing breaks, but those two features then stay off. **How to add it
-[H: the disc layout is not verified here]:** open your own disc or image (`Lomax.cue`/`.bin`, or the
-`LOMAX95` image) in your OS or a disc tool, copy its `DEMOS` folder (14 files named `DEMOnnNn.DAT`) into the
-folder that holds `LOMAX.EXE`, next to `WORLDS`, and run `python -m lomax_modern doctor`: the `DEMOS/` row
-must read *present* with 14 files. The engine never reads the image itself (no ISO handling, `usage.md`). If
-the disc has no such folder, tell us (open question Q20): the gate then falls back to the sandbox copy only.
+has all 14 files [M]). **Decided (D19–D21, 2026-12-30): he is not asked to copy it.** G4 uses the sandbox
+copy, and the attract rotation (D12) stays **off** in any install without `DEMOS/`; the feature is never
+required, and the engine runs without the folder (an expected folder, §architecture "P5 gate"). The
+coordinator's string count on the disc image shows the name `DEMOS` (8 hits) and `DEMO17N1` (2 hits) [M, a
+string match, not an ISO parse], so the disc probably carries the folder; whether his install can get it is his
+choice, not a request of this plan.
 
 ## 6. Milestones: order, owners, risks, size
 
@@ -412,7 +411,7 @@ install; a release, tag or version bump (the maintainer's).
 
 ## 11. Decisions and open questions
 
-### 11.1 Decisions (maintainer, 2026-12-29: "Do recommended"; Q4 = **no**)
+### 11.1 Decisions (maintainer, 2026-12-29: "Do recommended"; Q4 = **no**; D19–D21 on 2026-12-30)
 
 The first draft of this page (PR #393) asked 18 questions. The maintainer answered **"Do recommended"** to 1–17
 (the recommended answer was *yes* in every case except Q4, whose recommended answer was *no*); 18 (logging)
@@ -426,35 +425,25 @@ was settled with the logging decisions (roadmap 61 §7). They bind the milestone
 | D4 | **If the end of 8.0, 10.0 or 19.0 cannot be read, no invented [H] end rule: the world blocks and the maintainer is asked** | R1; the first reading card of M1 |
 | D5 | No invented art; an object with no readable draw is hidden and ledgered; a *gameplay* object is never a placeholder in a level called done | §3.3 |
 | D6 | Frame gate: 60 fps with sprite upscaling **off and 2×**, at **16:9 (426 px) and 320 px**, mean ≤ 14 ms and p99 ≤ 20 ms in the sandbox, then on the maintainer's machine | G5 |
-| D7 | The 12 `DEMOS/` recordings of playable levels are read from the maintainer's install at test time (opt-in, never committed), proved first on 2.1, 3.0, 5.0 | G4; needs `DEMOS/` in his install, §5.3 |
+| D7 | The 12 `DEMOS/` recordings of playable levels are read at test time from a `DEMOS/` folder (opt-in, never committed; the sandbox copy, since his install has none), proved first on 2.1, 3.0, 5.0 | G4, §5.3 |
 | D8 | Our own input tapes (integers, about 60) are committed as test data | G3 |
 | D9 | After the ending: the original ending replay and credits, then the title; `completed` is set; `furthest_section` stays 20; New Game resets both | §8 |
 | D10 | Credits text is read from the maintainer's `LOMAX.EXE` at run time, never committed | §4 |
 | D11 | Save version 3 adds only `completed`, with a migration from version 2 | §8 |
-| D12 | The original idle-title demo rotation is switched on after M4, switchable in the config | M4; needs `DEMOS/` |
+| D12 | The original idle-title demo rotation is switched on after M4, switchable in the config | M4; off in installs without `DEMOS/` |
 | D13 | Map: at sections 15–20 the camera is clamped to the painted 716 px at both widths | §7 |
 | D14 | About 24 machine-code reading cards go to `specialist`; everything else to `builder` | §6 |
 | D15 | One checklist block and one hand-play session per world | G7 |
 | D16 | Keep the whole plan (~140 cards); the world ladder is the cut line | §6 |
 | D17 | `--modelled-through` and the launcher's debug start extend to 20.1 world by world as each passes its gates; normal play stops at the last passed world | M5 |
 | D18 | Logging first, so hand-play reports arrive with logs (settled by roadmap 61 §7) | §5.1b |
+| D19 | The engine-side M0 cards (replayer core, tape runner, draw audit) start at once, in parallel with L5–L7; only the CLI `replay` command waits for L7 (Q19, as recommended) | §6 M0 |
+| D20 | **No `DEMOS/` copy is requested from the maintainer** (his install has none). G4 uses the sandbox copy; the attract rotation stays off without `DEMOS/` and is never required (Q20, his answer) | §5.3, G4, D12 |
+| D21 | B0 (`t_5eaec7f3`) creates **M0 and M1 together** (about 16 cards); M2's cards only after M1's findings are merged (Q21, as recommended) | §6 |
 
-### 11.2 Open questions (recommended answer first)
+### 11.2 Open questions
 
-19. **Q19 — when may M0 build cards start, with L7 and L6 still open?** `cli.py` is the hotspot L7 sweeps
-   command by command. *Recommended:* the engine-side M0 cards (replayer core, tape runner, draw audit) start at
-   once, in parallel with L5–L7, because they touch `engine/` and new modules; the one M0 card that adds a CLI
-   command (`replay`) waits for L7. *Alternative:* all M0 waits for L6, about a day longer.
-20. **Q20 — your `DEMOS/` folder.** Your install has none (§5.3), and D7 and D12 need the 14 files. May you
-   copy the folder from your disc as described in §5.3 and tell us the `doctor` line? *Recommended: yes, before
-   the first G4 card runs.* If the disc has no `DEMOS` folder, the gate and the attract rotation use the
-   sandbox copy only, and D12 stays off in your own install.
-21. **Q21 — card ids and the milestone cut.** Card `t_5eaec7f3` (1.0-B0) creates the build cards of the first
-   milestone from this page. *Recommended:* B0 creates **M0 and M1 together** (about 16 cards: the foundations
-   and the four reading cards), and M2's cards only after M1's findings are merged, because the `Superpad`
-   reading can change M2's order (§6, M1). *Alternative:* B0 creates M0–M2 at once.
-
-Nothing else is open. Everything in §6 that says "owner" or "order" is now the working plan.
+None. Q1–Q21 are all decided (D1–D21); the first draft's numbering is kept in the decision ids.
 
 ## 12. Reproduce every number
 
