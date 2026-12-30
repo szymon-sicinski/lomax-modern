@@ -16,6 +16,12 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   only (no objects, no enemies); says whether `Start` reaches `Exit` on geometry
   alone. Read-only; prints counts and coordinates only.
 
+- `bench_play.py [game_dir] --matrix [--levels S.K,...] [--json FILE]` — gate G5 of
+  roadmap 62: frame times per level at 320 and 426 px, sprite upscaling off and 2x,
+  with PASS/FAIL; exit status 1 if a cell does not pass. Without `--matrix`, one run
+  with a per-phase table. Read-only. See the
+  [baseline](../docs/research/data/bench-play-baseline.md).
+
 - `draw_audit.py --game-dir <dir> --section N [--sublevel M]` — gate G2 of
   [roadmap 62](../docs/roadmap/62-release-1.0-all-levels-plan.md) for one level: renders each
   placement with and without it, prints the ones not seen (pixel counts) and the
