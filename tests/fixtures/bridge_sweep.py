@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib
 from collections.abc import Iterator
 from contextlib import contextmanager
+from itertools import compress
 from types import SimpleNamespace
 
 from lomax_modern.engine import Input, render_tiles
@@ -34,17 +35,24 @@ def _no_backdrop():
         render_mod.backdrop_cache = real
 
 
-def _samples(frame, scale: int) -> list[int]:
-    """One physical pixel of every logical one."""
+# A sweep looks at some hundred million pixels, so these helpers leave the loops to C
+# (slices, ``map``, ``compress``, ``count``): no Python step per pixel.
+
+
+def _samples(frame, scale: int):
+    """One physical pixel of every logical one (same sequence type as ``frame.pixels``)."""
     pw, ph, pixels = frame.width, frame.height, frame.pixels
-    return [word for y in range(0, ph, scale) for word in pixels[y * pw : (y + 1) * pw : scale]]
+    out = pixels[:0]
+    for y in range(0, ph, scale):
+        out += pixels[y * pw : (y + 1) * pw : scale]
+    return out
 
 
 def open_pixels(state, scale: int) -> list[int]:
     """The logical pixels of the picture with nothing in front of the backdrop."""
     with _no_backdrop():
         bare = _samples(render_tiles(state.level, state, sprite_scale=scale), scale)
-    return [i for i, word in enumerate(bare) if word == render_mod.COLOUR_SKY]
+    return list(compress(range(len(bare)), map(render_mod.COLOUR_SKY.__eq__, bare)))
 
 
 class BackdropSweep:
@@ -101,8 +109,9 @@ class BackdropSweep:
         if self.where is None:
             return
         at = open_pixels(self.state, self.scale)
-        pixels, nothing = _samples(frame, self.scale), (0, render_mod.COLOUR_SKY)
-        shown = sum(pixels[i] not in nothing for i in at)
+        pixels, nothing = _samples(frame, self.scale), {0, render_mod.COLOUR_SKY}
+        behind = list(map(pixels.__getitem__, at))
+        shown = len(behind) - sum(map(behind.count, nothing))
         self.coverage.setdefault(self.where, []).append(shown / len(at) if at else 1.0)
         self.open[self.where] = min(len(at), self.open.get(self.where, len(pixels)))
 
