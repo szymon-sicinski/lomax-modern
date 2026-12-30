@@ -1,4 +1,4 @@
-"""UPS-7: static art drawn once, a camera window copied per frame (k x frames only).
+"""UPS-7: static art drawn once, a camera window copied per frame (frames in an array of words).
 
 At ``--sprite-scale 2|4`` the frame is composed at k x resolution and two parts of it never
 change while a level runs, so they are prepared once and only copied each frame:

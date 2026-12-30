@@ -272,6 +272,15 @@ def test_an_upright_full_size_sprite_is_the_plain_blit() -> None:
     assert a.pixels == b.pixels and any(a.pixels)
 
 
+@pytest.mark.parametrize("x", [60, 5])  # whole, and cut by the left edge
+def test_a_turned_sprite_in_a_1x_array_of_words_is_the_same_picture(x: int) -> None:
+    sp = _sprite(random.Random(4), 23, 31, -9, -17)
+    plain, words = Framebuffer(120, 120), new_framebuffer(120, 120, 0, 1, words=True)
+    ts.draw_turned(plain, PALETTE, sp, x, 60, 1015, 13)
+    ts.draw_turned(words, PALETTE, sp, x, 60, 1015, 13)
+    assert list(words.pixels) == plain.pixels and any(plain.pixels)
+
+
 @pytest.mark.parametrize("k", [2, 4])
 @pytest.mark.parametrize("size, angle", [(1015, 13), (1015, -14), (870, 160)])
 def test_a_scaled_frame_has_the_same_shape_in_the_same_place(k: int, size: int, angle: int) -> None:

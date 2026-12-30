@@ -131,8 +131,6 @@ def _stamp(tex, width: int, height: int, quad, k: int, turned: bool, words, clip
         pixels = bytearray(2 * len(row))
         pixels[0::2], pixels[1::2] = row.translate(low), row.translate(high)
         line_words = array("H", bytes(pixels))
-        if k == 1:  # the 1 x frame is a list: a tuple is copied into it faster
-            line_words = tuple(line_words)
         for part in _OPAQUE.finditer(row):  # index 0 is transparent
             s, e = part.span()
             runs.append((y - top, a + s, a + e, line_words[s:e]))

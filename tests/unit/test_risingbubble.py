@@ -609,6 +609,17 @@ def test_scaled_xy_is_the_plain_layer_at_1000_and_stretches_each_axis() -> None:
     assert ind[:8] == (1, 2, 3, 4, 1, 2, 3, 4)  # rows j * 1000 // 2000
 
 
+def test_a_stretched_layer_is_built_once_per_scale() -> None:
+    # the stamp cache is keyed by the indices object: a new tuple every frame rebuilds the stamp
+    # (and its EPX at sprite scale 2) for every bubble on every frame
+    first = scaled_xy(LAYER_A, 1500, 1100)
+    assert scaled_xy(LAYER_A, 1500, 1100)[0] is first[0]
+    other = scaled_xy(LAYER_A, 1100, 1500)
+    assert other[1:3] == (4, 4) and other[0] != first[0]
+    # same size, different sampling: the scale itself is part of the key
+    assert scaled_xy(LAYER_A, 1600, 1100)[0] is not first[0]
+
+
 class _Pal:
     def __init__(self, slot):
         self.slot = slot
