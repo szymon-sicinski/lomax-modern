@@ -388,7 +388,7 @@ def step_dying(state: GameState) -> None:
     if state.death_timer >= DEATH_LIFE_LOST_AT:
         player.vy = min(player.vy + DEATH_GRAVITY, DEATH_MAX_VY)
         player.y += player.vy  # no terrain collision
-        if state.hurt_by < 0:  # Q128; a contact's knockback should slow down too: Q129
+        if state.hurt_by < 0:  # Q128; a contact's knockback should slow down too: Q145
             speed = max(0.0, abs(player.knockback_vx) - DEATH_VX_DECAY)
             player.knockback_vx = speed if player.knockback_vx > 0 else -speed
         player.vx = player.knockback_vx
