@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import atexit
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -15,6 +18,13 @@ for path in (str(ROOT), str(SRC)):
 
 #: Test package needs to be importable as ``tests.fixtures.synth``.
 (ROOT / "tests" / "__init__.py").touch(exist_ok=True)
+
+from tests.fixtures.headless import apply_headless_defaults
+
+# At import, not in a fixture: subprocesses and xdist workers inherit it.
+_runtime_dir = apply_headless_defaults(os.environ)
+if _runtime_dir:
+    atexit.register(shutil.rmtree, _runtime_dir, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
