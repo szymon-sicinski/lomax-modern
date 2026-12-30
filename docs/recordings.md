@@ -48,6 +48,26 @@ A failure names the first tick that differs. The hero is checked on every tick; 
 and inventory every 60 ticks, so a difference that only they show is placed in a 60-tick window.
 The completion tick, the deaths, the outcome and what the hero ends with are checked too.
 
+## In the launcher
+
+The launcher's debug options have **Record my play**, the list of recordings with Verify, Delete,
+Open folder and Export, and the levels still without a completing recording, each with a
+**Record** button: see [usage](usage.md#record-my-play-and-manage-recordings). Recording changes
+nothing about saving; a level started directly never reads or writes the save.
+
+The exported zip is what to hand over for tests. Each file in it is rebuilt from the format's own
+fields (numbers, flags, level and world names, profile, platform, build id) and named
+`<level>-<date>-<time>-<outcome>.json`; anything else in a file or its name stays behind.
+
+From a shell, including the bundle:
+
+```bash
+lomax-modern verify-recordings --game-dir /path/to/Lomax FILE...
+```
+
+It prints one JSON line per file (`passed`, `failed_tick`, `reason`; `passed` is `null` when the
+level cannot be loaded) and exits 1 unless all pass.
+
 ## Make a recording a committed test
 
 1. Play the level to its end with `--record-tape`; the file name ends in `-completed`.
@@ -99,4 +119,6 @@ per tick: roughly 100 KB for five minutes.
 
 `lomax_modern.engine.recording` offers `playable_levels(table)` (story, boss and bonus levels
 with the `play` arguments that record each), `level_coverage(table)` (local recordings and
-committed playthroughs per level), `list_recordings(folder)` and `recordings_dir()`.
+committed playthroughs per level), `list_recordings(folder)` and `recordings_dir()`. The
+launcher's own coverage (`launcher/recordings.py`) is stricter than `level_coverage`: a
+recording counts only once it has replayed on the running build.

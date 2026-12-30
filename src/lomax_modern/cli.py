@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import dataclasses
 import itertools
+import json
 import logging
 import os
 import re
@@ -66,7 +67,7 @@ from .engine.mapscreen import MAP_WORLD_NAME
 from .engine.mapscreen_loop import load_map_assets, run_map
 from .engine.progress import CarriedState, top_up_lives
 from .engine.recording import ENV_DIR as ENV_RECORDINGS
-from .engine.recording import Recorder, recordings_dir
+from .engine.recording import Recorder, recordings_dir, verify_files
 from .engine.render import VIEWPORT_HEIGHT, VIEWPORT_WIDTH, camera
 from .engine.run import (
     CatchUp,
@@ -101,6 +102,7 @@ from .probe_anim_nmy import probe_anim_nmy
 from .probe_tiles import format_report as format_tiles_report
 from .probe_tiles import probe_tiles
 from .rumble import DEFAULT_INTENSITY, INTENSITY, PlayRumble
+from .runlog import in_game_folder
 from .save import SaveError, default_save_path, reset_save
 from .scaler import Filter
 from .sdl_window import DEFAULT_TITLE, SDL2Error, SDL2MissingError, Window
@@ -3480,8 +3482,43 @@ def build_parser() -> argparse.ArgumentParser:
     launcher.add_arguments(p_launch)
     p_launch.set_defaults(func=launcher.run)
 
+    p_verify = sub.add_parser(
+        "verify-recordings",
+        help="replay recordings headless and report pass or the first differing tick",
+    )
+    p_verify.add_argument("paths", nargs="*", metavar="FILE", help="recording files")
+    p_verify.add_argument("--game-dir", required=True, metavar="DIR", help="Lomax folder")
+    p_verify.add_argument("--list", metavar="FILE", help="also the files named in FILE, one a line")
+    p_verify.add_argument("--out", metavar="FILE", help="also write the result lines to FILE")
+    p_verify.set_defaults(func=_cmd_verify_recordings)
+
     _add_log_args(sub)
     return parser
+
+
+def _cmd_verify_recordings(args: argparse.Namespace) -> int:
+    """E2E-2: replay recordings headless; one JSON line per file.  Exit 0 all pass, 1 not."""
+    paths = list(args.paths)
+    if args.list:
+        paths += Path(args.list).read_text(encoding="utf-8").splitlines()
+    out = None if args.out is None else Path(args.out)
+    if out is not None and in_game_folder(out, (args.game_dir,)):
+        _diag("error: --out must not be written inside the game folder")
+        return 2
+    code = 0
+    stream = None if out is None else out.open("w", encoding="utf-8")
+    try:
+        for result in verify_files(paths, args.game_dir):
+            line = json.dumps(result)
+            print(line, flush=True)
+            if stream is not None:  # a windowed exe may have no stdout
+                stream.write(line + "\n")
+                stream.flush()
+            code = code if result["passed"] else 1
+    finally:
+        if stream is not None:
+            stream.close()
+    return code
 
 
 def _add_log_args(sub: argparse._SubParsersAction) -> None:

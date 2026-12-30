@@ -385,6 +385,7 @@ def smoke(bundle: Path, *, x11: bool = False) -> bool:
         env = {
             **os.environ,
             "SDL_AUDIODRIVER": "dummy",
+            "LOMAX_RECORDINGS_DIR": str(tmp_path / "recordings"),
             "LOMAX_CONFIG": str(tmp_path / "cfg" / "config.json"),
             "LOMAX_LOG_DIR": str(tmp_path / "logs"),
             "PYTHONIOENCODING": "utf-8",
@@ -413,6 +414,13 @@ def smoke(bundle: Path, *, x11: bool = False) -> bool:
             ("cdinfo", [exe, "cdinfo", cue], "1 audio"),
             ("play --seconds 2", [exe, "play", game, "--seconds", "2"], "120 frames"),
             ("window-selftest", [exe, "window-selftest"], "window-selftest: ok"),
+            # E2E-2: record a level, then replay it as the launcher's Verify does
+            (
+                "play --record-tape",
+                [exe, "play", game, "--seconds", "2", "--record-tape"],
+                "recording: ",
+            ),
+            ("verify-recordings", None, '"passed": true'),
         ]
         if x11:
             steps += [
@@ -429,6 +437,9 @@ def smoke(bundle: Path, *, x11: bool = False) -> bool:
                 )
             ]
         for label, cmd, expect in steps:
+            if cmd is None:  # the files exist only once the step before has run
+                files = sorted((tmp_path / "recordings").glob("*.json"))
+                cmd = [exe, "verify-recordings", "--game-dir", game, *files]
             result = subprocess.run(
                 [str(c) for c in cmd],
                 check=False, env=env, capture_output=True, text=True,

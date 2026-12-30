@@ -383,6 +383,20 @@ The second row of the bottom bar has:
 
 The line above the bar shows the log folder.
 
+### A recording will not verify or a level stays missing
+
+In the launcher: **Debug (for testing)** → **Show recordings**.
+
+| Replays column | Meaning | Do |
+|---|---|---|
+| `pass` | replays on this build | nothing; a `completed` one covers its level |
+| `FAIL at tick N` | the game behaves differently from tick N (select the row for the reason) | if the change was intended, record the level again; else report the tick with the exported zip |
+| `cannot check` | the level did not load or the check process stopped | check the game folder, then **Verify** again |
+| `not checked` | not run yet (only `completed` ones run by themselves) | **Verify** |
+
+Deleting `verify-results.cache` in the recordings folder forces every check to run again. A dev
+checkout with uncommitted changes keeps the same build id: press **Verify** to re-run.
+
 ### From a shell
 
 ```sh
