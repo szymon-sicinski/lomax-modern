@@ -525,6 +525,18 @@ python3 scripts/bench_play.py "$LOMAX_GAME_DIR" --ticks 600   # headless, from a
 For a report, send the `perf:` lines, `FILE` and `FILE.txt`. They hold timings and
 Python function names, no game data.
 
+The frame-rate gate runs every level at 320 and 426 px, each with sprite upscaling
+off and 2x, and prints PASS or FAIL per cell (mean at most 14 ms, p99 at most
+20 ms; `--max-mean-ms` and `--max-p99-ms` change the limits, `--levels 1.0,3.2`
+picks levels):
+
+```sh
+python3 scripts/bench_play.py "$LOMAX_GAME_DIR" --matrix --ticks 900 --json gate.json
+```
+
+It exits 1 when a cell does not pass. The last recorded run is in
+[`research/data/bench-play-baseline.md`](research/data/bench-play-baseline.md).
+
 ## Configure it
 
 Configuration is a **versioned JSON file**, created on first run, kept **outside
