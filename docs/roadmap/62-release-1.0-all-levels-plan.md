@@ -10,7 +10,7 @@
 > Written against `main` = `038e12b` (0.8.0 in `pyproject.toml`). **State of the logging work (roadmap 61)
 > on that `main`:** L1 (PR #394), L2 (#395), L3 (#397), L4 (#400) and L5 (#401) are **merged**;
 > **L7 (`print` → `log.*`, `t_7c0675fe`) and L6 (docs, `t_f2b413bd`) are not merged.** The card's start-up check ("the logging build cards are merged") is therefore **not met in
-> full**; the coordinator released this card on the maintainer's instruction (the three open cards were
+> full**; the coordinator released this card on the maintainer's instruction (the open cards were
 > unlinked as parents and the card promoted, 2026-12-30), so this page is written with that **override**
 > stated, not hidden. The override is safe because the page changes no code; what the open cards still
 > touch (`cli.py`, the launcher) is a hotspot for the plan's first build cards, handled in §6 and D19.
