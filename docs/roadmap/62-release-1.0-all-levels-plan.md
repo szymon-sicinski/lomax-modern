@@ -7,10 +7,9 @@
 > merged. No code, no version bump, no tag, no release.
 > Maintainer request (2026-12-29): *"after the logging expansion let lead prepare plan for 1.0 release so
 > all levels need to be done."*
-> Written against `main` = `b52e1eb` (0.8.0 in `pyproject.toml`). **State of the logging work (roadmap 61)
-> on that `main`:** L1 (PR #394), L2 (#395), L3 (#397) and L4 (#400) are **merged**; **L5 (launcher log
-> buttons, `t_f73072dc`) is running, L7 (`print` → `log.*`, `t_7c0675fe`) and L6 (docs, `t_f2b413bd`) are
-> not started.** The card's start-up check ("the logging build cards are merged") is therefore **not met in
+> Written against `main` = `038e12b` (0.8.0 in `pyproject.toml`). **State of the logging work (roadmap 61)
+> on that `main`:** L1 (PR #394), L2 (#395), L3 (#397), L4 (#400) and L5 (#401) are **merged**;
+> **L7 (`print` → `log.*`, `t_7c0675fe`) and L6 (docs, `t_f2b413bd`) are not merged.** The card's start-up check ("the logging build cards are merged") is therefore **not met in
 > full**; the coordinator released this card on the maintainer's instruction (the three open cards were
 > unlinked as parents and the card promoted, 2026-12-30), so this page is written with that **override**
 > stated, not hidden. The override is safe because the page changes no code; what the open cards still
@@ -270,7 +269,7 @@ every 10 s and at exit, plus a slow-frame warning (roadmap 61; `runlog.py`, `per
 a second source**: a world's hand-play report arrives with the real frame times of the maintainer's machine,
 not only a verdict, and a crash or a stuck level shows as `RUN CRASH` or a missing `RUN END`. This does not
 replace `bench_play` (a log has no fixed route to compare); it makes G7's "holds 60 fps" line checkable.
-L5 (launcher: open, copy and bundle the log) is the cards still running; the hand-play does not need it.
+L5 (launcher: open, copy and bundle the log) is merged (#401); L6 and L7 are still open and the hand-play does not need them.
 
 ### 5.2 Traversal inventory (G3's work list) [M, §3.2]
 
@@ -437,7 +436,7 @@ was settled with the logging decisions (roadmap 61 §7). They bind the milestone
 | D16 | Keep the whole plan (~140 cards); the world ladder is the cut line | §6 |
 | D17 | `--modelled-through` and the launcher's debug start extend to 20.1 world by world as each passes its gates; normal play stops at the last passed world | M5 |
 | D18 | Logging first, so hand-play reports arrive with logs (settled by roadmap 61 §7) | §5.1b |
-| D19 | The engine-side M0 cards (replayer core, tape runner, draw audit) start at once, in parallel with L5–L7; only the CLI `replay` command waits for L7 (Q19, as recommended) | §6 M0 |
+| D19 | The engine-side M0 cards (replayer core, tape runner, draw audit) start at once, in parallel with L6–L7; only the CLI `replay` command waits for L7 (Q19, as recommended) | §6 M0 |
 | D20 | **No `DEMOS/` copy is requested from the maintainer** (his install has none). G4 uses the sandbox copy; the attract rotation stays off without `DEMOS/` and is never required (Q20, his answer) | §5.3, G4, D12 |
 | D21 | B0 (`t_5eaec7f3`) creates **M0 and M1 together** (about 16 cards); M2's cards only after M1's findings are merged (Q21, as recommended) | §6 |
 
