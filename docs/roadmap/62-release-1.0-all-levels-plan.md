@@ -382,6 +382,77 @@ asks no extra card: each card states the `-n 3` rule and the "whole realgame sui
 If an M1 reading ends "unread", the world blocks and the maintainer is asked (D4); no end rule is invented.
 `B1` creates the M2 cards and the next `B` card, which does the same for M3 and so on up to M6.
 
+### 6.2 Cards created for M2 `HAUNTED` and the early `Evil` reading (card `t_93151790`, 2026-12-31)
+
+M1's three ends are all read (none `UNREAD`, §2), so **no card is blocked by D4**. 48 cards plus the next
+chain card. Hot files are serialised by parent links: every card that touches `engine/level.py` (the 18
+build cards B1-B18, in the order below) is chained, the 12 wiring cards follow the last build card (the
+census CSV, `EXPECTED_MISSING` and `docs/gates.md` are theirs), `cli.py` and `worldcaps.py` are touched
+only by CAP-a, `docs/file-formats.md` and the open questions only by the fold card F. A reading card
+writes its own `docs/research/10-reading-*.md`. By the maintainer's rule of 2026-12-30 each wiring card
+makes its level recordable (a scripted recording replays identically; the level shows in the launcher's list of levels without
+a completing recording) and the maintainer's own recordings are committed by REC after his hand-play;
+the recorder cards `t_6de5777d` and `t_2c73b3e0` are merged. `Zoom Colors` stays applied to nothing.
+
+| Card | Id | Owner | Parent(s) | Gate or product |
+|---|---|---|---|---|
+| R1 read `Zombie` | `t_c66e557a` | specialist | — | reading |
+| R2 read `Bats`, `Mutant` | `t_186f1798` | specialist | — | reading |
+| R3 read `Mindbender` | `t_68263d30` | specialist | — | reading |
+| R4 read `Rotator` | `t_53d9fa79` | specialist | — | reading |
+| R5 read `Doodskist`, `Coffin` | `t_494cde95` | specialist | — | reading |
+| R6 read `Shark`, `Whale` | `t_7a0aea23` | specialist | — | reading |
+| R7 read `Pirat`, `Mast`, `Trireme` | `t_63825008` | specialist | — | reading |
+| R8 read `Skylift` | `t_6da3df48` | specialist | — | reading (G3 route) |
+| R9 read `Wall`, `Werewolf` | `t_e6f9647e` | specialist | — | reading |
+| R10 read `Dracula` | `t_d5604e7d` | specialist | — | reading |
+| F fold R1-R10 into `file-formats.md`, open questions, `10-m2-summary.md` | `t_ed083ac0` | builder | R1-R10 | M2 findings (the only editor of the hot docs) |
+| B1 `Zombie` (`engine/zombie.py`) | `t_540a8227` | builder | R1 | build, G2 |
+| B2 `Bats` | `t_7153899b` | builder | R2, B1 | build, G2 |
+| B3 `Mutant` | `t_6278b64d` | builder | R2, B2 | build, G2 |
+| B4 `Doodskist`, `Coffin` (`engine/coffin.py`) | `t_c20ae103` | builder | R5, B3 | build, G2 |
+| B5 `Mindbender` | `t_68c03749` | builder | R3, B4 | build, G2 |
+| B6 `Werewolf` | `t_9a6f2f36` | builder | R9, B5 | build, G2 |
+| B7 `Wall` | `t_418fafc7` | builder | R9, B6 | build, G2, G3 if it blocks |
+| B8 `Rotator` | `t_fd8b4ef1` | builder | R4, B7 | build, G2, G3 if it carries |
+| B9 `Dracula` | `t_ad80e137` | builder | R10, B8 | build, G2 |
+| B10 `Shark` | `t_fe690fec` | builder | R6, B9 | build, G2 |
+| B11 `Whale` | `t_9c23ba0d` | builder | R6, B10 | build, G2 |
+| B12 `Mast`, `Trireme` (`engine/ship.py`) | `t_85a75363` | builder | R7, B11 | build, G2 |
+| B13 `Pirat` | `t_aecb91f0` | builder | R7, B12 | build, G2 |
+| B14 `Skylift` + its tape | `t_7429d7e5` | builder | R8, B13 | build, G2, G3 |
+| B15 `Superpad` as a portal + hero-plane rule (§2.72.i) | `t_e1986979` | builder | F, B14 | build, G3 |
+| B16 `Bret` on the quad primitive | `t_3e2b4cac` | builder | F, B15 | build, G2, G3 |
+| B17 zoom-plane content of 8.0, 10.0 (§2.74) | `t_e14fea19` | builder | F, B16 | build, G2, G5 |
+| B18 Airship kind 2 (12.1) | `t_d985605c` | builder | B1, B4, B17 | build, G3 |
+| W1 wire 6.0 | `t_b8e71ab1` | builder | B1-B5, B18 | gates 6.0 |
+| W2 wire 6.1 | `t_8dd76327` | builder | W1, B6, B7 | gates 6.1 |
+| W3 wire 7.0 | `t_afc5aade` | builder | W2, B10-B12, B14 | gates 7.0, G4 `DEMO08N1` |
+| W4 wire 7.1 | `t_1dbf4a72` | builder | W3 | gates 7.1 |
+| W5 wire 8.0 | `t_01dd0992` | builder | W4, B13, B15-B17 | gates 8.0, G4 `DEMO09N1` (to tick 5045, Q135) |
+| W6 wire 9.0 | `t_f57fee17` | builder | W5, B8, B9 | gates 9.0, G4 `DEMO10N1` |
+| W7 wire 9.1 | `t_4eaa2d45` | builder | W6 | gates 9.1 |
+| W8 wire 10.0 | `t_56b8790f` | builder | W7 | gates 10.0, G4 `DEMO11N1` |
+| W9 wire 11.0 | `t_6b35a246` | builder | W8 | gates 11.0, G4 `DEMO12N1` |
+| W10 wire 11.1 | `t_41c1e6b0` | builder | W9 | gates 11.1 |
+| W11 wire 12.0 | `t_c79bbf6e` | builder | W10 | gates 12.0 |
+| W12 wire 12.1 (Airship kind 2, world end) | `t_daac80bf` | builder | W11, B18 | gates 12.1 |
+| CAP-a lift `MODELLED_LIMIT` to (12, 1) | `t_21b3eeeb` | builder | W12 | D17 (`cli.py`), whole-world gate run |
+| PLAY the "HAUNTED" checklist block | `t_5798e00d` | builder | CAP-a | G7 |
+| REC the maintainer's 12 recordings as tests | `t_81cc89b7` | builder | PLAY | **blocked (`needs_input`)**: his play and verdict |
+| CAP-b `passed_gates` of `HAUNTED` | `t_e8a09574` | builder | REC | normal play reaches 12.1; the tag is his (D2) |
+| E1 `Evil` reading 1/3 (frame, form 1) | `t_8a1b0045` | specialist | — | R2, D3 (M4) |
+| E2 `Evil` reading 2/3 (forms 2, 3; the `ROCK`) | `t_ce043368` | specialist | — | R2, D3 (M4) |
+| E3 `Evil` reading 3/3 (hits, defeat, the hand-over to the ending) | `t_3de58fa8` | specialist | — | R2, D3 (M4) |
+| **B2** create M3's cards, then B3 | `t_6074c760` | lead | B1, F | the chain |
+
+Why the build cards are chained: all 18 add a hook to `engine/level.py` (R10). The reading cards run in
+parallel (priority: `Zombie`, `Skylift`, `Mindbender`, `Rotator` first; `Evil` last). The wiring chain
+starts after B18 because the wiring cards own the census CSV and `docs/gates.md`. The sea levels (7.x) are the
+first with `Shark`, `Whale` and `Trireme`; 8.0 and 10.0 are the zoom levels with `Superpad` and `Bret`. A
+reading that ends "unread" blocks only its own build card (`needs_input`; D5: a gameplay object is never a
+placeholder), and the other levels go on.
+
 ## 7. The map screen with more sections
 
 What exists [M, `engine/mapscreen.py`, `engine/progress.py`; roadmap 57]: **21 stops are already in the
