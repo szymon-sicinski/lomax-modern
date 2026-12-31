@@ -7,6 +7,15 @@ the same :data:`AUDIT_TICKS` ticks, and the differing pixels are counted.  At le
 it draws nothing.  Sprites, engine-module objects and the 3-D quads are all covered by the same
 difference.  The hero is not drawn (he would cover whatever stands at the start).
 
+A ``Flash`` is dark for 60 to 187 ticks between twinkles and the ``Airship`` flies in from beyond
+the right edge, so neither is in the picture after :data:`AUDIT_TICKS`.  These two
+(:data:`LATE_TICKS`) are ticked on until their object is on show, and each such frame is compared
+with the same state's frame without the object.  Taking the placement out of the level instead
+would shift the twinkles' shared random stream, and other twinkles would count for this one.
+The camera cannot start on the Airship: a placement inside the no-pop box is never made, so it pans
+in from the left.  A twinkle stands still and animates, so its pixels are counted over its whole
+pass (each screen pixel once); a ``Jumppad`` may cover most of one frame of it, in the original too.
+
 The same frames feed the **undrawn ledger**: every ``(record, clip)`` of the level's world none of
 whose sprites reached a draw call.  The frames show the first few ticks, so a clip that only plays
 later (a jump, a hit) is listed too: the ledger is an upper bound on undrawn art, not a defect
@@ -23,7 +32,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 
 from .. import anim_clip, renderer
-from ..anim_nmy import GnmyEntry, anim_tag_name
+from ..anim_nmy import GnmyEntry, anim_tag_name, placement_role
 from . import rotate, zoomplane
 from .entities import Input
 from .level import (
@@ -47,6 +56,15 @@ MIN_DIFF_PIXELS = 16
 #: Ticks run with the camera on the placement before the frame.  Objects that only exist near the
 #: camera are made by the entity pass in one of up to four tick phases; eight ticks see each twice.
 AUDIT_TICKS = 8
+
+#: The most ticks to wait for a placement that shows late, by its role; it stops at the first frame
+#: that reaches the pixel threshold, and fails if none does.  A twinkle: 4 (spawn phase) + 187
+#: (longest dark time) + 19 (one pass).  The Airship: about 160 to fly in, then 780 of hovering.
+LATE_TICKS = {"flash": 240, "airship": 400}
+
+#: Roles the camera pans to from this far left (pixels), at this speed (pixels a tick).
+PAN_FROM = {"airship": VIEWPORT_WIDTH}
+PAN_SPEED = 2
 
 #: Placement names (four-byte prefix, as everywhere in the engine) that may draw nothing in the
 #: audit frame, each with the reason.  A name is only excused, never skipped: it is still measured.
@@ -249,21 +267,87 @@ def _centre(level: Level, entry: GnmyEntry) -> tuple[int, int]:
     return (x0 + x1) // 2, (y0 + y1) // 2
 
 
-def _frame(level: Level, plane: int, centre: tuple[int, int]) -> list[int]:
+def _ticked(
+    level: Level, plane: int, centre: tuple[int, int], ticks: int, pan: int = 0
+) -> Iterator[GameState]:
+    """A fresh state on ``plane``, yielded after each of ``ticks`` ticks, the camera on
+    ``centre`` (reached from ``pan`` pixels to its left) and the hero hidden."""
     state: GameState = new_game_state(level.home)
     state.enter_plane(plane)
 
-    def aim() -> None:
-        state.camera.cam_x = centre[0] - VIEWPORT_WIDTH // 2
+    def aim(behind: int) -> None:
+        state.camera.cam_x = centre[0] - VIEWPORT_WIDTH // 2 - behind
         state.camera.cam_y_fp = (centre[1] - VIEWPORT_HEIGHT // 2) << 16
         state.shake_y = 0
         state.player.hidden = True
 
-    for _ in range(AUDIT_TICKS):
-        aim()
+    for tick in range(ticks):
+        behind = max(0, pan - PAN_SPEED * tick)
+        aim(behind)
         state.tick(Input())
-    aim()
+        aim(behind)
+        yield state
+
+
+def _render(level: Level, plane: int, state: GameState) -> list[int]:
     return render_tiles(level.home.on_plane(plane), state).pixels
+
+
+def _frame(level: Level, plane: int, centre: tuple[int, int]) -> list[int]:
+    for state in _ticked(level, plane, centre, AUDIT_TICKS):
+        pass
+    return _render(level, plane, state)
+
+
+def _differing(present: list[int], absent: list[int]) -> int:
+    return sum(a != b for a, b in zip(present, absent, strict=True))
+
+
+def _on_show(state: GameState, role: str, index: int) -> bool:
+    """Is the object of late placement ``index`` there to be drawn?"""
+    if role == "flash":
+        return any(
+            f.index == index and f.spawned and not f.hidden for f in state.entities.flashes
+        )
+    ship = state.entities.airship
+    return ship is not None and ship.gnmy_index == index and ship.spawned
+
+
+@contextmanager
+def _hidden(state: GameState, role: str, index: int) -> Iterator[None]:
+    """``state`` without the object of late placement ``index``, restored afterwards."""
+    entities = state.entities
+    name = "flashes" if role == "flash" else "airship"
+    saved = getattr(entities, name)
+    setattr(entities, name, [f for f in saved if f.index != index] if role == "flash" else None)
+    try:
+        yield
+    finally:
+        setattr(entities, name, saved)
+
+
+def _late_pixels(
+    view: Level, plane: int, index: int, role: str, centre: tuple[int, int], min_pixels: int
+) -> int:
+    """The pixels a late object changes, up to the first frame that reaches ``min_pixels``:
+    for a twinkle the screen pixels of one pass together, else the most of any frame."""
+    best, one_pass = 0, set()
+    pan = PAN_FROM.get(role, 0)
+    for state in _ticked(view, plane, centre, LATE_TICKS[role], pan):
+        if not _on_show(state, role, index):
+            one_pass.clear()
+            continue
+        present = _render(view, plane, state)
+        with _hidden(state, role, index):
+            absent = _render(view, plane, state)
+        changed = {i for i, (a, b) in enumerate(zip(present, absent, strict=True)) if a != b}
+        if role == "flash":
+            one_pass |= changed
+            changed = one_pass
+        best = max(best, len(changed))
+        if best >= min_pixels:
+            break
+    return best
 
 
 def _excuse(entry: GnmyEntry, level: Level, allow: Mapping[str, str]) -> str:
@@ -336,10 +420,13 @@ def _audit_plane(
             status = "missing"
         else:
             centre = _centre(view, entry)
-            present = _frame(view, plane, centre)
-            with _without(view, index):
-                absent = _frame(view, plane, centre)
-            pixels = sum(a != b for a, b in zip(present, absent, strict=True))
+            role = placement_role(entry.name)
+            if role in LATE_TICKS:
+                pixels = _late_pixels(view, plane, index, role, centre, min_pixels)
+            else:
+                present = _frame(view, plane, centre)
+                with _without(view, index):
+                    pixels = _differing(present, _frame(view, plane, centre))
             if pixels >= min_pixels:
                 status = "pass"
             else:

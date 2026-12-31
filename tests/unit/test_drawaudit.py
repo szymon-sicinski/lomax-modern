@@ -17,7 +17,9 @@ from lomax_modern.engine.level import (
     ParallaxLayer,
     PlacedSprite,
     PlacementSpriteReport,
+    SpriteClip,
 )
+from tests.fixtures.lv31 import airship_level
 from tests.fixtures.synth import (
     anim_payload,
     build_container,
@@ -151,3 +153,45 @@ def test_the_ledger_lists_the_clips_no_draw_used(tmp_path):
     assert audit.clips == 2
     assert [(c.record, c.tag, c.sprites) for c in audit.undrawn] == [("Unseen", "JUMP", 1)]
     assert "Unseen JUMP: 1 sprites" in audit.format()
+
+
+def _flash_level(tmp_path: Path, *poses):
+    """One ``Flash``; each pose is one layer ``(side, dx)`` of the synthetic record's colour."""
+    entry = _entry("Flash")
+    clip = SpriteClip(
+        64,
+        tuple((HudSprite(dx, 0, side, side, (1,) * side * side, 0),) for side, dx in poses),
+    )
+    return replace(_level(tmp_path, hidden=[entry]), flash_art={0: clip})
+
+
+def test_a_twinkle_is_waited_for(tmp_path):
+    (result,) = audit_level(_flash_level(tmp_path, (SIDE, 0))).placements
+    assert result.status == "pass" and result.pixels >= MIN_DIFF_PIXELS
+
+
+def test_a_twinkle_that_is_never_drawn_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_module, "draw_flashes", lambda *args: None)
+    audit = audit_level(_flash_level(tmp_path, (SIDE, 0)))
+    assert [(p.name, p.pixels) for p in audit.failures] == [("Flash", 0)]
+
+
+def test_a_twinkle_counts_each_screen_pixel_of_one_pass_once(tmp_path):
+    # 9 pixels a pose, under the minimum: side by side they make 18, on one spot they stay 9
+    assert not audit_level(_flash_level(tmp_path, (3, -8), (3, 5))).failures
+    (same,) = audit_level(_flash_level(tmp_path, (3, 5), (3, 5))).failures
+    assert same.pixels == 9
+
+
+def test_the_airship_is_panned_to_and_flies_in(tmp_path):
+    # the made-up bomber is 4 pixels, so 4 is the minimum here
+    results = audit_level(airship_level(tmp_path), min_pixels=4).placements
+    (ship,) = [p for p in results if p.name == "Airship"]
+    assert (ship.status, ship.pixels) == ("pass", 4)
+
+
+def test_an_airship_that_is_never_drawn_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(render_module, "draw_airship", lambda *args: None)
+    results = audit_level(airship_level(tmp_path), min_pixels=4).placements
+    (ship,) = [p for p in results if p.name == "Airship"]
+    assert (ship.status, ship.pixels) == ("fail", 0)
