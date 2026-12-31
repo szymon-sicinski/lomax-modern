@@ -35,6 +35,9 @@ are in [`research/data/demo-replay.csv`](research/data/demo-replay.csv).
 
 ## The rules
 
+The constants and the original's numbers are in `engine/demo_gate.py`, which the test and
+the [gate command](development.md#gates) share.
+
 | Constant | Value | Check | Why this value |
 |---|---:|---|---|
 | `DEATH_TICK_TOLERANCE` | 6 ticks | the hero dies when the original's does, or not at all | measured difference 0; 6 ticks are a tenth of a second |
