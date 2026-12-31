@@ -146,7 +146,7 @@ G7 is hand-play.
 | Gate | `PASS` means | `SKIP` |
 |---|---|---|
 | G1 | no playfield placement without a handler, and the level's row in `research/data/all-levels-census.csv` is current | `MAP` and `TITLE` (their screens drive them) |
-| G2 | every placement of every hero plane is seen or allow-listed ([`drawaudit.py`](../src/lomax_modern/engine/drawaudit.py)) | never |
+| G2 | every placement of every hero plane is seen or allow-listed ([`drawaudit.py`](../src/lomax_modern/engine/drawaudit.py)); a `Flash` is waited for and the `Airship` panned to | never |
 | G3 | every tape of the level in `tests/data/tapes/` passes, and one of them reaches the level end | no tape; no tape to the level end |
 | G4 | the three checks of [demo-replay.md](demo-replay.md) | no recording; recording not yet measured in the original |
 | G5 | all four cells (320 and 426 px, upscaling off and 2x, 900 ticks) have mean <= 14 ms and p99 <= 20 ms (D6) | never |
