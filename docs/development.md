@@ -129,6 +129,64 @@ they found, is in [gates.md](gates.md).
 Recordings of real play (`play --record-tape`), replayed with the enemies on as full level
 tests, are in [recordings.md](recordings.md). The same command lists and runs them.
 
+## Gates
+
+One command runs gates G1-G5 of [roadmap 62](roadmap/62-release-1.0-all-levels-plan.md) §5 for a
+list of levels and prints one table:
+
+```bash
+LOMAX_GAME_DIR=/path/to/Lomax PYTHONPATH=src python3 scripts/gates.py --levels 2.1 3.0 5.0
+```
+
+`--gates G1,G3` runs a subset, `--json FILE` also writes the results (the G5 cells are in the G5
+entries). Exit status: 0 with no `FAIL`, 1 with a `FAIL`, 2 when the gates could not be run. A
+`SKIP` does not fail the run, and always says why. The command only reads the game folder. G6 is CI;
+G7 is hand-play.
+
+| Gate | `PASS` means | `SKIP` |
+|---|---|---|
+| G1 | no playfield placement without a handler, and the level's row in `research/data/all-levels-census.csv` is current | `MAP` and `TITLE` (their screens drive them) |
+| G2 | every placement of every hero plane is seen or allow-listed ([`drawaudit.py`](../src/lomax_modern/engine/drawaudit.py)) | never |
+| G3 | every tape of the level in `tests/data/tapes/` passes, and one of them reaches the level end | no tape; no tape to the level end |
+| G4 | the three checks of [demo-replay.md](demo-replay.md) | no recording; recording not yet measured in the original |
+| G5 | all four cells (320 and 426 px, upscaling off and 2x, 900 ticks) have mean <= 14 ms and p99 <= 20 ms (D6) | never |
+
+### Recorded run: 2.1, 3.0, 5.0 (M0 exit)
+
+2026-12-31, the command above, the sandbox (cgroup quota of 6 CPUs, load about 3), Python 3.14,
+74 s: **15 `PASS`, 0 `FAIL`, 0 `SKIP`**.
+
+| Level | G1 placements / missing | G2 seen / allowed / failed | G3 tape ticks | G4 death tick (engine / original); progress, end off in px | G5 worst mean / p99 in ms |
+|---|---|---|---:|---|---|
+| 2.1 | 10 / 0 | 31 / 25 / 0 of 56 | 3101 | 2616 / 2616; 3, 2 | 6.35 / 11.26 |
+| 3.0 | 112 / 0 | 58 / 54 / 0 of 112 | 6334 | none / none; 4, 2 | 5.79 / 9.29 |
+| 5.0 | 58 / 0 | 36 / 22 / 0 of 58 | 3303 | none / none; 3, 1 | 5.74 / 11.39 |
+
+G5 per cell, mean / p99 in ms, against D6's 14 / 20:
+
+| Level | 320 off | 320 2x | 426 off | 426 2x |
+|---|---|---|---|---|
+| 2.1 | 3.20 / 4.44 | 5.23 / 9.16 | 3.43 / 4.98 | 6.35 / 11.26 |
+| 3.0 | 5.79 / 8.10 | 4.30 / 7.60 | 2.67 / 4.02 | 5.17 / 9.29 |
+| 5.0 | 5.74 / 8.38 | 4.53 / 8.30 | 2.87 / 4.55 | 5.68 / 11.39 |
+
+These timings are the sandbox's. D6 also asks for the maintainer's machine, which was not measured.
+G5 depends on the host's load, so do not run it beside a test suite.
+
+### How a level-wiring card uses this
+
+Run the command with the card's levels and paste the table. To turn its rows green: **G1**
+regenerate the CSV (`scripts/census_all.py`) and lower the level's `EXPECTED_MISSING` in
+`tests/integration/test_census_all_real.py`; **G2** fix the drawing, or allow-list a placement with
+its reason; **G3** commit `route-S.K.json` and one tape per traversal object of the level (and name
+them in `test_tapes_real.py`; the gate cannot tell that an object has no tape, so compare with the
+CSV's `traversal` column); **G4** where there is a recording, measure it in the original and add it
+to `ORIGINAL` in `engine/demo_gate.py`, never by widening a tolerance; **G5** report a `FAIL` with
+its cell. A card that wires a level does not lift the world's cap by itself: the caps are the table
+`WORLD_CAPS` in [`worldcaps.py`](../src/lomax_modern/worldcaps.py). `MODELLED_LIMIT` rises to the
+world's end once its levels load; `passed_gates` is set only when the whole world has passed every
+gate.
+
 ## Testing controllers
 
 No test needs a controller. Three layers, all without game data:

@@ -22,6 +22,10 @@ Helper scripts for contributors. Nothing here is shipped in the package.
   with a per-phase table. Read-only. See the
   [baseline](../docs/research/data/bench-play-baseline.md).
 
+- `gates.py --levels S.K ... [--gates G1,...] [--json FILE]` — gates G1-G5 of roadmap 62
+  as one `PASS`/`FAIL`/`SKIP` table; exit status 1 on a `FAIL`. Read-only. See
+  [`docs/development.md`](../docs/development.md#gates).
+
 - `draw_audit.py --game-dir <dir> --section N [--sublevel M]` — gate G2 of
   [roadmap 62](../docs/roadmap/62-release-1.0-all-levels-plan.md) for one level: renders each
   placement with and without it, prints the ones not seen (pixel counts) and the

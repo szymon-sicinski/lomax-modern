@@ -19,7 +19,7 @@ import csv
 import os
 import sys
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -198,8 +198,10 @@ def write_csv(rows: Iterable[Mapping[str, object]], path: Path) -> None:
         writer.writerows(rows)
 
 
-def census(game_dir: Path) -> list[dict[str, object]]:
-    """Load every sub-level of the install's section table and return its rows."""
+def census(
+    game_dir: Path, only: Container[tuple[int, int]] | None = None
+) -> list[dict[str, object]]:
+    """Load every sub-level of the install's section table (or ``only`` these) as rows."""
     from lomax_modern import exe_tables
     from lomax_modern.engine import load_level
     from lomax_modern.engine.backdrop_geom import variant_key
@@ -209,6 +211,8 @@ def census(game_dir: Path) -> list[dict[str, object]]:
     rows = []
     for section, entry in enumerate(table.entries):
         for sublevel in range(len(entry.sublevels)):
+            if only is not None and (section, sublevel) not in only:
+                continue
             where = resolve_level(table, section, sublevel)
             level = load_level(
                 game_dir / "WORLDS" / f"{where.world}.WLD",
