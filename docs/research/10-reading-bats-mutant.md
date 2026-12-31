@@ -25,10 +25,26 @@ retail `LOMAX.EXE`. Positions and speeds are in px and px/tick; "x16" is a 16.16
 
 | Script | What it ran | Result [M] |
 |---|---|---|
-| `bats2.py` | the whole tick and draw loop in 6.0, 6.1, 9.0, 9.1, 11.0, 11.1; the hero is moved 5 px a tick across each marker | 53 of 53 placements released a swarm. Start values equal the rule of §2.3 in the 49 swarms caught at their start. Flight, pose and draw position had 0 differences over 52 whole flights |
+| `bats2.py` | the whole tick and draw loop in 6.0, 6.1, 9.0, 9.1, 11.0, 11.1; the hero is moved 5 px a tick across each marker | 53 of 53 placements released a swarm. Flight, pose and draw position had 0 differences over 52 flights: 49 followed from their release, 3 joined in the air (see below) |
+| `bats3.py` | the same run, with every release logged at the trigger's first instruction (`0x42DAD1`), whichever marker was being tested | **130 releases from all 53 markers: dx −4 … 4, dy −63 … 28, and the start values equal the rule of §2.3 in 130 of 130** |
 | `facts2.py` | trigger and first draw, 6,000 times | §2.5 |
 | `mutant.py` | init and update of all 25 `Mutant`s against a model written from the listing: four scripts of hits each, up to 2,500 ticks | 139,950 ticks, 13 fields each: **0 of 100 runs differ**. With the look-ahead one column short, 80 of 100 differ |
 | `contact.py`, `stomp.py` | the `Mutant` at (917, 432) of 6.0 in the running level: touch, fall on it, `SPIN`, hit marker, release and return | §3 |
+
+**Three rows of `bats2.py` look like exceptions and are not.** For 6.1 (254, 512), 9.1 (629, 821) and
+11.1 (1780, 658) it prints a hero about 412 px away and "start equal False". That script takes the
+first tick in which it *sees* a swarm in flight as the release, and these three were already
+flying: the hero had crossed them on his way to or from the marker tested just before. `bats3.py`
+logs the real releases [M]:
+
+| Level | Marker | Hero at the release | dx, dy | Marker under test | Start values |
+|---|---|---|---|---|---|
+| 6.1 | (254, 512) | (256, 536) | 2, 24 | (116, 544) | equal |
+| 9.1 | (629, 821) | (625, 808) | −4, −13 | (655, 816) | equal |
+| 11.1 | (1780, 658) | (1779, 686) | −1, 28 | (1884, 694) | equal |
+
+Each of the three was also run alone in a freshly loaded level (`bats3.py 6.1 254 512`, and so on):
+released at dx −3, −3 and 2, start values equal [M].
 
 **Not shown by the runs:** the hero's position was forced. No recording of the original was
 compared, and nobody looked at the picture (BM-1).
@@ -45,7 +61,7 @@ extra word: 6.0 14, 6.1 3, 9.0 12, 9.1 7, 11.0 10, 11.1 7 [M]. No `Generator` na
 | Item | Rule | VA | Grade |
 |---|---|---|---|
 | Init | flag `0x4` (not drawn); update `0x42DA70`; own draw `0x42DC70`; both clips' 6 poses are copied into a table (sprite, keyframe flags, offsets) at `+0x80` (`B1`) and `+0xC8` (`B2`) | `0x42D9A0`–`0x42DA5C` | [V] |
-| Trigger | the hero is in the marker's plane, \|hero x − x\| ≤ 4 and y − 64 ≤ hero y ≤ y + 32, all limits included | `0x42DA88`–`0x42DACB` | [V; M: dx −4…4, dy −64…32] |
+| Trigger | the hero is in the marker's plane, \|hero x − x\| ≤ 4 and y − 64 ≤ hero y ≤ y + 32, all limits included | `0x42DA88`–`0x42DACB` | [V; M: dx −4…4, dy −64…32 (`facts2.py`); no release outside them in 130 (`bats3.py`)] |
 | Not tested | the hero's state, the camera, any key, any timer | `0x42DA70`–`0x42DACB` | [V] |
 | Windows | spawn field 0 (80 × 80) and despawn class 0, from the flags. The swarm sets class 3, so the window never releases it | `0x42DB47`; §2.13.f | [V] |
 
@@ -65,7 +81,7 @@ for each of 16 bats, four draws of the shared random source 0x43AAD0, in this or
 counter := 0
 ```
 
-- [V; M]. That is 64 random numbers a swarm.
+- [V; M: 130 of 130 releases]. That is 64 random numbers a swarm.
 - `sx` leads the hero: at 2.5 px/tick the swarm starts 136 px further in his direction [derived].
 - With `0x46441C` ≠ 0 the factor 5 is 7. That word is 0 in the file and never stored (§2.12.d) [V].
 - The scroll x and y are those of the plane *behind*. The bats live in that plane and scroll with it [V].
@@ -88,7 +104,7 @@ gravity, no wall, no turn, no random number, no hero [V; M].
 | End | released in the first draw in which no bat's top-left is inside x ∈ [−32, 352], y ∈ [−32, 272] | `0x40AD53`–`0x40AD72`; `0x42DD4A`–`0x42DD57` | [V; M] |
 | Catch-up ticks | the primitive returns 1 without drawing, so a swarm cannot end there | `0x40AAA3`–`0x40AABD` | [V] |
 
-- **A flight lasted 367 to 557 ticks** with the hero standing near the marker [M, 52 flights].
+- **A flight lasted 367 to 557 ticks** with the hero standing near the marker [M, the 49 flights followed from their release].
 - **About 1 trigger in 50 shows nothing.** The bats start up to 63 px below the limit. If all 16
   start out of range, the first draw ends the swarm. With a still camera that is
   (50/64)^16 = 1.9 % [derived]; 122 of 6,000 trials did it [M]. It happened to one of the 53
@@ -130,14 +146,14 @@ flags `0x0` except (3429, 229) in 6.0: flags `0x2000`, made only by the one-shot
 
 ### 3.2 Fields and init (`0x42E1B0`–`0x42E21B`)
 
-| Field | Meaning | Start |
-|---|---|---|
-| `+0x4C` / `+0x50` | vx16 / vy16 | `0x8000 + ((x & 7) << 11)`: 0.5 … 0.71875; vy 0 |
-| `+0x58` | `0x8` mirrored (faces left), `0x20` hurts, `0x10000` can be hit | `0x10020`; `0x8` and vx negated when **x & 8** |
-| `+0x80` | state: 0 calm walk, 1 in the air, −60 … −1 angry | 0 |
-| `+0x84` | 1 = never calms down. No instruction of the `Mutant` sets it; the `Zombie` does (§3.8) | 0 |
-| `+0x90` | shield timer after a hit | 0 |
-| `+0x54` / `+0x14` | written by the hit test: the hitter's vx, the hitter | 0 |
+| Field | Meaning | Start | Grade |
+|---|---|---|---|
+| `+0x4C` / `+0x50` | vx16 / vy16 | `0x8000 + ((x & 7) << 11)`: 0.5 … 0.71875; vy 0 | [V; M] |
+| `+0x58` | `0x8` mirrored (faces left), `0x20` hurts, `0x10000` can be hit | `0x10020`; `0x8` and vx negated when **x & 8** | [V; M] |
+| `+0x80` | state: 0 calm walk, 1 in the air, −60 … −1 angry | 0 | [V; M] |
+| `+0x84` | 1 = never calms down. No instruction of the `Mutant` sets it; the `Zombie` does (§3.8) | 0 | [V] |
+| `+0x90` | shield timer after a hit | 0 | [V; M] |
+| `+0x54` / `+0x14` | written by the hit test: the hitter's vx, the hitter | 0 | [V] |
 
 Clip `EINS`, class 1 (released outside the picture ± 160 px in x, ± 110 px in y), depth index 1
 (plane depth + 4 = 148). There is no draw of its own: the default draw. The start direction does not
