@@ -123,6 +123,9 @@ A path may also be a folder (its `*.json`, not its subfolders). Exit code: 0 all
 failed, 2 a tape could not run. `tape.solve_tape` writes an `Exit` route from the `solve` search
 (enemies off), and `tape.tape_from_witness` converts a `solve --out` file.
 
+The committed tapes cross the built traversal kinds on 0.0-5.1; which tape covers what, and what
+they found, is in [gates.md](gates.md).
+
 Recordings of real play (`play --record-tape`), replayed with the enemies on as full level
 tests, are in [recordings.md](recordings.md). The same command lists and runs them.
 
